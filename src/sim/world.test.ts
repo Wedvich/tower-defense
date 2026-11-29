@@ -72,7 +72,7 @@ describe('step', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     step(world);
-    const [before] = [...world.query(Position)].map(([, p]) => ({ ...p }));
+    const [before] = [...world.query(Position, PreviousPosition)].map(([, p]) => ({ ...p }));
     step(world);
     const [[, position, previous] = []] = [...world.query(Position, PreviousPosition)];
     expect(previous).toEqual(before);

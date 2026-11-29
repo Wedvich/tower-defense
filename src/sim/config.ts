@@ -42,3 +42,18 @@ export const ENEMY_SPEED = 1.5;
 export const STARTING_LIVES = 20;
 /** Lives lost when an enemy reaches the end of the path. */
 export const LIVES_PER_LEAK = 1;
+
+/** Where the one pre-placed tower stands: inside the U, between its two long legs. */
+export const TOWER_POSITION: Point = { x: 6.5, y: 6 };
+/** Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. */
+export const TOWER_RANGE = 4;
+/** Health one projectile takes off its target. */
+export const TOWER_DAMAGE = 5;
+/**
+ * Ticks between shots. Balance hinges on this: two shots kill an enemy, so kill rate is roughly
+ * fire rate / 2 against one spawn per 1.5 s. With seed 1 over 10 minutes, 48 ticks leaks ~8%, 51 ~19%,
+ * 54 ~29%; at 45 or less nothing leaks.
+ */
+export const TOWER_FIRE_INTERVAL_TICKS = Math.round(0.85 * TICK_RATE);
+/** Projectile speed in tiles per second; keep it well above ENEMY_SPEED so homing shots catch up. */
+export const PROJECTILE_SPEED = 8;

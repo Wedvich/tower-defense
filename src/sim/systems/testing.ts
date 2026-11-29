@@ -1,5 +1,5 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Speed } from '../components.ts';
+import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Projectile, Speed, Tower, type TowerData } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { step } from '../world.ts';
 
@@ -18,4 +18,17 @@ export function addEnemy(world: World, distance: number, tilesPerSecond: number)
   world.add(entity, PathProgress, { distance });
   world.add(entity, Speed, { tilesPerSecond });
   return entity;
+}
+
+/** A tower at `(x, y)` with the immediate API; stats default to small round numbers that tests can reason about. */
+export function addTower(world: World, x: number, y: number, stats: Partial<TowerData> = {}): Entity {
+  const entity = world.create();
+  world.add(entity, Tower, { range: 2, damage: 4, fireIntervalTicks: 30, nextFireTick: 0, target: null, ...stats });
+  world.add(entity, Position, { x, y });
+  world.add(entity, Facing, { angle: 0 });
+  return entity;
+}
+
+export function projectiles(world: World): Entity[] {
+  return [...world.query(Projectile)].map(([entity]) => entity);
 }
