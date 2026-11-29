@@ -5,4 +5,4 @@
  * Owner: gameplay dev (plumbing); artist owns models/ and effects/.
  * See docs/ARCHITECTURE.md, "Rendering".
  */
-export {};
+export { createRenderer, type Renderer } from './renderer.ts';

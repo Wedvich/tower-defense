@@ -1,0 +1,29 @@
+import { GAME_SPEEDS, type GameSpeed } from '../config.ts';
+import { defineSystem } from '../ecs/world.ts';
+import { Commands, Time } from '../singletons.ts';
+import { emitEvent } from '../utils/events.ts';
+
+function isGameSpeed(speed: number): speed is GameSpeed {
+  return GAME_SPEEDS.some((allowed) => allowed === speed);
+}
+
+/** Drains the command queue in the order commands were enqueued. */
+export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
+  const commands = world.singleton(Commands);
+  const time = world.singleton(Time);
+
+  for (const command of commands.queue) {
+    switch (command.type) {
+      case 'togglePause':
+        time.paused = !time.paused;
+        emitEvent(world, { type: 'pauseChanged', paused: time.paused, tick: time.tick });
+        break;
+      case 'setSpeed':
+        if (!isGameSpeed(command.speed) || command.speed === time.speed) break;
+        time.speed = command.speed;
+        emitEvent(world, { type: 'speedChanged', speed: time.speed, tick: time.tick });
+        break;
+    }
+  }
+  commands.queue.length = 0;
+});

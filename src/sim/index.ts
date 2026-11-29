@@ -4,4 +4,11 @@
  * Render, UI and main may import only from this file. Everything else in
  * src/sim is internal. Owner: gameplay dev. See docs/ARCHITECTURE.md.
  */
-export {};
+export type { Entity, World, WorldReader } from './ecs/world.ts';
+export { createWorld, serialize, step, type CreateWorldOptions } from './world.ts';
+export { setupGame } from './setup.ts';
+export { DT, GAME_SPEEDS, MAP_HEIGHT, MAP_WIDTH, TICK_RATE, type GameSpeed } from './config.ts';
+export { Position, PreviousPosition, Renderable } from './components.ts';
+export { enqueueCommand, type Command } from './commands.ts';
+export type { GameEvent } from './events.ts';
+export { selectClock, selectEvents, selectHud, type Clock, type Hud } from './selectors.ts';
