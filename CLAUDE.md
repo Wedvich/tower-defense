@@ -1,0 +1,59 @@
+# Tower Defense
+
+A browser tower defense game with RPG elements, and later a tech tree and construction. It's Martin's hobby project, built by a team of Claude agents coordinated through GitHub issues. Everything runs client-side: no server, no anti-cheat.
+
+**Current milestone: MVP.** One U-turn path, one tower, enemies spawning forever, damage and death, and a penalty when an enemy reaches the end. No persistence, no end state; restart to play again.
+
+## Read before you work
+
+- `docs/ARCHITECTURE.md`: the ECS rules and layer boundaries. Binding for all code.
+- `docs/WORKFLOW.md`: issues, labels, branches, PRs and how agents are started.
+- Your role file in `.claude/agents/`, if you were started as a role.
+
+## Stack
+
+TypeScript (strict), Vite, Three.js (3D with an orthographic isometric camera), plain HTML/CSS for all UI, Vitest, Playwright, ESLint, pnpm, Node 22+.
+
+## Commands
+
+```sh
+pnpm install        # dependencies
+pnpm dev            # dev server; add ?debug=1&seed=1 to the URL for the debug hook and a fixed seed
+pnpm check          # typecheck + lint + unit/scenario tests: must pass before every PR
+pnpm test           # Vitest only
+pnpm test:e2e       # Playwright against the production build
+pnpm build          # production build
+```
+
+## Layout
+
+```
+src/sim/            ECS simulation: pure TypeScript, no DOM, no Three.js, no clock, no Math.random
+src/render/         Three.js renderer: reads the world, never writes to it
+  models/           procedural models and the asset registry (artist)
+  effects/          particles, trails, impact effects (artist)
+src/ui/             HTML/CSS overlay: reads selectors and events, writes only commands
+src/main.ts         wires sim, render and UI together; owns the fixed-timestep loop
+assets/             glTF models and textures (artist)
+tests/sim/          headless gameplay scenario tests (QA)
+tests/e2e/          Playwright tests (QA)
+docs/               architecture and workflow
+.claude/agents/     role files for the agent team
+```
+
+## Hard rules
+
+1. **Work from an issue.** One issue, one branch, one PR. No drive-by changes outside the issue.
+2. **Stay in your lane.** Only change files your role owns (see `docs/WORKFLOW.md`). If the work needs another area, comment on the issue so the PM can split it.
+3. **Follow `docs/ARCHITECTURE.md`.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
+4. **`pnpm check` passes** before you open a PR, and every behaviour change comes with a test.
+5. **Ask instead of guessing.** Comment on the issue, set `status:blocked`, and stop.
+6. **Never push to `main`, never merge your own PR,** never force-push a branch someone else is working on.
+7. **Sign your comments** with your role: `**[Gameplay]** ...`. All agents share one GitHub account.
+
+## Conventions
+
+- Branches `<issue>-<slug>`; commits and PR titles in the imperative with the issue number: `Add Spawn system (#12)`.
+- World units are tiles. Time is ticks at 60 per second (`TICK_RATE`); never use real elapsed time inside the sim.
+- Asset ids are dotted strings: `tower.basic`, `enemy.grunt`.
+- Prefer small, boring, explicit code. No new dependencies without saying why in the PR.

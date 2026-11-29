@@ -1,0 +1,49 @@
+/*
+ * Layering contract: #game holds the Three.js canvas and fills the viewport.
+ * #ui sits on top and ignores pointer events, so clicks reach the canvas,
+ * except on elements that opt back in with `.ui-interactive`.
+ */
+:root {
+  color-scheme: dark;
+  --ui-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui-fg: #f2efe8;
+  --ui-bg: rgb(16 18 24 / 0.72);
+  --ui-accent: #f2a623;
+  --ui-radius: 8px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #101218;
+  font-family: var(--ui-font);
+  color: var(--ui-fg);
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#game,
+#ui {
+  position: absolute;
+  inset: 0;
+}
+
+#ui {
+  pointer-events: none;
+}
+
+.ui-interactive {
+  pointer-events: auto;
+}

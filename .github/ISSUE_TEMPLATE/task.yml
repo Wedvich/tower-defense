@@ -1,0 +1,40 @@
+name: Task
+description: One unit of work for one role. Normally created by the PM.
+labels: [task]
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent
+      description: The epic this belongs to, e.g. #3
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences on what and why.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist QA can verify without asking anyone.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issue numbers, or "none".
+      value: none
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Components, commands, events, asset ids and anything else the worker needs.

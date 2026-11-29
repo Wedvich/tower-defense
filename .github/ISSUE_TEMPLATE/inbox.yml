@@ -1,0 +1,21 @@
+name: Idea / request
+description: Something you want in the game. The PM will break it down.
+labels: [inbox]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What do you want?
+      description: In your own words. Rough is fine; the PM will ask if something is unclear.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, or what should it feel like?
+      description: Optional. Context that helps the team make good calls.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: References, constraints, things you definitely don't want.
