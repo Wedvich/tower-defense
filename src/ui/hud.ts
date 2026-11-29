@@ -5,8 +5,14 @@ export interface HudView {
   update(hud: Hud): void;
 }
 
-/** Tick readout, pause/resume and speed buttons. Sends commands; never touches the world. */
-export function createHud(root: HTMLElement, send: (command: Command) => void): HudView {
+export interface HudOptions {
+  readonly send: (command: Command) => void;
+  /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
+  readonly restart: () => void;
+}
+
+/** Tick, lives, kills and leaks readouts; pause, speed and restart buttons. Never touches the world. */
+export function createHud(root: HTMLElement, { send, restart }: HudOptions): HudView {
   const panel = document.createElement('div');
   panel.className = 'hud ui-interactive';
 
@@ -14,17 +20,17 @@ export function createHud(root: HTMLElement, send: (command: Command) => void): 
   tick.className = 'hud-tick';
   tick.setAttribute('data-testid', 'hud-tick');
 
-  const pause = document.createElement('button');
-  pause.type = 'button';
+  const lives = createStat('Lives', 'hud-lives');
+  const kills = createStat('Kills', 'hud-kills');
+  const leaks = createStat('Leaks', 'hud-leaks');
+
+  const pause = createButton(() => send({ type: 'togglePause' }));
   pause.setAttribute('data-testid', 'hud-pause');
-  pause.addEventListener('click', () => send({ type: 'togglePause' }));
 
   const speeds = GAME_SPEEDS.map((speed) => {
-    const button = document.createElement('button');
-    button.type = 'button';
+    const button = createButton(() => send({ type: 'setSpeed', speed }));
     button.textContent = `×${speed}`;
     button.setAttribute('aria-label', `Speed ${speed}`);
-    button.addEventListener('click', () => send({ type: 'setSpeed', speed }));
     return { speed, button };
   });
 
@@ -34,13 +40,23 @@ export function createHud(root: HTMLElement, send: (command: Command) => void): 
   speedGroup.setAttribute('aria-label', 'Game speed');
   speedGroup.append(...speeds.map(({ button }) => button));
 
-  panel.append(tick, pause, speedGroup);
+  const restartButton = createButton(restart);
+  restartButton.textContent = 'Restart';
+  restartButton.setAttribute('data-testid', 'hud-restart');
+
+  panel.append(tick, lives.element, kills.element, leaks.element, pause, speedGroup, restartButton);
   root.append(panel);
 
   let shown: Hud | undefined;
   return {
     update(hud) {
       if (hud.tick !== shown?.tick) tick.textContent = `Tick ${hud.tick}`;
+      if (hud.lives !== shown?.lives) {
+        lives.value.textContent = String(hud.lives);
+        lives.element.classList.toggle('hud-stat-danger', hud.lives <= 0);
+      }
+      if (hud.kills !== shown?.kills) kills.value.textContent = String(hud.kills);
+      if (hud.leaks !== shown?.leaks) leaks.value.textContent = String(hud.leaks);
       if (hud.paused !== shown?.paused) pause.textContent = hud.paused ? 'Resume' : 'Pause';
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
@@ -48,4 +64,32 @@ export function createHud(root: HTMLElement, send: (command: Command) => void): 
       shown = hud;
     },
   };
+}
+
+interface Stat {
+  readonly element: HTMLElement;
+  readonly value: HTMLElement;
+}
+
+function createStat(label: string, testId: string): Stat {
+  const element = document.createElement('span');
+  element.className = 'hud-stat';
+
+  const name = document.createElement('span');
+  name.className = 'hud-stat-label';
+  name.textContent = label;
+
+  const value = document.createElement('span');
+  value.className = 'hud-stat-value';
+  value.setAttribute('data-testid', testId);
+
+  element.append(name, value);
+  return { element, value };
+}
+
+function createButton(onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
 }

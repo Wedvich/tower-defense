@@ -74,3 +74,64 @@ test('restart without ?seed logs a new seed and keeps the game running', async (
   await expect.poll(async () => page.evaluate(() => window.__game?.hud().tick ?? 0)).toBeGreaterThan(30);
   expect(errors).toEqual([]);
 });
+
+/** Steps paused, one tick at a time, until lives drop to `target` or below; returns the HUD. */
+const stepUntilLives = (page: Page, target: number) =>
+  page.evaluate((t) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    game.pause();
+    for (let i = 0; i < 100_000 && game.hud().lives > t; i++) game.step(1);
+    return game.hud();
+  }, target);
+
+test('the HUD marks lives at 0 and below, and its Restart button works by mouse and keyboard', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?debug=1&seed=1');
+  await expect(page.locator('#game canvas')).toBeVisible();
+
+  const lives = page.getByTestId('hud-lives');
+  const leaks = page.getByTestId('hud-leaks');
+  const livesStat = page.locator('.hud-stat', { has: lives });
+  const restart = page.getByTestId('hud-restart');
+  await expect(lives).toHaveText('20');
+  await expect(page.getByTestId('hud-kills')).toHaveText('0');
+  await expect(leaks).toHaveText('0');
+  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+
+  expect((await stepUntilLives(page, 1)).lives).toBe(1);
+  await expect(lives).toHaveText('1');
+  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+
+  const zero = await stepUntilLives(page, 0);
+  await expect(lives).toHaveText(String(zero.lives));
+  await expect(leaks).toHaveText(String(zero.leaks));
+  await expect(livesStat).toHaveClass(/hud-stat-danger/);
+
+  const negative = await stepUntilLives(page, -3);
+  expect(negative.lives).toBeLessThanOrEqual(-3);
+  await expect(lives).toHaveText(String(negative.lives));
+  await expect(livesStat).toHaveClass(/hud-stat-danger/);
+  await page.screenshot({ path: 'test-results/hud-lives-negative.png' });
+
+  await restart.click();
+  await expect(lives).toHaveText('20');
+  await expect(leaks).toHaveText('0');
+  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+
+  await stepUntilLives(page, -1);
+  await expect(livesStat).toHaveClass(/hud-stat-danger/);
+  // Reach the button with Tab from the start of the page, not by focusing it directly.
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  for (let i = 0; i < 20 && !(await restart.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(restart).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(lives).toHaveText('20');
+  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+  await page.screenshot({ path: 'test-results/hud-after-restart.png' });
+  expect(errors).toEqual([]);
+});

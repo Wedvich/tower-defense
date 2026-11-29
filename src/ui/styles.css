@@ -10,6 +10,9 @@
   --ui-bg: rgb(16 18 24 / 0.72);
   --ui-accent: #f2a623;
   --ui-radius: 8px;
+  --ui-fg-muted: rgb(242 239 232 / 0.65);
+  --ui-danger: #ff6b5e;
+  --ui-label-size: 0.75em;
 }
 
 *,
@@ -63,6 +66,29 @@ body {
 
 .hud-tick {
   min-width: 9ch;
+}
+
+.hud-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.hud-stat-label {
+  font-size: var(--ui-label-size);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ui-fg-muted);
+}
+
+.hud-stat-value {
+  min-width: 3ch;
+  font-weight: 600;
+}
+
+.hud-stat-danger .hud-stat-label,
+.hud-stat-danger .hud-stat-value {
+  color: var(--ui-danger);
 }
 
 .hud-speeds {

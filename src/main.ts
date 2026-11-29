@@ -29,7 +29,10 @@ const session = createGameSession({
 });
 
 const renderer = createRenderer(gameRoot);
-const hud = createHud(uiRoot, (command) => enqueueCommand(session.world, command));
+const hud = createHud(uiRoot, {
+  send: (command) => enqueueCommand(session.world, command),
+  restart: () => session.restart(),
+});
 
 if (params.get('debug') === '1') installDebugApi(session);
 
