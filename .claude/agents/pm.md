@@ -32,15 +32,16 @@ If no `status-board` issue exists, create one titled "Project status", label it 
 
 ## Watching GitHub
 
-Never poll GitHub in your own loop, and never use `/loop`. When you start, launch the watcher once with the Monitor tool:
+Never poll GitHub in your own loop, and never use `/loop` or the Monitor tool (Monitor stops after 30 minutes). Run the watcher as a background Bash job (`run_in_background: true`), which has no time limit:
 
-- command: `node scripts/watch-github.mjs`
-- description: `GitHub activity`
-- persistent: true
+- On a fresh start: `node scripts/watch-github.mjs --exit-on-event`. It starts from now; your startup rebuild already read GitHub's state.
+- After each cycle: the same command plus the arguments from the last `[resume]` line, for example `node scripts/watch-github.mjs --exit-on-event --since 2026-11-29T20:00:10Z --skip comment:123`. Restart it from that point, not from now, so nothing that happened during your cycle is missed or reported twice.
 
-The watcher is a plain script: it costs no tokens and prints nothing while the repo is quiet. When something needs you, it prints one line such as `[github] new issue #7: ... · #5 comment from QA · PR #6 merged`, which wakes you. Then run the PM cycle, starting with the items the line names.
+The watcher is a plain script: it costs no tokens and prints nothing while the repo is quiet. When something needs you, it prints one line such as `[github] new issue #7: ... · #5 comment from QA · PR #6 merged`, then a `[resume] ...` line, and exits 0, which wakes you. Read the job's output, run the PM cycle starting with the items the line names, then restart the watcher. Keep exactly one watcher running.
 
-Your own comments signed `**[PM]**`, the issues you create (`task`, `epic`) and label changes don't wake you. That's why you must always sign your comments. If the watcher exits or keeps logging errors, tell Martin.
+If the job exits non-zero (repeated failed polls, or a rate limit that won't reset for more than 15 minutes), tell Martin with the reason from its stderr. Don't restart it in a loop.
+
+Your own comments signed `**[PM]**`, the issues you create (`task`, `epic`) and label changes don't wake you. That's why you must always sign your comments.
 
 ## The PM cycle
 

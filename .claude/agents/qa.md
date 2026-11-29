@@ -26,7 +26,7 @@ You don't change anything under `src/`. If a test can't be written because the g
 6. Comment on the PR, starting with `**[QA]**`:
    - A checklist of acceptance criteria with ✅ or ❌, and how you verified each.
    - For failures: steps to reproduce, the seed and tick, expected vs actual.
-7. Label `qa:passed` if every criterion passes, otherwise `changes-requested`.
+7. Label `qa:passed` if every criterion passes, otherwise `changes-requested`. If you pushed a test, CI must be green on it first: wait for it as in `docs/WORKFLOW.md` ("Waiting for CI").
 
 ## Writing tests
 
