@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from '../../src/debug.ts';
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+const hud = (page: Page) =>
+  page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    return game.hud();
+  });
+
+async function startPaused(page: Page): Promise<void> {
+  await page.goto('/?debug=1&seed=1');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await page.evaluate(() => window.__game?.pause());
+}
+
+// Ticks are relative to wherever the page was when paused, so screenshots show "about" this state.
+test('grunts walk the U and leak at the west exit, raising leaks and lowering lives', async ({ page }) => {
+  const errors = collectErrors(page);
+  await startPaused(page);
+
+  await page.evaluate(() => window.__game?.step(600));
+  await page.screenshot({ path: 'test-results/path-and-enemies-600.png' });
+  expect(await hud(page)).toMatchObject({ leaks: 0, lives: 20 });
+
+  await page.evaluate(() => window.__game?.step(1_500));
+  await page.screenshot({ path: 'test-results/path-and-enemies-2100.png' });
+  const { leaks, lives } = await hud(page);
+  expect(leaks).toBeGreaterThan(0);
+  expect(lives).toBe(20 - leaks);
+  expect(errors).toEqual([]);
+});
+
+test('keeps running at ×4 and after a resize, with leaks still rising', async ({ page }) => {
+  const errors = collectErrors(page);
+  await startPaused(page);
+  await page.evaluate(() => window.__game?.step(1_400));
+  const before = (await hud(page)).leaks;
+
+  await page.evaluate(() => {
+    window.__game?.setSpeed(4);
+    window.__game?.resume();
+  });
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect.poll(async () => (await hud(page)).leaks).toBeGreaterThan(before + 2);
+  expect((await hud(page)).speed).toBe(4);
+  await page.evaluate(() => window.__game?.pause());
+  await page.screenshot({ path: 'test-results/path-and-enemies-resized.png' });
+  expect(errors).toEqual([]);
+});

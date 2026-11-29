@@ -11,7 +11,6 @@ import {
   serialize,
   setupGame,
   step,
-  TICK_RATE,
   type World,
 } from '../../src/sim/index.ts';
 
@@ -27,59 +26,47 @@ function stepN(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(world);
 }
 
-function demoPosition(world: World): { x: number; y: number } {
-  const rows = [...world.query(Position, Renderable)];
-  expect(rows).toHaveLength(1);
-  const [[, position] = []] = rows;
-  if (position === undefined) throw new Error('no renderable entity');
-  return { x: position.x, y: position.y };
+/** Positions of every renderable entity, in entity order. */
+function positions(world: World): { x: number; y: number }[] {
+  return [...world.query(Position, Renderable)].map(([, { x, y }]) => ({ x, y }));
 }
 
 describe('walking skeleton', () => {
-  it('starts a new game with one demo.cube on the map at tick 0, running at ×1', () => {
+  it('starts a new game with an empty map at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
-    expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1 });
+    expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0 });
+    expect(positions(world)).toEqual([]);
+    step(world);
     const [[, , renderable] = []] = [...world.query(Position, Renderable)];
-    expect(renderable).toEqual({ assetId: 'demo.cube' });
+    expect(renderable).toEqual({ assetId: 'enemy.grunt' });
   });
 
-  it('keeps the demo cube looping inside the map over a 10,000-tick run', () => {
+  it('keeps every enemy inside the map over a 10,000-tick run', () => {
     const world = newGame();
-    const start = demoPosition(world);
-    let left = Infinity;
-    let right = -Infinity;
     for (let i = 0; i < 10_000; i++) {
       step(world);
-      const { x, y } = demoPosition(world);
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(MAP_WIDTH);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(MAP_HEIGHT);
-      left = Math.min(left, x);
-      right = Math.max(right, x);
+      for (const { x, y } of positions(world)) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(MAP_WIDTH);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(MAP_HEIGHT);
+      }
     }
     expect(selectHud(world).tick).toBe(10_000);
-    // It actually moves in a loop rather than drifting or sitting still.
-    expect(right - left).toBeGreaterThan(1);
-    const loopTicks = Math.round(2 * Math.PI * TICK_RATE);
-    const fresh = newGame();
-    stepN(fresh, loopTicks);
-    const back = demoPosition(fresh);
-    expect(back.x).toBeCloseTo(start.x, 1);
-    expect(back.y).toBeCloseTo(start.y, 1);
+    expect(selectHud(world).leaks).toBeGreaterThan(0);
   });
 
-  it('freezes the tick and the cube while paused and continues from the same state on resume', () => {
+  it('freezes the tick and the enemies while paused and continues from the same state on resume', () => {
     const world = newGame();
     stepN(world, 120);
     enqueueCommand(world, { type: 'togglePause' });
     step(world);
     expect(selectHud(world)).toMatchObject({ tick: 120, paused: true });
-    const frozen = demoPosition(world);
+    const frozen = positions(world);
 
     stepN(world, 5_000);
     expect(selectHud(world).tick).toBe(120);
-    expect(demoPosition(world)).toEqual(frozen);
+    expect(positions(world)).toEqual(frozen);
 
     enqueueCommand(world, { type: 'togglePause' });
     step(world);
@@ -88,7 +75,7 @@ describe('walking skeleton', () => {
     // Pausing for 5,000 steps leaves no trace: same state as a game that never paused.
     const unpaused = newGame();
     stepN(unpaused, 121);
-    expect(demoPosition(world)).toEqual(demoPosition(unpaused));
+    expect(positions(world)).toEqual(positions(unpaused));
   });
 
   it('changes speed only through setSpeed commands, without changing what one tick does', () => {
@@ -102,7 +89,7 @@ describe('walking skeleton', () => {
     // Speed is how many ticks the driver runs per frame; the sim advances one tick per step at any speed.
     const reference = newGame();
     stepN(reference, 4);
-    expect(demoPosition(world)).toEqual(demoPosition(reference));
+    expect(positions(world)).toEqual(positions(reference));
   });
 
   it('serializes to JSON that round-trips exactly after a long run with pauses and speed changes', () => {

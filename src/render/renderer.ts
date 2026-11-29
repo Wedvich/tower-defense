@@ -14,9 +14,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { MAP_HEIGHT, MAP_WIDTH, type WorldReader } from '../sim/index.ts';
+import { MAP_HEIGHT, MAP_WIDTH, selectPath, type WorldReader } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
 import { toScene } from './coords.ts';
+import { createPathTiles } from './path.ts';
 import { EntitySync } from './sync.ts';
 
 const BACKGROUND = 0x101218;
@@ -47,6 +48,8 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   const iso = createIsoCamera(MAP_WIDTH, MAP_HEIGHT);
   const sync = new EntitySync(scene);
+  // Built from the first world rendered; the path is fixed for a game, and restart is out of scope for the MVP.
+  let pathBuilt = false;
 
   const resize = (): void => {
     const { clientWidth: width, clientHeight: height } = container;
@@ -60,6 +63,10 @@ export function createRenderer(container: HTMLElement): Renderer {
   return {
     canvas: renderer.domElement,
     render(world, alpha) {
+      if (!pathBuilt) {
+        scene.add(createPathTiles(selectPath(world).tiles));
+        pathBuilt = true;
+      }
       sync.update(world, alpha);
       renderer.render(scene, iso.camera);
     },

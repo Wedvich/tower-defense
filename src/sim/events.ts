@@ -1,7 +1,12 @@
+import type { Entity } from './ecs/world.ts';
+
 /**
- * Things that happened during a tick. Cleared at the start of the next tick, so
- * consumers must read them after every step. `tick` is the tick they happened in.
+ * Things that happened during a step. Cleared at the start of the next step, so
+ * consumers must read them after every step. Events from `ApplyCommands` carry
+ * `Time.tick` as it was when the command applied (the tick before that step's
+ * `AdvanceTime`); gameplay events carry the tick their step advanced to.
  */
 export type GameEvent =
   | { type: 'pauseChanged'; paused: boolean; tick: number }
-  | { type: 'speedChanged'; speed: number; tick: number };
+  | { type: 'speedChanged'; speed: number; tick: number }
+  | { type: 'enemyLeaked'; entity: Entity; tick: number };

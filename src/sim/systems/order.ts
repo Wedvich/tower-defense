@@ -3,11 +3,13 @@
  * with a one-line reason for its position (ECS rule 6).
  */
 import type { SystemDef } from '../ecs/world.ts';
-import { DemoMovement } from '../demo.ts';
 import { AdvanceTime } from './advanceTime.ts';
 import { ApplyCommands } from './applyCommands.ts';
 import { ClearEvents } from './clearEvents.ts';
+import { Leak } from './leak.ts';
+import { PathMovement } from './pathMovement.ts';
 import { SnapshotPositions } from './snapshotPositions.ts';
+import { Spawn } from './spawn.ts';
 
 /** Run on every step, even while paused, so the player can unpause (and later build while paused). */
 export const ALWAYS_SYSTEMS: readonly SystemDef[] = [
@@ -19,5 +21,7 @@ export const ALWAYS_SYSTEMS: readonly SystemDef[] = [
 export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   AdvanceTime, // first gameplay system: everything after sees this tick's number
   SnapshotPositions, // before anything moves, so PreviousPosition is last tick's Position
-  DemoMovement, // TEMPORARY (see demo.ts); movement after the snapshot
+  Spawn, // new enemies appear (end of tick) at the path start; they start moving next tick
+  PathMovement, // movement after the snapshot, so render interpolates this tick's step
+  Leak, // last: only enemies that survived this tick's damage and reached the end leak
 ];

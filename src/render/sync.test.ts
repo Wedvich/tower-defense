@@ -1,7 +1,27 @@
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { Position, PreviousPosition, Renderable, createWorld } from '../sim/index.ts';
+import { Facing, Position, PreviousPosition, Renderable, createWorld } from '../sim/index.ts';
 import { EntitySync } from './sync.ts';
+
+describe('EntitySync facing', () => {
+  it('turns a model facing +x to the sim heading (π/2 faces sim +y, scene +z)', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createWorld({ seed: 1 });
+    const entity = world.create();
+    world.add(entity, Position, { x: 1, y: 1 });
+    world.add(entity, Facing, { angle: Math.PI / 2 });
+    world.add(entity, Renderable, { assetId: 'test.sync' });
+
+    const sync = new EntitySync(new Group());
+    sync.update(world, 1);
+
+    const object = sync.objectFor(entity);
+    if (object === undefined) throw new Error('no object for entity');
+    const forward = new Vector3(1, 0, 0).applyEuler(object.rotation);
+    expect(forward.x).toBeCloseTo(0, 9);
+    expect(forward.z).toBeCloseTo(1, 9);
+  });
+});
 
 describe('EntitySync', () => {
   it('creates, interpolates and removes objects for renderable entities', () => {
