@@ -4,8 +4,8 @@
 // Polls the GitHub REST API with conditional requests (a 304 "nothing changed"
 // response doesn't count against the rate limit) and prints ONE line to stdout
 // per batch of activity the PM should react to. While the repo is quiet it
-// prints nothing, so a Claude Code session watching it with the Monitor tool
-// spends no tokens until something happens. Diagnostics go to stderr.
+// prints nothing, so a Claude Code session watching it spends no tokens until
+// something happens. Diagnostics go to stderr.
 //
 // Wakes on:  new `inbox`, `bug` or unlabelled issues; new PRs; merged or closed
 //            PRs; new comments from Martin or any role except the PM.
@@ -15,11 +15,23 @@
 //
 // Usage: node scripts/watch-github.mjs [--repo owner/name] [--interval 60]
 //                                      [--since 2026-11-29T20:00:00Z] [--once]
-//   --repo      defaults to the GitHub repo of the `origin` remote
-//   --interval  seconds between polls (minimum 15, default 60)
-//   --since     report activity from this time instead of from now
-//   --once      poll once and exit (for testing)
+//                                      [--exit-on-event [--skip key,key]]
+//   --repo           defaults to the GitHub repo of the `origin` remote
+//   --interval       seconds between polls (minimum 15, default 60)
+//   --since          report activity from this time instead of from now
+//   --once           poll once and exit (for testing)
+//   --exit-on-event  exit 0 after the first `[github]` line, printing a
+//                    `[resume] --since ... --skip ...` line: pass those args to
+//                    the next run so it neither repeats nor drops events (GitHub
+//                    timestamps are whole seconds, so --skip lists what was
+//                    already reported in the resume second). Exits 1 with the
+//                    reason on stderr after repeated failed polls, or on a rate
+//                    limit that resets more than 15 minutes out; shorter rate
+//                    limits are waited out. Made for a background job with no
+//                    time limit that the PM restarts after each cycle.
+//   --skip           event keys already reported (only from a `[resume]` line)
 // Auth: GH_TOKEN or GITHUB_TOKEN if set, otherwise `gh auth token`.
+// GITHUB_API_URL overrides https://api.github.com (for a local fake in checks).
 
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -31,19 +43,26 @@ const { values: args } = parseArgs({
     interval: { type: 'string', default: '60' },
     since: { type: 'string' },
     once: { type: 'boolean', default: false },
+    'exit-on-event': { type: 'boolean', default: false },
+    skip: { type: 'string' },
   },
 });
 
 const repo = args.repo ?? repoFromOrigin();
 const intervalMs = Math.max(15, Number(args.interval) || 60) * 1000;
+const exitOnEvent = args['exit-on-event'];
+const apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || run('gh', ['auth', 'token']);
 
 const WAKE_ON_NEW_ISSUE_LABELS = new Set(['inbox', 'bug']);
 const PM_ISSUE_LABELS = new Set(['task', 'epic', 'status-board']);
 const SIGNATURE = /^\s*\*\*\[([^\]]+)\]\*\*/;
+const MAX_FAILED_POLLS = 5;
+const MAX_RATE_LIMIT_WAIT_MS = 15 * 60 * 1000;
 
 let watermark = toSeconds(args.since ? new Date(args.since) : new Date());
-const seen = new Set();
+const seen = new Map(); // event key -> event time, to resume without repeats
+for (const key of args.skip?.split(',').filter(Boolean) ?? []) seen.set(key, watermark);
 const statusBoards = new Set();
 const cache = new Map(); // kind -> { url, etag, body }
 
@@ -62,13 +81,28 @@ function toSeconds(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+class RateLimitError extends Error {
+  constructor(message, resetAt) {
+    super(message);
+    this.resetAt = resetAt;
+  }
+}
+
+function rateLimitResetAt(response) {
+  if (response.status !== 403 && response.status !== 429) return null;
+  const retryAfter = response.headers.get('retry-after');
+  if (retryAfter) return Date.now() + Number(retryAfter) * 1000;
+  if (response.headers.get('x-ratelimit-remaining') !== '0') return null;
+  return Number(response.headers.get('x-ratelimit-reset')) * 1000;
+}
+
 function isAtOrAfter(timestamp, reference) {
   return Boolean(timestamp) && Date.parse(timestamp) >= Date.parse(reference);
 }
 
 // GET with an ETag per kind of request, so an unchanged repo answers 304.
 async function getJson(kind, path) {
-  const url = `https://api.github.com${path}`;
+  const url = `${apiUrl}${path}`;
   const cached = cache.get(kind);
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -79,6 +113,8 @@ async function getJson(kind, path) {
 
   const response = await fetch(url, { headers });
   if (response.status === 304 && cached) return cached.body;
+  const resetAt = rateLimitResetAt(response);
+  if (resetAt !== null) throw new RateLimitError(`GET ${path}: rate limited until ${new Date(resetAt).toISOString()}`, resetAt);
   if (!response.ok) throw new Error(`GET ${path}: HTTP ${response.status} ${await response.text()}`);
 
   const body = await response.json();
@@ -112,44 +148,87 @@ async function poll() {
 
   const lines = [];
   let newest = watermark;
-  const remember = (key, line) => {
+  const remember = (key, time, line) => {
     if (seen.has(key)) return;
-    seen.add(key);
+    seen.set(key, time);
     if (line) lines.push(line);
   };
 
   for (const issue of issues) {
     if (issue.labels.some((label) => label.name === 'status-board')) statusBoards.add(issue.number);
     if (isAtOrAfter(issue.updated_at, newest)) newest = issue.updated_at;
-    if (isAtOrAfter(issue.created_at, watermark)) remember(`opened:${issue.number}`, describeNewIssue(issue));
+    if (isAtOrAfter(issue.created_at, watermark)) remember(`opened:${issue.number}`, issue.created_at, describeNewIssue(issue));
     if (issue.pull_request && isAtOrAfter(issue.closed_at, watermark)) {
       const verb = issue.pull_request.merged_at ? 'merged' : 'closed without merging';
-      remember(`closed:${issue.number}:${issue.closed_at}`, `PR #${issue.number} ${verb}`);
+      remember(`closed:${issue.number}:${issue.closed_at}`, issue.closed_at, `PR #${issue.number} ${verb}`);
     }
   }
 
   for (const comment of comments) {
     if (isAtOrAfter(comment.updated_at, newest)) newest = comment.updated_at;
-    if (isAtOrAfter(comment.created_at, watermark)) remember(`comment:${comment.id}`, describeComment(comment));
+    if (isAtOrAfter(comment.created_at, watermark)) remember(`comment:${comment.id}`, comment.created_at, describeComment(comment));
   }
 
   // `since` is inclusive, so items at the watermark come back next time; `seen` de-duplicates them.
   watermark = newest;
-  if (lines.length > 0) console.log(`[github] ${lines.join(' · ')}`);
+  if (lines.length === 0) return false;
+  console.log(`[github] ${lines.join(' · ')}`);
+  return true;
+}
+
+// Events at or after the watermark come back on the next `since` query, so the
+// next run must skip the ones already reported. Older ones never come back.
+function resumeLine() {
+  const skip = [...seen].filter(([, time]) => isAtOrAfter(time, watermark)).map(([key]) => key);
+  return `[resume] --since ${watermark}${skip.length > 0 ? ` --skip ${skip.join(',')}` : ''}`;
+}
+
+async function loadStatusBoards() {
+  const boards = await getJson('boards', `/repos/${repo}/issues?state=all&labels=status-board&per_page=10`);
+  for (const issue of boards) statusBoards.add(issue.number);
+}
+
+function giveUp(reason) {
+  console.error(`${new Date().toISOString()} giving up: ${reason}`);
+  process.exit(1);
 }
 
 async function main() {
-  const boards = await getJson('boards', `/repos/${repo}/issues?state=all&labels=status-board&per_page=10`);
-  for (const issue of boards) statusBoards.add(issue.number);
+  // Without --exit-on-event a startup failure exits at once, as it always has;
+  // with it, the first fetch gets the same retries as every poll.
+  let boardsLoaded = false;
+  if (!exitOnEvent) {
+    await loadStatusBoards();
+    boardsLoaded = true;
+  }
   console.error(`Watching ${repo} every ${intervalMs / 1000}s for activity since ${watermark}`);
 
   let delay = intervalMs;
+  let failedPolls = 0;
   for (;;) {
     try {
-      await poll();
+      if (!boardsLoaded) {
+        await loadStatusBoards();
+        boardsLoaded = true;
+      }
+      const reported = await poll();
+      if (reported && exitOnEvent) {
+        console.log(resumeLine());
+        return;
+      }
       delay = intervalMs;
+      failedPolls = 0;
     } catch (error) {
       if (args.once) throw error;
+      if (exitOnEvent && error instanceof RateLimitError) {
+        const wait = error.resetAt - Date.now();
+        if (wait > MAX_RATE_LIMIT_WAIT_MS) giveUp(error.message);
+        console.error(`${new Date().toISOString()} ${error.message}, waiting it out`);
+        await sleep(Math.max(wait, 0) + 5000);
+        continue;
+      }
+      failedPolls += 1;
+      if (exitOnEvent && failedPolls >= MAX_FAILED_POLLS) giveUp(`${failedPolls} polls in a row failed, last: ${error.message}`);
       delay = Math.min(delay * 2, 15 * 60 * 1000);
       console.error(`${new Date().toISOString()} poll failed, retrying in ${delay / 1000}s: ${error.message}`);
     }
