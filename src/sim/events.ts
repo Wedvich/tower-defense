@@ -9,4 +9,8 @@ import type { Entity } from './ecs/world.ts';
 export type GameEvent =
   | { type: 'pauseChanged'; paused: boolean; tick: number }
   | { type: 'speedChanged'; speed: number; tick: number }
-  | { type: 'enemyLeaked'; entity: Entity; tick: number };
+  | { type: 'enemyLeaked'; entity: Entity; tick: number }
+  /** `x, y`: where the enemy was when hit. */
+  | { type: 'enemyHit'; entity: Entity; x: number; y: number; damage: number; tick: number }
+  /** `x, y`: where the enemy died; it is gone by the time consumers see this. */
+  | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number };
