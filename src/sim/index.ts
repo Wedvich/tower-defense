@@ -7,8 +7,16 @@
 export type { Entity, World, WorldReader } from './ecs/world.ts';
 export { createWorld, serialize, step, type CreateWorldOptions } from './world.ts';
 export { setupGame } from './setup.ts';
-export { DT, GAME_SPEEDS, MAP_HEIGHT, MAP_WIDTH, TICK_RATE, type GameSpeed } from './config.ts';
-export { Position, PreviousPosition, Renderable } from './components.ts';
+export { DT, GAME_SPEEDS, MAP_HEIGHT, MAP_WIDTH, TICK_RATE, type GameSpeed, type Point } from './config.ts';
+export { Facing, Position, PreviousPosition, Renderable } from './components.ts';
 export { enqueueCommand, type Command } from './commands.ts';
 export type { GameEvent } from './events.ts';
-export { selectClock, selectEvents, selectHud, type Clock, type Hud } from './selectors.ts';
+export {
+  selectClock,
+  selectEvents,
+  selectHud,
+  selectPath,
+  type Clock,
+  type Hud,
+  type PathView,
+} from './selectors.ts';

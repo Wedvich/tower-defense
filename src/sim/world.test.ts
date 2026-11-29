@@ -84,7 +84,8 @@ describe('determinism', () => {
   function run(seed: number): string {
     const world = createWorld({ seed });
     setupGame(world);
-    for (let tick = 0; tick < 1000; tick++) {
+    // Long enough for enemies to spawn, walk the whole path and leak.
+    for (let tick = 0; tick < 2000; tick++) {
       if (tick === 100) enqueueCommand(world, { type: 'setSpeed', speed: 2 });
       if (tick === 300 || tick === 350) enqueueCommand(world, { type: 'togglePause' });
       // Draw from the RNG so its state is part of what must match.
@@ -94,7 +95,7 @@ describe('determinism', () => {
     return serialize(world);
   }
 
-  it('gives identical worlds for the same seed and commands after 1,000 ticks', () => {
+  it('gives identical worlds for the same seed and commands after 2,000 ticks', () => {
     expect(run(42)).toEqual(run(42));
   });
 

@@ -1,6 +1,6 @@
 import { type Object3D, Vector3 } from 'three';
-import { Position, PreviousPosition, Renderable, type Entity, type WorldReader } from '../sim/index.ts';
-import { toScene } from './coords.ts';
+import { Facing, Position, PreviousPosition, Renderable, type Entity, type WorldReader } from '../sim/index.ts';
+import { toScene, toSceneYaw } from './coords.ts';
 import { createModel } from './models/index.ts';
 
 interface Synced {
@@ -40,6 +40,8 @@ export class EntitySync {
       const x = previous.x + (position.x - previous.x) * alpha;
       const y = previous.y + (position.y - previous.y) * alpha;
       object.position.copy(toScene(x, y, 0, this.target));
+      const facing = world.get(entity, Facing);
+      if (facing !== undefined) object.rotation.y = toSceneYaw(facing.angle);
     }
     for (const [entity, { object }] of this.objects) {
       if (this.seen.has(entity)) continue;
