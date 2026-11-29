@@ -50,6 +50,12 @@ export class EntitySync {
     }
   }
 
+  /** Removes every object, e.g. when a new world replaces the old one. */
+  clear(): void {
+    for (const { object } of this.objects.values()) this.parent.remove(object);
+    this.objects.clear();
+  }
+
   private ensure(entity: Entity, assetId: string): Object3D {
     const existing = this.objects.get(entity);
     if (existing !== undefined && existing.assetId === assetId) return existing.object;
