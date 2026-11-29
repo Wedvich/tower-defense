@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import type { PositionData } from './components.ts';
-import { defineSingleton } from './ecs/world.ts';
+import { defineSingleton, type Entity } from './ecs/world.ts';
 import { PATH_WAYPOINTS, STARTING_LIVES, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
 import type { RngState } from './utils/random.ts';
@@ -31,3 +31,7 @@ export const Path = defineSingleton<PathData>('Path', () => ({ waypoints: PATH_W
 /** `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. */
 export type SpawnerData = { nextSpawnTick: number | null };
 export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null }));
+
+/** Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. */
+export type PendingHitsData = { list: { target: Entity; damage: number }[] };
+export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () => ({ list: [] }));

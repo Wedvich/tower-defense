@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Renderable, Speed } from '../components.ts';
 import { ENEMY_HEALTH, ENEMY_SPEED, SPAWN_INTERVAL_TICKS } from '../config.ts';
+import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { createWorld, step } from '../world.ts';
 import { stepN } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
   return [...world.query(Enemy)].length;
+}
+
+/** Alive, killed or leaked: the tower may already have removed some. */
+function spawnedCount(world: ReturnType<typeof createWorld>): number {
+  const { kills, leaks } = selectHud(world);
+  return enemyCount(world) + kills + leaks;
 }
 
 describe('Spawn', () => {
@@ -37,7 +44,7 @@ describe('Spawn', () => {
     step(world);
     expect(enemyCount(world)).toBe(2);
     stepN(world, SPAWN_INTERVAL_TICKS * 5);
-    expect(enemyCount(world)).toBe(7);
+    expect(spawnedCount(world)).toBe(7);
   });
 
   it('never spawns in a world without setupGame', () => {

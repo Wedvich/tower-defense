@@ -3,7 +3,7 @@ import { Enemy } from '../components.ts';
 import { LIVES_PER_LEAK, PATH_WAYPOINTS, SPAWN_INTERVAL_TICKS, STARTING_LIVES } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import { GameState } from '../singletons.ts';
+import { GameState, PendingHits } from '../singletons.ts';
 import { pathLength } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, stepN } from './testing.ts';
@@ -36,16 +36,26 @@ describe('Leak', () => {
     expect(selectHud(world)).toMatchObject({ lives: -2 * LIVES_PER_LEAK, leaks: 2 });
   });
 
-  it('in a real game, every spawned enemy walks the U and leaks', () => {
+  it('does not count an enemy that died this tick, even at the end of the path: it is a kill', () => {
+    const world = createWorld({ seed: 1 });
+    const enemy = addEnemy(world, LENGTH - 0.01, 1.5);
+    world.singleton(PendingHits).list.push({ target: enemy, damage: 10 });
+
+    step(world);
+
+    expect(world.exists(enemy)).toBe(false);
+    expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES, leaks: 0, kills: 1 });
+    expect(selectEvents(world).map(({ type }) => type)).toEqual(['enemyHit', 'enemyKilled']);
+  });
+
+  it('in a real game, every spawned enemy is counted once: killed, leaked or still on the path', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    stepN(world, 4000);
-    const { leaks, lives } = selectHud(world);
+    stepN(world, 10_000);
+    const { kills, leaks, lives } = selectHud(world);
     const alive = [...world.query(Enemy)].length;
-    // Every enemy spawned so far has either leaked or is still on the path.
-    expect(leaks + alive).toBe(Math.floor((4000 - 1) / SPAWN_INTERVAL_TICKS) + 1);
-    expect(leaks).toBeGreaterThan(STARTING_LIVES);
+    expect(kills + leaks + alive).toBe(Math.floor((10_000 - 1) / SPAWN_INTERVAL_TICKS) + 1);
+    expect(leaks).toBeGreaterThan(0);
     expect(lives).toBe(STARTING_LIVES - leaks * LIVES_PER_LEAK);
-    expect(lives).toBeLessThan(0);
   });
 });

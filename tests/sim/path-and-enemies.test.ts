@@ -16,6 +16,7 @@ import {
 
 // Defaults from issue #5: one spawn every 1.5 s, 1.5 tiles/s, 20 lives, 1 life per leak.
 // The U is 12.5 + 7 + 12.5 = 32 tiles long, so a walk takes 32 / 1.5 s = 1280 ticks.
+// Walking and leaking are tested without the tower (#7), which would kill the grunts first.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 const WALK_TICKS = 1280;
@@ -29,6 +30,15 @@ const WAYPOINTS = [
 function newGame(): World {
   const world = createWorld({ seed: SEED });
   setupGame(world);
+  return world;
+}
+
+/** A new game with the tower removed, so every grunt walks the whole U. */
+function newGameWithoutTower(): World {
+  const world = newGame();
+  const towers = [...world.query(Position, Renderable)].filter(([, , { assetId }]) => assetId === 'tower.basic');
+  expect(towers).toHaveLength(1);
+  for (const [tower] of towers) world.destroy(tower);
   return world;
 }
 
@@ -76,14 +86,17 @@ describe('path and enemies (#5)', () => {
     if (first === undefined) throw new Error('no grunt after tick 1');
     expect(world.get(first, Position)).toEqual({ x: 0, y: 2.5 });
 
+    // The tower kills some along the way, so count every grunt spawned: alive, killed or leaked.
     for (let tick = 2; tick <= 1 + SPAWN_INTERVAL * 10; tick++) {
       step(world);
-      expect(grunts(world)).toHaveLength(1 + Math.floor((tick - 1) / SPAWN_INTERVAL));
+      const { kills, leaks } = selectHud(world);
+      expect(grunts(world).length + kills + leaks).toBe(1 + Math.floor((tick - 1) / SPAWN_INTERVAL));
     }
+    expect(selectHud(world).kills).toBeGreaterThan(0);
   });
 
   it('walks a grunt along the U at 1.5 tiles/s, through both corners exactly, facing its segment', () => {
-    const world = newGame();
+    const world = newGameWithoutTower();
     step(world);
     const [grunt] = grunts(world);
     if (grunt === undefined) throw new Error('no grunt after tick 1');
@@ -110,7 +123,7 @@ describe('path and enemies (#5)', () => {
   });
 
   it('removes a grunt that reaches the west exit, costing one life and counting one leak, once', () => {
-    const world = newGame();
+    const world = newGameWithoutTower();
     step(world);
     const [grunt] = grunts(world);
     if (grunt === undefined) throw new Error('no grunt after tick 1');
@@ -135,8 +148,8 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1 });
   });
 
-  it('keeps leaking one grunt every 1.5 s, forever, with lives going below zero', () => {
-    const world = newGame();
+  it('without the tower, keeps leaking one grunt every 1.5 s, forever, with lives going below zero', () => {
+    const world = newGameWithoutTower();
     let events = 0;
     for (let i = 0; i < 6_000; i++) {
       step(world);

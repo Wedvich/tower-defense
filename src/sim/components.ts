@@ -1,4 +1,4 @@
-import { defineComponent } from './ecs/world.ts';
+import { defineComponent, type Entity } from './ecs/world.ts';
 
 /** Ground position in tiles. +x east, +y south. */
 export type PositionData = { x: number; y: number };
@@ -28,3 +28,20 @@ export const PathProgress = defineComponent<PathProgressData>('PathProgress');
 /** Movement speed in tiles per second. */
 export type SpeedData = { tilesPerSecond: number };
 export const Speed = defineComponent<SpeedData>('Speed');
+
+/** A tower's stats and firing state. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again. */
+export type TowerData = {
+  range: number;
+  damage: number;
+  fireIntervalTicks: number;
+  nextFireTick: number;
+  target: Entity | null;
+};
+export const Tower = defineComponent<TowerData>('Tower');
+
+/**
+ * A homing projectile. `lastX`/`lastY` is where the target was last seen, so the projectile
+ * can finish its flight there (and do nothing) once the target is gone.
+ */
+export type ProjectileData = { target: Entity; damage: number; tilesPerSecond: number; lastX: number; lastY: number };
+export const Projectile = defineComponent<ProjectileData>('Projectile');
