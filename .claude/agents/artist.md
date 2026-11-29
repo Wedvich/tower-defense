@@ -52,3 +52,4 @@ If a task needs something outside this (painted textures, sculpted characters), 
 - Asset registered under the id from the task; follows the conventions above.
 - Reads clearly at gameplay zoom from the isometric camera.
 - `pnpm check` passes; the PR touches only files you own.
+- CI is green on your last push: wait for it as in `docs/WORKFLOW.md` ("Waiting for CI"). Your PR isn't done until it is.

@@ -39,3 +39,4 @@ You don't touch `src/sim/`, `src/render/`, `src/main.ts`, `assets/` or `tests/`.
 - Acceptance criteria met; anything visual described in the PR with how to see it.
 - No direct component access, no Three.js, no render imports.
 - `pnpm check` passes; the PR touches only `src/ui/`.
+- CI is green on your last push: wait for it as in `docs/WORKFLOW.md` ("Waiting for CI"). Your PR isn't done until it is.

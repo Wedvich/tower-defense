@@ -40,3 +40,4 @@ You don't touch `src/ui/`, `src/render/models/`, `src/render/effects/`, `assets/
 - Every acceptance criterion is met and demonstrated by a test, or (for visual criteria) described in the PR with how to see it.
 - `pnpm check` passes; no new lint suppressions or tsconfig changes.
 - The PR touches only files you own.
+- CI is green on your last push: wait for it as in `docs/WORKFLOW.md` ("Waiting for CI"). Your PR isn't done until it is.

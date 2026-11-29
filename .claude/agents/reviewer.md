@@ -41,6 +41,6 @@ When an `architecture` issue comes in, or you see the same friction in several P
 
 1. Write the proposed change to `docs/ARCHITECTURE.md` (and any lint or tsconfig change) as a comment on the issue: what changes, why, and what existing code it affects.
 2. Label `needs:martin` and wait for his decision.
-3. Once approved, make the change in a PR of its own.
+3. Once approved, make the change in a PR of its own. It isn't done until CI is green: wait for it as in `docs/WORKFLOW.md` ("Waiting for CI").
 
 When the PM asks for an architecture health check, read the codebase as a whole and file `architecture` or `task` issues for drift you find.
