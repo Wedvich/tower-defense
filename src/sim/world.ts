@@ -1,0 +1,34 @@
+import { World } from './ecs/world.ts';
+import { Commands, Events, Rng, Time } from './singletons.ts';
+import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from './systems/order.ts';
+import { createRngState } from './utils/random.ts';
+
+export interface CreateWorldOptions {
+  /** Integer RNG seed; taken modulo 2^32. */
+  readonly seed: number;
+}
+
+/** An empty world with its core singletons. Add content with `setupGame` or, in tests, the immediate API. */
+export function createWorld({ seed }: CreateWorldOptions): World {
+  const world = new World();
+  Object.assign(world.singleton(Rng), createRngState(seed));
+  world.singleton(Time);
+  world.singleton(Commands);
+  world.singleton(Events);
+  return world;
+}
+
+/**
+ * Runs one step: ALWAYS_SYSTEMS, then GAMEPLAY_SYSTEMS unless paused, then the
+ * deferred changes. A paused step applies commands but does not advance the tick.
+ */
+export function step(world: World): void {
+  world.runSystems(ALWAYS_SYSTEMS);
+  if (!world.singleton(Time).paused) world.runSystems(GAMEPLAY_SYSTEMS);
+  world.applyDeferred();
+}
+
+/** The whole world as JSON, with keys and entities in a stable order. */
+export function serialize(world: World): string {
+  return JSON.stringify(world);
+}

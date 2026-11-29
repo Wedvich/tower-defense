@@ -47,3 +47,50 @@ body {
 .ui-interactive {
   pointer-events: auto;
 }
+
+.hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-bg);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-tick {
+  min-width: 9ch;
+}
+
+.hud-speeds {
+  display: flex;
+  gap: 4px;
+}
+
+.hud button {
+  font: inherit;
+  color: var(--ui-fg);
+  background: transparent;
+  border: 1px solid rgb(242 239 232 / 0.3);
+  border-radius: calc(var(--ui-radius) / 2);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.hud button:hover {
+  border-color: var(--ui-fg);
+}
+
+.hud button:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.hud button[aria-pressed='true'] {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: #101218;
+}
