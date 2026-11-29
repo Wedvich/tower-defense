@@ -96,7 +96,7 @@ The PM wakes up when Martin talks to it, or when `scripts/watch-github.mjs` repo
 - new, merged or closed PRs
 - comments from Martin or any role except the PM
 
-It ignores the PM's own activity (comments signed `**[PM]**`, the issues it creates, comments on the status board) as well as label changes, edits and pushes. Run it by hand with `pnpm watch:github` to see what it reports; `--since <ISO time> --once` replays recent activity.
+It ignores the PM's own activity (comments signed `**[PM]**`, the issues it creates, comments on the status board) as well as label changes, edits and pushes. Run it by hand with `pnpm watch:github` to see what it reports; `pnpm watch:github --since <ISO time> --once` replays recent activity.
 
 ## The status board
 
