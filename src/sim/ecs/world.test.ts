@@ -104,6 +104,29 @@ describe('World', () => {
     expect(() => world.add(entity, Impostor, { x: 0, y: 0 })).toThrow(/named 'A'/);
   });
 
+  it('rejects reading or removing through a second definition with the same name', () => {
+    const world = new World();
+    const entity = world.create();
+    world.add(entity, A, { x: 1, y: 2 });
+    const Impostor = defineComponent<{ label: string }>('A');
+    expect(() => world.get(entity, Impostor)).toThrow(/named 'A'/);
+    expect(() => world.has(entity, Impostor)).toThrow(/named 'A'/);
+    expect(() => world.query(Impostor)).toThrow(/named 'A'/);
+    expect(() => world.query(B, Impostor)).toThrow(/named 'A'/);
+    expect(() => world.remove(entity, Impostor)).toThrow(/named 'A'/);
+    expect(() => world.deferred.remove(entity, Impostor)).toThrow(/named 'A'/);
+    expect(world.get(entity, A)).toEqual({ x: 1, y: 2 });
+  });
+
+  it('binds a name on first read, so a later write through another definition throws', () => {
+    const world = new World();
+    const entity = world.create();
+    const First = defineComponent<Vec>('Fresh');
+    const Second = defineComponent<Vec>('Fresh');
+    expect(world.get(entity, First)).toBeUndefined();
+    expect(() => world.add(entity, Second, { x: 0, y: 0 })).toThrow(/named 'Fresh'/);
+  });
+
   describe('deferred changes', () => {
     it('are invisible to every system in the tick and applied after the last one', () => {
       const world = new World();

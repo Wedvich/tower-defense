@@ -76,9 +76,10 @@ export interface Deferred {
 }
 
 /**
- * Storage is one Map per component, keyed by definition name. Names are bound
- * to one definition per world, and only `add` (typed by the definition) writes
- * a store, so a store's values always have the definition's type. The public
+ * Storage is one Map per component, keyed by definition name. Every read and
+ * write binds the name to one definition per world, and only `add` (typed by
+ * the definition) writes a store, so a store's values always have the type of
+ * every definition that can reach it. The public
  * overloads of get/query/singleton carry that type; the implementations work
  * on JsonObject because TypeScript cannot express a map keyed by type.
  */
@@ -111,6 +112,7 @@ export class World implements WorldReader {
       this.pending.push({ op: 'add', entity, def, data });
     },
     remove: (entity, def) => {
+      this.bind(def);
       this.pending.push({ op: 'remove', entity, def });
     },
   };
@@ -148,27 +150,23 @@ export class World implements WorldReader {
   }
 
   has(entity: Entity, def: AnyComponentDef): boolean {
-    return this.stores.get(def.name)?.has(entity) ?? false;
+    return this.store(def)?.has(entity) ?? false;
   }
 
   get<T extends JsonObject>(entity: Entity, def: ComponentDef<T>): T | undefined;
   get(entity: Entity, def: AnyComponentDef): JsonObject | undefined {
-    return this.stores.get(def.name)?.get(entity);
+    return this.store(def)?.get(entity);
   }
 
-  /** Iterates `[entity, ...components]` for entities with every component, in ascending entity order. */
+  /**
+   * Iterates `[entity, ...components]` for entities with every component, in ascending entity order.
+   * With no definitions it yields nothing, not every entity.
+   */
   query<const Ds extends readonly AnyComponentDef[]>(...defs: Ds): Iterable<QueryRow<Ds>>;
-  *query(...defs: readonly AnyComponentDef[]): Iterable<[Entity, ...JsonObject[]]> {
-    for (const entity of this.matching(defs)) {
-      const row: JsonObject[] = [];
-      for (const def of defs) {
-        // Only reachable through the immediate API mid-iteration (tests); skip rather than yield undefined.
-        const data = this.stores.get(def.name)?.get(entity);
-        if (data === undefined) break;
-        row.push(data);
-      }
-      if (row.length === defs.length) yield [entity, ...row];
-    }
+  query(...defs: readonly AnyComponentDef[]): Iterable<[Entity, ...JsonObject[]]> {
+    // Bind eagerly so a name collision throws at the call, not on first iteration.
+    for (const def of defs) this.bind(def);
+    return this.rows(defs);
   }
 
   /** The singleton's data, created from its `init` on first access. */
@@ -238,6 +236,19 @@ export class World implements WorldReader {
     };
   }
 
+  private *rows(defs: readonly AnyComponentDef[]): Iterable<[Entity, ...JsonObject[]]> {
+    for (const entity of this.matching(defs)) {
+      const row: JsonObject[] = [];
+      for (const def of defs) {
+        // Only reachable through the immediate API mid-iteration (tests); skip rather than yield undefined.
+        const data = this.store(def)?.get(entity);
+        if (data === undefined) break;
+        row.push(data);
+      }
+      if (row.length === defs.length) yield [entity, ...row];
+    }
+  }
+
   private matching(defs: readonly AnyComponentDef[]): readonly Entity[] {
     const key = defs.map((def) => def.name).join('|');
     const cached = this.queryCache.get(key);
@@ -245,7 +256,7 @@ export class World implements WorldReader {
 
     const stores: Map<Entity, JsonObject>[] = [];
     for (const def of defs) {
-      const store = this.stores.get(def.name);
+      const store = this.store(def);
       if (store === undefined) return this.cache(key, []);
       stores.push(store);
     }
@@ -261,8 +272,7 @@ export class World implements WorldReader {
   }
 
   private addNow(entity: Entity, def: AnyComponentDef, data: JsonObject): void {
-    this.bind(def);
-    let store = this.stores.get(def.name);
+    let store = this.store(def);
     if (store === undefined) {
       store = new Map();
       this.stores.set(def.name, store);
@@ -272,13 +282,19 @@ export class World implements WorldReader {
   }
 
   private removeNow(entity: Entity, def: AnyComponentDef): void {
-    if (this.stores.get(def.name)?.delete(entity)) this.queryCache.clear();
+    if (this.store(def)?.delete(entity)) this.queryCache.clear();
   }
 
   private destroyNow(entity: Entity): void {
     if (!this.alive.delete(entity)) return;
     for (const store of this.stores.values()) store.delete(entity);
     this.queryCache.clear();
+  }
+
+  /** Every store access goes through here, so a same-named second definition can never read or write another's store. */
+  private store(def: AnyComponentDef): Map<Entity, JsonObject> | undefined {
+    this.bind(def);
+    return this.stores.get(def.name);
   }
 
   /** Binds a name to one definition, so two definitions can never share a store. */

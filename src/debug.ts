@@ -10,7 +10,10 @@ export interface DebugApi {
   step(n?: number): void;
   /** Pauses immediately (no-op if already paused). */
   pause(): void;
-  /** Resumes immediately (no-op if not paused). */
+  /**
+   * Resumes now and runs one tick (no-op if not paused). Events from ticks run by this hook
+   * (here, `step` and `pause`) never reach the driver's FrameResult.
+   */
   resume(): void;
   /** Queues a speed change; applied on the next tick. */
   setSpeed(speed: number): void;
