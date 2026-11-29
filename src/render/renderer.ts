@@ -14,11 +14,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { MAP_HEIGHT, MAP_WIDTH, selectPath, type WorldReader } from '../sim/index.ts';
+import { MAP_HEIGHT, MAP_WIDTH, type WorldReader } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
 import { toScene } from './coords.ts';
-import { createPathTiles } from './path.ts';
-import { EntitySync } from './sync.ts';
+import { WorldView, type RenderFrame } from './worldView.ts';
 
 const BACKGROUND = 0x101218;
 const GROUND_COLOR = 0x5d7a46;
@@ -28,8 +27,11 @@ const GRID_LIFT = 0.002;
 
 export interface Renderer {
   readonly canvas: HTMLCanvasElement;
-  /** Draws the world once; `alpha` interpolates between the last two ticks. */
-  render(world: WorldReader, alpha: number): void;
+  /**
+   * Draws the world once and passes the frame's events to effects. A different world than
+   * last time (restart) first drops everything that belonged to the old one.
+   */
+  render(world: WorldReader, frame: RenderFrame): void;
   dispose(): void;
 }
 
@@ -47,9 +49,7 @@ export function createRenderer(container: HTMLElement): Renderer {
   addLights(scene);
 
   const iso = createIsoCamera(MAP_WIDTH, MAP_HEIGHT);
-  const sync = new EntitySync(scene);
-  // Built from the first world rendered; the path is fixed for a game, and restart is out of scope for the MVP.
-  let pathBuilt = false;
+  const view = new WorldView(scene);
 
   const resize = (): void => {
     const { clientWidth: width, clientHeight: height } = container;
@@ -62,12 +62,8 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   return {
     canvas: renderer.domElement,
-    render(world, alpha) {
-      if (!pathBuilt) {
-        scene.add(createPathTiles(selectPath(world).tiles));
-        pathBuilt = true;
-      }
-      sync.update(world, alpha);
+    render(world, frame) {
+      view.update(world, frame);
       renderer.render(scene, iso.camera);
     },
     dispose() {
