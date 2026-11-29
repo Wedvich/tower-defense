@@ -7,11 +7,14 @@
  * between calls; the renderer does not dispose them.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { createGrunt } from './grunt.ts';
+import { createPathTile } from './path.ts';
 
 export type ModelFactory = () => Object3D;
 
 const registry = new Map<string, ModelFactory>([
-  // Register models here, e.g. ['tower.basic', createBasicTower].
+  ['enemy.grunt', createGrunt],
+  ['terrain.path', createPathTile],
 ]);
 
 const placeholderGeometry = new BoxGeometry(0.6, 0.6, 0.6).translate(0, 0.3, 0);

@@ -1,4 +1,4 @@
-import { Mesh, MeshStandardMaterial } from 'three';
+import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModel } from './index.ts';
 
@@ -23,5 +23,74 @@ describe('createModel', () => {
       expect.stringContaining('test.unknown'),
       expect.stringContaining('test.other'),
     ]);
+  });
+});
+
+describe('registered models', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function meshes(model: Object3D): Mesh[] {
+    const found: Mesh[] = [];
+    model.traverse((child) => {
+      if (child instanceof Mesh) found.push(child);
+    });
+    return found;
+  }
+
+  function isPlaceholder(model: Object3D): boolean {
+    return meshes(model).some((mesh) => mesh.material instanceof MeshStandardMaterial && mesh.material.color.getHex() === 0xff00ff);
+  }
+
+  it('builds enemy.grunt as a 0.5–0.7 tile wide, shadow-casting model standing on the origin', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const grunt = createModel('enemy.grunt');
+    const box = new Box3().setFromObject(grunt);
+    const size = box.getSize(new Vector3());
+    const centre = box.getCenter(new Vector3());
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(isPlaceholder(grunt)).toBe(false);
+    expect(box.min.y).toBeCloseTo(0, 5);
+    expect(size.x).toBeGreaterThanOrEqual(0.5);
+    expect(size.x).toBeLessThanOrEqual(0.7);
+    expect(size.z).toBeGreaterThanOrEqual(0.5);
+    expect(size.z).toBeLessThanOrEqual(0.7);
+    expect(Math.abs(centre.x)).toBeLessThan(0.1);
+    expect(centre.z).toBeCloseTo(0, 5);
+    expect(meshes(grunt).every((mesh) => mesh.castShadow)).toBe(true);
+  });
+
+  it('has a front: enemy.grunt extends further toward +x than -x', () => {
+    const box = new Box3().setFromObject(createModel('enemy.grunt'));
+    expect(box.max.x).toBeGreaterThan(-box.min.x);
+  });
+
+  it('builds terrain.path as a flat 1×1 tile just above the ground that receives shadows', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tile = createModel('terrain.path');
+    const box = new Box3().setFromObject(tile);
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(isPlaceholder(tile)).toBe(false);
+    expect(box.min.x).toBeCloseTo(-0.5, 5);
+    expect(box.max.x).toBeCloseTo(0.5, 5);
+    expect(box.min.z).toBeCloseTo(-0.5, 5);
+    expect(box.max.z).toBeCloseTo(0.5, 5);
+    expect(box.min.y).toBeGreaterThan(0);
+    expect(box.max.y).toBeLessThanOrEqual(0.02);
+    expect(meshes(tile).every((mesh) => mesh.receiveShadow)).toBe(true);
+  });
+
+  it('shares geometry and materials between instances', () => {
+    for (const id of ['enemy.grunt', 'terrain.path']) {
+      const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
+      expect(a).toHaveLength(b.length);
+      a.forEach((mesh, i) => {
+        expect(mesh.geometry).toBe(b[i]?.geometry);
+        expect(mesh.material).toBe(b[i]?.material);
+      });
+    }
   });
 });
