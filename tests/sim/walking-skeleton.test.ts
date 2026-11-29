@@ -31,14 +31,20 @@ function positions(world: World): { x: number; y: number }[] {
   return [...world.query(Position, Renderable)].map(([, { x, y }]) => ({ x, y }));
 }
 
+function renderables(world: World): { assetId: string; x: number; y: number }[] {
+  return [...world.query(Position, Renderable)].map(([, { x, y }, { assetId }]) => ({ assetId, x, y }));
+}
+
 describe('walking skeleton', () => {
-  it('starts a new game with an empty map at tick 0, running at ×1, then spawns an enemy.grunt', () => {
+  it('starts a new game with only the tower at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
     expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0 });
-    expect(positions(world)).toEqual([]);
+    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6 }]);
     step(world);
-    const [[, , renderable] = []] = [...world.query(Position, Renderable)];
-    expect(renderable).toEqual({ assetId: 'enemy.grunt' });
+    expect(renderables(world)).toEqual([
+      { assetId: 'tower.basic', x: 6.5, y: 6 },
+      { assetId: 'enemy.grunt', x: 0, y: 2.5 },
+    ]);
   });
 
   it('keeps every enemy inside the map over a 10,000-tick run', () => {
