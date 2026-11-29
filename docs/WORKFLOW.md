@@ -13,7 +13,7 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | QA | `.claude/agents/qa.md` | `tests/` | No, one session per PR or issue |
 | Reviewer | `.claude/agents/reviewer.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json` | No, one session per PR |
 
-Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs.
+Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
 All agents act through Martin's GitHub account, so **every comment starts with the role in brackets**, for example `**[QA]** All acceptance criteria pass.` That keeps threads readable.
 
@@ -46,9 +46,9 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
 6. **The reviewer and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
-8. **Both approved:** Martin merges. Merging closes the task. The PM ticks it off in the epic and dispatches whatever it unblocked.
+8. **Both approved and CI green:** the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The PM ticks it off in the epic and dispatches whatever it unblocked.
 
-Later, once the team has earned it, Martin may let the PM merge PRs that have both approvals.
+The PM merges only with `reviewer:approved`, `qa:passed` and green CI, and never a PR without both labels or one Martin has kept for himself. Martin can still merge anything.
 
 ## Task anatomy
 
