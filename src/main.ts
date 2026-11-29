@@ -4,9 +4,9 @@
  */
 import './ui/styles.css';
 import { installDebugApi } from './debug.ts';
-import { createFixedStepDriver } from './driver.ts';
 import { createRenderer } from './render/index.ts';
-import { createWorld, enqueueCommand, selectHud, setupGame } from './sim/index.ts';
+import { createGameSession } from './session.ts';
+import { enqueueCommand, selectHud } from './sim/index.ts';
 import { createHud } from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
@@ -17,26 +17,29 @@ if (!gameRoot || !uiRoot) {
 }
 
 const params = new URLSearchParams(window.location.search);
-const seed = parseSeed(params.get('seed')) ?? Math.floor(Math.random() * 2 ** 32);
-console.info(`Seed ${seed} (replay with ?seed=${seed})`);
+const fixedSeed = parseSeed(params.get('seed'));
 
-const world = createWorld({ seed });
-setupGame(world);
+// Renderer, HUD and debug hook all read `session.world` on every use, so restart rebinds them.
+const session = createGameSession({
+  chooseSeed() {
+    const seed = fixedSeed ?? Math.floor(Math.random() * 2 ** 32);
+    console.info(`Seed ${seed} (replay with ?seed=${seed})`);
+    return seed;
+  },
+});
 
 const renderer = createRenderer(gameRoot);
-const hud = createHud(uiRoot, (command) => enqueueCommand(world, command));
-const driver = createFixedStepDriver(world);
+const hud = createHud(uiRoot, (command) => enqueueCommand(session.world, command));
 
-if (params.get('debug') === '1') installDebugApi(world);
+if (params.get('debug') === '1') installDebugApi(session);
 
 let last: number | undefined;
 function frame(now: number): void {
   const realSeconds = last === undefined ? 0 : (now - last) / 1000;
   last = now;
-  // Events go to UI and render once they have consumers (sounds, effects, floating numbers).
-  const { alpha } = driver.frame(realSeconds);
-  renderer.render(world, alpha);
-  hud.update(selectHud(world));
+  const { alpha, events } = session.frame(realSeconds);
+  renderer.render(session.world, { alpha, events, realSeconds });
+  hud.update(selectHud(session.world));
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -6,3 +6,4 @@
  * See docs/ARCHITECTURE.md, "Rendering".
  */
 export { createRenderer, type Renderer } from './renderer.ts';
+export type { RenderFrame } from './worldView.ts';
