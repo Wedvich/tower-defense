@@ -1,0 +1,36 @@
+/**
+ * Model registry: asset id -> factory for a fresh Object3D.
+ * Owner: artist. Conventions in docs/ARCHITECTURE.md, "Assets": 1 unit = 1 tile,
+ * origin at the centre of the footprint on the ground, facing +x.
+ *
+ * Factories are called once per entity, so share geometries and materials
+ * between calls; the renderer does not dispose them.
+ */
+import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+
+export type ModelFactory = () => Object3D;
+
+const registry = new Map<string, ModelFactory>([
+  // Register models here, e.g. ['tower.basic', createBasicTower].
+]);
+
+const placeholderGeometry = new BoxGeometry(0.6, 0.6, 0.6).translate(0, 0.3, 0);
+const placeholderMaterial = new MeshStandardMaterial({ color: 0xff00ff });
+const warned = new Set<string>();
+
+function createPlaceholder(): Object3D {
+  const mesh = new Mesh(placeholderGeometry, placeholderMaterial);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/** A new instance of the model for `assetId`, or a magenta cube (with one warning per id) if none is registered. */
+export function createModel(assetId: string): Object3D {
+  const factory = registry.get(assetId);
+  if (factory !== undefined) return factory();
+  if (!warned.has(assetId)) {
+    warned.add(assetId);
+    console.warn(`No model registered for asset '${assetId}'; rendering a placeholder`);
+  }
+  return createPlaceholder();
+}

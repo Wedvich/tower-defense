@@ -5,4 +5,4 @@
  * enqueueing commands. Owner: UI dev. See docs/ARCHITECTURE.md, "Commands,
  * events and selectors".
  */
-export {};
+export { createHud, type HudView } from './hud.ts';
