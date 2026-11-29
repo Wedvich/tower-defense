@@ -81,7 +81,7 @@ export default defineConfig([
 
   // Tests and tool configs run in Node.
   {
-    files: ['tests/**/*.ts', '*.config.ts', '*.config.js', 'scripts/**/*.js'],
+    files: ['tests/**/*.ts', '*.config.ts', '*.config.js', 'scripts/**/*.js', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
     },
