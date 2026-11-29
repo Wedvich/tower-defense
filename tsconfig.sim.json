@@ -1,0 +1,13 @@
+{
+  // The simulation is compiled on its own with no DOM and no Node types,
+  // so `window`, `document`, `setTimeout`, `process` etc. are type errors here.
+  // See docs/ARCHITECTURE.md, "Layers".
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.sim.tsbuildinfo",
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/sim"],
+  "exclude": ["src/sim/**/*.test.ts"]
+}

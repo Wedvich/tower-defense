@@ -1,0 +1,103 @@
+# Workflow
+
+How Martin and the agent team work together. GitHub issues and pull requests are the only coordination channel: if it isn't in an issue, a PR or this repo, the other agents can't see it.
+
+## The team
+
+| Role | Role file | Owns | Long-lived? |
+|---|---|---|---|
+| PM | `.claude/agents/pm.md` | Issues, labels, the status board, dispatching work | Yes, but restartable at any time |
+| Gameplay dev | `.claude/agents/gameplay-dev.md` | `src/sim/`, `src/render/` (except `models/`, `effects/`), `src/main.ts` | No, one session per issue |
+| UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
+| Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
+| QA | `.claude/agents/qa.md` | `tests/` | No, one session per PR or issue |
+| Reviewer | `.claude/agents/reviewer.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json` | No, one session per PR |
+
+Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs.
+
+All agents act through Martin's GitHub account, so **every comment starts with the role in brackets**, for example `**[QA]** All acceptance criteria pass.` That keeps threads readable.
+
+## Labels
+
+| Label | Meaning |
+|---|---|
+| `inbox` | New input from Martin. The PM triages it. |
+| `epic` | A triaged request that has been broken into tasks. |
+| `task` | One unit of work: one role, one branch, one PR. |
+| `bug` | Something is broken. The PM triages it like `inbox`. |
+| `architecture` | A proposal to change `docs/ARCHITECTURE.md` or the enforced rules. |
+| `status-board` | The pinned issue where the PM keeps the project status. |
+| `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:reviewer` | Which role does the task. |
+| `status:ready` | Dependencies done; can be picked up. Only the PM sets this. |
+| `status:in-progress` | A worker is on it. |
+| `status:review` | A PR is open and waiting for review and QA. |
+| `status:blocked` | Waiting on something; the issue says what. |
+| `needs:martin` | Waiting for a decision from Martin. |
+| `reviewer:approved`, `qa:passed`, `changes-requested` | Review outcomes on PRs. |
+
+GitHub won't let an account approve its own PR, and every agent shares Martin's account. So review outcomes are labels plus a comment, not GitHub reviews.
+
+## Issue lifecycle
+
+1. **Martin files** an issue with the `inbox` template: what he wants, in his own words.
+2. **The PM triages** it: asks clarifying questions on the issue if needed (label `needs:martin`), then breaks it into `task` issues and relabels the original as `epic`. The epic gets a task list linking its tasks.
+3. **Each task** gets one `role:*` label and either `status:ready` or `status:blocked` (with "Depends on #N").
+4. **The PM dispatches** ready tasks (see "Starting agents"). The worker sets `status:in-progress` when it starts.
+5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
+6. **The reviewer and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
+7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
+8. **Both approved:** Martin merges. Merging closes the task. The PM ticks it off in the epic and dispatches whatever it unblocked.
+
+Later, once the team has earned it, Martin may let the PM merge PRs that have both approvals.
+
+## Task anatomy
+
+The PM writes tasks with the `task` template structure:
+
+- **Parent:** the epic, `#N`
+- **Goal:** one or two sentences on what and why
+- **Acceptance criteria:** a checklist QA can verify, each item observable (a test, a screenshot, a selector value)
+- **Out of scope:** what not to do, so the worker doesn't wander
+- **Depends on:** `#N`, or "none"
+- **Notes:** asset ids, commands, events or components involved, anything the worker needs
+
+Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories, and are vertical: each one leaves the game working.
+
+## Branches, commits and PRs
+
+- Branch: `<issue>-<slug>` from `origin/main`, for example `14-enemy-spawning`.
+- Commits: imperative mood, issue reference: `Add PathMovement system (#14)`.
+- PR title: same style as commits. Body follows the PR template: `Closes #N`, what changed, how it was tested, and how to see it (`pnpm dev`, then `?debug=1&seed=1`).
+- `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
+- Nobody pushes to `main`. Nobody merges their own PR.
+
+## Starting agents
+
+Every worker runs in its own git worktree, so parallel workers never share a checkout:
+
+```sh
+git fetch origin
+git worktree add ../tower-defense-14 -b 14-enemy-spawning origin/main
+cd ../tower-defense-14 && pnpm install
+claude --agent gameplay-dev "Work on issue #14"
+```
+
+For review and QA, check out the PR branch instead (`gh pr checkout <n>` inside a fresh worktree) and start `reviewer` or `qa` with "Review PR #<n>".
+
+How these commands get run is the runtime, and it can change without changing anything else in this document:
+
+- **Manual:** the PM posts the dispatch list on the status board; Martin runs the commands.
+- **Séance:** the PM queues each dispatch line as a Séance task on one of Martin's machines.
+- **Background sessions:** `claude --bg --agent <role> "..."` from the PM's machine.
+
+The PM wakes up when Martin talks to it, or when a watcher (a schedule or a poll of `gh issue list --label inbox`) prompts it to run its cycle.
+
+## The status board
+
+A single pinned issue labelled `status-board`, maintained only by the PM. It holds: the current milestone and its progress, what's in progress (by role), what's ready, what's blocked and on what, open questions for Martin, and the latest dispatch list. The PM rebuilds it from issues and PRs, so it is never the only copy of anything.
+
+## Escalation
+
+- A worker that hits ambiguity comments on its issue, sets `status:blocked` and stops. It does not guess.
+- The PM answers what it can from the docs and the epic, and labels `needs:martin` for anything that is a product or design decision.
+- Architecture questions go to an `architecture` issue for the reviewer and Martin.
