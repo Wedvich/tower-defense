@@ -1,7 +1,7 @@
-import { spawnDemo } from './demo.ts';
 import type { World } from './ecs/world.ts';
+import { Spawner, Time } from './singletons.ts';
 
-/** Adds the starting content of a new game to an empty world. */
+/** Adds the starting content of a new game to an empty world: enemies spawn from the next gameplay tick on. */
 export function setupGame(world: World): void {
-  spawnDemo(world);
+  world.singleton(Spawner).nextSpawnTick = world.singleton(Time).tick + 1;
 }

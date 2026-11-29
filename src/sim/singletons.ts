@@ -1,6 +1,7 @@
 import type { Command } from './commands.ts';
+import type { PositionData } from './components.ts';
 import { defineSingleton } from './ecs/world.ts';
-import type { GameSpeed } from './config.ts';
+import { PATH_WAYPOINTS, STARTING_LIVES, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
 import type { RngState } from './utils/random.ts';
 
@@ -15,3 +16,18 @@ export const Commands = defineSingleton<CommandsData>('Commands', () => ({ queue
 
 export type EventsData = { list: GameEvent[] };
 export const Events = defineSingleton<EventsData>('Events', () => ({ list: [] }));
+
+export type GameStateData = { lives: number; kills: number; leaks: number };
+export const GameState = defineSingleton<GameStateData>('GameState', () => ({
+  lives: STARTING_LIVES,
+  kills: 0,
+  leaks: 0,
+}));
+
+/** The enemy path, in walking order. Query it with the functions in utils/path.ts. */
+export type PathData = { waypoints: PositionData[] };
+export const Path = defineSingleton<PathData>('Path', () => ({ waypoints: PATH_WAYPOINTS.map(({ x, y }) => ({ x, y })) }));
+
+/** `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. */
+export type SpawnerData = { nextSpawnTick: number | null };
+export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null }));
