@@ -90,7 +90,13 @@ How these commands get run is the runtime, and it can change without changing an
 - **Séance:** the PM queues each dispatch line as a Séance task on one of Martin's machines.
 - **Background sessions:** `claude --bg --agent <role> "..."` from the PM's machine.
 
-The PM wakes up when Martin talks to it, or when a watcher (a schedule or a poll of `gh issue list --label inbox`) prompts it to run its cycle.
+The PM wakes up when Martin talks to it, or when `scripts/watch-github.mjs` reports activity. The PM starts that script itself with Claude Code's Monitor tool. It polls the GitHub REST API with conditional requests, so a quiet repo costs nothing, and the PM's session stays idle (no tokens) until the script prints a line. It reports:
+
+- new `inbox`, `bug` or unlabelled issues
+- new, merged or closed PRs
+- comments from Martin or any role except the PM
+
+It ignores the PM's own activity (comments signed `**[PM]**`, the issues it creates, comments on the status board) as well as label changes, edits and pushes. Run it by hand with `pnpm watch:github` to see what it reports; `--since <ISO time> --once` replays recent activity.
 
 ## The status board
 
