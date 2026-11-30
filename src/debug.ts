@@ -2,8 +2,17 @@
  * `?debug=1` hook for Playwright and humans (docs/ARCHITECTURE.md, "Testing and debugging").
  * Owner: gameplay dev.
  */
+import type { ClientPoint } from './render/index.ts';
 import type { GameSession } from './session.ts';
-import { enqueueCommand, selectHud, step, type Hud, type World } from './sim/index.ts';
+import {
+  enqueueCommand,
+  selectHud,
+  selectSelection,
+  step,
+  type Hud,
+  type SelectionView,
+  type World,
+} from './sim/index.ts';
 
 export interface DebugApi {
   /** The current world; a new one after `restart()`. */
@@ -19,9 +28,17 @@ export interface DebugApi {
    * Events from steps run by this hook never reach the driver's FrameResult.
    */
   resume(): void;
-  /** Queues a speed change; applied on the next tick. */
+  /** Queues a speed change; applied on the next step. */
   setSpeed(speed: number): void;
   hud(): Hud;
+  /** Client pixels of sim ground point (x, y), as drawn last frame: where to click a tile or tower. */
+  screenOf(x: number, y: number): ClientPoint;
+  selection(): SelectionView | null;
+}
+
+export interface DebugOptions {
+  /** Sim ground point to client pixels; `Renderer.project` in the game. */
+  readonly project: (x: number, y: number) => ClientPoint;
 }
 
 declare global {
@@ -31,7 +48,7 @@ declare global {
 }
 
 /** Every call reads `session.world` afresh, so the hook follows restarts. */
-export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>): DebugApi {
+export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>, options: DebugOptions): DebugApi {
   // Pausing and resuming go through commands like the UI, so the world stays replayable.
   const setPaused = (paused: boolean): void => {
     const { world } = session;
@@ -59,6 +76,8 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>)
     resume: () => setPaused(false),
     setSpeed: (speed) => enqueueCommand(session.world, { type: 'setSpeed', speed }),
     hud: () => selectHud(session.world),
+    screenOf: (x, y) => options.project(x, y),
+    selection: () => selectSelection(session.world),
   };
   window.__game = api;
   return api;

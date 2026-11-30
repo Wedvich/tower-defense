@@ -7,6 +7,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  type Object3D,
   MeshStandardMaterial,
   PCFShadowMap,
   PlaneGeometry,
@@ -14,9 +15,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { MAP_HEIGHT, MAP_WIDTH, type WorldReader } from '../sim/index.ts';
+import { MAP_HEIGHT, MAP_WIDTH, type Entity, type WorldReader } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
 import { toScene } from './coords.ts';
+import { pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 const BACKGROUND = 0x101218;
@@ -32,6 +34,10 @@ export interface Renderer {
    * last time (restart) first drops everything that belonged to the old one.
    */
   render(world: WorldReader, frame: RenderFrame): void;
+  /** Read-only: picks against the world and objects drawn last frame. */
+  pick(clientX: number, clientY: number): Pick;
+  /** Sim ground point → client pixels. For the debug hook, so Playwright can click tiles and towers. */
+  project(x: number, y: number, elevation?: number): ClientPoint;
   dispose(): void;
 }
 
@@ -59,12 +65,23 @@ export function createRenderer(container: HTMLElement): Renderer {
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
+  /** The world drawn last frame, which `pick` reads; none before the first frame. */
+  let drawn: WorldReader | undefined;
+  const objectFor = (entity: Entity): Object3D | undefined => view.sync.objectFor(entity);
 
   return {
     canvas: renderer.domElement,
     render(world, frame) {
       view.update(world, frame);
       renderer.render(scene, iso.camera);
+      drawn = world;
+    },
+    pick(clientX, clientY) {
+      if (drawn === undefined) return { entity: null, tile: null };
+      return pickAt(drawn, objectFor, iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
+    },
+    project(x, y, elevation = 0) {
+      return projectTo(iso.camera, renderer.domElement.getBoundingClientRect(), x, y, elevation);
     },
     dispose() {
       observer.disconnect();
