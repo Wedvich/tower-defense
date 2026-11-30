@@ -25,7 +25,7 @@ export const Targeting = defineSystem('Targeting', (world) => {
     facing.angle = turnToward(facing.angle, headingTo(position, tower.aim), tower.turnRadiansPerSecond * DT);
     const pitch = world.get(entity, Pitch);
     if (pitch === undefined) continue;
-    pitch.angle = stepToward(pitch.angle, launchPitch(position, tower.aim), pitch.radiansPerSecond * DT);
+    pitch.angle = stepToward(pitch.angle, launchPitch(position, tower.aim, pitch.angle), pitch.radiansPerSecond * DT);
   }
 });
 

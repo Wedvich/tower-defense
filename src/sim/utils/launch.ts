@@ -12,21 +12,27 @@ import {
 /**
  * The barrel pitch whose muzzle tip launches the standard arc (bulging BOLT_ARC_APEX_RATIO of its distance above the
  * straight line) onto `aim` at HIT_HEIGHT, for a tower at `tower` facing `aim`. Radians, positive nose up, clamped to
- * the barrel's range. The tip moves as the barrel pitches, so this iterates to the fixed point. Each round shrinks the
- * error by a factor that grows as the target nears the tower: about 0.1 at 3 tiles (10 rounds), 0.2 at 2 (13 rounds),
- * but about 0.6 near 1 tile, where it runs into the 30-round cap (from about 0.94 to 1.1 tiles). The residual there is
- * under 1e-5 rad (< 0.001°), far below anything visible, so the cap is the stopping rule in that band and the 1e-9
- * tolerance everywhere else.
+ * the barrel's range. The tip moves as the barrel pitches, so the pitch solves p = atan(slope from the tip at p). Newton's
+ * method finds it in 2–4 rounds (to 1e-7) anywhere in range, where plain iteration took 10–30; it runs for every
+ * tower every tick, so that matters (#137). `from` seeds it: a barrel tracking its target is already near the answer.
  */
-export function launchPitch(tower: Point, aim: Point): number {
-  const range = Math.hypot(aim.x - tower.x, aim.y - tower.y);
-  let pitch = 0;
+export function launchPitch(tower: Point, aim: Point, from = 0): number {
+  const dx = aim.x - tower.x;
+  const dy = aim.y - tower.y;
+  const range = Math.sqrt(dx * dx + dy * dy);
+  let pitch = from;
   for (let i = 0; i < 30; i++) {
-    const distance = range - BARREL_PIVOT_OFFSET - BARREL_LENGTH * Math.cos(pitch);
+    const sin = Math.sin(pitch);
+    const cos = Math.cos(pitch);
+    const distance = range - BARREL_PIVOT_OFFSET - BARREL_LENGTH * cos;
     if (distance <= 0) return BARREL_PITCH_MIN;
-    const height = MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(pitch);
-    const next = clamp(Math.atan((HIT_HEIGHT - height) / distance + 4 * BOLT_ARC_APEX_RATIO), BARREL_PITCH_MIN, BARREL_PITCH_MAX);
-    if (Math.abs(next - pitch) < 1e-9) return next;
+    const rise = HIT_HEIGHT - MUZZLE_HEIGHT - BARREL_LENGTH * sin;
+    const slope = rise / distance + 4 * BOLT_ARC_APEX_RATIO;
+    // F(p) = p - atan(slope(p)); F'(p) = 1 - slope'(p) / (1 + slope²).
+    const slopeDerivative = (-BARREL_LENGTH * (cos * distance + rise * sin)) / (distance * distance);
+    const residual = pitch - Math.atan(slope);
+    const next = clamp(pitch - residual / (1 - slopeDerivative / (1 + slope * slope)), BARREL_PITCH_MIN, BARREL_PITCH_MAX);
+    if (Math.abs(next - pitch) < 1e-7) return next;
     pitch = next;
   }
   return pitch;

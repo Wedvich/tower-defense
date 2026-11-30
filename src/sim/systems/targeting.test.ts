@@ -196,7 +196,8 @@ describe('Targeting pitch (#166)', () => {
       const ticks = Math.ceil(Math.abs(desired - start) / (3 * DEG));
       const pitches = pitchesOver(world, tower, ticks + 2);
       const expected = pitches.map((_, i) => (i + 1 >= ticks ? desired : start + Math.sign(desired - start) * 3 * DEG * (i + 1)));
-      expect(pitches).toEqual(expected.map((p) => expect.closeTo(p, 12)));
+      // Seeded from the barrel's pitch, the target can differ from a cold `launchPitch` in the last digits.
+      expect(pitches).toEqual(expected.map((p) => expect.closeTo(p, 8)));
     }
   });
 
@@ -204,7 +205,9 @@ describe('Targeting pitch (#166)', () => {
     const { world, tower, enemy, desired } = tilting(0);
     pitchesOver(world, tower, 10);
     world.destroy(enemy);
-    expect(pitchesOver(world, tower, 5)).toEqual([desired, desired, desired, desired, desired]);
+    const held = world.get(tower, Pitch)?.angle;
+    expect(held).toBeCloseTo(desired, 8);
+    expect(pitchesOver(world, tower, 5)).toEqual([held, held, held, held, held]);
     expect(world.get(tower, Tower)?.aim).toBeNull();
   });
 });

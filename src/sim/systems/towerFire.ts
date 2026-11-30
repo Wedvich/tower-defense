@@ -21,8 +21,8 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
     if (target === null || aim === null || tick < tower.nextFireTick) continue;
     const heading = headingTo(position, aim);
     if (Math.abs(angleDelta(facing.angle, heading)) > TOWER_AIM_TOLERANCE) continue;
-    const desiredPitch = launchPitch(position, aim);
     const barrel = world.get(source, Pitch);
+    const desiredPitch = launchPitch(position, aim, barrel?.angle);
     if (barrel !== undefined && Math.abs(barrel.angle - desiredPitch) > TOWER_PITCH_TOLERANCE) continue;
 
     tower.nextFireTick = tick + tower.fireIntervalTicks;
