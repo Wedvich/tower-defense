@@ -9,6 +9,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
 import { createGrunt } from './grunt.ts';
+import { createHealthBar } from './healthbar.ts';
 import { createPathTile } from './path.ts';
 import { createTower } from './tower.ts';
 
@@ -16,6 +17,7 @@ export type ModelFactory = () => Object3D;
 
 const registry = new Map<string, ModelFactory>([
   ['enemy.grunt', createGrunt],
+  ['indicator.healthbar', createHealthBar],
   ['projectile.bolt', createBolt],
   ['terrain.path', createPathTile],
   ['tower.basic', createTower],
