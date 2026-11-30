@@ -11,6 +11,8 @@ const CHUNKS = 8;
 const PUFFS = 4;
 const GRAVITY = 9;
 const CHUNK_SIZE = 0.09;
+/** Flash's share of peak (before squaring) on the first frame, so the kill shows from frame one. */
+const FIRST_FRAME = 0.7;
 
 const flashGeometry = new OctahedronGeometry(0.5);
 const chunkGeometry = new TetrahedronGeometry(1);
@@ -24,11 +26,13 @@ const chunkMaterials = [MATERIALS.enemySkin, MATERIALS.enemySkin, MATERIALS.enem
  * `effect.death`: warm orange flash, eight enemy-coloured chunks thrown up and out under gravity,
  * and a ring of dust puffs rolling outward on the ground. Bigger, warmer and longer than
  * `effect.hit`, so a kill reads differently from a hit at a glance. Scale and position only.
+ * Named part: `flash`.
  */
 export function createDeath(): Effect {
   const object = new Group();
   object.name = 'effect.death';
   const flash = new Mesh(flashGeometry, flashMaterial);
+  flash.name = 'flash';
   flash.position.y = DEATH_HEIGHT;
   const chunks = Array.from({ length: CHUNKS }, (_, i) => {
     const chunk = new Mesh(chunkGeometry, chunkMaterials[i % chunkMaterials.length]);
@@ -46,7 +50,7 @@ export function createDeath(): Effect {
     age += realSeconds;
     const t = age / DEATH_SECONDS;
     if (t >= 1) return false;
-    flash.scale.setScalar(0.75 * pop(t, 0.12) ** 2);
+    flash.scale.setScalar(0.75 * pop(t, 0.12, FIRST_FRAME) ** 2);
     const chunkScale = CHUNK_SIZE * Math.min(1, (1 - t) * 3);
     chunks.forEach((chunk, i) => {
       const velocity = velocities[i];
