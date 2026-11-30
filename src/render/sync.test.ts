@@ -580,8 +580,13 @@ describe('EntitySync landing drop', () => {
     const { world, entity, durationTicks } = placed();
     const sync = new EntitySync(new Group());
 
+    // Pending until the next step starts the drop: on the ground, where the placement ghost was.
+    sync.update(world, 0.5);
+    expect(objectOf(sync, entity).position.y).toBe(0);
+    step(world);
+
     const heights: number[] = [];
-    for (let i = 0; i < durationTicks + 4; i++) {
+    for (let i = 0; i < durationTicks + 3; i++) {
       for (const alpha of [0, 0.5, 1]) {
         sync.update(world, alpha);
         heights.push(objectOf(sync, entity).position.y);
@@ -599,6 +604,41 @@ describe('EntitySync landing drop', () => {
       // The steepest half tick of an ease-in from H over d ticks falls H / d; anything more is a pop.
       expect(before - after).toBeLessThanOrEqual(TOWER_DROP_HEIGHT / durationTicks + 1e-9);
     }
+  });
+
+  it('keeps a tower placed while paused on the ground, then starts the drop at the top on unpause', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+    step(world);
+    const [found] = [...world.query(Landing)];
+    if (found === undefined) throw new Error('no landing tower');
+    const [entity] = found;
+    const sync = new EntitySync(new Group());
+
+    for (let i = 0; i < 5; i++) {
+      for (const alpha of [0, 0.5, 1]) {
+        sync.update(world, alpha);
+        expect(objectOf(sync, entity).position.y).toBe(0);
+      }
+      step(world);
+    }
+
+    // The unpausing step only applies the command; the drop's first tick is the step after.
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    sync.update(world, 0.5);
+    expect(objectOf(sync, entity).position.y).toBe(0);
+    step(world);
+    expect(world.get(entity, Landing)?.elapsedTicks).toBe(1);
+    sync.update(world, 0);
+    expect(objectOf(sync, entity).position.y).toBe(TOWER_DROP_HEIGHT);
+    sync.update(world, 0.5);
+    const justBelow = objectOf(sync, entity).position.y;
+    expect(justBelow).toBeLessThan(TOWER_DROP_HEIGHT);
+    expect(justBelow).toBeGreaterThan(TOWER_DROP_HEIGHT * 0.99);
   });
 
   it('holds the drop still while paused', () => {

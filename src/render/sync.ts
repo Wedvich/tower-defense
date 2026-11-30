@@ -39,6 +39,15 @@ export function dropHeight(progress: number): number {
   return TOWER_DROP_HEIGHT * (1 - progress * progress);
 }
 
+/**
+ * Height above the ground of a tower with `landing`. A pending tower sits on the ground, where the placement ghost
+ * showed it (#145); the drop starts from `TOWER_DROP_HEIGHT` on its first landing tick.
+ */
+export function landingHeight(landing: LandingData, alpha: number): number {
+  if (landing.elapsedTicks === 0) return 0;
+  return dropHeight(landingProgress(landing, alpha));
+}
+
 interface Synced {
   readonly object: Object3D;
   readonly assetId: string;
@@ -140,7 +149,7 @@ export class EntitySync {
       }
 
       const landing = world.get(entity, Landing);
-      const height = landing === undefined ? 0 : dropHeight(landingProgress(landing, alpha));
+      const height = landing === undefined ? 0 : landingHeight(landing, alpha);
       object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
       const yaw = drawnYaw(world, entity, alpha);
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
