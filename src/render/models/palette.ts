@@ -14,6 +14,12 @@ export const PALETTE = {
   towerSteel: 0xa9bcd6,
   towerDark: 0x2c3442,
   energy: 0x7ff3ff,
+  // Health bar: ramp runs high -> mid -> low; frame and track stay dark so the fill pops on grass and path.
+  healthHigh: 0x5fd35b,
+  healthMid: 0xf2c14e,
+  healthLow: 0xe0402f,
+  healthFrame: 0x14110f,
+  healthTrack: 0x4a2620,
 } as const;
 
 function flat(color: number): MeshStandardMaterial {
@@ -35,4 +41,7 @@ export const MATERIALS = {
   towerDark: metal(PALETTE.towerDark),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
+  // Unlit: indicators read the same in sun and shadow.
+  healthFrame: new MeshBasicMaterial({ color: PALETTE.healthFrame }),
+  healthTrack: new MeshBasicMaterial({ color: PALETTE.healthTrack }),
 } as const;

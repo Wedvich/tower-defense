@@ -1,0 +1,77 @@
+import { Color, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D } from 'three';
+import { MATERIALS, PALETTE } from './palette.ts';
+
+/** Width of the fill at full health, in tiles: about a grunt's width. */
+export const HEALTH_BAR_WIDTH = 0.56;
+/** Height of the fill, in tiles. */
+export const HEALTH_BAR_HEIGHT = 0.1;
+/** Dark frame around the track, in tiles; thick enough to outline the bar against grass and path. */
+const FRAME = 0.03;
+/** Track and fill sit this far in front of the frame (+z) so the layers never z-fight. */
+const LAYER_GAP = 0.002;
+
+/** At or below this fraction the fill is fully `healthLow`, so a badly hurt enemy reads as red, not orange. */
+const LOW_FRACTION = 0.25;
+const MID_FRACTION = 0.5;
+
+const high = new Color(PALETTE.healthHigh);
+const mid = new Color(PALETTE.healthMid);
+const low = new Color(PALETTE.healthLow);
+
+// Built once; every bar shares these. The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
+const frameGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * FRAME, HEALTH_BAR_HEIGHT + 2 * FRAME);
+const trackGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
+const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
+
+// Each bar's fill, so setHealthBarFraction needs no scene search per call. Weak: dropped bars are collected.
+const fills = new WeakMap<Object3D, Mesh<PlaneGeometry, MeshBasicMaterial>>();
+
+/**
+ * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 3 draw calls.
+ * Unlit and casts no shadow. Starts full; drive it with `setHealthBarFraction`.
+ *
+ * Named parts:
+ * - `fill`: the coloured bar. Owns its material (one per bar), so it can be recoloured without touching other bars.
+ */
+export function createHealthBar(): Group {
+  const bar = new Group();
+  bar.name = 'indicator.healthbar';
+
+  const frame = new Mesh(frameGeometry, MATERIALS.healthFrame);
+  const track = new Mesh(trackGeometry, MATERIALS.healthTrack);
+  track.position.z = LAYER_GAP;
+  const fill = new Mesh(fillGeometry, new MeshBasicMaterial());
+  fill.name = 'fill';
+  fill.position.set(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
+  // Layers are only LAYER_GAP apart; draw order settles them if depth ever ties.
+  track.renderOrder = 1;
+  fill.renderOrder = 2;
+
+  bar.add(frame, track, fill);
+  fills.set(bar, fill);
+  setHealthBarFraction(bar, 1);
+  return bar;
+}
+
+/** Colour of the fill at `fraction` (already clamped): healthHigh at 1, healthMid at 0.5, healthLow at 0.25 and below. */
+function rampColor(fraction: number, target: Color): Color {
+  if (fraction >= MID_FRACTION) return target.lerpColors(mid, high, (fraction - MID_FRACTION) / (1 - MID_FRACTION));
+  if (fraction <= LOW_FRACTION) return target.copy(low);
+  return target.lerpColors(low, mid, (fraction - LOW_FRACTION) / (MID_FRACTION - LOW_FRACTION));
+}
+
+/**
+ * Shows `fraction` of full health on a bar from `createHealthBar`: the fill shrinks from the right, keeping its left
+ * edge fixed, and runs green → yellow → red. `fraction` is clamped to [0, 1]; NaN counts as 0.
+ */
+export function setHealthBarFraction(bar: Object3D, fraction: number): void {
+  const fill = fills.get(bar);
+  if (fill === undefined) {
+    throw new Error(`'${bar.name}' is not an indicator.healthbar: it has no fill`);
+  }
+  const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);
+  // Hidden at 0 so the renderer skips a zero-width mesh.
+  fill.visible = clamped > 0;
+  fill.scale.x = clamped * HEALTH_BAR_WIDTH;
+  rampColor(clamped, fill.material.color);
+}
