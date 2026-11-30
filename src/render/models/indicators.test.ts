@@ -1,6 +1,9 @@
-import { Box3, Mesh, MeshBasicMaterial, Triangle, Vector3, type Object3D } from 'three';
+import { Box3, Mesh, MeshBasicMaterial, ShaderLib, Triangle, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HEALTH_BAR_FRAME } from './healthbar.ts';
 import { createModel } from './index.ts';
+import { RANGE_STROKE, insetStrokeShader, rangeVertexRadius } from './indicators.ts';
+import { setLook } from './looks.ts';
 
 const IDS = ['indicator.range', 'indicator.tile'] as const;
 
@@ -16,14 +19,19 @@ function sizeOf(model: Object3D): Vector3 {
   return new Box3().setFromObject(model).getSize(new Vector3());
 }
 
-/** Alpha of the vertex furthest from the centre and of the one nearest it. */
+/** 1 where the range shader pulls a vertex in by the stroke width, else 0. */
+function insetOf(mesh: Mesh, i: number): number {
+  return mesh.geometry.hasAttribute('strokeInset') ? mesh.geometry.getAttribute('strokeInset').getX(i) : 0;
+}
+
+/** Alpha of the vertex furthest from the centre and of the one nearest it, after the range shader's inset. */
 function edgeAndCentreAlpha(mesh: Mesh): { edge: number; centre: number } {
   const position = mesh.geometry.getAttribute('position');
   const color = mesh.geometry.getAttribute('color');
   let edge = { distance: -Infinity, alpha: 0 };
   let centre = { distance: Infinity, alpha: 0 };
   for (let i = 0; i < position.count; i++) {
-    const distance = Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i)));
+    const distance = Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i))) * (1 - insetOf(mesh, i) * RANGE_STROKE);
     if (distance > edge.distance) edge = { distance, alpha: color.getW(i) };
     if (distance < centre.distance) centre = { distance, alpha: color.getW(i) };
   }
@@ -111,6 +119,70 @@ describe('indicator.range', () => {
       for (let i = 0; i < position.count; i++) furthest = Math.max(furthest, Math.hypot(position.getX(i), position.getZ(i)));
       expect(furthest).toBeCloseTo(1, 6);
     }
+  });
+
+  /** Rings of the range circle as drawn at `range`: radius in tiles after the shader's inset, alpha and shade. */
+  function ringsAt(range: number): { radius: number; alpha: number; shade: number }[] {
+    const mesh = meshes(createModel('indicator.range'))[0];
+    if (mesh === undefined) throw new Error('expected a mesh');
+    const position = mesh.geometry.getAttribute('position');
+    const color = mesh.geometry.getAttribute('color');
+    const rings = new Map<string, { radius: number; alpha: number; shade: number }>();
+    for (let i = 0; i < position.count; i++) {
+      const ring = {
+        radius: rangeVertexRadius(Math.hypot(position.getX(i), position.getZ(i)), insetOf(mesh, i) === 1, range),
+        alpha: color.getW(i),
+        shade: color.getX(i),
+      };
+      rings.set(`${ring.radius.toFixed(6)}|${ring.alpha}`, ring);
+    }
+    return [...rings.values()].sort((a, b) => a.radius - b.radius || a.alpha - b.alpha);
+  }
+
+  it('is a flat faint fill, then a hard step to a solid stroke: no ramp', () => {
+    const rings = ringsAt(4);
+    const fill = rings.filter((ring) => ring.alpha < 0.5);
+    const stroke = rings.filter((ring) => ring.alpha >= 0.5);
+    expect(new Set(fill.map((ring) => `${ring.alpha}|${ring.shade}`)).size).toBe(1);
+    expect(new Set(stroke.map((ring) => `${ring.alpha}|${ring.shade}`)).size).toBe(1);
+    expect(fill[0]?.alpha).toBeGreaterThan(0);
+    expect(fill[0]?.alpha).toBeLessThan(0.15);
+    expect(stroke[0]?.alpha).toBeGreaterThan(0.75);
+    // The fill ends exactly where the stroke starts: a zero-width step, nothing blends between them.
+    expect(fill.at(-1)?.radius).toBeCloseTo(stroke[0]?.radius ?? NaN, 5);
+  });
+
+  it.each([2, 4.5, 8])('has a stroke as wide as the health-bar frame at range %d', (range) => {
+    const rings = ringsAt(range);
+    const stroke = rings.filter((ring) => ring.alpha >= 0.5).map((ring) => ring.radius);
+    expect(RANGE_STROKE).toBe(HEALTH_BAR_FRAME);
+    expect(Math.max(...stroke)).toBeCloseTo(range, 5);
+    expect(Math.max(...stroke) - Math.min(...stroke)).toBeCloseTo(HEALTH_BAR_FRAME, 5);
+  });
+
+  it('insets stroke vertices in the shader by the width over the circle scale, read from modelMatrix', () => {
+    const shader = insetStrokeShader(ShaderLib.basic.vertexShader);
+    expect(shader).toContain('attribute float strokeInset;');
+    const begin = shader.indexOf('#include <begin_vertex>');
+    const inset = shader.indexOf(`transformed.xz *= 1.0 - strokeInset * ${RANGE_STROKE.toFixed(6)} / length(modelMatrix[0].xyz);`);
+    expect(begin).toBeGreaterThan(-1);
+    expect(inset).toBeGreaterThan(begin);
+  });
+
+  it('keeps the stroke inset in the ghost and blocked looks, whose materials are clones', () => {
+    const range = createModel('indicator.range');
+    const [mesh] = meshes(range);
+    if (mesh === undefined || !(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected a mesh');
+    const original = mesh.material;
+    for (const look of ['ghost', 'blocked'] as const) {
+      setLook(range, look);
+      expect(mesh.material).not.toBe(original);
+      expect(mesh.material).toBeInstanceOf(original.constructor);
+      if (!(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected MeshBasicMaterial');
+      expect(mesh.material.customProgramCacheKey()).toBe(original.customProgramCacheKey());
+      expect(mesh.material.onBeforeCompile).toBe(original.onBeforeCompile);
+    }
+    setLook(range, 'none');
   });
 });
 
