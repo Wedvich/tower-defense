@@ -23,8 +23,8 @@ describe('path utilities', () => {
   });
 
   it('measures the default U as its legs, less 2r per corner, plus the quarter arcs', () => {
-    expect(pathLength(PATH_WAYPOINTS)).toBeCloseTo(12.5 + 7 + 12.5 - 2 * 2 * R + 2 * QUARTER, 12);
-    expect(pathLength(PATH_WAYPOINTS, 0)).toBe(12.5 + 7 + 12.5);
+    expect(pathLength(PATH_WAYPOINTS)).toBeCloseTo(12.5 + 8 + 12.5 - 2 * 2 * R + 2 * QUARTER, 12);
+    expect(pathLength(PATH_WAYPOINTS, 0)).toBe(12.5 + 8 + 12.5);
   });
 
   it('follows a quarter arc through a 90° corner, tangent to both legs', () => {
@@ -51,8 +51,8 @@ describe('path utilities', () => {
     // 0.5 past the first waypoint's leg change, measured along the curve: back on the second leg.
     expectSample(samplePath(PATH_WAYPOINTS, ARC_START + QUARTER + 0.25), 12.5, 3, Math.PI / 2);
     const end = samplePath(PATH_WAYPOINTS, 1000);
-    expectSample(end, 0, 9.5, Math.PI);
-    expectSample(samplePath(PATH_WAYPOINTS, pathLength(PATH_WAYPOINTS)), 0, 9.5, Math.PI);
+    expectSample(end, 0, 10.5, Math.PI);
+    expectSample(samplePath(PATH_WAYPOINTS, pathLength(PATH_WAYPOINTS)), 0, 10.5, Math.PI);
   });
 
   it('is continuous in position and heading, and moves at a constant rate along the whole path', () => {
@@ -138,8 +138,8 @@ describe('path utilities', () => {
     const tiles = pathTiles(PATH_WAYPOINTS);
     const expected = [
       ...Array.from({ length: 13 }, (_, x) => ({ x, y: 2 })),
-      ...Array.from({ length: 7 }, (_, i) => ({ x: 12, y: 3 + i })),
-      ...Array.from({ length: 12 }, (_, i) => ({ x: 11 - i, y: 9 })),
+      ...Array.from({ length: 8 }, (_, i) => ({ x: 12, y: 3 + i })),
+      ...Array.from({ length: 12 }, (_, i) => ({ x: 11 - i, y: 10 })),
     ];
     expect(tiles).toEqual(expected);
   });

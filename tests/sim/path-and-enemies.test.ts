@@ -16,15 +16,16 @@ import {
 import { ENEMY_SPEED, PATH_CORNER_RADIUS, PATH_WAYPOINTS, TICK_RATE, type Point } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 
-// Defaults from issue #5: one spawn every 1.5 s, 20 lives, 1 life per leak.
+// Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: one spawn every 1.5 s,
+// 20 lives, 1 life per leak.
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 const WAYPOINTS = [
   { x: 0, y: 2.5 },
   { x: 12.5, y: 2.5 },
-  { x: 12.5, y: 9.5 },
-  { x: 0, y: 9.5 },
+  { x: 12.5, y: 10.5 },
+  { x: 0, y: 10.5 },
 ];
 const R = PATH_CORNER_RADIUS;
 type Piece =
@@ -38,9 +39,9 @@ const arc = (centre: Point, from: number): Piece => ({ kind: 'arc', centre, from
 const PIECES: readonly Piece[] = [
   line({ x: 0, y: 2.5 }, { x: 12.5 - R, y: 2.5 }),
   arc({ x: 12.5 - R, y: 2.5 + R }, -Math.PI / 2),
-  line({ x: 12.5, y: 2.5 + R }, { x: 12.5, y: 9.5 - R }),
-  arc({ x: 12.5 - R, y: 9.5 - R }, 0),
-  line({ x: 12.5 - R, y: 9.5 }, { x: 0, y: 9.5 }),
+  line({ x: 12.5, y: 2.5 + R }, { x: 12.5, y: 10.5 - R }),
+  arc({ x: 12.5 - R, y: 10.5 - R }, 0),
+  line({ x: 12.5 - R, y: 10.5 }, { x: 0, y: 10.5 }),
 ];
 const HAND_PATH_LENGTH = PIECES.reduce((sum, { length }) => sum + length, 0);
 const PATH_LENGTH = pathLength(PATH_WAYPOINTS);
@@ -119,10 +120,10 @@ function distanceToRoadCentreline(p: Point): number {
 }
 
 describe('path and enemies (#5)', () => {
-  it('exposes the west-opening U and its 32 tiles without duplicates', () => {
+  it('exposes the west-opening U and its 33 tiles without duplicates', () => {
     const { waypoints, tiles } = selectPath(newGame());
     expect(waypoints).toEqual(WAYPOINTS);
-    expect(tiles).toHaveLength(32);
+    expect(tiles).toHaveLength(33);
     expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(tiles.length);
     for (const { x, y } of tiles) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
@@ -147,8 +148,9 @@ describe('path and enemies (#5)', () => {
   });
 
   it('walks the U length worked out by hand from the corner radius', () => {
-    // 31 straight tiles plus two quarter circles of radius R (#43).
-    expect(HAND_PATH_LENGTH).toBeCloseTo(32 - 4 * R + Math.PI * R, 12);
+    // 33 tiles of polyline (12.5 + 8 + 12.5, #65); each corner swaps 2R of it for a quarter circle of
+    // radius R (#43).
+    expect(HAND_PATH_LENGTH).toBeCloseTo(33 - 4 * R + Math.PI * R, 12);
     expect(PATH_LENGTH).toBeCloseTo(HAND_PATH_LENGTH, 9);
   });
 

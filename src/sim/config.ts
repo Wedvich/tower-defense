@@ -14,7 +14,7 @@ export type GameSpeed = (typeof GAME_SPEEDS)[number];
 
 /** Playing field size in tiles. Spans x in [0, MAP_WIDTH], y in [0, MAP_HEIGHT]. */
 export const MAP_WIDTH = 16;
-export const MAP_HEIGHT = 12;
+export const MAP_HEIGHT = 13;
 
 /** A point on the ground, in tiles. */
 export type Point = { readonly x: number; readonly y: number };
@@ -27,8 +27,8 @@ export type Point = { readonly x: number; readonly y: number };
 export const PATH_WAYPOINTS: readonly Point[] = [
   { x: 0, y: 2.5 },
   { x: 12.5, y: 2.5 },
-  { x: 12.5, y: 9.5 },
-  { x: 0, y: 9.5 },
+  { x: 12.5, y: 10.5 },
+  { x: 0, y: 10.5 },
 ];
 
 /**
@@ -51,9 +51,15 @@ export const STARTING_LIVES = 20;
 export const LIVES_PER_LEAK = 1;
 
 /** Where the one pre-placed tower stands: inside the U, between its two long legs. */
-export const TOWER_POSITION: Point = { x: 6.5, y: 6 };
-/** Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. */
-export const TOWER_RANGE = 4;
+export const TOWER_POSITION: Point = { x: 6.5, y: 6.5 };
+/**
+ * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
+ * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is
+ * ~4.1 tiles. Seed 1 over 10 minutes leaks 18.50%, first leak at tick 7973 (#65; before the 7-row U,
+ * range 4 leaked 18.75%, first at tick 6493). Leaks plateau at 18–18.5% from 4.5 to 5, but climb
+ * steeply below 4.25 (4.2 ~22%, 4.1 ~31%, 4 ~97%).
+ */
+export const TOWER_RANGE = 4.5;
 /** Health one projectile takes off its target. */
 export const TOWER_DAMAGE = 5;
 /**
