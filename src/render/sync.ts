@@ -9,6 +9,7 @@ import {
   PreviousPosition,
   Projectile,
   Renderable,
+  TOWER_DROP_HEIGHT,
   Tower,
   lerpAngle,
   selectClock,
@@ -25,9 +26,6 @@ import { setHealthBarFraction } from './models/healthbar.ts';
 import { createModel } from './models/index.ts';
 import { MUZZLE_HEIGHT } from './models/tower.ts';
 
-/** Height in tiles a placed tower drops from. A look, so it lives in render, not sim config. */
-export const LANDING_DROP_HEIGHT = 1.5;
-
 /**
  * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
  * `Landing` system removes the component one tick after this reaches 1, so the drop ends on a tick boundary.
@@ -38,7 +36,7 @@ export function landingProgress({ elapsedTicks, durationTicks }: LandingData, al
 
 /** Height above the ground at drop `progress`: ease-in, so it falls faster and faster until it touches down. */
 export function dropHeight(progress: number): number {
-  return LANDING_DROP_HEIGHT * (1 - progress * progress);
+  return TOWER_DROP_HEIGHT * (1 - progress * progress);
 }
 
 interface Synced {
