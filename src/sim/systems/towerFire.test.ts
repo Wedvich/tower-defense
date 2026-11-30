@@ -57,6 +57,8 @@ describe('TowerFire', () => {
       tilesPerSecond: PROJECTILE_SPEED,
       lastX: 5,
       lastY: 2.5,
+      launchAngle: -Math.PI / 2,
+      launchTick: 1,
     });
   });
 });
@@ -126,6 +128,13 @@ describe('TowerFire alignment', () => {
     const [projectile] = projectiles(world);
     if (projectile === undefined) throw new Error('no projectile');
     expect(world.get(projectile, Facing)?.angle).toBe(facing);
+    expect(world.get(projectile, Projectile)).toMatchObject({ launchAngle: facing, launchTick: 1 });
+
+    // Facing turns to home; the launch heading and tick stay, for the renderer to launch a bolt it first draws later.
+    step(world);
+    step(world);
+    expect(world.get(projectile, Facing)?.angle).not.toBe(facing);
+    expect(world.get(projectile, Projectile)).toMatchObject({ launchAngle: facing, launchTick: 1 });
   });
 
   it('spawns the projectile with PreviousFacing, one tick behind Facing as it turns to home', () => {

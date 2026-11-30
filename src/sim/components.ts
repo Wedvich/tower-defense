@@ -49,7 +49,9 @@ export const Tower = defineComponent<TowerData>('Tower');
 /**
  * A homing projectile. `lastX`/`lastY` is where the target was last seen, so the projectile
  * can finish its flight there (and do nothing) once the target is gone. `source` is the tower that fired it;
- * the renderer launches it from that tower's muzzle. It may be gone.
+ * the renderer launches it from that tower's muzzle. It may be gone. `launchAngle` is the tower's Facing and
+ * `launchTick` the tick it fired on: Facing turns to home from the next tick, so the renderer needs them to launch
+ * a bolt it first draws ticks later (at ×2 and ×4) along the heading it was fired at.
  */
 export type ProjectileData = {
   source: Entity;
@@ -58,5 +60,7 @@ export type ProjectileData = {
   tilesPerSecond: number;
   lastX: number;
   lastY: number;
+  launchAngle: number;
+  launchTick: number;
 };
 export const Projectile = defineComponent<ProjectileData>('Projectile');

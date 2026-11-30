@@ -29,6 +29,8 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
         tilesPerSecond: PROJECTILE_SPEED,
         lastX: targetPosition.x,
         lastY: targetPosition.y,
+        launchAngle: angle,
+        launchTick: tick,
       });
       add(Position, { x, y });
       add(PreviousPosition, { x, y });
