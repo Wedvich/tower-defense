@@ -188,15 +188,18 @@ for (const { name, size } of VIEWPORTS) {
         const viewport = page.viewportSize();
         if (viewport === null) throw new Error('no viewport size');
 
-        const elements = page.locator('.hud, .hud > *, .hud button');
-        const count = await elements.count();
-        expect(count).toBeGreaterThan(0);
-        for (let i = 0; i < count; i++) {
-          const element = elements.nth(i);
-          const box = await element.boundingBox();
-          const label = await element.evaluate(
-            (el) => el.getAttribute('aria-label') ?? `${el.tagName.toLowerCase()} "${el.textContent?.trim() ?? ''}"`,
-          );
+        // One round trip for all elements, for the same reason as snapshot().
+        const measured = await page.locator('.hud, .hud > *, .hud button').evaluateAll((elements) =>
+          elements.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return {
+              label: el.getAttribute('aria-label') ?? `${el.tagName.toLowerCase()} "${el.textContent?.trim() ?? ''}"`,
+              box: el.getClientRects().length === 0 ? null : { x, y, width, height },
+            };
+          }),
+        );
+        expect(measured.length).toBeGreaterThan(0);
+        for (const { label, box } of measured) {
           if (box === null) throw new Error(`${label} has no bounding box`);
           expect.soft(box.x, `${label} left edge`).toBeGreaterThanOrEqual(0);
           expect.soft(box.y, `${label} top edge`).toBeGreaterThanOrEqual(0);
