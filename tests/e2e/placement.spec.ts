@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 
 // Acceptance criteria from #103, seed 1: building a tower through the Build button and the canvas.
 
@@ -69,9 +70,9 @@ async function click(page: Page, tile: typeof FREE | typeof PATH, button: 'left'
   await page.mouse.click(point.clientX, point.clientY, { button });
 }
 
-/** Steps the paused game past any drop, then clicks the tower: only a landed tower is selectable. */
+/** Steps the paused game one tick past the drop (`TOWER_LANDING_TICKS`), then clicks the tower: only a landed tower is selectable. */
 async function expectLandedAt(page: Page, tile: typeof FREE): Promise<void> {
-  await page.evaluate(() => window.__game?.step(60));
+  await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
   await nextFrames(page);
   await click(page, tile);
   await expect.poll(() => selection(page)).toMatchObject({ x: tile.x, y: tile.y });
@@ -176,7 +177,7 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
 
   await page.getByTestId('hud-pause').click();
   await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: null });
-  // Escape after the drop has started cancels nothing.
+  // Escape after resuming cancels nothing.
   await page.keyboard.press('Escape');
   await nextFrames(page);
 
