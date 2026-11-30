@@ -106,6 +106,26 @@ body {
   cursor: pointer;
 }
 
+.hud-pause {
+  display: inline-grid;
+}
+
+/* Invisible copies of both labels stacked in the button's single grid column: its width is the widest label. */
+.hud-pause::before,
+.hud-pause::after {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.hud-pause::before {
+  content: attr(data-sizer-a) / '';
+}
+
+.hud-pause::after {
+  content: attr(data-sizer-b) / '';
+}
+
 .hud button:hover {
   border-color: var(--ui-fg);
 }
