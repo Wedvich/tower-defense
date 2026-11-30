@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Renderable, Speed } from '../components.ts';
+import { Enemy, Facing, Health, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
 import { ENEMY_HEALTH, ENEMY_SPEED, SPAWN_INTERVAL_TICKS } from '../config.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
+import { Spawner } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
 import { stepN } from './testing.ts';
 
@@ -29,10 +30,31 @@ describe('Spawn', () => {
     expect(world.get(entity, Position)).toEqual({ x: 0, y: 2.5 });
     expect(world.get(entity, PreviousPosition)).toEqual({ x: 0, y: 2.5 });
     expect(world.get(entity, Facing)).toEqual({ angle: 0 });
+    expect(world.get(entity, PreviousFacing)).toEqual({ angle: 0 });
     expect(world.get(entity, Health)).toEqual({ current: ENEMY_HEALTH, max: ENEMY_HEALTH });
     expect(world.get(entity, PathProgress)).toEqual({ distance: 0 });
     expect(world.get(entity, Speed)).toEqual({ tilesPerSecond: ENEMY_SPEED });
     expect(world.get(entity, Renderable)).toEqual({ assetId: 'enemy.grunt' });
+  });
+
+  it('keeps a grunt’s PreviousFacing one tick behind its Facing, through its first corner', () => {
+    // No tower, so the grunt lives to reach the corner.
+    const world = createWorld({ seed: 1 });
+    world.singleton(Spawner).nextSpawnTick = 1;
+    step(world);
+    const [grunt] = [...world.query(Enemy)].map(([e]) => e);
+    if (grunt === undefined) throw new Error('no enemy spawned');
+
+    let last = world.get(grunt, Facing)?.angle;
+    let turns = 0;
+    while (turns === 0) {
+      step(world);
+      const facing = world.get(grunt, Facing)?.angle;
+      if (facing === undefined) throw new Error('grunt gone before its first corner');
+      expect(world.get(grunt, PreviousFacing)?.angle).toBe(last);
+      if (facing !== last) turns++;
+      last = facing;
+    }
   });
 
   it('spawns once every interval after that', () => {

@@ -1,4 +1,4 @@
-import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Renderable, Speed } from '../components.ts';
+import { Enemy, Facing, Health, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
 import { ENEMY_HEALTH, ENEMY_SPEED, SPAWN_INTERVAL_TICKS } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
 import { Path, Spawner, Time } from '../singletons.ts';
@@ -17,6 +17,7 @@ export const Spawn = defineSystem('Spawn', (world) => {
     add(Position, { x: start.x, y: start.y });
     add(PreviousPosition, { x: start.x, y: start.y });
     add(Facing, { angle: start.angle });
+    add(PreviousFacing, { angle: start.angle });
     add(Health, { current: ENEMY_HEALTH, max: ENEMY_HEALTH });
     add(PathProgress, { distance: 0 });
     add(Speed, { tilesPerSecond: ENEMY_SPEED });
