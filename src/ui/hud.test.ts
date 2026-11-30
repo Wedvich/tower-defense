@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorld, GAME_SPEEDS, selectHud, setupGame, TICK_RATE, type Command, type Hud } from '../sim/index.ts';
 import { createHud, type HudView } from './hud.ts';
 
-const base: Hud = { tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0 };
+const base: Hud = { tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0, towersLeft: 1 };
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
   const element = root.querySelector<HTMLElement>(`[data-testid="${id}"]`);

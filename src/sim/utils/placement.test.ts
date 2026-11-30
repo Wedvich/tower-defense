@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { enqueueCommand } from '../commands.ts';
+import { Facing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
+import { EXTRA_TOWERS, MAP_HEIGHT, MAP_WIDTH, TOWER_POSITION, type Point } from '../config.ts';
+import type { Entity, World } from '../ecs/world.ts';
+import type { GameEvent } from '../events.ts';
+import { selectBuild, selectClock, selectEvents, selectHud, selectPath, selectPlacement } from '../selectors.ts';
+import { setupGame } from '../setup.ts';
+import { Spawner } from '../singletons.ts';
+import { createWorld, serialize, step } from '../world.ts';
+import { checkPlacement } from './placement.ts';
+
+/** Off the path, one tile south of its top leg, and outside the starting tower's tile. */
+const FREE_TILE: Point = { x: 5, y: 3 };
+
+function newGame(): World {
+  const world = createWorld({ seed: 1 });
+  setupGame(world);
+  return world;
+}
+
+function place(world: World, tile: Point): void {
+  enqueueCommand(world, { type: 'placeTower', x: tile.x, y: tile.y });
+  step(world);
+}
+
+function towers(world: World): Entity[] {
+  return [...world.query(Tower)].map(([entity]) => entity);
+}
+
+describe('checkPlacement', () => {
+  it('allows a free tile on the map', () => {
+    expect(checkPlacement(newGame(), FREE_TILE)).toEqual({ ok: true });
+  });
+
+  it.each<[string, Point]>([
+    ['west of the map', { x: -1, y: 5 }],
+    ['north of the map', { x: 5, y: -1 }],
+    ['at the east edge', { x: MAP_WIDTH, y: 5 }],
+    ['at the south edge', { x: 5, y: MAP_HEIGHT }],
+    ['between tiles', { x: 5.5, y: 3 }],
+    ['not a number', { x: Number.NaN, y: 3 }],
+  ])('rejects a tile %s as offMap', (_, tile) => {
+    expect(checkPlacement(newGame(), tile)).toEqual({ ok: false, reason: 'offMap' });
+  });
+
+  it('accepts the corner tiles of the map', () => {
+    const world = newGame();
+    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: 0 })).toEqual({ ok: true });
+    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: MAP_HEIGHT - 1 })).toEqual({ ok: true });
+  });
+
+  it('rejects every path tile as path', () => {
+    const world = newGame();
+    const { tiles } = selectPath(world);
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles) expect(checkPlacement(world, tile)).toEqual({ ok: false, reason: 'path' });
+  });
+
+  it("rejects the starting tower's tile (6, 6) as occupied", () => {
+    expect(checkPlacement(newGame(), { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
+  });
+
+  it('rejects any tile as limit once no towers are left, but reports a worse reason first', () => {
+    const world = newGame();
+    place(world, FREE_TILE);
+
+    expect(checkPlacement(world, { x: 8, y: 6 })).toEqual({ ok: false, reason: 'limit' });
+    expect(checkPlacement(world, { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
+  });
+
+  it('is what selectPlacement returns', () => {
+    const world = newGame();
+    for (const tile of [FREE_TILE, { x: 0, y: 2 }, { x: 6, y: 6 }, { x: -1, y: 0 }]) {
+      expect(selectPlacement(world, tile)).toEqual(checkPlacement(world, tile));
+    }
+  });
+});
+
+describe('placeTower', () => {
+  it('starts every new world with EXTRA_TOWERS left', () => {
+    const world = newGame();
+    expect(EXTRA_TOWERS).toBe(1);
+    expect(selectHud(world).towersLeft).toBe(EXTRA_TOWERS);
+    place(world, FREE_TILE);
+    expect(selectHud(world).towersLeft).toBe(0);
+
+    expect(selectHud(newGame()).towersLeft).toBe(EXTRA_TOWERS);
+  });
+
+  it('builds a Selectable tower at the tile centre, with the starting tower’s components', () => {
+    const world = newGame();
+    const [starting] = towers(world);
+    if (starting === undefined) throw new Error('no starting tower');
+
+    place(world, FREE_TILE);
+
+    expect(selectHud(world).towersLeft).toBe(EXTRA_TOWERS - 1);
+    const placed = towers(world).find((entity) => entity !== starting);
+    if (placed === undefined) throw new Error('no tower placed');
+    expect(world.get(placed, Position)).toEqual({ x: FREE_TILE.x + 0.5, y: FREE_TILE.y + 0.5 });
+    expect(world.has(placed, Selectable)).toBe(true);
+    expect(world.get(placed, Tower)).toEqual(world.get(starting, Tower));
+    expect(world.get(placed, Facing)).toEqual(world.get(starting, Facing));
+    expect(world.get(placed, PreviousFacing)).toEqual(world.get(starting, PreviousFacing));
+    expect(world.get(placed, Renderable)).toEqual(world.get(starting, Renderable));
+  });
+
+  it.each<[string, Point]>([
+    ['off the map', { x: MAP_WIDTH, y: 0 }],
+    ['between tiles', { x: 5.5, y: 3 }],
+    ['on the path', { x: 0, y: 2 }],
+    ['on the starting tower', { x: 6, y: 6 }],
+  ])('changes nothing on a tile %s', (_, tile) => {
+    const world = newGame();
+    const before = createWorld({ seed: 1 });
+    setupGame(before);
+    step(before);
+
+    place(world, tile);
+
+    expect(serialize(world)).toBe(serialize(before));
+  });
+
+  it('changes nothing once the limit is reached', () => {
+    const world = newGame();
+    place(world, FREE_TILE);
+    const count = towers(world).length;
+
+    place(world, { x: 8, y: 6 });
+
+    expect(towers(world)).toHaveLength(count);
+    expect(selectHud(world).towersLeft).toBe(0);
+  });
+
+  it('builds only one tower from two placeTower commands in the same step', () => {
+    const world = newGame();
+    enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
+    enqueueCommand(world, { type: 'placeTower', x: 8, y: 6 });
+    step(world);
+
+    expect(towers(world)).toHaveLength(2);
+    expect(selectHud(world).towersLeft).toBe(0);
+  });
+
+  it('applies in a paused step without advancing the tick', () => {
+    const world = newGame();
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    const { tick } = selectClock(world);
+
+    place(world, FREE_TILE);
+
+    expect(selectClock(world)).toMatchObject({ paused: true, tick });
+    expect(towers(world)).toHaveLength(2);
+  });
+
+  it('builds a tower that plays: with no other tower, it kills enemies walking past', () => {
+    const world = createWorld({ seed: 1 });
+    world.singleton(Spawner).nextSpawnTick = 1;
+    place(world, FREE_TILE);
+
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 900; i++) {
+      step(world);
+      events.push(...selectEvents(world));
+    }
+
+    expect(events.some((event) => event.type === 'enemyHit')).toBe(true);
+    expect(events.some((event) => event.type === 'enemyKilled')).toBe(true);
+  });
+});
+
+describe('selectBuild', () => {
+  it('describes the tower placeTower builds, with nothing pending', () => {
+    const world = newGame();
+    const [starting] = towers(world);
+    if (starting === undefined) throw new Error('no starting tower');
+
+    expect(selectBuild(world)).toEqual({
+      towersLeft: EXTRA_TOWERS,
+      assetId: world.get(starting, Renderable)?.assetId,
+      range: world.get(starting, Tower)?.range,
+      pending: null,
+    });
+    place(world, FREE_TILE);
+    expect(selectBuild(world).towersLeft).toBe(0);
+  });
+});
+
+describe('setupGame', () => {
+  it('keeps the starting tower on TOWER_POSITION', () => {
+    const world = newGame();
+    const [starting] = towers(world);
+    if (starting === undefined) throw new Error('no starting tower');
+    expect(world.get(starting, Position)).toEqual(TOWER_POSITION);
+  });
+});
