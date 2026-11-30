@@ -6,13 +6,15 @@
  *   node scripts/bench/run.mjs                      # all three engines, default runs
  *   node scripts/bench/run.mjs --engines chromium   # a subset: chromium,firefox,webkit
  *   node scripts/bench/run.mjs --quick              # fewer runs and frames, for a smoke check (not for PR numbers)
- *   node scripts/bench/compare.mjs before.json after.json   # before/after table for a fix PR
+ *   node scripts/bench/run.mjs --base main          # fix PRs: main's src/ against this checkout's, interleaved, with verdicts
  *
  * Needs the browsers once: `pnpm exec playwright install chromium firefox webkit`.
  * Not part of CI: timing there is too noisy. Run it on an idle machine, plugged in, with nothing else heavy running.
  *
- * Options: --runs N (timed runs per metric, default 9, minimum 7 for PR numbers), --warmup N (untimed runs first,
- * default 2), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
+ * Options: --base REF (also bench REF's src/, interleaved with this checkout's in one browser per engine, and print
+ * compare.mjs's verdicts; see README), --runs N (timed runs per metric and side, default 9, or 8 with --base),
+ * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
+ * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
  * --sim-only (sim and its per-system breakdown only: quick iteration on a sim fix), --out FILE (default bench-results/<time>-<sha>.json), --port N (default: any free port), --no-profile
  * (skip Chromium's CPU, allocation and GC profiles), --headed.
  *
@@ -22,7 +24,7 @@
  *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
  *           Firefox and WebKit expose neither to Playwright.
  */
-import { createReadStream, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -30,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from '@playwright/test';
 import { build } from 'vite';
+import { formatComparison } from './compare.mjs';
 import { formatTable, summarize, percentiles } from './stats.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,8 +42,10 @@ const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 const { values: opts } = parseArgs({
   options: {
     engines: { type: 'string', default: 'chromium,firefox,webkit' },
-    runs: { type: 'string', default: '9' },
-    warmup: { type: 'string', default: '2' },
+    base: { type: 'string' },
+    runs: { type: 'string' },
+    rounds: { type: 'string' },
+    warmup: { type: 'string' },
     ticks: { type: 'string', default: '1200' },
     frames: { type: 'string', default: '300' },
     out: { type: 'string' },
@@ -52,14 +57,17 @@ const { values: opts } = parseArgs({
   },
 });
 
+const paired = opts.base !== undefined;
 const config = {
-  runs: opts.quick ? 3 : Number(opts.runs),
-  warmup: opts.quick ? 1 : Number(opts.warmup),
+  runs: opts.quick ? (paired ? 2 : 3) : Number(opts.runs ?? (paired ? 8 : 9)),
+  rounds: paired ? (opts.quick ? 2 : Number(opts.rounds ?? 4)) : 1,
+  warmup: opts.quick ? 1 : Number(opts.warmup ?? (paired ? 1 : 2)),
   ticks: opts.quick ? 300 : Number(opts.ticks),
   frames: opts.quick ? 60 : Number(opts.frames),
   profile: !opts['no-profile'] && !opts['sim-only'],
   simOnly: opts['sim-only'],
 };
+if (!Number.isInteger(config.runs / config.rounds)) throw new Error(`--runs (${config.runs}) must be a multiple of --rounds (${config.rounds})`);
 const engines = opts.engines.split(',').map((name) => name.trim());
 const ENGINES = { chromium, firefox, webkit };
 for (const name of engines) if (!(name in ENGINES)) throw new Error(`unknown engine '${name}'`);
@@ -68,97 +76,158 @@ const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8'
 const sha = git('rev-parse', '--short', 'HEAD');
 const dirty = git('status', '--porcelain', '--', 'src').length > 0;
 
-// Unminified, so profiles name functions as in the source; minification renames locals, not properties, so the JIT
-// sees the same shapes and call sites.
-const outDir = join(repo, 'node_modules/.tmp/bench-dist');
-await build({
-  root: join(here, 'page'),
-  base: './',
-  configFile: false,
-  publicDir: false,
-  logLevel: 'warn',
-  build: { outDir, emptyOutDir: true, target: 'es2023', minify: false, sourcemap: true },
-});
-const sourceMaps = readSourceMaps(outDir);
+const distDir = join(repo, 'node_modules/.tmp/bench-dist');
+rmSync(distDir, { recursive: true, force: true });
+const sides = [];
+if (paired) {
+  const base = extractBase(opts.base);
+  sides.push({ name: 'before', git: { sha: base.sha, dirty: false, branch: opts.base }, ...(await buildPage(base.page, 'before')) });
+}
+sides.push({ name: 'after', git: { sha, dirty, branch: git('rev-parse', '--abbrev-ref', 'HEAD') }, ...(await buildPage(join(here, 'page'), 'after')) });
 
-const server = await serve(outDir, Number(opts.port));
-const url = `http://127.0.0.1:${server.address().port}/index.html`;
+const server = await serve(distDir, Number(opts.port));
+for (const side of sides) side.url = `http://127.0.0.1:${server.address().port}/${side.name}/index.html`;
 
-const result = {
-  version: 1,
-  date: new Date().toISOString(),
-  git: { sha, dirty, branch: git('rev-parse', '--abbrev-ref', 'HEAD') },
-  machine: machineInfo(),
-  config,
-  engines: {},
-};
+const date = new Date().toISOString();
+const results = Object.fromEntries(
+  sides.map((side) => [side.name, { version: 1, date, git: side.git, machine: machineInfo(), config, engines: {} }]),
+);
 
 try {
   for (const name of engines) {
     console.error(`\n[${name}] launching`);
-    result.engines[name] = await benchEngine(name);
+    const perSide = await benchEngine(name);
+    for (const side of sides) results[side.name].engines[name] = perSide[side.name];
   }
 } finally {
   server.close();
 }
 
-const outFile = resolve(opts.out ?? join(repo, 'bench-results', `${result.date.replace(/[:.]/g, '-')}-${sha}.json`));
+const stem = paired ? `${results.before.git.sha}-vs-${sha}` : sha;
+const outFile = resolve(opts.out ?? join(repo, 'bench-results', `${date.replace(/[:.]/g, '-')}-${stem}.json`));
+const output = paired ? { version: 1, paired: true, before: results.before, after: results.after } : results.after;
 mkdirSync(dirname(outFile), { recursive: true });
-writeFileSync(outFile, `${JSON.stringify(result, null, 2)}\n`);
-console.log(formatTable(result));
+writeFileSync(outFile, `${JSON.stringify(output, null, 2)}\n`);
+console.log(formatTable(results.after));
+if (paired) {
+  const { text, failing } = formatComparison(results.before, results.after, { paired: true });
+  console.log(`\n${text}`);
+  if (failing > 0) process.exitCode = 1;
+}
 console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
 
+/**
+ * `ref`'s `src/` with this checkout's bench page next to it, under node_modules so imports of `three` resolve to this
+ * checkout's dependencies. The page has to be the same on both sides; only the game code differs.
+ */
+function extractBase(ref) {
+  const baseSha = git('rev-parse', '--short', `${ref}^{commit}`);
+  const root = join(repo, 'node_modules/.tmp/bench-base');
+  rmSync(root, { recursive: true, force: true });
+  mkdirSync(root, { recursive: true });
+  const tar = execFileSync('git', ['archive', '--format=tar', baseSha, 'src'], { cwd: repo, maxBuffer: 1 << 30 });
+  execFileSync('tar', ['-x', '-C', root], { input: tar });
+  cpSync(join(here, 'page'), join(root, 'scripts/bench/page'), { recursive: true });
+  return { sha: baseSha, page: join(root, 'scripts/bench/page') };
+}
+
+// Unminified, so profiles name functions as in the source; minification renames locals, not properties, so the JIT
+// sees the same shapes and call sites.
+async function buildPage(root, name) {
+  const outDir = join(distDir, name);
+  await build({
+    root,
+    base: './',
+    configFile: false,
+    publicDir: false,
+    logLevel: 'warn',
+    build: { outDir, emptyOutDir: true, target: 'es2023', minify: false, sourcemap: true },
+  });
+  return { sourceMaps: readSourceMaps(outDir) };
+}
+
+/**
+ * Block order for one engine: `rounds` rounds of every side, reversed on odd rounds (ABBA…), so drift that is linear in
+ * time lands equally on both sides instead of on whichever ran second.
+ */
+function blockOrder() {
+  const order = [];
+  for (let round = 0; round < config.rounds; round++) order.push(...(round % 2 === 0 ? sides : [...sides].reverse()));
+  return order;
+}
+
+/** All sides in one browser, interleaved in blocks; per side, the same result shape as a single run. */
 async function benchEngine(name) {
   const browser = await ENGINES[name].launch(launchOptions(name));
+  const runsPerBlock = config.runs / config.rounds;
+  const acc = Object.fromEntries(sides.map((side) => [side.name, { sim: [], breakdowns: [], sync: [], x1: [], x4: [] }]));
+  const out = {};
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     page.on('pageerror', (error) => console.error(`[${name}] page error: ${error.message}`));
-    await page.goto(url);
-    await page.waitForFunction(() => window.__bench !== undefined);
-    // The pointer rests over the field (on the path, between towers), so input re-picks every frame as in play.
-    await page.evaluate(() => window.__bench.mount());
-    await page.mouse.move(600, 380);
-    await page.mouse.move(640, 400);
+    const order = blockOrder();
+    for (const [index, side] of order.entries()) {
+      await open(page, side.url);
+      const runs = acc[side.name];
+      const call = (fn, args, speed = 1) => async () => {
+        await page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
+        return page.evaluate(([fn, args]) => window.__bench[fn](args), [fn, args]);
+      };
+      runs.sim.push(...(await repeat(call('sim', { ticks: config.ticks }), runsPerBlock)));
+      runs.breakdowns.push(...(await repeat(call('simBreakdown', { ticks: config.ticks }), Math.ceil(3 / config.rounds))));
+      if (!config.simOnly) {
+        runs.sync.push(...(await repeat(call('sceneSync', { frames: config.frames }), runsPerBlock)));
+        for (const speed of [1, 4]) runs[`x${speed}`].push(...(await repeat(call('frames', { frames: config.frames }, speed), runsPerBlock)));
+      }
+      console.error(`[${name}] ${side.name}: block ${index + 1}/${order.length}`);
+      if (order.indexOf(side, index + 1) !== -1) continue;
 
-    const info = await page.evaluate(() => window.__bench.info());
-    info.browserVersion = browser.version();
-    if (/swiftshader|llvmpipe|software/i.test(info.webgl)) console.error(`[${name}] WARNING: software WebGL (${info.webgl}); frame times are not representative`);
-    console.error(`[${name}] ${browser.version()}, WebGL: ${info.webgl}, timer ${info.timerResolutionMs.toFixed(3)} ms, isolated ${info.crossOriginIsolated}`);
-
-    const call = (fn, args, speed = 1) => async () => {
-      await page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
-      return page.evaluate(([fn, args]) => window.__bench[fn](args), [fn, args]);
-    };
-    const sim = await repeat(name, 'sim', call('sim', { ticks: config.ticks }));
-    const hashes = [...new Set(sim.map((run) => run.hash))];
-    const breakdowns = await repeat(name, 'sim breakdown', call('simBreakdown', { ticks: config.ticks }), 3);
-    const engine = {
-      info,
-      sim: {
-        msPerTick: summarize(sim.map((run) => run.ms / config.ticks)),
-        hashes,
-        deterministic: hashes.length === 1,
-        last: { ...sim.at(-1), ms: undefined },
-        systemsMsPerTick: medianBreakdown(breakdowns, config.ticks),
-      },
-    };
-    if (config.simOnly) return engine;
-
-    const sync = await repeat(name, 'scene sync', call('sceneSync', { frames: config.frames }));
-    engine.sceneSyncMsPerFrame = summarize(sync.map((run) => run.ms / config.frames));
-    engine.frames = {};
-    for (const speed of [1, 4]) {
-      const runs = await repeat(name, `frames ×${speed}`, call('frames', { frames: config.frames }, speed));
-      engine.frames[`x${speed}`] = summarizeFrames(runs);
+      // The side's last block: untimed passes and the summary.
+      const info = await page.evaluate(() => window.__bench.info());
+      info.browserVersion = browser.version();
+      if (/swiftshader|llvmpipe|software/i.test(info.webgl)) console.error(`[${name}] WARNING: software WebGL (${info.webgl}); frame times are not representative`);
+      console.error(`[${name}] ${side.name}: ${browser.version()}, WebGL: ${info.webgl}, timer ${info.timerResolutionMs.toFixed(3)} ms, isolated ${info.crossOriginIsolated}`);
+      const hashes = [...new Set(runs.sim.map((run) => run.hash))];
+      const engine = {
+        info,
+        sim: {
+          msPerTick: summarize(runs.sim.map((run) => run.ms / config.ticks)),
+          hashes,
+          deterministic: hashes.length === 1,
+          last: { ...runs.sim.at(-1), ms: undefined },
+          systemsMsPerTick: medianBreakdown(runs.breakdowns, config.ticks),
+        },
+      };
+      if (!config.simOnly) {
+        engine.sceneSyncMsPerFrame = summarize(runs.sync.map((run) => run.ms / config.frames));
+        engine.frames = { x1: summarizeFrames(runs.x1), x4: summarizeFrames(runs.x4) };
+        engine.draws = await call('drawStats', { frames: 30 })();
+        if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page, side.sourceMaps);
+      }
+      out[side.name] = engine;
     }
-    engine.draws = await call('drawStats', { frames: 30 })();
-    if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page);
     await context.close();
-    return engine;
+    return out;
   } finally {
     await browser.close();
   }
+}
+
+/** Loads a side's page and mounts it. The pointer rests over the field (on the path, between towers), so input re-picks every frame as in play. */
+async function open(page, url) {
+  await page.goto(url);
+  await page.waitForFunction(() => window.__bench !== undefined);
+  await page.evaluate(() => window.__bench.mount());
+  await page.mouse.move(600, 380);
+  await page.mouse.move(640, 400);
+}
+
+async function repeat(run, runs) {
+  for (let i = 0; i < config.warmup; i++) await run();
+  const results = [];
+  for (let i = 0; i < runs; i++) results.push(await run());
+  return results;
 }
 
 function launchOptions(name) {
@@ -174,14 +243,6 @@ function launchOptions(name) {
   return options;
 }
 
-async function repeat(engine, label, run, runs = config.runs) {
-  for (let i = 0; i < config.warmup; i++) await run();
-  const results = [];
-  for (let i = 0; i < runs; i++) results.push(await run());
-  console.error(`[${engine}] ${label}: ${runs} runs`);
-  return results;
-}
-
 function summarizeFrames(runs) {
   const pooled = runs.flatMap((run) => run.times);
   const intervals = runs.flatMap((run) => run.intervals);
@@ -191,8 +252,11 @@ function summarizeFrames(runs) {
   return {
     ...percentiles(pooled, [50, 95, 99]),
     mean: pooled.reduce((a, b) => a + b, 0) / pooled.length,
-    // Run-to-run noise: the spread of each run's own p50.
+    // Each run's own percentiles: their spread is the run-to-run noise, and their medians are what an interleaved
+    // comparison judges, since one stalled run moves a pooled p99 but not the median of the runs' p99s.
     p50PerRun: summarize(runs.map((run) => percentiles(run.times, [50]).p50)),
+    p95PerRun: summarize(runs.map((run) => percentiles(run.times, [95]).p95)),
+    p99PerRun: summarize(runs.map((run) => percentiles(run.times, [99]).p99)),
     phasesMsPerFrame,
     rafIntervalP50: percentiles(intervals, [50]).p50,
     enemiesAtEnd: runs.at(-1).enemies,
@@ -206,7 +270,7 @@ function medianBreakdown(runs, ticks) {
 }
 
 /** Chromium-only: CPU profile, sampled allocations and GC events, each over one sim run and one ×4 frames run. */
-async function chromiumProfiles(browser, page) {
+async function chromiumProfiles(browser, page, sourceMaps) {
   const cdp = await page.context().newCDPSession(page);
   const prepare = (speed) => page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
   const runs = {
@@ -242,13 +306,13 @@ async function chromiumProfiles(browser, page) {
     await run();
     const trace = JSON.parse((await browser.stopTracing()).toString('utf8'));
 
-    out[label] = { units, cpuTop: topSelf(profile, 30), alloc: allocSummary(heap, units), gc: gcSummary(trace, units) };
+    out[label] = { units, cpuTop: topSelf(profile, 30, sourceMaps), alloc: allocSummary(heap, units, sourceMaps), gc: gcSummary(trace, units) };
   }
   await cdp.detach();
   return out;
 }
 
-function locate(callFrame) {
+function locate(callFrame, sourceMaps) {
   if (!callFrame.url) return callFrame.functionName || '(native)';
   const file = callFrame.url.split('/').pop();
   const map = sourceMaps[file];
@@ -256,14 +320,14 @@ function locate(callFrame) {
   return `${callFrame.functionName || '(anonymous)'} ${where}`;
 }
 
-function topSelf(profile, n) {
+function topSelf(profile, n, sourceMaps) {
   const byId = new Map(profile.nodes.map((node) => [node.id, node]));
   const self = new Map();
   let total = 0;
   profile.samples.forEach((id, i) => {
     const dt = profile.timeDeltas[i] ?? 0;
     total += dt;
-    const key = locate(byId.get(id).callFrame);
+    const key = locate(byId.get(id).callFrame, sourceMaps);
     self.set(key, (self.get(key) ?? 0) + dt);
   });
   return [...self.entries()]
@@ -272,12 +336,12 @@ function topSelf(profile, n) {
     .map(([fn, us]) => ({ fn, selfMs: us / 1000, share: us / total }));
 }
 
-function allocSummary(heap, units) {
+function allocSummary(heap, units, sourceMaps) {
   const bySite = new Map();
   let total = 0;
   const visit = (node) => {
     if (node.selfSize > 0) {
-      const key = locate(node.callFrame);
+      const key = locate(node.callFrame, sourceMaps);
       bySite.set(key, (bySite.get(key) ?? 0) + node.selfSize);
       total += node.selfSize;
     }

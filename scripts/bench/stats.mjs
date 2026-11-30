@@ -84,6 +84,6 @@ export function formatTable(result) {
     systems.map((system) => [system, ...names.map((name) => (engine(name).sim.systemsMsPerTick[system] * 1000).toFixed(1))]),
   );
   const { git, machine, config } = result;
-  const caption = `${git.sha}${git.dirty ? ' (dirty)' : ''} on ${git.branch}, ${machine.cpu}; ${config.runs} runs after ${config.warmup} warm-up, ${config.ticks} ticks, ${config.frames} frames per run`;
+  const caption = `${git.sha}${git.dirty ? ' (dirty)' : ''} on ${git.branch}, ${machine.cpu}; ${config.runs} runs${config.rounds > 1 ? ` in ${config.rounds} interleaved rounds` : ''} after ${config.warmup} warm-up${config.rounds > 1 ? ' each' : ''}, ${config.ticks} ticks, ${config.frames} frames per run`;
   return `${caption}\n\n${table}\n\n${breakdown}`;
 }

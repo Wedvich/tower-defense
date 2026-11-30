@@ -16,10 +16,10 @@ export const STRESS = {
   seed: 1,
   enemies: 200,
   /**
-   * 30 basic towers fire ~35 shots/s for ~176 damage/s. At 30 health enemies die at roughly the rate they enter, so
-   * the field holds a mix of kills (death effects, retargeting) and leaks (enemies reach the end).
+   * Low enough that both the kill path (Death, `enemyKilled`, death effects, retargeting) and the leak path run every
+   * second: over the timed ticks 600–1800, 15 gives ~140 kills and ~80 leaks. At 30 nearly every enemy leaks.
    */
-  enemyHealth: 30,
+  enemyHealth: 15,
   /** Extra towers on top of the starting one at (6, 6): rows 4 and 8 inside the U, and row 6 around the start. */
   towerTiles: [
     ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => ({ x, y: 4 })),
