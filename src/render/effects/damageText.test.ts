@@ -1,7 +1,7 @@
-import { Mesh, Scene, Vector3, type Object3D } from 'three';
+import { Box3, Mesh, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
-import { createDamageText, DAMAGE_TEXT_HEIGHT, DAMAGE_TEXT_SECONDS, DIGITS } from './damageText.ts';
+import { createDamageText, DAMAGE_TEXT_HEIGHT, DAMAGE_TEXT_SECONDS, DAMAGE_TEXT_SIZE, DIGITS } from './damageText.ts';
 import { createEffects } from './index.ts';
 
 const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, damage, tick });
@@ -35,6 +35,19 @@ describe('effect.damageText', () => {
     expect(rest).toHaveLength(0);
     expect(shown(text)).toEqual([5]);
     expect(text.position.toArray()).toEqual([4, DAMAGE_TEXT_HEIGHT, 7]);
+  });
+
+  it('draws a digit, outline included, at DAMAGE_TEXT_SIZE times #87\'s size', () => {
+    // #87's digit: 0.3 × 0.5 tiles of fill inside a 1/30-tile outline ring.
+    const expected = { fill: [0.3, 0.5], outline: [0.3 + 2 / 30, 0.5 + 2 / 30] } as const;
+    for (const part of ['fill', 'outline'] as const) {
+      const geometry = DIGITS[8]?.[part];
+      geometry?.computeBoundingBox();
+      const size = (geometry?.boundingBox ?? new Box3()).getSize(new Vector3());
+      const [width, height] = expected[part];
+      expect(size.x).toBeCloseTo(width * DAMAGE_TEXT_SIZE, 6);
+      expect(size.y).toBeCloseTo(height * DAMAGE_TEXT_SIZE, 6);
+    }
   });
 
   it('shows multi-digit damage, rounded and clamped', () => {
