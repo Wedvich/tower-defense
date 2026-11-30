@@ -70,7 +70,7 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - PR title: same style as commits. Body follows the PR template: `Closes #N`, what changed, how it was tested, and how to see it (`pnpm dev`, then `?debug=1&seed=1`).
 - `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
 - Nobody pushes to `main`. Nobody merges their own PR.
-- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://raw.githubusercontent.com/Wedvich/tower-defense/screenshots/<issue>/<file>.png`. Never delete these branches: merged PRs link to them.
+- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them.
 - **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one, otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
 
 ## Starting agents
