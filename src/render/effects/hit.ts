@@ -38,8 +38,8 @@ export function createHit(): Effect {
   object.add(flash, core, ...sparks);
   let age = 0;
 
-  function update(realSeconds: number): boolean {
-    age += realSeconds;
+  function update(gameSeconds: number): boolean {
+    age += gameSeconds;
     const t = age / HIT_SECONDS;
     if (t >= 1) return false;
     flash.scale.setScalar(0.38 * pop(t, 0.25, FIRST_FRAME));
@@ -47,8 +47,8 @@ export function createHit(): Effect {
     sparks.forEach((spark, i) => {
       const velocity = velocities[i];
       if (velocity === undefined) return;
-      velocity.y -= GRAVITY * realSeconds;
-      spark.position.addScaledVector(velocity, realSeconds);
+      velocity.y -= GRAVITY * gameSeconds;
+      spark.position.addScaledVector(velocity, gameSeconds);
       spark.scale.setScalar(1 - t);
     });
     return true;
