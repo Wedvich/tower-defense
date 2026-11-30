@@ -17,6 +17,7 @@ export function addTowerComponents(add: AddComponent, tile: Point): void {
     turnRadiansPerSecond: TOWER_TURN_RATE,
     nextFireTick: 0,
     target: null,
+    aim: null,
   });
   add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
   add(Facing, { angle: 0 });

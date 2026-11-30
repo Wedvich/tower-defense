@@ -99,8 +99,7 @@ export class EntitySync {
       const yaw = drawnYaw(world, entity, alpha);
       if (drawn === undefined || yaw === undefined) continue;
       const object = this.ensure(entity, renderable.assetId, false);
-      const aim = tower.target === null ? undefined : interpolatedPosition(world, tower.target, alpha);
-      const pitch = this.pitchBarrel(entity, object, aim === undefined ? 0 : launchPitch(drawn, aim), time);
+      const pitch = this.pitchBarrel(entity, object, tower.aim === null ? 0 : launchPitch(drawn, tower.aim), time);
       this.muzzles.set(entity, { tower: drawn, pose: muzzleTip(drawn, yaw, pitch) });
     }
 
@@ -113,7 +112,7 @@ export class EntitySync {
 
       if (projectile !== undefined) {
         // Progress comes from the drawn (interpolated) sim position, so the bolt glides between ticks.
-        const aim = interpolatedPosition(world, projectile.target, alpha) ?? { x: projectile.lastX, y: projectile.lastY };
+        const aim = { x: projectile.landX, y: projectile.landY };
         const launch = this.launchOf(entity, drawn, projectile, aim, world, tick);
         const travelled = Math.hypot(drawn.x - launch.from.x, drawn.y - launch.from.y);
         const distance = travelled + Math.hypot(aim.x - drawn.x, aim.y - drawn.y);

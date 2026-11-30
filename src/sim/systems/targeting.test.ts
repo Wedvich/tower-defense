@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, PathProgress, Tower } from '../components.ts';
+import { Facing, Health, PathProgress, Position, Tower } from '../components.ts';
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { createWorld, step } from '../world.ts';
@@ -83,11 +83,30 @@ describe('Targeting', () => {
     expect(targetOf(world, tower)).toBeNull();
   });
 
-  it('faces its target', () => {
+  it('faces a standing target, aiming at where it stands', () => {
     const { world, tower } = setup();
     addEnemy(world, 4, 0);
     step(world);
+    expect(world.get(tower, Tower)?.aim).toEqual({ x: expect.closeTo(4, 12), y: 2.5 });
     expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.PI, 12);
+  });
+
+  it('faces the lead point of a moving target, not where it is now, and clears its aim with no target', () => {
+    const world = createWorld({ seed: 1 });
+    // Two tiles south of the top leg; the enemy walks east across in front of the tower.
+    const tower = addTower(world, 5, 4.5, { range: 3, nextFireTick: Number.MAX_SAFE_INTEGER });
+    const enemy = addEnemy(world, 4.9, 1.5);
+    step(world);
+    const position = world.get(enemy, Position);
+    const aim = world.get(tower, Tower)?.aim;
+    if (position === undefined || aim === undefined || aim === null) throw new Error('no aim');
+    expect(aim.y).toBe(2.5);
+    expect(aim.x).toBeGreaterThan(position.x + 0.3);
+    expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.atan2(aim.y - 4.5, aim.x - 5), 12);
+
+    world.destroy(enemy);
+    step(world);
+    expect(world.get(tower, Tower)?.aim).toBeNull();
   });
 });
 
