@@ -349,6 +349,30 @@ describe('placement mode', () => {
     expect(input.update(world).ghost).toBeNull();
   });
 
+  it.each([
+    ['Escape', (): void => press('Escape')],
+    ['right-click', (): void => void rightClick()],
+  ])('on %s between the click and the step, leaves placement mode but the queued tower still goes pending', (_, cancel) => {
+    pause();
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+    click();
+    sent = [];
+
+    cancel();
+    expect(input.placing).toBe(false);
+    expect(sent).toEqual([]);
+
+    step(world);
+    expect(input.update(world).ghost).toBeNull();
+    const pending = selectBuild(world).pending ?? fail('expected a pending tower');
+    expect(pending.tile).toEqual(free);
+
+    press('Escape');
+    expect(sent).toEqual([{ type: 'cancelTower', entity: pending.entity }]);
+  });
+
   it('still suppresses the context menu when right-click cancels', () => {
     input.startPlacement();
     expect(rightClick().defaultPrevented).toBe(true);
