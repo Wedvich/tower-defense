@@ -11,7 +11,7 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
 | QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
-| Reviewer | `.claude/agents/reviewer.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json` | No, one session per PR |
+| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
@@ -27,7 +27,7 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `bug` | Something is broken. The PM triages it like `inbox`. |
 | `architecture` | A proposal to change `docs/ARCHITECTURE.md` or the enforced rules. |
 | `status-board` | The pinned issue where the PM keeps the project status. |
-| `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:reviewer` | Which role does the task. |
+| `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:tech-lead` | Which role does the task. |
 | `status:ready` | Dependencies done; can be picked up. Only the PM sets this. |
 | `status:in-progress` | A worker is on it. |
 | `status:review` | A PR is open and waiting for review and QA. |
@@ -44,7 +44,7 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 3. **Each task** gets one `role:*` label and either `status:ready` or `status:blocked` (with "Depends on #N").
 4. **The PM dispatches** ready tasks (see "Starting agents"). The worker sets `status:in-progress` when it starts.
 5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
-6. **The reviewer and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
+6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
 8. **Both approved and CI green:** the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The PM ticks it off in the epic and dispatches whatever it unblocked.
 
@@ -84,7 +84,7 @@ cd ../tower-defense-14 && pnpm install
 claude --agent gameplay-dev "Work on issue #14"
 ```
 
-For review and QA, check out the PR branch instead (`gh pr checkout <n>` inside a fresh worktree) and start `reviewer` or `qa` with "Review PR #<n>".
+For review and QA, check out the PR branch instead (`gh pr checkout <n>` inside a fresh worktree) and start `tech-lead` or `qa` with "Review PR #<n>".
 
 When the PM ends a worker's session, it also removes that worker's worktree (`git worktree remove ../tower-defense-14`) and stops any server the worker left running (a `pnpm dev` or `pnpm preview`).
 
@@ -110,4 +110,4 @@ A single pinned issue labelled `status-board`, maintained only by the PM. It hol
 
 - A worker that hits ambiguity comments on its issue, sets `status:blocked` and stops. It does not guess.
 - The PM answers what it can from the docs and the epic, and labels `needs:martin` for anything that is a product or design decision.
-- Architecture questions go to an `architecture` issue for the reviewer and Martin.
+- Architecture questions go to an `architecture` issue for the tech lead and Martin.
