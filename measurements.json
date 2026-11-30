@@ -1,0 +1,2228 @@
+[
+ {
+  "viewport": "1280x720",
+  "scenario": "selected-r2",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 1.7825860936387725,
+    "min": 1.5878018897358992,
+    "max": 1.7825860936387725,
+    "peakAlpha": 0.8545910898472027,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 1.5292766618038243,
+    "min": 1.5292766618038243,
+    "max": 1.5851017522508102,
+    "peakAlpha": 0.84881390853908,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7769639301572107,
+    "min": 1.7761246848933345,
+    "max": 1.7769639301572107,
+    "peakAlpha": 0.8390656931809741,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7542364683000464,
+    "min": 1.546974729039254,
+    "max": 1.7766754448391788,
+    "peakAlpha": 0.6934413668269616,
+    "fillAlpha": 0.07248052123523142
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 2,
+    "material": "2bec2238",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "selected-r4.5",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 1.7894210277047302,
+    "min": 1.7330409329340537,
+    "max": 1.7894210277047302,
+    "peakAlpha": 0.8609576280752917,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 1.5469220682017533,
+    "min": 1.5469220682017533,
+    "max": 1.598942015877073,
+    "peakAlpha": 0.6934263198601514,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7660588339464012,
+    "min": 1.5475718375026366,
+    "max": 1.7670196727872438,
+    "peakAlpha": 0.8501123189018998,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7749073216590252,
+    "min": 1.567102959399064,
+    "max": 1.7858805324876403,
+    "peakAlpha": 0.8636864697483135,
+    "fillAlpha": 0.07248052123523142
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 4.5,
+    "material": "2bec2238",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "selected-r8",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 1.7719633397445278,
+    "min": 1.7646972522126394,
+    "max": 1.7741950468830479,
+    "peakAlpha": 0.8944680526258195,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 1.7525016011725936,
+    "min": 1.5799081257885992,
+    "max": 1.7552601996386294,
+    "peakAlpha": 0.8611069386457542,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 1.5724166745965642,
+    "min": 1.5263964425222825,
+    "max": 1.7498523833871493,
+    "peakAlpha": 0.8863211657928866,
+    "fillAlpha": 0.07213343011543809
+   },
+   {
+    "label": "selected-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 1.8077541616338115,
+    "min": 1.556073092798122,
+    "max": 1.8153022952147384,
+    "peakAlpha": 0.9002588363683375,
+    "fillAlpha": 0.06765663207341188
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 8,
+    "material": "2bec2238",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "ghost-r4.5",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 1.779283713777593,
+    "min": 1.779283713777593,
+    "max": 1.779283713777593,
+    "peakAlpha": 0.39875647977292356,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 1.5538985859154024,
+    "min": 1.5538985859154024,
+    "max": 1.6054573162348844,
+    "peakAlpha": 0.3117157905536702,
+    "fillAlpha": 0.03323782234957016
+   },
+   {
+    "label": "ghost-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 1.772506713586785,
+    "min": 1.5485130930508233,
+    "max": 1.777457059565454,
+    "peakAlpha": 0.3863401749688719,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 1.744217609147048,
+    "min": 1.5291232608637841,
+    "max": 1.7587299269227044,
+    "peakAlpha": 0.3821750366902036,
+    "fillAlpha": 0.0332378223495702
+   },
+   {
+    "label": "ghost-r4.5 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.6323791293312986,
+    "min": 1.4882746231666095,
+    "max": 1.820428594983836,
+    "peakAlpha": 0.4051704391045011,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7225198399802348,
+    "min": 1.5762380944113423,
+    "max": 1.8747270925041275,
+    "peakAlpha": 0.38307099757753166,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7350143178811175,
+    "min": 1.3892909083340257,
+    "max": 1.7827913577711936,
+    "peakAlpha": 0.30462637937610954,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.5728257065874793,
+    "min": 1.4984825210674206,
+    "max": 1.7399359083161694,
+    "peakAlpha": 0.3546119401560134,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "0074a8dd",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 4.5,
+    "material": "0074a8dd",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "ghost-r2",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 1.7744900980096614,
+    "min": 1.7172539719886657,
+    "max": 1.7744900980096614,
+    "peakAlpha": 0.392788133072167,
+    "fillAlpha": 0.03232006396358998
+   },
+   {
+    "label": "ghost-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 1.7682089755978623,
+    "min": 1.7682089755978623,
+    "max": 1.7682089755978623,
+    "peakAlpha": 0.387307254033371,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 1.759656031373291,
+    "min": 1.5600023772355882,
+    "max": 1.7741011801564837,
+    "peakAlpha": 0.316179315317672,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7740989808283272,
+    "min": 1.772237727305306,
+    "max": 1.7740989808283272,
+    "peakAlpha": 0.3764712576941349,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.6323791293312986,
+    "min": 1.4882746231666095,
+    "max": 1.820428594983836,
+    "peakAlpha": 0.4051704391045011,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7225198399802348,
+    "min": 1.5762380944113423,
+    "max": 1.8747270925041275,
+    "peakAlpha": 0.38307099757753166,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7350143178811175,
+    "min": 1.3892909083340257,
+    "max": 1.7827913577711936,
+    "peakAlpha": 0.30462637937610954,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.5728257065874793,
+    "min": 1.4984825210674206,
+    "max": 1.7399359083161694,
+    "peakAlpha": 0.3546119401560134,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "0074a8dd",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 2,
+    "material": "0074a8dd",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "ghost-r8",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 1.763801306640173,
+    "min": 1.7579209049791833,
+    "max": 1.7667766738447443,
+    "peakAlpha": 0.399964283564388,
+    "fillAlpha": 0.032320063963589926
+   },
+   {
+    "label": "ghost-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 1.4859850751596897,
+    "min": 1.4814125800013842,
+    "max": 1.5528589504547339,
+    "peakAlpha": 0.3743525881423631,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7721758476448102,
+    "min": 1.5415448836959662,
+    "max": 1.8017374724594162,
+    "peakAlpha": 0.4035663415233734,
+    "fillAlpha": 0.030931047525522344
+   },
+   {
+    "label": "ghost-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7616413847251555,
+    "min": 1.562724452451622,
+    "max": 1.7766505010053184,
+    "peakAlpha": 0.39739138146477887,
+    "fillAlpha": 0.032253125598599865
+   },
+   {
+    "label": "ghost-r8 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.6323791293312986,
+    "min": 1.4882746231666095,
+    "max": 1.820428594983836,
+    "peakAlpha": 0.4051704391045011,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7225198399802348,
+    "min": 1.5762380944113423,
+    "max": 1.8747270925041275,
+    "peakAlpha": 0.38307099757753166,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.7350143178811175,
+    "min": 1.3892909083340257,
+    "max": 1.7827913577711936,
+    "peakAlpha": 0.30462637937610954,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 1.5728257065874793,
+    "min": 1.4984825210674206,
+    "max": 1.7399359083161694,
+    "peakAlpha": 0.3546119401560134,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "0074a8dd",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 8,
+    "material": "0074a8dd",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "blocked-r4.5",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 0.4513371825089487,
+    "min": 0.41534929489951405,
+    "max": 0.4716497205083727,
+    "peakAlpha": 0.10678763469663753,
+    "fillAlpha": 0.010845839789190351
+   },
+   {
+    "label": "blocked-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 1.7590894204670398,
+    "min": 1.7590894204670398,
+    "max": 1.7590894204670398,
+    "peakAlpha": 0.4021102572639581,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7749121348383665,
+    "min": 1.5715162205509314,
+    "max": 1.7758778418573944,
+    "peakAlpha": 0.40237680425961,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 1.765698794627962,
+    "min": 1.7232518741168708,
+    "max": 1.765698794627962,
+    "peakAlpha": 0.38724632178749574,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r4.5 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7339394030041657,
+    "min": 1.6296406938242818,
+    "max": 2.0365971974668557,
+    "peakAlpha": 0.4138942781577765,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5629473101728575,
+    "min": 1.469023624519297,
+    "max": 1.7024551769925451,
+    "peakAlpha": 0.40104632247330374,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7225799078821373,
+    "min": 1.4991740223415937,
+    "max": 2.0254737964140332,
+    "peakAlpha": 0.41645765679261737,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5474240739772502,
+    "min": 1.4369958831153486,
+    "max": 1.6915178258354326,
+    "peakAlpha": 0.3690417784209648,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "d6785feb",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 4.5,
+    "material": "d6785feb",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "blocked-r2",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 1.5256820174527945,
+    "min": 1.5246198619554603,
+    "max": 1.6737538414397872,
+    "peakAlpha": 0.37386943758244723,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 1.7761034069030268,
+    "min": 1.6869028107536395,
+    "max": 1.7761034069030268,
+    "peakAlpha": 0.38685082911298624,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7471197029061876,
+    "min": 1.5333987803619589,
+    "max": 1.789859804481199,
+    "peakAlpha": 0.3913907360169233,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7690106510520471,
+    "min": 1.5165183412219556,
+    "max": 1.7729793653411958,
+    "peakAlpha": 0.39932475799328326,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7339394030041657,
+    "min": 1.6296406938242818,
+    "max": 2.0365971974668557,
+    "peakAlpha": 0.4138942781577765,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5629473101728575,
+    "min": 1.469023624519297,
+    "max": 1.7024551769925451,
+    "peakAlpha": 0.40104632247330374,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7225799078821373,
+    "min": 1.4991740223415937,
+    "max": 2.0254737964140332,
+    "peakAlpha": 0.41645765679261737,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5474240739772502,
+    "min": 1.4369958831153486,
+    "max": 1.6915178258354326,
+    "peakAlpha": 0.3690417784209648,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "d6785feb",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 2,
+    "material": "d6785feb",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1280x720",
+  "scenario": "blocked-r8",
+  "expectedPx": 1.6893195195017463,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 1.631162539547412,
+    "min": 1.536136765850853,
+    "max": 2.016520585773374,
+    "peakAlpha": 0.9610721618773596,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 1.7139592720558918,
+    "min": 1.4787687590017125,
+    "max": 2.084611360054999,
+    "peakAlpha": 0.9234948984706836,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 1.2876957631284365,
+    "min": 1.2876957631284365,
+    "max": 1.4335308273266834,
+    "peakAlpha": 0.7154285230494098,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 1.782291370404322,
+    "min": 1.782291370404322,
+    "max": 2.245916797268417,
+    "peakAlpha": 0.9700490510215483,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 0,
+    "min": 0,
+    "max": 0,
+    "peakAlpha": 0,
+    "fillAlpha": 0
+   },
+   {
+    "label": "blocked-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 1.7582108703786214,
+    "min": 1.7530266498052625,
+    "max": 1.766954354860623,
+    "peakAlpha": 0.405242680218828,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 1.7679143137920956,
+    "min": 1.5641766260629066,
+    "max": 1.7679143137920956,
+    "peakAlpha": 0.38889589943693825,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 1.7320160934989528,
+    "min": 1.5333651302820381,
+    "max": 1.771742491105662,
+    "peakAlpha": 0.3748741986104897,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r8 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7339394030041657,
+    "min": 1.6296406938242818,
+    "max": 2.0365971974668557,
+    "peakAlpha": 0.4138942781577765,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5629473101728575,
+    "min": 1.469023624519297,
+    "max": 1.7024551769925451,
+    "peakAlpha": 0.40104632247330374,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 1.7225799078821373,
+    "min": 1.4991740223415937,
+    "max": 2.0254737964140332,
+    "peakAlpha": 0.41645765679261737,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 1.5474240739772502,
+    "min": 1.4369958831153486,
+    "max": 1.6915178258354326,
+    "peakAlpha": 0.3690417784209648,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "d6785feb",
+    "geometry": "ea3ef15f"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 8,
+    "material": "d6785feb",
+    "geometry": "376756be"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "selected-r2",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5682879430967733,
+    "min": 2.5682879430967733,
+    "max": 2.5682879430967733,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 2.803343872666637,
+    "min": 2.7807573515604487,
+    "max": 2.803343872666637,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 2.571235556726321,
+    "min": 2.4053588958923493,
+    "max": 2.5774518533165525,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 2.557164981461108,
+    "min": 2.557164981461108,
+    "max": 2.6984504990602924,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 2,
+    "material": "13cde505",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "selected-r4.5",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 2.575136363917098,
+    "min": 2.575136363917098,
+    "max": 2.575136363917098,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 2.5570860701034293,
+    "min": 2.5570860701034293,
+    "max": 2.5570860701034293,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 2.5641685948072963,
+    "min": 2.5641685948072963,
+    "max": 2.7144067525048206,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 2.5786158290283763,
+    "min": 2.56271889886313,
+    "max": 2.7209820168772914,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 4.5,
+    "material": "13cde505",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "selected-r8",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "selected-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5710006124579903,
+    "min": 2.5470918397633793,
+    "max": 2.5863710927531196,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07210328518499981
+   },
+   {
+    "label": "selected-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 2.569739108020178,
+    "min": 2.545406007147661,
+    "max": 2.571883221499675,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07200188155263981
+   },
+   {
+    "label": "selected-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 2.65147049548057,
+    "min": 2.5587810732738077,
+    "max": 2.6998419244353733,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   },
+   {
+    "label": "selected-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 2.525837032300722,
+    "min": 2.525837032300722,
+    "max": 2.5258370323007227,
+    "peakAlpha": 0.9022233565026797,
+    "fillAlpha": 0.07248052123523142
+   }
+  ],
+  "calls": {
+   "on": 130,
+   "off": 129,
+   "geomOn": 32
+  },
+  "indicators": {
+   "indicator.range": {
+    "hex": "e6f8ff",
+    "opacity": 1,
+    "scale": 8,
+    "material": "13cde505",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "ghost-r4.5",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5082129891478866,
+    "min": 2.5082129891478866,
+    "max": 2.5082129891478866,
+    "peakAlpha": 0.4044313237080432,
+    "fillAlpha": 0.032320063963590065
+   },
+   {
+    "label": "ghost-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 2.5283565292023096,
+    "min": 2.5283565292023096,
+    "max": 2.5283565292023096,
+    "peakAlpha": 0.4001720233255585,
+    "fillAlpha": 0.0332378223495702
+   },
+   {
+    "label": "ghost-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 2.601466168441072,
+    "min": 2.5519220441571266,
+    "max": 2.7645093187277507,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 2.5920159226901895,
+    "min": 2.5515740942698906,
+    "max": 2.8121657907100426,
+    "peakAlpha": 0.40420248328557784,
+    "fillAlpha": 0.0332378223495702
+   },
+   {
+    "label": "ghost-r4.5 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.5715657148372877,
+    "min": 2.3295259872307152,
+    "max": 2.9167336577169864,
+    "peakAlpha": 0.4203600129344786,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.6324928047290084,
+    "min": 2.4449145748702676,
+    "max": 2.8632568866099133,
+    "peakAlpha": 0.42048656706102794,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.529263160273481,
+    "min": 2.2406270887915722,
+    "max": 2.7923739288949814,
+    "peakAlpha": 0.3904666997192805,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r4.5 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.47730954076206,
+    "min": 2.4269205743058713,
+    "max": 2.61511495939789,
+    "peakAlpha": 0.4036703510938696,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "3e25dfd7",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 4.5,
+    "material": "3e25dfd7",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "ghost-r2",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 2.7796646025932876,
+    "min": 2.7573255764851314,
+    "max": 2.7796646025932876,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032320063963589996
+   },
+   {
+    "label": "ghost-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 2.531017468394983,
+    "min": 2.531017468394983,
+    "max": 2.531017468394983,
+    "peakAlpha": 0.3930615158382868,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 2.507362956082858,
+    "min": 2.507362956082858,
+    "max": 2.718646246847728,
+    "peakAlpha": 0.4044313237080432,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 2.563621231153149,
+    "min": 2.552947937811886,
+    "max": 2.7615798902723663,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r2 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.5715657148372877,
+    "min": 2.3295259872307152,
+    "max": 2.9167336577169864,
+    "peakAlpha": 0.4203600129344786,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.6324928047290084,
+    "min": 2.4449145748702676,
+    "max": 2.8632568866099133,
+    "peakAlpha": 0.42048656706102794,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.529263160273481,
+    "min": 2.2406270887915722,
+    "max": 2.7923739288949814,
+    "peakAlpha": 0.3904666997192805,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r2 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.47730954076206,
+    "min": 2.4269205743058713,
+    "max": 2.61511495939789,
+    "peakAlpha": 0.4036703510938696,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "3e25dfd7",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 2,
+    "material": "3e25dfd7",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "ghost-r8",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "ghost-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5206703096491747,
+    "min": 2.519015342949669,
+    "max": 2.5421532839802836,
+    "peakAlpha": 0.40109553597080366,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 2.561869389123759,
+    "min": 2.5493004320529002,
+    "max": 2.5854588730008783,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032184861945132384
+   },
+   {
+    "label": "ghost-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 2.533043487865681,
+    "min": 2.533043487865681,
+    "max": 2.5330434878656813,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 2.569701664709269,
+    "min": 2.532192238148919,
+    "max": 2.741160557078158,
+    "peakAlpha": 0.40443132370804313,
+    "fillAlpha": 0.032320063963589954
+   },
+   {
+    "label": "ghost-r8 tile lower-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.5715657148372877,
+    "min": 2.3295259872307152,
+    "max": 2.9167336577169864,
+    "peakAlpha": 0.4203600129344786,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile lower-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.6324928047290084,
+    "min": 2.4449145748702676,
+    "max": 2.8632568866099133,
+    "peakAlpha": 0.42048656706102794,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile upper-left",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.529263160273481,
+    "min": 2.2406270887915722,
+    "max": 2.7923739288949814,
+    "peakAlpha": 0.3904666997192805,
+    "fillAlpha": 0.08080015990897489
+   },
+   {
+    "label": "ghost-r8 tile upper-right",
+    "outsideAlpha": 0.032320063963589954,
+    "width": 2.47730954076206,
+    "min": 2.4269205743058713,
+    "max": 2.61511495939789,
+    "peakAlpha": 0.4036703510938696,
+    "fillAlpha": 0.08080015990897489
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "3e25dfd7",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "e1f7ff",
+    "opacity": 0.45,
+    "scale": 8,
+    "material": "3e25dfd7",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "blocked-r4.5",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r4.5 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5509766925966355,
+    "min": 2.5484380484212417,
+    "max": 2.5509766925966355,
+    "peakAlpha": 0.40433833591567614,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r4.5 circle near",
+    "outsideAlpha": 0,
+    "width": 2.554936436876317,
+    "min": 2.5432881170983577,
+    "max": 2.6414467732584597,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r4.5 circle left",
+    "outsideAlpha": 0,
+    "width": 2.6691666962851714,
+    "min": 2.663373727901232,
+    "max": 2.791609343628134,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.03122232790003603
+   },
+   {
+    "label": "blocked-r4.5 circle right",
+    "outsideAlpha": 0,
+    "width": 2.5265654536458677,
+    "min": 2.5167345863437007,
+    "max": 2.642219520012062,
+    "peakAlpha": 0.40433833591567614,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r4.5 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8007380509184916,
+    "min": 2.400173198426357,
+    "max": 2.9243242365903965,
+    "peakAlpha": 0.41645807259073864,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.538711697828331,
+    "min": 2.401644672258193,
+    "max": 2.641779694917508,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8163290695049263,
+    "min": 2.477071672844909,
+    "max": 2.901983755355193,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r4.5 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.557252046802458,
+    "min": 2.4323804989994735,
+    "max": 2.678801766807139,
+    "peakAlpha": 0.41869448680374405,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "c3b26baf",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 4.5,
+    "material": "c3b26baf",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "blocked-r2",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r2 circle far",
+    "outsideAlpha": 0,
+    "width": 2.5676506678007893,
+    "min": 2.5676506678007893,
+    "max": 2.5676506678007893,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle near",
+    "outsideAlpha": 0,
+    "width": 2.5676537361249148,
+    "min": 2.5676537361249148,
+    "max": 2.5676537361249148,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle left",
+    "outsideAlpha": 0,
+    "width": 2.6548856392202183,
+    "min": 2.5430139084304266,
+    "max": 2.6599746601805943,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 circle right",
+    "outsideAlpha": 0,
+    "width": 2.645101680194563,
+    "min": 2.527123440231022,
+    "max": 2.694858889234685,
+    "peakAlpha": 0.4009647103782797,
+    "fillAlpha": 0.031222327900036075
+   },
+   {
+    "label": "blocked-r2 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8007380509184916,
+    "min": 2.400173198426357,
+    "max": 2.9243242365903965,
+    "peakAlpha": 0.41645807259073864,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.538711697828331,
+    "min": 2.401644672258193,
+    "max": 2.641779694917508,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8163290695049263,
+    "min": 2.477071672844909,
+    "max": 2.901983755355193,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r2 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.557252046802458,
+    "min": 2.4323804989994735,
+    "max": 2.678801766807139,
+    "peakAlpha": 0.41869448680374405,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "c3b26baf",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 2,
+    "material": "c3b26baf",
+    "geometry": "52f3e826"
+   }
+  }
+ },
+ {
+  "viewport": "1920x1080",
+  "scenario": "blocked-r8",
+  "expectedPx": 2.5339792792526192,
+  "frame": [
+   {
+    "label": "health-bar frame top",
+    "outsideAlpha": 0,
+    "width": 2.4222680339636917,
+    "min": 2.2769560889245155,
+    "max": 2.740445251810049,
+    "peakAlpha": 0.9715895260762958,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame bottom",
+    "outsideAlpha": 0,
+    "width": 2.422376916247888,
+    "min": 2.267975203211379,
+    "max": 2.740089737307447,
+    "peakAlpha": 0.9707248901626157,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame left",
+    "outsideAlpha": 0,
+    "width": 2.308377698435998,
+    "min": 2.308377698435998,
+    "max": 2.308377698435998,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   },
+   {
+    "label": "health-bar frame right",
+    "outsideAlpha": 0,
+    "width": 2.7824715622841167,
+    "min": 2.7824715622841167,
+    "max": 2.7824715622841167,
+    "peakAlpha": 1,
+    "fillAlpha": 0
+   }
+  ],
+  "edges": [
+   {
+    "label": "blocked-r8 circle far",
+    "outsideAlpha": 0,
+    "width": 0,
+    "min": 0,
+    "max": 0,
+    "peakAlpha": 0,
+    "fillAlpha": 0
+   },
+   {
+    "label": "blocked-r8 circle near",
+    "outsideAlpha": 0,
+    "width": 2.560485283973987,
+    "min": 2.537449074929636,
+    "max": 2.5693949141871864,
+    "peakAlpha": 0.4054311108195861,
+    "fillAlpha": 0.028529297093011042
+   },
+   {
+    "label": "blocked-r8 circle left",
+    "outsideAlpha": 0,
+    "width": 2.5106159248372912,
+    "min": 2.5106159248372912,
+    "max": 2.638140588288857,
+    "peakAlpha": 0.39269301453776884,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r8 circle right",
+    "outsideAlpha": 0,
+    "width": 2.5595772997418,
+    "min": 2.555273274921522,
+    "max": 2.5595772997418,
+    "peakAlpha": 0.40433833591567614,
+    "fillAlpha": 0.03288811481435406
+   },
+   {
+    "label": "blocked-r8 tile lower-right",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8007380509184916,
+    "min": 2.400173198426357,
+    "max": 2.9243242365903965,
+    "peakAlpha": 0.41645807259073864,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile lower-left",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.538711697828331,
+    "min": 2.401644672258193,
+    "max": 2.641779694917508,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile upper-left",
+    "outsideAlpha": 0.027847309136420525,
+    "width": 2.8163290695049263,
+    "min": 2.477071672844909,
+    "max": 2.901983755355193,
+    "peakAlpha": 0.4164580725907384,
+    "fillAlpha": 0.07321652065081352
+   },
+   {
+    "label": "blocked-r8 tile upper-right",
+    "outsideAlpha": 0.031222327900036075,
+    "width": 2.557252046802458,
+    "min": 2.4323804989994735,
+    "max": 2.678801766807139,
+    "peakAlpha": 0.41869448680374405,
+    "fillAlpha": 0.07321652065081352
+   }
+  ],
+  "calls": {
+   "on": 131,
+   "off": 129,
+   "geomOn": 33
+  },
+  "indicators": {
+   "indicator.tile": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 1,
+    "material": "c3b26baf",
+    "geometry": "dc0318cf"
+   },
+   "indicator.range": {
+    "hex": "f89899",
+    "opacity": 0.45,
+    "scale": 8,
+    "material": "c3b26baf",
+    "geometry": "52f3e826"
+   }
+  }
+ }
+]
