@@ -30,7 +30,7 @@ Performance comes after these. Tower defense works at the scale of hundreds or l
 | `src/sim` | Only other `src/sim` files | DOM, Three.js, timers, wall clock, `Math.random`, I/O, render, UI |
 | `src/render` | `three`, `src/sim` public API (`src/sim/index.ts`) | UI, sim internals; writing to the world |
 | `src/ui` | `src/sim` public API | `three`, render, sim internals; writing to components |
-| `src/main.ts` | Everything | Game rules. It only wires and drives |
+| `src/main.ts`, `src/driver.ts`, `src/debug.ts`, `src/session.ts` | Everything | Game rules. They only wire, drive and debug |
 
 These rules are enforced, not just documented:
 
@@ -45,9 +45,9 @@ Each rule has a reason; if a rule gets in your way, raise an `architecture` issu
 2. **Systems have no state.** A system is a function of the world. Anything it needs to remember between ticks lives in a component or a singleton. *Why:* systems can be reordered, tested in isolation and re-run deterministically.
 3. **Global state lives in singleton components.** Time, the RNG, game state (lives, kills), the map and path, the command queue and the event list are singletons, not module-level variables and not system fields. *Why:* one place to look, and it serializes with everything else.
 4. **Shared logic goes in utility functions.** If two systems need the same behaviour (for example applying damage), write a function such as `applyDamage(world, target, amount)` in `src/sim/utils/`. Keep their side effects small and obvious. Systems never call other systems.
-5. **Structural changes are deferred.** Creating or destroying entities and adding or removing components during a system run go through `world.deferred`, and are applied at the end of the tick. *Why:* no iterator invalidation, and every system in a tick sees the same set of entities.
+5. **Structural changes are deferred.** Creating or destroying entities and adding or removing components during a system run go through `world.deferred`, and are applied at the end of the step. *Why:* no iterator invalidation, and every system in a tick sees the same set of entities.
 6. **System order is explicit.** One file, `src/sim/systems/order.ts`, lists every system in the order it runs. Adding a system means adding it there, in the right place, with a one-line comment on why it sits there.
-7. **The simulation is deterministic.** Given the same seed and the same commands, the world after N ticks is identical. Only read time from the `Time` singleton and randomness from the `Rng` singleton. Iterate in a stable order (entity id ascending). *Why:* QA can write "seed 42, 600 ticks, expect 7 kills" as a plain Vitest test, and bugs can be replayed.
+7. **The simulation is deterministic, per tick.** Given the same seed and the same commands, each keyed by the tick at which `ApplyCommands` ran, the world at tick N is identical. A paused step does nothing except clear the event list and apply commands, so how many paused steps run between ticks doesn't matter. Only the commands they apply do, and in the order they were enqueued. Read time only from the `Time` singleton and randomness only from the `Rng` singleton. Iterate in a stable order (entity id ascending). *Why:* QA can write "seed 42, 600 ticks, expect 7 kills" as a plain Vitest test, and bugs can be replayed.
 
 ## World API
 
@@ -78,7 +78,7 @@ world.deferred.spawn((e, add) => { add(Position, { x, y }); ... })
 world.deferred.destroy(entity)
 world.deferred.add(entity, C, data) / world.deferred.remove(entity, C)
 
-step(world)                            // runs one tick: every system in order, then applies deferred changes
+step(world)                            // runs one step: ALWAYS_SYSTEMS, then GAMEPLAY_SYSTEMS unless paused when the step began, then deferred changes
 serialize(world) / deserialize(json)   // later, for persistence; tests can use serialize() today
 ```
 
@@ -87,16 +87,24 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 ## The tick
 
 - The simulation runs at a fixed **60 ticks per second** (`TICK_RATE = 60`, `DT = 1 / 60` seconds). Systems use `DT`, never real elapsed time.
-- `src/main.ts` owns the driver: a `requestAnimationFrame` loop with an accumulator that calls `step(world)` as many times as real time requires, clamped to at most 5 steps per frame so the game slows down rather than spirals when the tab is slow.
-- Game speed and pause are state in the `Time` singleton (`speed`, `paused`), changed by commands. The driver reads them to decide how many steps to run.
-- After stepping, the driver renders once, passing an interpolation factor `alpha` (0–1) for how far real time is between the last two ticks.
-- Restart creates a new world. There is no "reset" logic inside the simulation.
+- A **step** is one call to `step(world)`. A **tick** is one advance of `Time.tick`. `step()` reads `Time.paused` before it runs any system. A step that starts unpaused runs exactly one tick, and a step that starts paused runs none. So pause and resume each take effect from the next step: the step that applies Pause still runs its tick, and the step that applies Resume runs none.
+- The fixed-timestep driver is `src/driver.ts` (`createFixedStepDriver`). `src/main.ts` calls it once per `requestAnimationFrame`, through the session (`session.frame()`, see below). It keeps an accumulator and calls `step(world)` as many times as real time × game speed requires, at most 5 steps per frame, so the game slows down rather than spirals when the tab is slow. It drops whatever backlog the cap leaves, keeping only the fraction of a tick that sets `alpha`. While paused, it runs exactly one step per frame, so commands (such as unpause) still apply. That step consumes no time, so `alpha` holds the pose last drawn. If the step resumes the game, the same frame carries on into the normal loop with its real time. Every step in the loop advances exactly one tick, so pause and resume never move the drawn picture.
+- Game speed and pause are state in the `Time` singleton (`speed`, `paused`), changed only by commands. The driver reads them to decide how many steps to run.
+- After stepping, `main.ts` renders once, passing an interpolation factor `alpha` (0–1) for how far real time is between the last two ticks.
+- Restart creates a new world (`src/session.ts`, `createGameSession().restart()`). There is no "reset" logic inside the simulation.
 
-**Starting system order** (refined as issues land):
+**Starting system order** (refined as issues land), matching `src/sim/systems/order.ts`:
 
-1. `ApplyCommands`: drain the command queue
-2. `AdvanceTime`: `tick += 1`; clear last tick's events
-3. `SnapshotPositions`: copy `Position` into `PreviousPosition` for render interpolation
+**Always** (`ALWAYS_SYSTEMS`, every step, even while paused):
+
+1. `ClearEvents`: drop the previous step's events. It comes first, so events emitted by commands survive their step.
+2. `ApplyCommands`: drain the command queue. It runs while paused so the player can unpause (and later build while paused).
+
+**Gameplay** (`GAMEPLAY_SYSTEMS`, only in steps that began unpaused):
+
+1. `AdvanceTime`: `tick += 1`. It comes first, so everything after it sees this tick's number.
+2. `SnapshotPositions`: copy `Position` into `PreviousPosition` for render interpolation
+3. `SnapshotFacings`: copy `Facing` into `PreviousFacing` for render interpolation. It comes before `Targeting` turns towers, so `PreviousFacing` is last tick's `Facing`.
 4. `Spawn`: spawn enemies from the spawner state
 5. `PathMovement`: move enemies along the path
 6. `Targeting`: towers choose targets
@@ -106,14 +114,18 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 10. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
 11. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
 
-Deferred changes are applied after the last system.
+Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.
+
+*Why two lists instead of a `paused` check in each system:* the order stays in one file (rule 6), and a new gameplay system can't forget the check.
 
 ## Commands, events and selectors
 
 This is the whole contract between the UI and the simulation.
 
-- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and later `{ type: 'placeTower', ... }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next tick. The UI never writes to components.
-- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each tick. The driver collects the events from every step in a frame and hands them to UI and render (for sounds, effects and floating numbers).
+- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and later `{ type: 'placeTower', ... }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
+- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame and hands them to UI and render (for sounds, effects and floating numbers).
+
+  Every event carries `tick`. Gameplay events carry the tick their step advanced to. Events emitted by `ApplyCommands` carry `Time.tick` as it was when the command applied: the last completed tick, before that step's `AdvanceTime`. So in a step that ends on tick 1, `speedChanged` has `tick: 0` and a gameplay event has `tick: 1`. A command event in a paused step carries the paused tick. A `pauseChanged` event for a pause carries T, but that step still advances to T + 1, and the game freezes on T + 1. To find the tick the game froze on, read `selectClock`, not the event. Sort or group events by their order in the list, not by `tick`.
 - **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout.
 
 ## Coordinates and units
@@ -147,6 +159,7 @@ This is the whole contract between the UI and the simulation.
 ## Testing and debugging
 
 - **Unit tests** sit next to the code (`src/**/*.test.ts`). The gameplay dev writes them for the World API, systems and utilities.
+- **UI unit tests** sit next to the component (`src/ui/**/*.test.ts`) and opt into a DOM per file with a `// @vitest-environment happy-dom` docblock. The global Vitest environment stays `node`, so sim and scenario tests never see DOM globals. Drive the UI through `data-testid`, and assert on the commands sent or callbacks called. Wiring through `main.ts` is covered by e2e tests, not here.
 - **Scenario tests** live in `tests/sim/` (QA): build a world with a seed, add towers and enemies, `step` N times, assert on selectors or `serialize(world)`.
 - **E2E tests** live in `tests/e2e/` (QA, Playwright) and run against the production build.
 - **URL parameters:** `?seed=N` fixes the RNG seed. `?debug=1` exposes `window.__game` with at least `world`, `step(n)`, `pause()`, `setSpeed(n)` and `hud()`, so Playwright and humans can drive the game.
