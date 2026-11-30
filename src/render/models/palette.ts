@@ -3,6 +3,7 @@
  * Materials are module singletons: every model instance reuses them.
  */
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { PartsMaterial } from './merge.ts';
 
 export const PALETTE = {
   enemySkin: 0xc8553d,
@@ -40,7 +41,8 @@ export const MATERIALS = {
   enemySkin: flat(PALETTE.enemySkin),
   enemyDark: flat(PALETTE.enemyDark),
   enemyAccent: flat(PALETTE.enemyAccent),
-  eye: flat(PALETTE.eye),
+  // Merged models (merge.ts): same surface as `flat`, coloured per vertex.
+  flatParts: new PartsMaterial({ roughness: 0.85, metalness: 0 }),
   path: new MeshStandardMaterial({ color: PALETTE.path, roughness: 1, metalness: 0 }),
   towerStone: flat(PALETTE.towerStone),
   towerSteel: metal(PALETTE.towerSteel),
