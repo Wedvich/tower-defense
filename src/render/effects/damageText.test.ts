@@ -50,6 +50,26 @@ describe('effect.damageText', () => {
     }
   });
 
+  // The test above follows DAMAGE_TEXT_SIZE, so it can't catch the constant itself changing. Martin picked 67% (#114).
+  it('draws digits at the 67% Martin picked: 0.201 × 0.335 tiles of fill, 0.268 tiles apart', () => {
+    const fill = DIGITS[8]?.fill;
+    fill?.computeBoundingBox();
+    const size = (fill?.boundingBox ?? new Box3()).getSize(new Vector3());
+    expect(size.x).toBeCloseTo(0.201, 6);
+    expect(size.y).toBeCloseTo(0.335, 6);
+
+    const text = createDamageText();
+    text.start(0, 0, 1);
+    text.show(55);
+    const xs: number[] = [];
+    text.object.traverse((child) => {
+      if (child instanceof Mesh && child.name === 'digit' && child.visible) xs.push(child.position.x);
+    });
+    const [left, right] = xs.sort((a, b) => a - b);
+    expect(xs).toHaveLength(2);
+    expect((right ?? 0) - (left ?? 0)).toBeCloseTo(0.268, 6);
+  });
+
   it('shows multi-digit damage, rounded and clamped', () => {
     const text = createDamageText();
     text.start(0, 0, 1);
