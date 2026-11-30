@@ -106,8 +106,10 @@ body {
   cursor: pointer;
 }
 
+/* No shrink: the sizers' overflow: hidden drops their min size to 0, so a squeezed HUD would collapse the reserved width. */
 .hud-pause {
   display: inline-grid;
+  flex-shrink: 0;
 }
 
 /* Invisible copies of both labels stacked in the button's single grid column: its width is the widest label. */
