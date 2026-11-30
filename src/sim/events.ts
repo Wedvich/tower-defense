@@ -14,5 +14,19 @@ export type GameEvent =
   | { type: 'enemyHit'; entity: Entity; x: number; y: number; damage: number; tick: number }
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. */
   | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number }
+  /**
+   * A projectile landed without hitting: its target was destroyed on an earlier tick or is out of
+   * `PROJECTILE_HIT_RADIUS`. A bolt that lands on a target killed earlier in the same tick is an `enemyHit`, not this.
+   * Every landed projectile emits exactly one of the two. `x, y`: its landing point; `heading`: its `launchAngle`; `speed`: its `tilesPerSecond`. It is gone by the time consumers see this.
+   */
+  | {
+      type: 'projectileMissed';
+      entity: Entity;
+      x: number;
+      y: number;
+      heading: number;
+      speed: number;
+      tick: number;
+    }
   /** `x, y`: the tower's Position. It is Selectable, and can target, from the next step. */
   | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number };
