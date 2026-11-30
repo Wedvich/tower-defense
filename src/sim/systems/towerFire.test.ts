@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, Position, PreviousPosition, Projectile, Renderable } from '../components.ts';
+import { Facing, Health, Position, PreviousFacing, PreviousPosition, Projectile, Renderable } from '../components.ts';
 import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { selectClock } from '../selectors.ts';
@@ -125,5 +125,22 @@ describe('TowerFire alignment', () => {
     const [projectile] = projectiles(world);
     if (projectile === undefined) throw new Error('no projectile');
     expect(world.get(projectile, Facing)?.angle).toBe(facing);
+  });
+
+  it('spawns the projectile with PreviousFacing, one tick behind Facing as it turns to home', () => {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, 5, 2.5, { range: 2, turnRadiansPerSecond: 0 });
+    addEnemy(world, 4, 0);
+    const launch = Math.PI - TOWER_AIM_TOLERANCE / 2;
+    world.add(tower, Facing, { angle: launch });
+    step(world);
+    const [projectile] = projectiles(world);
+    if (projectile === undefined) throw new Error('no projectile');
+    expect(world.get(projectile, PreviousFacing)).toEqual({ angle: launch });
+
+    step(world);
+    // It turns from the tower's slightly-off facing to fly straight at the target.
+    expect(world.get(projectile, PreviousFacing)).toEqual({ angle: launch });
+    expect(world.get(projectile, Facing)?.angle).not.toBe(launch);
   });
 });
