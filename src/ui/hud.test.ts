@@ -104,3 +104,81 @@ describe('createHud', () => {
     expect(sent).toEqual([{ type: 'togglePause' }, { type: 'setSpeed', speed }]);
   });
 });
+
+describe('FPS/UPS readout', () => {
+  let root: HTMLElement;
+  let time: number;
+  let tick: number;
+  let view: HudView;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    time = 0;
+    tick = 0;
+    view = createHud(root, { send: () => undefined, restart: () => undefined, now: () => time });
+    view.update(base);
+  });
+
+  /** Draws `frames` frames at `fps`, running `ticksPerFrame` ticks before each. Returns each new UPS shown. */
+  function play(frames: number, fps: number, ticksPerFrame: number, paused = false): string[] {
+    const ups = byTestId(root, 'perf-ups');
+    const shown: string[] = [];
+    const start = time;
+    for (let i = 1; i <= frames; i += 1) {
+      // From the start, not accumulated: summing 1000/60 drifts below 500 ms after 30 frames.
+      time = start + (i * 1000) / fps;
+      tick += ticksPerFrame;
+      const before = ups.textContent;
+      view.update({ ...base, tick, paused });
+      if (ups.textContent !== before) shown.push(ups.textContent);
+    }
+    return shown;
+  }
+
+  const readout = (): string => `${byTestId(root, 'perf-fps').textContent} ${byTestId(root, 'perf-ups').textContent}`;
+
+  it('shows placeholders until the first measurement', () => {
+    play(29, 60, 1);
+    expect(readout()).toBe('– –');
+  });
+
+  it('measures frames and ticks per second at ×1 and ×4', () => {
+    play(60, 60, 1);
+    expect(readout()).toBe('60 60');
+
+    play(120, 120, 2);
+    expect(readout()).toBe('120 240');
+  });
+
+  it('reads 0 UPS while paused, once the last second has no ticks', () => {
+    play(60, 60, 1);
+    play(30, 60, 0, true);
+    expect(readout()).toBe('60 30');
+
+    play(30, 60, 0, true);
+    expect(readout()).toBe('60 0');
+  });
+
+  it('counts ticks of the new game after a restart', () => {
+    play(60, 60, 1);
+    tick = 0; // restart; the next frame runs the new world's first tick
+    play(60, 60, 1);
+    expect(byTestId(root, 'perf-ups').textContent).toBe('60');
+  });
+
+  it('refreshes every half second, averaging the last second', () => {
+    expect(play(29, 60, 1)).toEqual([]);
+    expect(play(1, 60, 1)).toEqual(['60']);
+    expect(play(60, 60, 3)).toEqual(['120', '180']);
+  });
+
+  it('starts over after a stall instead of averaging across it', () => {
+    play(60, 60, 1);
+    time += 5000; // tab hidden
+    view.update({ ...base, tick });
+    play(30, 60, 2);
+    expect(readout()).toBe('60 120');
+  });
+});

@@ -1,4 +1,5 @@
 import { GAME_SPEEDS, type Command, type Hud } from '../sim/index.ts';
+import { createRateMeter } from './rate-meter.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
 
@@ -11,10 +12,15 @@ export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
+  /** Milliseconds for the FPS/UPS readout. Defaults to `performance.now`. */
+  readonly now?: () => number;
 }
 
-/** Tick, lives, kills and leaks readouts; pause, speed and restart buttons. Never touches the world. */
-export function createHud(root: HTMLElement, { send, restart }: HudOptions): HudView {
+/** Tick, lives, kills and leaks readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
+export function createHud(
+  root: HTMLElement,
+  { send, restart, now = () => performance.now() }: HudOptions,
+): HudView {
   const panel = document.createElement('div');
   panel.className = 'hud ui-interactive';
 
@@ -51,7 +57,18 @@ export function createHud(root: HTMLElement, { send, restart }: HudOptions): Hud
   restartButton.setAttribute('data-testid', 'hud-restart');
 
   panel.append(tick, lives.element, kills.element, leaks.element, pause, speedGroup, restartButton);
-  root.append(panel);
+  // Separate from the panel so it can sit in the opposite corner without changing the HUD's layout.
+  const perf = document.createElement('div');
+  perf.className = 'perf';
+  perf.setAttribute('data-testid', 'perf');
+  const fps = createStat('FPS', 'perf-fps');
+  const ups = createStat('UPS', 'perf-ups');
+  fps.value.textContent = '–';
+  ups.value.textContent = '–';
+  perf.append(fps.element, ups.element);
+  const meter = createRateMeter(now);
+
+  root.append(panel, perf);
 
   let shown: Hud | undefined;
   return {
@@ -68,6 +85,11 @@ export function createHud(root: HTMLElement, { send, restart }: HudOptions): Hud
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
       shown = hud;
+
+      const rates = meter.sample(hud.tick);
+      if (!rates) return;
+      fps.value.textContent = String(rates.fps);
+      ups.value.textContent = String(rates.ups);
     },
   };
 }
