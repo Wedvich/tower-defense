@@ -1,9 +1,9 @@
-import { Position, Selectable, Tower } from '../components.ts';
-import { MAP_HEIGHT, MAP_WIDTH, type Point } from '../config.ts';
-import type { World, WorldReader } from '../ecs/world.ts';
+import { Landing, Position, Tower } from '../components.ts';
+import { MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, type Point } from '../config.ts';
+import type { Entity, World, WorldReader } from '../ecs/world.ts';
 import { Build, Path } from '../singletons.ts';
 import { pathTiles } from './path.ts';
-import { addTowerComponents } from './tower.ts';
+import { addTowerComponents, isPending } from './tower.ts';
 
 export type PlacementCheck =
   | { readonly ok: true }
@@ -43,7 +43,8 @@ export function checkPlacement(world: WorldReader, tile: Point): PlacementCheck 
 
 /**
  * Builds a tower on `tile` if `checkPlacement` allows it. The count drops at once and the spawn is deferred,
- * so a second `placeTower` in the same step sees the new count.
+ * so a second `placeTower` in the same step sees the new count. The tower spawns pending, with `Landing` and
+ * without `Selectable`, which it gets when it lands.
  */
 export function placeTower(world: World, tile: Point): PlacementCheck {
   const check = checkPlacement(world, tile);
@@ -51,7 +52,19 @@ export function placeTower(world: World, tile: Point): PlacementCheck {
   world.singleton(Build).towersLeft -= 1;
   world.deferred.spawn((_, add) => {
     addTowerComponents(add, { x: tile.x, y: tile.y });
-    add(Selectable, {});
+    add(Landing, { elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
   });
   return check;
+}
+
+/**
+ * Removes a pending tower and gives its build back; returns whether it did. Leaves anything else alone: a tower whose
+ * landing has started, a landed or starting tower, an entity that isn't a tower. The destroy is deferred, so the
+ * caller must not cancel the same entity twice in one step.
+ */
+export function cancelTower(world: World, entity: Entity): boolean {
+  if (!isPending(world, entity)) return false;
+  world.singleton(Build).towersLeft += 1;
+  world.deferred.destroy(entity);
+  return true;
 }

@@ -1,9 +1,9 @@
 import { GAME_SPEEDS, type GameSpeed } from '../config.ts';
-import { defineSystem } from '../ecs/world.ts';
+import { defineSystem, type Entity } from '../ecs/world.ts';
 import { Selectable } from '../components.ts';
 import { Commands, Selection, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
-import { placeTower } from '../utils/placement.ts';
+import { cancelTower, placeTower } from '../utils/placement.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
   return GAME_SPEEDS.some((allowed) => allowed === speed);
@@ -13,6 +13,8 @@ function isGameSpeed(speed: number): speed is GameSpeed {
 export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
   const commands = world.singleton(Commands);
   const time = world.singleton(Time);
+  // The destroy is deferred, so a repeated cancelTower in this step would still see the tower and refund it twice.
+  const cancelled = new Set<Entity>();
 
   for (const command of commands.queue) {
     switch (command.type) {
@@ -31,6 +33,10 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         break;
       case 'placeTower':
         placeTower(world, { x: command.x, y: command.y });
+        break;
+      case 'cancelTower':
+        if (cancelled.has(command.entity)) break;
+        if (cancelTower(world, command.entity)) cancelled.add(command.entity);
         break;
     }
   }

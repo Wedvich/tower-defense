@@ -50,8 +50,8 @@ export const STARTING_LIVES = 20;
 /** Lives lost when an enemy reaches the end of the path. */
 export const LIVES_PER_LEAK = 1;
 
-/** Where the one pre-placed tower stands: inside the U, between its two long legs. */
-export const TOWER_POSITION: Point = { x: 6.5, y: 6.5 };
+/** The tile the one pre-placed tower stands on (at its centre): inside the U, between its two long legs. */
+export const TOWER_TILE: Point = { x: 6, y: 6 };
 /**
  * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
  * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is
@@ -87,3 +87,5 @@ export const TOWER_AIM_TOLERANCE = Math.PI / 180;
 
 /** Towers the player may build on top of the starting one. */
 export const EXTRA_TOWERS = 1;
+/** Gameplay ticks a placed tower takes to land (0.35 s); it can't target or fire until then. */
+export const TOWER_LANDING_TICKS = Math.round(0.35 * TICK_RATE);

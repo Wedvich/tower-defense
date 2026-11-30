@@ -4,15 +4,17 @@ import { defineSystem, type Entity, type World } from '../ecs/world.ts';
 import { headingTo, turnToward } from '../utils/angle.ts';
 import { isDead } from '../utils/damage.ts';
 import { leadPoint } from '../utils/lead.ts';
+import { isBuilt } from '../utils/tower.ts';
 
 /**
  * Each tower keeps its target while it is alive and in range; otherwise it picks the enemy in range
  * furthest along the path (ties: lowest entity id), or none. It aims where a shot fired now would meet the target
  * (`Tower.aim`) and turns towards that by at most its turn rate per tick, the short way round; with no target it holds
- * its heading.
+ * its heading. A tower still landing is skipped.
  */
 export const Targeting = defineSystem('Targeting', (world) => {
-  for (const [, tower, position, facing] of world.query(Tower, Position, Facing)) {
+  for (const [entity, tower, position, facing] of world.query(Tower, Position, Facing)) {
+    if (!isBuilt(world, entity)) continue;
     if (tower.target === null || !isValidTarget(world, tower.target, position, tower.range)) {
       tower.target = chooseTarget(world, position, tower.range);
     }
