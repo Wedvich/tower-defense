@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from '../commands.ts';
 import { Landing as LandingComponent, Position, Selectable, Tower } from '../components.ts';
-import { TOWER_LANDING_TICKS, type Point } from '../config.ts';
+import { TICK_RATE, TOWER_DROP_GRAVITY, TOWER_DROP_HEIGHT, TOWER_LANDING_TICKS, fallTicks, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPlacement, selectSelection } from '../selectors.ts';
@@ -59,8 +59,19 @@ describe('Landing', () => {
     expect(names.indexOf('Landing')).toBeLessThan(names.indexOf('Targeting'));
   });
 
+  it('derives the drop duration from its height at a fixed gravity, √(2h/g) in whole ticks', () => {
+    expect(TOWER_DROP_GRAVITY).toBeCloseTo(24.49, 2);
+    expect(TOWER_LANDING_TICKS).toBe(fallTicks(TOWER_DROP_HEIGHT));
+    expect(fallTicks(0.75)).toBe(15);
+    // The original drop: 1.5 tiles in 0.35 s.
+    expect(fallTicks(1.5)).toBe(Math.round(0.35 * TICK_RATE));
+    // Quadruple the height, double the time.
+    expect(fallTicks(3)).toBe(2 * fallTicks(0.75));
+    expect(fallTicks(0)).toBe(0);
+  });
+
   it('counts one tick per gameplay step, then lands on step durationTicks + 1: Selectable, no Landing, towerLanded', () => {
-    expect(TOWER_LANDING_TICKS).toBe(21);
+    expect(TOWER_LANDING_TICKS).toBe(15);
     const world = newGame();
     const tower = placeRunning(world);
 
