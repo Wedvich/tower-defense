@@ -36,6 +36,7 @@ If a task needs something outside this (painted textures, sculpted characters), 
 
 - 1 unit = 1 tile. Origin at the centre of the footprint, on the ground (y = 0). Facing `+x`.
 - Parts that move independently (a turret head that aims, a barrel that recoils) are named child objects, for example `head`, so render code can rotate them. Document named parts in the builder's doc comment.
+- Merge every part that doesn't move or change look on its own into one geometry with vertex colours, so a model costs one draw call per moving part (tower: base, `head`, `barrel`). Draw calls are the frame's main cost, and each shadow caster is drawn twice (#138).
 - Register every model under its asset id in `src/render/models/index.ts`. Unknown ids show a magenta placeholder, so registering an id is how art replaces a placeholder.
 - Effects export a function that takes the scene and the event data and cleans up after itself when done.
 
