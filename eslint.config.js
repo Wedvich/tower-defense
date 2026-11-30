@@ -12,7 +12,7 @@ const simInternals = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist/', 'coverage/', 'test-results/', 'playwright-report/', 'blob-report/']),
+  globalIgnores(['.claude/', 'dist/', 'coverage/', 'test-results/', 'playwright-report/', 'blob-report/']),
 
   js.configs.recommended,
   tseslint.configs.recommended,

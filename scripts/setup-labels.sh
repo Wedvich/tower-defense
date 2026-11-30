@@ -25,7 +25,7 @@ label "role:gameplay"     "0f6e56" "Gameplay dev: src/sim, render plumbing, main
 label "role:ui"           "185fa5" "UI dev: HTML/CSS overlay"
 label "role:art"          "d4537e" "Artist: models, effects, assets"
 label "role:qa"           "ba7517" "QA: tests and verification"
-label "role:reviewer"     "534ab7" "Reviewer: architecture and code review"
+label "role:tech-lead"    "534ab7" "Tech lead: architecture, tooling, docs and code review"
 
 # Status
 label "status:ready"       "c2e0c6" "Dependencies done; can be picked up"
@@ -35,8 +35,8 @@ label "status:blocked"     "f9d0c4" "Waiting on something; the issue says what"
 label "needs:martin"       "e99695" "Waiting for a decision from Martin"
 
 # Review outcomes (PRs)
-label "reviewer:approved"  "0e8a16" "Reviewer found no blockers"
+label "reviewer:approved"  "0e8a16" "Tech lead found no blockers"
 label "qa:passed"          "0e8a16" "QA verified all acceptance criteria"
-label "changes-requested"  "b60205" "Reviewer or QA requested changes"
+label "changes-requested"  "b60205" "Tech lead or QA requested changes"
 
 echo "Labels are set up."
