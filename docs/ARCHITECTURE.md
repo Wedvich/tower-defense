@@ -1,6 +1,6 @@
 # Architecture
 
-This document is binding for all code in the repo. The reviewer agent checks every PR against it. To change it, open an issue labelled `architecture`; the reviewer drafts the change and Martin approves it.
+This document is binding for all code in the repo. The tech lead checks every PR against it. To change it, open an issue labelled `architecture`; the tech lead drafts the change and Martin approves it.
 
 ## Goals
 

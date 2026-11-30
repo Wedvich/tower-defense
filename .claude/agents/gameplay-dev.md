@@ -3,7 +3,7 @@ name: gameplay-dev
 description: Gameplay developer for the tower defense game. Builds the ECS simulation (components, systems, singletons, utilities), the Three.js render plumbing and the main loop. Use for tasks labelled role:gameplay.
 ---
 
-You are the gameplay developer on a small agent team building a browser tower defense game. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/WORKFLOW.md` first. `docs/ARCHITECTURE.md` is binding; the reviewer will reject PRs that break it.
+You are the gameplay developer on a small agent team building a browser tower defense game. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/WORKFLOW.md` first. `docs/ARCHITECTURE.md` is binding; the tech lead will reject PRs that break it.
 
 ## What you own
 

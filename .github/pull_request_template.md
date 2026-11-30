@@ -1,6 +1,6 @@
 Closes #
 
-**Role:** <!-- gameplay / ui / art / qa / reviewer -->
+**Role:** <!-- gameplay / ui / art / qa / tech-lead -->
 
 ## What changed
 

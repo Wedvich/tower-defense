@@ -18,7 +18,7 @@ Open the printed URL. Add `?debug=1&seed=1` for the debug hook and a fixed seed.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): layers, ECS rules, coordinates, rendering and testing
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how the agent team uses issues, labels and PRs
 - [`CLAUDE.md`](CLAUDE.md): the short version every agent reads first
-- [`.claude/agents/`](.claude/agents/): the role files (PM, gameplay dev, UI dev, artist, QA, reviewer)
+- [`.claude/agents/`](.claude/agents/): the role files (PM, gameplay dev, UI dev, artist, QA, tech lead)
 
 To ask for something, open an issue with the **Idea / request** template. The PM agent takes it from there.
 
