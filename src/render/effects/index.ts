@@ -2,7 +2,7 @@
  * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts) and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
- *   (death.ts).
+ *   (death.ts), `towerLanded` → `effect.towerLand` (towerLand.ts).
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are module singletons.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
@@ -14,6 +14,7 @@ import { createDamageText, type DamageText } from './damageText.ts';
 import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createHit } from './hit.ts';
+import { createTowerLand } from './towerLand.ts';
 
 export interface Effects {
   /** Events from every step since the last frame, in order. */
@@ -27,6 +28,8 @@ export interface Effects {
 const HIT_CAP = 48;
 const DEATH_CAP = 32;
 const DAMAGE_TEXT_CAP = 32;
+// Towers land one at a time; a few covers fast clicks at ×4.
+const TOWER_LAND_CAP = 8;
 
 interface Pool<E extends Effect = Effect> {
   readonly build: () => E;
@@ -40,8 +43,9 @@ export function createEffects(scene: Scene): Effects {
   const hits: Pool = { build: createHit, cap: HIT_CAP, free: [], active: [] };
   const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [] };
   const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
+  const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
-  const pools: readonly Pool[] = [hits, deaths, texts];
+  const pools: readonly Pool[] = [hits, deaths, texts, landings];
 
   function play<E extends Effect>(pool: Pool<E>, x: number, y: number, seed: number): E {
     const recycled = pool.active.length >= pool.cap ? pool.active.shift() : undefined;
@@ -60,6 +64,7 @@ export function createEffects(scene: Scene): Effects {
           play(hits, event.x, event.y, seed);
           play(texts, event.x, event.y, seed).show(event.damage);
         } else if (event.type === 'enemyKilled') play(deaths, event.x, event.y, event.entity * 31 + event.tick);
+        else if (event.type === 'towerLanded') play(landings, event.x, event.y, event.entity * 31 + event.tick);
       }
     },
     update(gameSeconds) {
