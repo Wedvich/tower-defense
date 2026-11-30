@@ -1,4 +1,4 @@
-import { GAME_SPEEDS, type Command, type Hud } from '../sim/index.ts';
+import { GAME_SPEEDS, TICK_RATE, type Command, type Hud } from '../sim/index.ts';
 import { createRateMeter } from './rate-meter.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
@@ -12,7 +12,7 @@ export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
-  /** Real milliseconds for the Time and FPS/UPS readouts. Defaults to `performance.now`. */
+  /** Real milliseconds for the FPS/UPS readout; Time is game time from `Hud.tick`. Defaults to `performance.now`. */
   readonly now?: () => number;
 }
 
@@ -51,12 +51,7 @@ export function createHud(
   speedGroup.setAttribute('aria-label', 'Game speed');
   speedGroup.append(...speeds.map(({ button }) => button));
 
-  // Undefined until the round's first frame: on load and after every restart.
-  let roundStart: number | undefined;
-  const restartButton = createButton(() => {
-    restart();
-    roundStart = undefined;
-  });
+  const restartButton = createButton(restart);
   restartButton.textContent = 'Restart';
   restartButton.setAttribute('data-testid', 'hud-restart');
 
@@ -77,10 +72,7 @@ export function createHud(
   let shown: Hud | undefined;
   return {
     update(hud) {
-      const at = now();
-      // A dropping tick also catches restarts that bypass the button, such as the debug hook's.
-      if (roundStart === undefined || (shown && hud.tick < shown.tick)) roundStart = at;
-      setText(time.value, formatElapsed(at - roundStart));
+      setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
       if (hud.lives !== shown?.lives) {
         lives.value.textContent = String(hud.lives);
         lives.element.classList.toggle('hud-stat-danger', hud.lives <= 0);
@@ -93,7 +85,7 @@ export function createHud(
       }
       shown = hud;
 
-      const rates = meter.sample(at, hud.tick);
+      const rates = meter.sample(now(), hud.tick);
       if (!rates) return;
       setText(fps.value, String(rates.fps));
       setText(ups.value, String(rates.ups));
@@ -107,8 +99,7 @@ function setText(element: HTMLElement, text: string): void {
 }
 
 /** `mm:ss`; minutes keep counting past 59. */
-function formatElapsed(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
+function formatElapsed(seconds: number): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
 }

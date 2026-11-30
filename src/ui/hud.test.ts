@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWorld, GAME_SPEEDS, selectHud, setupGame, type Command, type Hud } from '../sim/index.ts';
+import { createWorld, GAME_SPEEDS, selectHud, setupGame, TICK_RATE, type Command, type Hud } from '../sim/index.ts';
 import { createHud, type HudView } from './hud.ts';
 
 const base: Hud = { tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0 };
@@ -184,14 +184,26 @@ describe('Time and FPS/UPS readouts', () => {
 
   const elapsed = (): string | null => byTestId(root, 'hud-time').textContent;
 
-  it('shows wall-clock time since load, ignoring speed and pause', () => {
+  it('shows game time at ×1', () => {
     expect(elapsed()).toBe('00:00');
 
-    play(60 * 59, 60, 4);
+    play(60 * 59, 60, 1);
     expect(elapsed()).toBe('00:59');
+    play(60, 60, 1);
+    expect(elapsed()).toBe('01:00');
+  });
 
-    play(60 * 11, 60, 0, true);
-    expect(elapsed()).toBe('01:10');
+  it('runs four shown seconds per real second at ×4', () => {
+    play(60 * 15, 60, 4);
+    expect(elapsed()).toBe('01:00');
+    play(15, 60, 4);
+    expect(elapsed()).toBe('01:01');
+  });
+
+  it('stands still while paused', () => {
+    play(60 * 10, 60, 1);
+    play(60 * 30, 60, 0, true);
+    expect(elapsed()).toBe('00:10');
   });
 
   it.each([
@@ -202,8 +214,7 @@ describe('Time and FPS/UPS readouts', () => {
     [3600, '60:00'],
     [3665, '61:05'],
   ])('formats %i s as %s', (seconds, text) => {
-    time += seconds * 1000 + 999;
-    view.update({ ...base, tick: 1 });
+    view.update({ ...base, tick: seconds * TICK_RATE + TICK_RATE - 1 });
     expect(elapsed()).toBe(text);
   });
 
@@ -213,33 +224,29 @@ describe('Time and FPS/UPS readouts', () => {
 
     play(60 * 3, 60, 1);
     // Setting textContent may record the removal and the insertion separately: count insertions only.
-    const records = observer.takeRecords().filter((record) => record.addedNodes.length > 0);
-    observer.disconnect();
-    const count = (testId: string): number =>
+    const insertions = (): MutationRecord[] => observer.takeRecords().filter((record) => record.addedNodes.length > 0);
+    const count = (records: MutationRecord[], testId: string): number =>
       records.filter((record) => byTestId(root, testId).contains(record.target)).length;
+    const atOne = insertions();
     // One write per new second; FPS and UPS once, then unchanged at 60 for the other five refreshes.
-    expect(count('hud-time')).toBe(3);
-    expect(count('perf-fps')).toBe(1);
-    expect(count('perf-ups')).toBe(1);
+    expect(count(atOne, 'hud-time')).toBe(3);
+    expect(count(atOne, 'perf-fps')).toBe(1);
+    expect(count(atOne, 'perf-ups')).toBe(1);
+
+    play(60, 60, 4);
+    const atFour = insertions();
+    observer.disconnect();
+    expect(count(atFour, 'hud-time')).toBe(4);
   });
 
-  it('starts over when the tick drops, as on a debug-hook restart', () => {
+  it('shows 00:00 as soon as the tick drops to 0, as on a restart from the button or the debug hook', () => {
     play(600, 60, 1);
     expect(elapsed()).toBe('00:10');
 
     tick = 0;
-    play(1, 60, 1);
+    view.update({ ...base, tick });
     expect(elapsed()).toBe('00:00');
     play(60, 60, 1);
     expect(elapsed()).toBe('00:01');
-  });
-
-  it('starts over on the Restart button, even at tick 0', () => {
-    play(600, 60, 0, true);
-    expect(elapsed()).toBe('00:10');
-
-    byTestId(root, 'hud-restart').click();
-    play(1, 60, 0, true);
-    expect(elapsed()).toBe('00:00');
   });
 });
