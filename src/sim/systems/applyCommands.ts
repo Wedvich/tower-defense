@@ -1,6 +1,7 @@
 import { GAME_SPEEDS, type GameSpeed } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
-import { Commands, Time } from '../singletons.ts';
+import { Selectable } from '../components.ts';
+import { Commands, Selection, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
@@ -22,6 +23,10 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         if (!isGameSpeed(command.speed) || command.speed === time.speed) break;
         time.speed = command.speed;
         emitEvent(world, { type: 'speedChanged', speed: time.speed, tick: time.tick });
+        break;
+      case 'select':
+        if (command.entity !== null && !world.has(command.entity, Selectable)) break;
+        world.singleton(Selection).entity = command.entity;
         break;
     }
   }

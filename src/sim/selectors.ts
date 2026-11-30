@@ -1,7 +1,8 @@
 import type { Point } from './config.ts';
-import type { WorldReader } from './ecs/world.ts';
+import { Position, Selectable, Tower } from './components.ts';
+import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
-import { Events, GameState, Path, Time } from './singletons.ts';
+import { Events, GameState, Path, Selection, Time } from './singletons.ts';
 import { pathTiles } from './utils/path.ts';
 
 export interface Clock {
@@ -42,4 +43,23 @@ export function selectPath(world: WorldReader): PathView {
 /** Events from the most recent step. Read after every step; the next step clears them. */
 export function selectEvents(world: WorldReader): readonly GameEvent[] {
   return world.singleton(Events).list;
+}
+
+export interface SelectionView {
+  readonly entity: Entity;
+  /** The entity's Position, in tiles. */
+  readonly x: number;
+  readonly y: number;
+  /** `Tower.range` in tiles; null for an entity without `Tower`. */
+  readonly range: number | null;
+}
+
+/** The selected entity, or null when nothing is selected or the selected entity is no longer `Selectable` (or gone). */
+export function selectSelection(world: WorldReader): SelectionView | null {
+  const { entity } = world.singleton(Selection);
+  if (entity === null || !world.has(entity, Selectable)) return null;
+  const position = world.get(entity, Position);
+  if (position === undefined) return null;
+  const range = world.get(entity, Tower)?.range ?? null;
+  return { entity, x: position.x, y: position.y, range };
 }
