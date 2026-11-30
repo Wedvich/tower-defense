@@ -21,11 +21,12 @@
   box-sizing: border-box;
 }
 
+/* clip, not hidden: a hidden box still scrolls programmatically, so clicking or focusing a HUD button cut off by a narrow window scrolled the whole page sideways (#38). */
 html,
 body {
   margin: 0;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   background: #101218;
   font-family: var(--ui-font);
   color: var(--ui-fg);
@@ -51,10 +52,13 @@ body {
   pointer-events: auto;
 }
 
+/* One row at its natural width in any window: below the supported 768px it overflows right rather than shrinking or wrapping. */
 .hud {
   position: absolute;
   top: 12px;
   left: 12px;
+  width: max-content;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 12px;
