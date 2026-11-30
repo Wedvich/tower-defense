@@ -31,7 +31,7 @@ const SEGMENTS = WAYPOINTS.slice(1).flatMap((b, i) => {
 });
 const PATH_LENGTH = SEGMENTS.reduce((sum, { length }) => sum + length, 0);
 const TILES_PER_TICK = ENEMY_SPEED / TICK_RATE;
-// Moves needed to cover the whole U. Multiply before dividing so a whole result stays exact.
+// Moves needed to cover the whole U; float drift in the sim may cost one more, so leak checks allow +1.
 const WALK_TICKS = Math.ceil((PATH_LENGTH * TICK_RATE) / ENEMY_SPEED);
 
 function newGame(): World {
@@ -170,7 +170,7 @@ describe('path and enemies (#5)', () => {
     }
     const { leaks, lives } = selectHud(world);
     expect(events).toBe(leaks);
-    // Leaks start on tick 1 + WALK_TICKS, then one every 90 ticks.
+    // Leaks start on tick 1 + WALK_TICKS, or one later from float drift, then one every 90 ticks.
     expect(leaks).toBe(Math.floor((6_000 - 1 - WALK_TICKS) / SPAWN_INTERVAL) + 1);
     expect(lives).toBeLessThan(0);
   });

@@ -13,18 +13,16 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { ENEMY_SPEED, PATH_WAYPOINTS, TICK_RATE } from '../../src/sim/config.ts';
+import { pathLength } from '../../src/sim/utils/path.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
 // Defaults from #5 and #7: a grunt every 90 ticks, 20 lives, 1 life per leak, tower at (6.5, 6)
 // with range 4.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
-const PATH_LENGTH = PATH_WAYPOINTS.slice(1).reduce((sum, b, i) => {
-  const a = PATH_WAYPOINTS[i];
-  return a === undefined ? sum : sum + Math.hypot(b.x - a.x, b.y - a.y);
-}, 0);
-// Ticks an unhindered grunt takes to walk the whole path. Multiply before dividing so a whole result stays exact.
-const WALK_TICKS = Math.ceil((PATH_LENGTH * TICK_RATE) / ENEMY_SPEED);
+// Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
+// which the leak loop's +10 slack covers.
+const WALK_TICKS = Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / ENEMY_SPEED);
 const STARTING_LIVES = 20;
 const TOWER = { x: 6.5, y: 6 };
 const TOWER_RANGE = 4;
