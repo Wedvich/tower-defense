@@ -87,5 +87,18 @@ export const TOWER_AIM_TOLERANCE = Math.PI / 180;
 
 /** Towers the player may build on top of the starting one. */
 export const EXTRA_TOWERS = 1;
-/** Gameplay ticks a placed tower takes to land (0.35 s); it can't target or fire until then. */
-export const TOWER_LANDING_TICKS = Math.round(0.35 * TICK_RATE);
+/** Height in tiles a placed tower drops from; a pending tower hovers here. The drop's duration follows from it. */
+export const TOWER_DROP_HEIGHT = 0.75;
+/**
+ * Acceleration of a dropping tower, in tiles/s². Kept from the original 1.5-tile, 0.35 s drop (#145), so any
+ * height falls the same way instead of a fixed duration making low drops floaty.
+ */
+export const TOWER_DROP_GRAVITY = (2 * 1.5) / 0.35 ** 2;
+
+/** Whole ticks a fall from rest takes to cover `height` tiles at `TOWER_DROP_GRAVITY`: √(2h/g). */
+export function fallTicks(height: number): number {
+  return Math.round(Math.sqrt((2 * height) / TOWER_DROP_GRAVITY) * TICK_RATE);
+}
+
+/** Gameplay ticks a placed tower takes to land (15, 0.25 s); it can't target or fire until then. */
+export const TOWER_LANDING_TICKS = fallTicks(TOWER_DROP_HEIGHT);

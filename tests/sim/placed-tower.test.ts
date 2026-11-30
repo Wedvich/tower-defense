@@ -16,7 +16,7 @@ import {
 
 // Acceptance criteria from #98, seed 1: a tower the player places is the starting tower in every way that plays,
 // once it has landed (#99). The loop's first step is the first running one, so the placed tower lands on step
-// TOWER_LANDING_TICKS (its 22nd) and is an ordinary tower from the step after.
+// TOWER_LANDING_TICKS, counting from 0, and is an ordinary tower from the step after.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
 const LANDED_FROM = TOWER_LANDING_TICKS + 1;
