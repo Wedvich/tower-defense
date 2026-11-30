@@ -29,9 +29,9 @@ export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   SnapshotFacings, // before Targeting turns towers, so PreviousFacing is last tick's Facing
   Spawn, // new enemies appear (end of tick) at the path start; they start moving next tick
   PathMovement, // movement after the snapshot, so render interpolates this tick's step
-  Targeting, // after movement, so towers aim at where enemies are this tick
+  Targeting, // after movement, so towers lead enemies from where they are this tick
   TowerFire, // after targeting, so a tower fires at the target it just chose
-  ProjectileMovement, // after enemies moved, so projectiles home on this tick's positions; records hits
+  ProjectileMovement, // after enemies moved, so a landing shot checks where its target is this tick; records hits
   ApplyDamage, // right after hits are recorded, so damage lands in the tick the projectile arrives
   Death, // after damage, so an enemy dies in the tick its health runs out
   Leak, // last: only enemies that survived this tick's damage and reached the end leak

@@ -55,8 +55,8 @@ describe('TowerFire', () => {
       target: enemy,
       damage: 7,
       tilesPerSecond: PROJECTILE_SPEED,
-      lastX: 5,
-      lastY: 2.5,
+      landX: 5,
+      landY: 2.5,
       launchAngle: -Math.PI / 2,
       launchTick: 1,
     });
@@ -118,7 +118,7 @@ describe('TowerFire alignment', () => {
     }
   });
 
-  it('launches the projectile along the tower facing', () => {
+  it('launches the projectile facing its landing point, and records the tower facing and tick for the renderer', () => {
     const world = createWorld({ seed: 1 });
     const tower = addTower(world, 5, 2.5, { range: 2, turnRadiansPerSecond: 0 });
     addEnemy(world, 4, 0);
@@ -127,30 +127,9 @@ describe('TowerFire alignment', () => {
     step(world);
     const [projectile] = projectiles(world);
     if (projectile === undefined) throw new Error('no projectile');
-    expect(world.get(projectile, Facing)?.angle).toBe(facing);
-    expect(world.get(projectile, Projectile)).toMatchObject({ launchAngle: facing, launchTick: 1 });
-
-    // Facing turns to home; the launch heading and tick stay, for the renderer to launch a bolt it first draws later.
-    step(world);
-    step(world);
-    expect(world.get(projectile, Facing)?.angle).not.toBe(facing);
-    expect(world.get(projectile, Projectile)).toMatchObject({ launchAngle: facing, launchTick: 1 });
-  });
-
-  it('spawns the projectile with PreviousFacing, one tick behind Facing as it turns to home', () => {
-    const world = createWorld({ seed: 1 });
-    const tower = addTower(world, 5, 2.5, { range: 2, turnRadiansPerSecond: 0 });
-    addEnemy(world, 4, 0);
-    const launch = Math.PI - TOWER_AIM_TOLERANCE / 2;
-    world.add(tower, Facing, { angle: launch });
-    step(world);
-    const [projectile] = projectiles(world);
-    if (projectile === undefined) throw new Error('no projectile');
-    expect(world.get(projectile, PreviousFacing)).toEqual({ angle: launch });
-
-    step(world);
-    // It turns from the tower's slightly-off facing to fly straight at the target.
-    expect(world.get(projectile, PreviousFacing)).toEqual({ angle: launch });
-    expect(world.get(projectile, Facing)?.angle).not.toBe(launch);
+    // The enemy stands due west, so it lands there; the tower was a little off that line.
+    expect(world.get(projectile, Projectile)).toMatchObject({ landX: expect.closeTo(4, 12), landY: 2.5, launchAngle: facing, launchTick: 1 });
+    expect(world.get(projectile, Facing)?.angle).toBeCloseTo(Math.PI, 12);
+    expect(world.get(projectile, PreviousFacing)).toEqual(world.get(projectile, Facing));
   });
 });
