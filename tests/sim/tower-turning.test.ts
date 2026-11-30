@@ -90,11 +90,12 @@ describe('tower turning (#34)', () => {
     }
   });
 
-  it('takes several ticks to swing round on the big retarget around tick 1,752, without firing', () => {
+  it('takes several ticks to swing round on its biggest retarget, without firing', () => {
     const maxStep = TOWER_TURN_RATE * DT;
-    const retarget = records.find(({ tick }) => tick >= 1_740 && tick <= 1_760 && turnNeeded(tick) > Math.PI / 2);
-    if (retarget === undefined) throw new Error('no retarget over 90° near tick 1,752');
-    const turnTicks = Math.ceil(turnNeeded(retarget.tick) / maxStep);
+    // Found rather than pinned to a tick, so a change to enemy speed or spawn timing only moves it.
+    const retarget = records.reduce((best, entry) => (turnNeeded(entry) > turnNeeded(best) ? entry : best));
+    expect(turnNeeded(retarget)).toBeGreaterThan(Math.PI / 2);
+    const turnTicks = Math.ceil(turnNeeded(retarget) / maxStep);
     expect(turnTicks).toBeGreaterThan(5);
     // The target walks on during the turn, so leave a tick of slack at the end.
     const turning = records.filter(({ tick }) => tick >= retarget.tick && tick < retarget.tick + turnTicks - 2);
@@ -142,9 +143,8 @@ describe('tower turning (#34)', () => {
     expect(firstLeak?.tick).toBeGreaterThan(6_000);
   });
 
-  function turnNeeded(tick: number): number {
-    const entry = records.find((candidate) => candidate.tick === tick);
-    if (entry === undefined || entry.targetHeading === null) return 0;
-    return Math.abs(shortestTurn(entry.facingBefore, entry.targetHeading));
+  function turnNeeded({ facingBefore, targetHeading }: TickRecord): number {
+    if (targetHeading === null) return 0;
+    return Math.abs(shortestTurn(facingBefore, targetHeading));
   }
 });
