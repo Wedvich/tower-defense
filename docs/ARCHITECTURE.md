@@ -22,7 +22,7 @@ Performance comes after these. Tower defense works at the scale of hundreds or l
 │  src/ui  │ ◀──────────────────── │      src/sim        │ ───────────────────▶ │ src/render │
 │ HTML/CSS │                       │  ECS, pure TS, Node │                      │  Three.js  │
 └──────────┘                       └─────────────────────┘                      └────────────┘
-                     src/main.ts wires the three together and drives the clock
+                     src/main.ts wires the three together; src/driver.ts drives the clock
 ```
 
 | Layer | May import | Must not |
@@ -129,7 +129,7 @@ This is the whole contract between the UI and the simulation.
 - **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and `{ type: 'placeTower', x, y }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
 
   **A command that acts on an entity names it** (`{ type: 'cancelTower', entity }`, later `{ type: 'sellTower', entity }`). No command means "the selected one": the UI fills in the entity from `selectSelection`. *Why:* replaying the command stream never depends on what happened to be selected.
-- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame and hands them to UI and render (for sounds, effects and floating numbers).
+- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame, and `main.ts` hands them to render (for effects and floating numbers). The UI doesn't receive events; the HUD reads selectors.
 
   Every event carries `tick`. Gameplay events carry the tick their step advanced to. Events emitted by `ApplyCommands` carry `Time.tick` as it was when the command applied: the last completed tick, before that step's `AdvanceTime`. So in a step that ends on tick 1, `speedChanged` has `tick: 0` and a gameplay event has `tick: 1`. A command event in a paused step carries the paused tick. A `pauseChanged` event for a pause carries T, but that step still advances to T + 1, and the game freezes on T + 1. To find the tick the game froze on, read `selectClock`, not the event. Sort or group events by their order in the list, not by `tick`.
 - **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout.
@@ -204,7 +204,7 @@ The UI keeps one pointer listener, so hover and click always agree on what's und
 - **Scenario tests** live in `tests/sim/` (QA): build a world with a seed, add towers and enemies, `step` N times, assert on selectors or `serialize(world)`.
 - **E2E tests** live in `tests/e2e/` (QA, Playwright) and run against the production build.
 - **URL parameters:** `?seed=N` fixes the RNG seed. `?debug=1` exposes `window.__game` with at least `world`, `step(n)`, `pause()`, `setSpeed(n)` and `hud()`, so Playwright and humans can drive the game.
-- `main.ts` is the only place that picks a random seed (when `?seed` is absent) and passes it into `createWorld`.
+- `main.ts` is the only place that picks a random seed (when `?seed` is absent), in the `chooseSeed` it gives `createGameSession`. `src/session.ts` (`startGame`) passes that seed into `createWorld`.
 
 ## Persistence (later)
 
