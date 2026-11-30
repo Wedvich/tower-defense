@@ -79,7 +79,9 @@ function toSegments(waypoints: readonly Point[]): Segment[] {
 function toCorner(incoming: Segment, outgoing: Segment, radius: number): Corner | undefined {
   const turn = normalize(outgoing.angle - incoming.angle);
   if (Math.abs(turn) < MIN_TURN) return undefined;
-  const halfTan = Math.tan(Math.abs(turn) / 2);
+  // tan(θ/2) as sin θ / (1 + cos θ): the sim sticks to sin/cos/atan2/hypot (#43). A U-turn gives
+  // Infinity, so r becomes 0 and the heading flips in place.
+  const halfTan = Math.sin(Math.abs(turn)) / (1 + Math.cos(Math.abs(turn)));
   const offset = Math.min(radius * halfTan, incoming.length / 2, outgoing.length / 2);
   const r = offset / halfTan;
   const start = {
