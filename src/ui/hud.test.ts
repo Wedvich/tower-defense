@@ -194,10 +194,33 @@ describe('Time and FPS/UPS readouts', () => {
     expect(elapsed()).toBe('01:10');
   });
 
-  it('keeps counting minutes past 59:59', () => {
-    time += 61 * 60_000 + 5_000;
+  it.each([
+    [0, '00:00'],
+    [59, '00:59'],
+    [60, '01:00'],
+    [3599, '59:59'],
+    [3600, '60:00'],
+    [3665, '61:05'],
+  ])('formats %i s as %s', (seconds, text) => {
+    time += seconds * 1000 + 999;
     view.update({ ...base, tick: 1 });
-    expect(elapsed()).toBe('61:05');
+    expect(elapsed()).toBe(text);
+  });
+
+  it('writes to the DOM only when a shown value changes', () => {
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { childList: true, characterData: true, subtree: true });
+
+    play(60 * 3, 60, 1);
+    // Setting textContent may record the removal and the insertion separately: count insertions only.
+    const records = observer.takeRecords().filter((record) => record.addedNodes.length > 0);
+    observer.disconnect();
+    const count = (testId: string): number =>
+      records.filter((record) => byTestId(root, testId).contains(record.target)).length;
+    // One write per new second; FPS and UPS once, then unchanged at 60 for the other five refreshes.
+    expect(count('hud-time')).toBe(3);
+    expect(count('perf-fps')).toBe(1);
+    expect(count('perf-ups')).toBe(1);
   });
 
   it('starts over when the tick drops, as on a debug-hook restart', () => {

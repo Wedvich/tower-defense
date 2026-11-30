@@ -80,8 +80,7 @@ export function createHud(
       const at = now();
       // A dropping tick also catches restarts that bypass the button, such as the debug hook's.
       if (roundStart === undefined || (shown && hud.tick < shown.tick)) roundStart = at;
-      const elapsed = formatElapsed(at - roundStart);
-      if (elapsed !== time.value.textContent) time.value.textContent = elapsed;
+      setText(time.value, formatElapsed(at - roundStart));
       if (hud.lives !== shown?.lives) {
         lives.value.textContent = String(hud.lives);
         lives.element.classList.toggle('hud-stat-danger', hud.lives <= 0);
@@ -96,10 +95,15 @@ export function createHud(
 
       const rates = meter.sample(at, hud.tick);
       if (!rates) return;
-      fps.value.textContent = String(rates.fps);
-      ups.value.textContent = String(rates.ups);
+      setText(fps.value, String(rates.fps));
+      setText(ups.value, String(rates.ups));
     },
   };
+}
+
+/** Writes only on a visible change: these run every frame. */
+function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
 }
 
 /** `mm:ss`; minutes keep counting past 59. */
