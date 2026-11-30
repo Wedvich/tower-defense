@@ -34,7 +34,7 @@ const hud = createHud(uiRoot, {
   restart: () => session.restart(),
 });
 
-if (params.get('debug') === '1') installDebugApi(session);
+if (params.get('debug') === '1') installDebugApi(session, { project: (x, y) => renderer.project(x, y) });
 
 let last: number | undefined;
 function frame(now: number): void {
