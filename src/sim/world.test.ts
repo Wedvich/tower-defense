@@ -43,20 +43,24 @@ describe('step', () => {
     setupGame(world);
     step(world);
     enqueueCommand(world, { type: 'togglePause' });
+    // The pausing step still runs its tick; the pause takes effect from the next step.
     step(world);
     const frozen = serialize(world);
-    expect(selectClock(world)).toMatchObject({ tick: 1, paused: true });
+    expect(selectClock(world)).toMatchObject({ tick: 2, paused: true });
 
     stepN(world, 10);
     // Only the cleared event list differs from the pausing step.
     expect(selectEvents(world)).toEqual([]);
     expect(JSON.parse(serialize(world)).components).toEqual(JSON.parse(frozen).components);
-    expect(selectClock(world).tick).toBe(1);
+    expect(selectClock(world).tick).toBe(2);
 
+    // The resuming step only applies the command; ticks carry on from the next step.
     enqueueCommand(world, { type: 'togglePause' });
     step(world);
     expect(selectClock(world)).toMatchObject({ tick: 2, paused: false });
-    expect(selectEvents(world)).toEqual([{ type: 'pauseChanged', paused: false, tick: 1 }]);
+    expect(selectEvents(world)).toEqual([{ type: 'pauseChanged', paused: false, tick: 2 }]);
+    step(world);
+    expect(selectClock(world).tick).toBe(3);
   });
 
   it('clears events at the start of the next step', () => {

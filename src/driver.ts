@@ -30,14 +30,14 @@ export function createFixedStepDriver(world: World): FixedStepDriver {
         events.push(...selectEvents(world));
       };
 
-      const { paused, speed } = selectClock(world);
-      if (paused) {
-        // One step applies pending commands (e.g. unpause) without advancing the tick.
+      if (selectClock(world).paused) {
+        // One step applies pending commands (e.g. unpause). A paused step never advances the tick, so it
+        // consumes no time and alpha holds where it was last drawn. On resume, carry on from there.
         stepOnce();
-        return { alpha: accumulator / DT, events };
+        if (selectClock(world).paused) return { alpha: accumulator / DT, events };
       }
 
-      accumulator += Math.max(0, realSeconds) * speed;
+      accumulator += Math.max(0, realSeconds) * selectClock(world).speed;
       let steps = 0;
       while (accumulator >= DT && steps < MAX_STEPS_PER_FRAME && !selectClock(world).paused) {
         stepOnce();

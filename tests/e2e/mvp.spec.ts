@@ -55,7 +55,8 @@ test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart st
     game.pause();
     return game.hud();
   });
-  expect(restarted).toMatchObject({ tick: 0, lives: 20, kills: 0, leaks: 0 });
+  // Step applying Pause still runs its tick (#53).
+  expect(restarted).toMatchObject({ tick: 1, lives: 20, kills: 0, leaks: 0 });
   await expectHudShows(page, restarted);
   await page.screenshot({ path: 'test-results/mvp-restarted.png' });
   expect(errors).toEqual([]);

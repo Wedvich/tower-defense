@@ -67,11 +67,11 @@ describe('walking skeleton', () => {
     stepN(world, 120);
     enqueueCommand(world, { type: 'togglePause' });
     step(world);
-    expect(selectHud(world)).toMatchObject({ tick: 120, paused: true });
+    expect(selectHud(world)).toMatchObject({ tick: 121, paused: true });
     const frozen = positions(world);
 
     stepN(world, 5_000);
-    expect(selectHud(world).tick).toBe(120);
+    expect(selectHud(world).tick).toBe(121);
     expect(positions(world)).toEqual(frozen);
 
     enqueueCommand(world, { type: 'togglePause' });
