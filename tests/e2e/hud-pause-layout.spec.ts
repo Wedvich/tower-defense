@@ -89,12 +89,22 @@ for (const { name, size } of VIEWPORTS) {
       await openGame(page);
       const buttons = hudButtons(page);
       const pause = page.getByTestId('hud-pause');
+      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+        // Width comes from the HUD layout, not a fixed 400px: Pause always straddles the right edge, so the click lands on a cut-off button (#38) however wide the HUD grows.
+        const box = await pause.boundingBox();
+        if (box === null) throw new Error('Pause button has no bounding box');
+        await page.setViewportSize({ width: Math.floor(box.x + box.width / 2), height: size.height });
+      }
       const running = await measure(buttons);
-      // The page can't scroll, so click() can't reach a Pause that starts fully off-screen; fail clearly instead of timing out.
-      const viewportWidth = page.viewportSize()?.width ?? Number.NaN;
-      expect(running.get('Pause')?.x, `Pause must start at least partly inside the ${viewportWidth}px viewport`).toBeLessThan(
-        viewportWidth,
-      );
+      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+        const viewport = page.viewportSize();
+        if (viewport === null) throw new Error('no viewport size');
+        const box = running.get('Pause');
+        if (box === undefined) throw new Error('Pause button was not measured');
+        // Guards against a HUD that moves on resize, which would turn this back into a fully visible click.
+        expect(box.x, `Pause must start inside the ${viewport.width}px viewport`).toBeLessThan(viewport.width);
+        expect(box.x + box.width, `Pause must end past the ${viewport.width}px viewport`).toBeGreaterThan(viewport.width);
+      }
 
       await pause.click();
       await expect(pause).toHaveText('Resume');
@@ -116,6 +126,13 @@ for (const { name, size } of VIEWPORTS) {
       const buttons = hudButtons(page);
       const pause = page.getByTestId('hud-pause');
       const running = await measure(buttons);
+      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+        const restart = running.get('Restart');
+        if (restart === undefined) throw new Error('Restart button was not measured');
+        expect(restart.x + restart.width, `HUD must overflow at ${size.width}px for this test to mean anything`).toBeGreaterThan(
+          size.width,
+        );
+      }
 
       await page.keyboard.press('Tab');
       await expect(pause).toBeFocused();
