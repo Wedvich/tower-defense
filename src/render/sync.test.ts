@@ -28,7 +28,7 @@ import { createIsoCamera } from './camera.ts';
 import { toSceneYaw } from './coords.ts';
 import { HIT_HEIGHT } from './effects/hit.ts';
 import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
-import { BARREL_LENGTH, MUZZLE_HEIGHT } from './models/tower.ts';
+import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from './models/tower.ts';
 import { EntitySync, dropHeight, landingProgress } from './sync.ts';
 
 function objectOf(sync: EntitySync, entity: Entity): Object3D {
@@ -211,6 +211,59 @@ describe('EntitySync barrel and bolts', () => {
     expect(checked).toBeGreaterThanOrEqual(5);
     // The barrel had visibly turned away by the bolt's first frame, so leaving along it would fail above.
     expect(maxTurned).toBeGreaterThan(10 * DEG);
+  });
+
+  it('draws a bolt first seen k ticks after launch on the same arc as one drawn from launch (#160)', () => {
+    const lag = TOWER_TURN_RATE * DT * 0.5;
+    let compared = 0;
+    for (const k of [1, 3, 10]) {
+      // Two identical games: one drawn every tick, one not drawn at all until k ticks after a launch.
+      const every = game();
+      const late = game();
+      let bolt: Entity | undefined;
+      let launchTick = 0;
+      for (let tick = 1; bolt === undefined || tick <= launchTick + k + 40; tick++) {
+        step(every.world);
+        step(late.world);
+        every.sync.update(every.world, 0.5);
+        if (bolt === undefined) {
+          bolt = bolts(every.world)[0];
+          launchTick = tick;
+          continue;
+        }
+        if (tick < launchTick + k) continue;
+        late.sync.update(late.world, 0.5);
+        if (!every.world.exists(bolt)) break;
+        const drawn = objectOf(every.sync, bolt);
+        const first = objectOf(late.sync, bolt);
+        // Seen on its fire tick, a bolt leaves the barrel as drawn, which a tower mid-turn draws up to `lag` behind its
+        // fire-tick facing; seen later, it leaves along that facing. Nothing else may differ.
+        expect(first.position.y).toBeCloseTo(drawn.position.y, 3);
+        expect(first.position.distanceTo(drawn.position)).toBeLessThan(lag * (BARREL_PIVOT_OFFSET + BARREL_LENGTH));
+        expect(Math.abs(first.rotation.y - drawn.rotation.y)).toBeLessThan(lag);
+        expect(first.rotation.z).toBeCloseTo(drawn.rotation.z, 3);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(30);
+  });
+
+  it("rebuilds a late-seen bolt's launch level from where it is first seen when its tower is gone", () => {
+    const { world, tower, sync } = game();
+    let bolt: Entity | undefined;
+    while (bolt === undefined) {
+      step(world);
+      bolt = bolts(world)[0];
+    }
+    step(world);
+    step(world);
+    world.destroy(tower);
+    const position = world.get(bolt, Position);
+    if (position === undefined) throw new Error('no bolt position');
+    expect(() => sync.update(world, 1)).not.toThrow();
+    const object = objectOf(sync, bolt);
+    expect(object.position.toArray()).toEqual([position.x, MUZZLE_HEIGHT, position.y]);
+    expect(object.rotation.z).toBeCloseTo(0, 9);
   });
 
   it('eases the barrel back to level once its target is lost', () => {

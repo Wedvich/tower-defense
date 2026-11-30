@@ -76,7 +76,7 @@ interface Muzzle {
   readonly pose: Pose;
 }
 
-/** Where a bolt was first seen in the sim, and the muzzle pose it was drawn leaving from. */
+/** Where the sim launched a bolt from, and the muzzle pose it is drawn leaving from. */
 interface Launch {
   readonly from: Point;
   readonly pose: Pose;
@@ -88,7 +88,7 @@ interface Launch {
  */
 export class EntitySync {
   private readonly objects = new Map<Entity, Synced>();
-  /** Each projectile's launch: the start of its arc. The sim only knows where it is now. */
+  /** Each projectile's launch: the start of its arc, kept so a bolt first seen on its fire tick keeps the barrel pose. */
   private readonly launches = new Map<Entity, Launch>();
   private readonly barrels = new Map<Entity, Barrel>();
   /** Each tower's muzzle as drawn this frame, for bolts it fired to leave from. */
@@ -239,10 +239,13 @@ export class EntitySync {
   }
 
   /**
-   * A bolt leaves from its tower's muzzle tip on the frame it is first seen, wherever the sim has it by then, at the
-   * barrel's drawn pitch. Fired in the latest tick, it leaves along the barrel as drawn, which is at or before the fire
-   * tick. Fired in an earlier tick of the same frame (×2, ×4), the barrel may since have turned to a new target, so it
-   * leaves along the tower's facing at the fire tick instead. Without its tower it leaves level from where it is.
+   * A bolt's arc starts at its tower's muzzle tip, and progress along it is measured from the tower, where the sim
+   * spawned it. That holds however late render first sees the bolt (#160), so its arc is the same whether it was drawn
+   * from launch or first seen mid-flight, e.g. after ticks run without frames. First seen on its fire tick, it leaves
+   * the barrel as drawn, so the shot comes out of the barrel seamlessly. First seen later (×2, ×4, a debug step), the
+   * barrel may have turned or pitched to a new target since, so the launch is rebuilt from the sim: the tower's facing
+   * at the fire tick and the pitch of the standard arc to the bolt's landing point, which a settled barrel holds.
+   * Without its tower it leaves level from where it is first seen.
    */
   private launchOf(
     entity: Entity,
@@ -254,26 +257,27 @@ export class EntitySync {
   ): Launch {
     const existing = this.launches.get(entity);
     if (existing !== undefined) return existing;
-    const launch = { from: drawn, pose: this.launchPose(entity, drawn, projectile, aim, world, tick) };
+    const launch = this.newLaunch(entity, drawn, projectile, aim, world, tick);
     this.launches.set(entity, launch);
     return launch;
   }
 
-  private launchPose(
+  private newLaunch(
     entity: Entity,
     drawn: Point,
     projectile: ProjectileData,
     aim: Point,
     world: WorldReader,
     tick: number,
-  ): Pose {
+  ): Launch {
     const muzzle = this.muzzles.get(projectile.source);
     if (muzzle === undefined) {
       const yaw = drawnYaw(world, entity, 0) ?? Math.atan2(aim.y - drawn.y, aim.x - drawn.x);
-      return { x: drawn.x, y: drawn.y, height: MUZZLE_HEIGHT, yaw, pitch: 0 };
+      return { from: drawn, pose: { x: drawn.x, y: drawn.y, height: MUZZLE_HEIGHT, yaw, pitch: 0 } };
     }
-    if (projectile.launchTick >= tick) return muzzle.pose;
-    return muzzleTip(muzzle.tower, projectile.launchAngle, muzzle.pose.pitch);
+    const from = muzzle.tower;
+    if (projectile.launchTick >= tick) return { from, pose: muzzle.pose };
+    return { from, pose: muzzleTip(from, projectile.launchAngle, launchPitch(from, aim)) };
   }
 
   private ensure(entity: Entity, assetId: string, projectile: boolean): Object3D {
