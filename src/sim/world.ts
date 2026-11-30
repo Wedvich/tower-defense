@@ -23,12 +23,15 @@ export function createWorld({ seed }: CreateWorldOptions): World {
 }
 
 /**
- * Runs one step: ALWAYS_SYSTEMS, then GAMEPLAY_SYSTEMS unless paused, then the
- * deferred changes. A paused step applies commands but does not advance the tick.
+ * Runs one step: ALWAYS_SYSTEMS, then GAMEPLAY_SYSTEMS unless the game was paused when the step
+ * began, then the deferred changes. A paused step applies commands but does not advance the tick.
+ * Pause and resume take effect from the next step, so a resuming step never advances the tick and
+ * the driver can carry on from the pose it held (#53).
  */
 export function step(world: World): void {
+  const paused = world.singleton(Time).paused;
   world.runSystems(ALWAYS_SYSTEMS);
-  if (!world.singleton(Time).paused) world.runSystems(GAMEPLAY_SYSTEMS);
+  if (!paused) world.runSystems(GAMEPLAY_SYSTEMS);
   world.applyDeferred();
 }
 

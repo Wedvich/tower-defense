@@ -12,11 +12,11 @@ export interface DebugApi {
   restart(): void;
   /** Advances exactly `n` ticks right now, whether or not the game is paused; stays paused if it was. */
   step(n?: number): void;
-  /** Pauses immediately (no-op if already paused). */
+  /** Pauses now (no-op if already paused). Like the Pause button, the pausing step still runs one tick. */
   pause(): void;
   /**
-   * Resumes now and runs one tick (no-op if not paused). Events from ticks run by this hook
-   * (here, `step` and `pause`) never reach the driver's FrameResult.
+   * Resumes now without running a tick (no-op if not paused); ticks carry on from the next frame.
+   * Events from steps run by this hook never reach the driver's FrameResult.
    */
   resume(): void;
   /** Queues a speed change; applied on the next tick. */
@@ -37,7 +37,8 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>)
     const { world } = session;
     if (selectHud(world).paused === paused) return;
     enqueueCommand(world, { type: 'togglePause' });
-    // Applies the command. Pausing: gameplay is skipped. Resuming: runs one tick.
+    // Applies the command. Pause and resume take effect from the next step, so pausing runs one
+    // more tick and resuming runs none. `step` relies on the two adding up to exactly one tick.
     step(world);
   };
 
