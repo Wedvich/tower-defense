@@ -6,12 +6,12 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 
 | Role | Role file | Owns | Long-lived? |
 |---|---|---|---|
-| PM | `.claude/agents/pm.md` | Issues, labels, the status board, dispatching work | Yes, but restartable at any time |
+| PM | `.claude/agents/pm.md` | Issues, labels, the status board, dispatching work, `.claude/agents/` | Yes, but restartable at any time |
 | Gameplay dev | `.claude/agents/gameplay-dev.md` | `src/sim/`, `src/render/` (except `models/`, `effects/`), `src/main.ts`, `package.json`, `pnpm-lock.yaml` | No, one session per issue |
 | UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
 | QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
-| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
+| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
