@@ -12,11 +12,11 @@ export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
-  /** Milliseconds for the FPS/UPS readout. Defaults to `performance.now`. */
+  /** Real milliseconds for the Time and FPS/UPS readouts. Defaults to `performance.now`. */
   readonly now?: () => number;
 }
 
-/** Tick, lives, kills and leaks readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
+/** Time, lives, kills and leaks readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
 export function createHud(
   root: HTMLElement,
   { send, restart, now = () => performance.now() }: HudOptions,
@@ -24,9 +24,8 @@ export function createHud(
   const panel = document.createElement('div');
   panel.className = 'hud ui-interactive';
 
-  const tick = document.createElement('span');
-  tick.className = 'hud-tick';
-  tick.setAttribute('data-testid', 'hud-tick');
+  const time = createStat('Time', 'hud-time');
+  time.element.classList.add('hud-time');
 
   const lives = createStat('Lives', 'hud-lives');
   const kills = createStat('Kills', 'hud-kills');
@@ -52,11 +51,16 @@ export function createHud(
   speedGroup.setAttribute('aria-label', 'Game speed');
   speedGroup.append(...speeds.map(({ button }) => button));
 
-  const restartButton = createButton(restart);
+  // Undefined until the round's first frame: on load and after every restart.
+  let roundStart: number | undefined;
+  const restartButton = createButton(() => {
+    restart();
+    roundStart = undefined;
+  });
   restartButton.textContent = 'Restart';
   restartButton.setAttribute('data-testid', 'hud-restart');
 
-  panel.append(tick, lives.element, kills.element, leaks.element, pause, speedGroup, restartButton);
+  panel.append(time.element, lives.element, kills.element, leaks.element, pause, speedGroup, restartButton);
   // Separate from the panel so it can sit in the opposite corner without changing the HUD's layout.
   const perf = document.createElement('div');
   perf.className = 'perf';
@@ -66,14 +70,18 @@ export function createHud(
   fps.value.textContent = '–';
   ups.value.textContent = '–';
   perf.append(fps.element, ups.element);
-  const meter = createRateMeter(now);
+  const meter = createRateMeter();
 
   root.append(panel, perf);
 
   let shown: Hud | undefined;
   return {
     update(hud) {
-      if (hud.tick !== shown?.tick) tick.textContent = `Tick ${hud.tick}`;
+      const at = now();
+      // A dropping tick also catches restarts that bypass the button, such as the debug hook's.
+      if (roundStart === undefined || (shown && hud.tick < shown.tick)) roundStart = at;
+      const elapsed = formatElapsed(at - roundStart);
+      if (elapsed !== time.value.textContent) time.value.textContent = elapsed;
       if (hud.lives !== shown?.lives) {
         lives.value.textContent = String(hud.lives);
         lives.element.classList.toggle('hud-stat-danger', hud.lives <= 0);
@@ -86,12 +94,19 @@ export function createHud(
       }
       shown = hud;
 
-      const rates = meter.sample(hud.tick);
+      const rates = meter.sample(at, hud.tick);
       if (!rates) return;
       fps.value.textContent = String(rates.fps);
       ups.value.textContent = String(rates.ups);
     },
   };
+}
+
+/** `mm:ss`; minutes keep counting past 59. */
+function formatElapsed(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
 }
 
 interface Stat {

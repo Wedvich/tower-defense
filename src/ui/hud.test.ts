@@ -105,7 +105,7 @@ describe('createHud', () => {
   });
 });
 
-describe('FPS/UPS readout', () => {
+describe('Time and FPS/UPS readouts', () => {
   let root: HTMLElement;
   let time: number;
   let tick: number;
@@ -180,5 +180,43 @@ describe('FPS/UPS readout', () => {
     view.update({ ...base, tick });
     play(30, 60, 2);
     expect(readout()).toBe('60 120');
+  });
+
+  const elapsed = (): string | null => byTestId(root, 'hud-time').textContent;
+
+  it('shows wall-clock time since load, ignoring speed and pause', () => {
+    expect(elapsed()).toBe('00:00');
+
+    play(60 * 59, 60, 4);
+    expect(elapsed()).toBe('00:59');
+
+    play(60 * 11, 60, 0, true);
+    expect(elapsed()).toBe('01:10');
+  });
+
+  it('keeps counting minutes past 59:59', () => {
+    time += 61 * 60_000 + 5_000;
+    view.update({ ...base, tick: 1 });
+    expect(elapsed()).toBe('61:05');
+  });
+
+  it('starts over when the tick drops, as on a debug-hook restart', () => {
+    play(600, 60, 1);
+    expect(elapsed()).toBe('00:10');
+
+    tick = 0;
+    play(1, 60, 1);
+    expect(elapsed()).toBe('00:00');
+    play(60, 60, 1);
+    expect(elapsed()).toBe('00:01');
+  });
+
+  it('starts over on the Restart button, even at tick 0', () => {
+    play(600, 60, 0, true);
+    expect(elapsed()).toBe('00:10');
+
+    byTestId(root, 'hud-restart').click();
+    play(1, 60, 0, true);
+    expect(elapsed()).toBe('00:00');
   });
 });

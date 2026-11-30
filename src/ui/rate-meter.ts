@@ -12,8 +12,8 @@ export interface Rates {
 }
 
 export interface RateMeter {
-  /** Call once per frame with the current tick. Returns new rates when it's time to refresh the display. */
-  sample(tick: number): Rates | undefined;
+  /** Call once per frame with real milliseconds and the current tick. Returns new rates when the display should refresh. */
+  sample(time: number, tick: number): Rates | undefined;
 }
 
 interface Bucket {
@@ -22,7 +22,7 @@ interface Bucket {
   readonly ticks: number;
 }
 
-export function createRateMeter(now: () => number): RateMeter {
+export function createRateMeter(): RateMeter {
   let buckets: readonly Bucket[] = [];
   let bucketStart = 0;
   let frames = 0;
@@ -31,8 +31,7 @@ export function createRateMeter(now: () => number): RateMeter {
   let lastTime = 0;
 
   return {
-    sample(tick) {
-      const time = now();
+    sample(time, tick) {
       if (lastTick === undefined || time - lastTime > STALL_MS) {
         buckets = [];
         bucketStart = time;

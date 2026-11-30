@@ -68,8 +68,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.hud-tick {
-  min-width: 9ch;
+/* Room for 999:59, so the HUD never shifts as the minutes grow. */
+.hud-time .hud-stat-value {
+  min-width: 6ch;
 }
 
 .hud-stat {
@@ -164,7 +165,7 @@ body {
 }
 
 /*
- * HUD row ends near 711px, so below this width the corner has no room beside it: drop the readout under the
+ * HUD row ends near 721px, so below this width the corner has no room beside it: drop the readout under the
  * HUD row instead. Offset is the HUD's bottom (12px top, 16px panel padding, 10px button padding and border,
  * one line of text at up to 1.25em) plus an 8px gap.
  */
