@@ -3,13 +3,18 @@ import { toScene } from '../coords.ts';
 import { MATERIALS } from '../models/palette.ts';
 import { pop, sequence, type Effect } from './effect.ts';
 
-/** Below bolt flight height (0.95) and grunt head (~0.8): flash lands on the body, not above it. */
+/** Grunt head centre, where bolts end their arc (render/arc.ts). */
 export const HIT_HEIGHT = 0.6;
 export const HIT_SECONDS = 0.22;
 
 const SPARKS = 5;
-/** Share of peak size on the first frame: the flash takes over from the bolt without a blank frame. */
-const FIRST_FRAME = 0.6;
+/**
+ * First frame must show at the impact point, or it blinks empty between the bolt vanishing and the
+ * flash growing. The impact is inside the grunt's head (0.3 wide), so the flash starts near full
+ * size and sparks start on the head's surface rather than at its hidden centre.
+ */
+const FIRST_FRAME = 0.85;
+const SPARK_START_RADIUS = 0.18;
 const SPARK_SPEED = 2.6;
 const GRAVITY = 6;
 
@@ -58,12 +63,12 @@ export function createHit(): Effect {
       const random = sequence(seed);
       const offset = random() * Math.PI * 2;
       flash.rotation.y = offset;
-      velocities.forEach((velocity, i) => {
+      sparks.forEach((spark, i) => {
         const angle = offset + (i / SPARKS) * Math.PI * 2;
         const speed = SPARK_SPEED * (0.7 + random() * 0.6);
-        velocity.set(Math.cos(angle) * speed, 0.8 + random() * 1.4, Math.sin(angle) * speed);
+        velocities[i]?.set(Math.cos(angle) * speed, 0.8 + random() * 1.4, Math.sin(angle) * speed);
+        spark.position.set(Math.cos(angle) * SPARK_START_RADIUS, 0.06, Math.sin(angle) * SPARK_START_RADIUS);
       });
-      for (const spark of sparks) spark.position.set(0, 0, 0);
       update(0);
     },
   };

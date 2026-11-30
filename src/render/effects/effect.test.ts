@@ -3,8 +3,9 @@ import { createDeath, DEATH_SECONDS } from './death.ts';
 import { pop } from './effect.ts';
 import { createHit, HIT_SECONDS } from './hit.ts';
 
-// Flash geometry spans 1 tile at scale 1; a bolt is ~0.26 tiles long.
-const VISIBLE_SIZE = 0.2;
+// Flash geometry spans 1 tile at scale 1. A hit lands inside the grunt's 0.3-wide head, so less is hidden.
+const VISIBLE_SIZE = 0.3;
+const HEAD_HALF_WIDTH = 0.15;
 
 describe.each([
   { name: 'effect.hit', create: createHit, seconds: HIT_SECONDS },
@@ -27,6 +28,17 @@ describe.each([
     effect.update(seconds * 0.1);
     expect(flash?.scale.x).toBeGreaterThan(first);
     expect(effect.update(seconds)).toBe(false);
+  });
+});
+
+describe('effect.hit sparks', () => {
+  it('start outside the grunt head the hit lands in, so they show on the first frame', () => {
+    const effect = createHit();
+    effect.start(2, 3, 7);
+
+    const sparks = effect.object.children.filter((child) => child.name !== 'flash' && child.position.lengthSq() > 0);
+    expect(sparks.length).toBeGreaterThan(0);
+    for (const spark of sparks) expect(Math.hypot(spark.position.x, spark.position.z)).toBeGreaterThan(HEAD_HALF_WIDTH);
   });
 });
 
