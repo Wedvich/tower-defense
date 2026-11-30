@@ -11,7 +11,7 @@ import { angleDelta, headingTo } from '../utils/angle.ts';
  */
 export const TowerFire = defineSystem('TowerFire', (world) => {
   const { tick } = world.singleton(Time);
-  for (const [, tower, position, facing] of world.query(Tower, Position, Facing)) {
+  for (const [source, tower, position, facing] of world.query(Tower, Position, Facing)) {
     if (tower.target === null || tick < tower.nextFireTick) continue;
     const target = tower.target;
     const targetPosition = world.get(target, Position);
@@ -23,6 +23,7 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
     const { angle } = facing;
     world.deferred.spawn((_entity, add) => {
       add(Projectile, {
+        source,
         target,
         damage: tower.damage,
         tilesPerSecond: PROJECTILE_SPEED,

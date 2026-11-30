@@ -48,7 +48,15 @@ export const Tower = defineComponent<TowerData>('Tower');
 
 /**
  * A homing projectile. `lastX`/`lastY` is where the target was last seen, so the projectile
- * can finish its flight there (and do nothing) once the target is gone.
+ * can finish its flight there (and do nothing) once the target is gone. `source` is the tower that fired it;
+ * the renderer launches it from that tower's muzzle. It may be gone.
  */
-export type ProjectileData = { target: Entity; damage: number; tilesPerSecond: number; lastX: number; lastY: number };
+export type ProjectileData = {
+  source: Entity;
+  target: Entity;
+  damage: number;
+  tilesPerSecond: number;
+  lastX: number;
+  lastY: number;
+};
 export const Projectile = defineComponent<ProjectileData>('Projectile');
