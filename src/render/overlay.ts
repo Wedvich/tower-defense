@@ -1,5 +1,13 @@
 import { type Object3D, Vector3 } from 'three';
-import { selectSelection, type Entity, type Point, type WorldReader } from '../sim/index.ts';
+import {
+  selectBuild,
+  selectSelection,
+  type BuildView,
+  type Entity,
+  type Point,
+  type SelectionView,
+  type WorldReader,
+} from '../sim/index.ts';
 import { toScene } from './coords.ts';
 import { createModel, setLook, type Look } from './models/index.ts';
 
@@ -12,15 +20,10 @@ export interface Overlay {
   readonly ghost: { readonly tile: Point; readonly valid: boolean } | null;
 }
 
-/**
- * Hover and selection drawn over the entity objects: looks via `setLook`, and `indicator.range` around the selected
- * tower. Reads the world and the overlay; holds only scene objects.
- */
-export class OverlayView {
+/** `indicator.tile` and `indicator.range` around a tower-to-be: the ghost under the cursor, or a pending tower. */
+class Footprint {
   private readonly parent: Object3D;
-  /** Objects given a look other than `'none'` last frame, keyed by object so a replaced model is reset too. */
-  private looks = new Map<Object3D, Look>();
-  /** Built on first selection and kept, so selecting again doesn't rebuild it. */
+  private tile: Object3D | undefined;
   private range: Object3D | undefined;
   private readonly target = new Vector3();
 
@@ -28,31 +31,76 @@ export class OverlayView {
     this.parent = parent;
   }
 
+  /** Centred on integer `tile`; the circle has radius `range`. */
+  show(tile: Point, range: number, look: 'ghost' | 'blocked'): void {
+    this.tile ??= createModel('indicator.tile');
+    this.range ??= createModel('indicator.range');
+    const centre = toScene(tile.x + 0.5, tile.y + 0.5, 0, this.target);
+    for (const object of [this.tile, this.range]) {
+      if (object.parent !== this.parent) this.parent.add(object);
+      object.position.copy(centre);
+      setLook(object, look);
+    }
+    // Unit radius; scaled in the ground plane only, so its lift above the ground stays put.
+    this.range.scale.set(range, 1, range);
+  }
+
+  hide(): void {
+    this.tile?.removeFromParent();
+    this.range?.removeFromParent();
+  }
+}
+
+/**
+ * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower, the
+ * placement ghost with its footprint, and a pending tower's ghost look and footprint. Placing wins: while a ghost
+ * shows, no tower gets a hover or selection look. Reads the world and the overlay; holds only scene objects.
+ */
+export class OverlayView {
+  private readonly parent: Object3D;
+  /** Objects given a look other than `'none'` last frame, keyed by object so a replaced model is reset too. */
+  private looks = new Map<Object3D, Look>();
+  /** Built on first selection and kept, so selecting again doesn't rebuild it. */
+  private range: Object3D | undefined;
+  /** The ghost tower and the asset it was built from; rebuilt only when the asset changes. */
+  private ghost: { readonly object: Object3D; readonly assetId: string } | undefined;
+  private readonly ghostFootprint: Footprint;
+  private readonly pendingFootprint: Footprint;
+  private readonly target = new Vector3();
+
+  constructor(parent: Object3D) {
+    this.parent = parent;
+    this.ghostFootprint = new Footprint(parent);
+    this.pendingFootprint = new Footprint(parent);
+  }
+
   /** `objectFor` answers with the objects synced this frame, so call this after `EntitySync.update`. */
   update(world: WorldReader, overlay: Overlay, objectFor: (entity: Entity) => Object3D | undefined): void {
-    const selection = selectSelection(world);
+    const build = selectBuild(world);
+    const placing = overlay.ghost !== null;
+    const selection = placing ? null : selectSelection(world);
     const next = new Map<Object3D, Look>();
-    const hovered = overlay.hovered === null ? undefined : objectFor(overlay.hovered);
+    const hovered = placing || overlay.hovered === null ? undefined : objectFor(overlay.hovered);
     if (hovered !== undefined) next.set(hovered, 'hover');
     // Set after hover, so a hovered selected entity shows 'selected'.
     const selected = selection === null ? undefined : objectFor(selection.entity);
     if (selected !== undefined) next.set(selected, 'selected');
+    const pending = build.pending === null ? undefined : objectFor(build.pending.entity);
+    if (pending !== undefined) next.set(pending, 'ghost');
     this.applyLooks(next);
 
-    if (selection === null || selection.range === null) {
-      this.hideRange();
-      return;
-    }
-    const range = this.rangeIndicator();
-    range.position.copy(toScene(selection.x, selection.y, 0, this.target));
-    // Unit radius; scaled in the ground plane only, so its lift above the ground stays put.
-    range.scale.set(selection.range, 1, selection.range);
+    this.drawSelectionRange(selection);
+    this.drawGhost(overlay.ghost, build);
+    if (build.pending === null) this.pendingFootprint.hide();
+    else this.pendingFootprint.show(build.pending.tile, build.range, 'ghost');
   }
 
-  /** Resets every look and removes the range circle, e.g. when a new world replaces the old one. */
+  /** Resets every look and removes everything drawn, e.g. when a new world replaces the old one. */
   clear(): void {
     this.applyLooks(new Map());
-    this.hideRange();
+    this.drawSelectionRange(null);
+    this.drawGhost(null, null);
+    this.pendingFootprint.hide();
   }
 
   private applyLooks(next: Map<Object3D, Look>): void {
@@ -63,13 +111,32 @@ export class OverlayView {
     this.looks = next;
   }
 
-  private rangeIndicator(): Object3D {
+  private drawSelectionRange(selection: SelectionView | null): void {
+    if (selection === null || selection.range === null) {
+      this.range?.removeFromParent();
+      return;
+    }
     this.range ??= createModel('indicator.range');
     if (this.range.parent !== this.parent) this.parent.add(this.range);
-    return this.range;
+    this.range.position.copy(toScene(selection.x, selection.y, 0, this.target));
+    this.range.scale.set(selection.range, 1, selection.range);
   }
 
-  private hideRange(): void {
-    this.range?.removeFromParent();
+  private drawGhost(ghost: Overlay['ghost'], build: BuildView | null): void {
+    if (ghost === null || build === null) {
+      this.ghost?.object.removeFromParent();
+      this.ghostFootprint.hide();
+      return;
+    }
+    if (this.ghost?.assetId !== build.assetId) {
+      this.ghost?.object.removeFromParent();
+      this.ghost = { object: createModel(build.assetId), assetId: build.assetId };
+    }
+    const { object } = this.ghost;
+    const look = ghost.valid ? 'ghost' : 'blocked';
+    if (object.parent !== this.parent) this.parent.add(object);
+    object.position.copy(toScene(ghost.tile.x + 0.5, ghost.tile.y + 0.5, 0, this.target));
+    setLook(object, look);
+    this.ghostFootprint.show(ghost.tile, build.range, look);
   }
 }

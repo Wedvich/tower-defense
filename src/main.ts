@@ -31,7 +31,7 @@ const session = createGameSession({
 const renderer = createRenderer(gameRoot);
 const send = (command: Command): void => enqueueCommand(session.world, command);
 const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y) });
-const hud = createHud(uiRoot, { send, restart: () => session.restart() });
+const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: () => input.startPlacement() });
 
 if (params.get('debug') === '1') installDebugApi(session, { project: (x, y) => renderer.project(x, y) });
 
@@ -42,7 +42,7 @@ function frame(now: number): void {
   const { alpha, events } = session.frame(realSeconds);
   const overlay = input.update(session.world);
   renderer.render(session.world, { alpha, events, overlay });
-  hud.update(selectHud(session.world));
+  hud.update(selectHud(session.world), input.placing);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

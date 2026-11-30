@@ -6,9 +6,11 @@ import type { ClientPoint } from './render/index.ts';
 import type { GameSession } from './session.ts';
 import {
   enqueueCommand,
+  selectBuild,
   selectHud,
   selectSelection,
   step,
+  type BuildView,
   type Hud,
   type SelectionView,
   type World,
@@ -34,6 +36,8 @@ export interface DebugApi {
   /** Client pixels of sim ground point (x, y), as drawn last frame: where to click a tile or tower. */
   screenOf(x: number, y: number): ClientPoint;
   selection(): SelectionView | null;
+  /** Towers left to build, what building makes, and the pending tower, if any. */
+  build(): BuildView;
 }
 
 export interface DebugOptions {
@@ -78,6 +82,7 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>,
     hud: () => selectHud(session.world),
     screenOf: (x, y) => options.project(x, y),
     selection: () => selectSelection(session.world),
+    build: () => selectBuild(session.world),
   };
   window.__game = api;
   return api;
