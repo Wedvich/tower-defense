@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Position, PreviousPosition } from '../components.ts';
-import { TICK_RATE } from '../config.ts';
+import { Facing, Position, PreviousFacing, PreviousPosition } from '../components.ts';
+import { DT, PATH_CORNER_RADIUS, TICK_RATE } from '../config.ts';
+import { angleDelta } from '../utils/angle.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, stepN } from './testing.ts';
+
+const R = PATH_CORNER_RADIUS;
+/** The first corner's arc, from (12.5 - R, 2.5) heading east to (12.5, 2.5 + R) heading south. */
+const FIRST_ARC = { centre: { x: 12.5 - R, y: 2.5 + R }, length: (Math.PI / 2) * R } as const;
 
 describe('PathMovement', () => {
   it('moves at tiles per second along the first leg', () => {
@@ -14,33 +19,59 @@ describe('PathMovement', () => {
     expect(world.get(enemy, Facing)).toEqual({ angle: 0 });
   });
 
-  it('turns the corner exactly and faces along the new segment', () => {
+  it('rounds the corner and faces along the next leg after it', () => {
     const world = createWorld({ seed: 1 });
-    // 1 tile/s from 12 tiles in: the corner at 12.5 is half a second away.
+    // 1 tile/s from 12 in: one second later, 1 tile walked, of which the arc took its length.
     const enemy = addEnemy(world, 12, 1);
     stepN(world, TICK_RATE);
     const position = world.get(enemy, Position);
     expect(position?.x).toBe(12.5);
-    expect(position?.y).toBeCloseTo(3, 9);
+    expect(position?.y).toBeCloseTo(2.5 + R + (1 - (R + FIRST_ARC.length)), 9);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI / 2);
 
     stepN(world, 7 * TICK_RATE);
     expect(world.get(enemy, Position)?.y).toBe(9.5);
-    expect(world.get(enemy, Position)?.x).toBeCloseTo(12, 9);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI);
   });
 
-  it('never cuts the corner: every tick near it stays on the path', () => {
+  it('walks the corner arc at constant speed, turning a little each tick along its tangent', () => {
     const world = createWorld({ seed: 1 });
-    const enemy = addEnemy(world, 11, 3);
+    const speed = 1.5;
+    const enemy = addEnemy(world, 11.5, speed);
+    world.add(enemy, PreviousFacing, { angle: 0 });
+    step(world);
+
+    let arcTicks = 0;
     for (let i = 0; i < TICK_RATE; i++) {
+      const before = { ...world.get(enemy, Position) };
+      const facingBefore = world.get(enemy, Facing)?.angle ?? Number.NaN;
       step(world);
       const position = world.get(enemy, Position);
-      if (position === undefined) throw new Error('enemy vanished');
-      const onFirstLeg = position.y === 2.5 && position.x <= 12.5;
-      const onSecondLeg = position.x === 12.5 && position.y >= 2.5;
-      expect(onFirstLeg || onSecondLeg).toBe(true);
+      const facing = world.get(enemy, Facing)?.angle;
+      if (position === undefined || facing === undefined) throw new Error('enemy vanished');
+
+      // Same distance per tick on the arc as on the straights; the straight-line chord of a 0.025-tile arc step is ~1e-5 shorter.
+      expect(Math.hypot(position.x - (before.x ?? 0), position.y - (before.y ?? 0))).toBeCloseTo(speed * DT, 4);
+      expect(world.get(enemy, PreviousFacing)?.angle).toBe(facingBefore);
+      const turn = angleDelta(facingBefore, facing);
+      expect(turn).toBeGreaterThanOrEqual(0);
+      expect(turn).toBeLessThanOrEqual((speed * DT) / R + 1e-12);
+
+      const onFirstLeg = position.y === 2.5 && position.x <= 12.5 - R;
+      const onSecondLeg = position.x === 12.5 && position.y >= 2.5 + R;
+      if (onFirstLeg || onSecondLeg) continue;
+      arcTicks++;
+      const { centre } = FIRST_ARC;
+      expect(Math.hypot(position.x - centre.x, position.y - centre.y)).toBeCloseTo(R, 12);
+      // Tangent heading: a quarter turn clockwise from the centre-to-walker direction.
+      const outward = Math.atan2(position.y - centre.y, position.x - centre.x);
+      expect(angleDelta(outward + Math.PI / 2, facing)).toBeCloseTo(0, 12);
     }
+    // A quarter arc of 0.25 at 1.5 tiles/s is ~15.7 ticks: 15 or 16 samples land on it, depending on phase.
+    const ticksOnArc = FIRST_ARC.length / (speed * DT);
+    expect(arcTicks).toBeGreaterThanOrEqual(Math.floor(ticksOnArc));
+    expect(arcTicks).toBeLessThanOrEqual(Math.ceil(ticksOnArc));
+    expect(world.get(enemy, Facing)?.angle).toBe(Math.PI / 2);
   });
 
   it('keeps last tick position for interpolation', () => {

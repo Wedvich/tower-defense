@@ -1,19 +1,128 @@
 import { describe, expect, it } from 'vitest';
-import { PATH_WAYPOINTS } from '../config.ts';
+import { PATH_CORNER_RADIUS, PATH_WAYPOINTS } from '../config.ts';
+import { angleDelta } from './angle.ts';
 import { pathLength, pathTiles, samplePath } from './path.ts';
 
+const R = PATH_CORNER_RADIUS;
+/** Quarter arc of radius R. */
+const QUARTER = (Math.PI / 2) * R;
+/** Distance along the default U where the first corner's arc begins: R short of (12.5, 2.5). */
+const ARC_START = 12.5 - R;
+
+function expectSample(actual: { x: number; y: number; angle: number }, x: number, y: number, angle: number): void {
+  expect(actual.x).toBeCloseTo(x, 12);
+  expect(actual.y).toBeCloseTo(y, 12);
+  expect(angleDelta(angle, actual.angle)).toBeCloseTo(0, 12);
+  expect(actual.angle).toBeGreaterThan(-Math.PI);
+  expect(actual.angle).toBeLessThanOrEqual(Math.PI);
+}
+
 describe('path utilities', () => {
-  it('measures the default U as the sum of its legs', () => {
-    expect(pathLength(PATH_WAYPOINTS)).toBe(12.5 + 7 + 12.5);
+  it('defaults to a 0.25-tile corner radius', () => {
+    expect(PATH_CORNER_RADIUS).toBe(0.25);
   });
 
-  it('samples along segments, takes corners exactly and clamps to the ends', () => {
+  it('measures the default U as its legs, less 2r per corner, plus the quarter arcs', () => {
+    expect(pathLength(PATH_WAYPOINTS)).toBeCloseTo(12.5 + 7 + 12.5 - 2 * 2 * R + 2 * QUARTER, 12);
+    expect(pathLength(PATH_WAYPOINTS, 0)).toBe(12.5 + 7 + 12.5);
+  });
+
+  it('follows a quarter arc through a 90° corner, tangent to both legs', () => {
+    // Clockwise turn from east to south: centre is R south of the arc's start.
+    const centre = { x: ARC_START, y: 2.5 + R };
+    expectSample(samplePath(PATH_WAYPOINTS, ARC_START), ARC_START, 2.5, 0);
+    expectSample(
+      samplePath(PATH_WAYPOINTS, ARC_START + QUARTER / 2),
+      centre.x + R * Math.SQRT1_2,
+      centre.y - R * Math.SQRT1_2,
+      Math.PI / 4,
+    );
+    expectSample(samplePath(PATH_WAYPOINTS, ARC_START + QUARTER), 12.5, 2.5 + R, Math.PI / 2);
+
+    for (let d = ARC_START; d <= ARC_START + QUARTER; d += QUARTER / 16) {
+      const { x, y } = samplePath(PATH_WAYPOINTS, d);
+      expect(Math.hypot(x - centre.x, y - centre.y)).toBeCloseTo(R, 12);
+    }
+  });
+
+  it('samples the straight parts as before and clamps to the ends', () => {
     expect(samplePath(PATH_WAYPOINTS, -1)).toEqual({ x: 0, y: 2.5, angle: 0 });
     expect(samplePath(PATH_WAYPOINTS, 5)).toEqual({ x: 5, y: 2.5, angle: 0 });
-    // 0.5 past the first corner: straight down the second leg, not cutting across.
-    expect(samplePath(PATH_WAYPOINTS, 13)).toEqual({ x: 12.5, y: 3, angle: Math.PI / 2 });
-    expect(samplePath(PATH_WAYPOINTS, 20.5)).toEqual({ x: 11.5, y: 9.5, angle: Math.PI });
-    expect(samplePath(PATH_WAYPOINTS, 1000)).toEqual({ x: 0, y: 9.5, angle: Math.PI });
+    // 0.5 past the first waypoint's leg change, measured along the curve: back on the second leg.
+    expectSample(samplePath(PATH_WAYPOINTS, ARC_START + QUARTER + 0.25), 12.5, 3, Math.PI / 2);
+    const end = samplePath(PATH_WAYPOINTS, 1000);
+    expectSample(end, 0, 9.5, Math.PI);
+    expectSample(samplePath(PATH_WAYPOINTS, pathLength(PATH_WAYPOINTS)), 0, 9.5, Math.PI);
+  });
+
+  it('is continuous in position and heading, and moves at a constant rate along the whole path', () => {
+    const stepSize = 0.001;
+    const length = pathLength(PATH_WAYPOINTS);
+    let prev = samplePath(PATH_WAYPOINTS, 0);
+    for (let d = stepSize; d <= length; d += stepSize) {
+      const next = samplePath(PATH_WAYPOINTS, d);
+      // Chord of an arc step is a hair under the step: (stepSize/R)² · stepSize / 24 ≈ 7e-10.
+      expect(Math.hypot(next.x - prev.x, next.y - prev.y)).toBeCloseTo(stepSize, 8);
+      expect(Math.abs(angleDelta(prev.angle, next.angle))).toBeLessThanOrEqual(stepSize / R + 1e-12);
+      prev = next;
+    }
+  });
+
+  it('leaves a straight path unchanged', () => {
+    const line = [
+      { x: 1, y: 1 },
+      { x: 4, y: 5 },
+    ];
+    expect(pathLength(line)).toBe(5);
+    expectSample(samplePath(line, 2.5), 2.5, 3, Math.atan2(4, 3));
+    // A collinear midpoint is not a corner.
+    const collinear = [
+      { x: 0, y: 0 },
+      { x: 2, y: 0 },
+      { x: 5, y: 0 },
+    ];
+    expect(pathLength(collinear)).toBe(5);
+    expect(samplePath(collinear, 2)).toEqual({ x: 2, y: 0, angle: 0 });
+  });
+
+  it('shrinks the radius where a segment is shorter than 2r', () => {
+    // First leg 0.3 long: the arc can use at most half of it, so its radius is 0.15.
+    const waypoints = [
+      { x: 0, y: 0 },
+      { x: 0.3, y: 0 },
+      { x: 0.3, y: 2 },
+    ];
+    const r = 0.15;
+    expect(pathLength(waypoints)).toBeCloseTo(0.3 + 2 - 2 * r + (Math.PI / 2) * r, 12);
+    expectSample(samplePath(waypoints, 0.15), 0.15, 0, 0);
+    expectSample(samplePath(waypoints, 0.15 + (Math.PI / 2) * r), 0.3, r, Math.PI / 2);
+  });
+
+  it('turns anticlockwise the short way, with the centre on the inside', () => {
+    // East then north (-y): heading 0 → -π/2.
+    const waypoints = [
+      { x: 0, y: 2 },
+      { x: 1, y: 2 },
+      { x: 1, y: 0 },
+    ];
+    const start = 1 - R;
+    expect(pathLength(waypoints)).toBeCloseTo(3 - 2 * R + QUARTER, 12);
+    expectSample(samplePath(waypoints, start + QUARTER / 2), 1 - R + R * Math.SQRT1_2, 2 - R + R * Math.SQRT1_2, -Math.PI / 4);
+    expectSample(samplePath(waypoints, start + QUARTER), 1, 2 - R, -Math.PI / 2);
+  });
+
+  it('wraps the heading into (-π, π] when a turn passes through ±π', () => {
+    // West then north: clockwise in screen space, heading π → 3π/2, reported as -π/2.
+    const waypoints = [
+      { x: 2, y: 2 },
+      { x: 1, y: 2 },
+      { x: 1, y: 0 },
+    ];
+    const start = 1 - R;
+    expectSample(samplePath(waypoints, start), 1 + R, 2, Math.PI);
+    const mid = samplePath(waypoints, start + QUARTER / 2);
+    expectSample(mid, 1 + R - R * Math.SQRT1_2, 2 - R + R * Math.SQRT1_2, (-3 * Math.PI) / 4);
+    expectSample(samplePath(waypoints, start + QUARTER), 1, 2 - R, -Math.PI / 2);
   });
 
   it('skips zero-length segments', () => {
@@ -33,6 +142,15 @@ describe('path utilities', () => {
       ...Array.from({ length: 12 }, (_, i) => ({ x: 11 - i, y: 9 })),
     ];
     expect(tiles).toEqual(expected);
+  });
+
+  it('keeps the curved walk on path tiles', () => {
+    const tiles = new Set(pathTiles(PATH_WAYPOINTS).map(({ x, y }) => `${x},${y}`));
+    const length = pathLength(PATH_WAYPOINTS);
+    for (let d = 0; d < length; d += 0.01) {
+      const { x, y } = samplePath(PATH_WAYPOINTS, d);
+      expect(tiles.has(`${Math.floor(x)},${Math.floor(y)}`)).toBe(true);
+    }
   });
 
   it('includes tiles a diagonal segment passes through', () => {
