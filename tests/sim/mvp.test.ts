@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createWorld,
   Position,
@@ -10,6 +10,7 @@ import {
   step,
   type Entity,
   type GameEvent,
+  type Hud,
   type World,
 } from '../../src/sim/index.ts';
 import { ENEMY_SPEED, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
@@ -48,7 +49,31 @@ function eventsOf<T extends GameEvent['type']>(world: World, type: T): Extract<G
   return selectEvents(world).filter((event): event is Extract<GameEvent, { type: T }> => event.type === type);
 }
 
+type TickRecord = { tick: number; kills: number; leaks: number; lives: number; alive: number; killed: number; leaked: number };
+type TenMinutes = { ticks: TickRecord[]; hud: Hud; serialized: string };
+
+/** Ten minutes of seed 1, with the HUD, the live grunts and the kill and leak events after every tick. */
+function playTenMinutes(): TenMinutes {
+  const world = newGame();
+  const ticks: TickRecord[] = [];
+  for (let i = 0; i < TEN_MINUTES; i++) {
+    step(world);
+    const { tick, kills, leaks, lives } = selectHud(world);
+    const alive = withAsset(world, 'enemy.grunt').length;
+    const killed = eventsOf(world, 'enemyKilled').length;
+    const leaked = eventsOf(world, 'enemyLeaked').length;
+    ticks.push({ tick, kills, leaks, lives, alive, killed, leaked });
+  }
+  return { ticks, hud: selectHud(world), serialized: serialize(world) };
+}
+
 describe('MVP loop (#12)', () => {
+  // The ten-minute tests share one game of seed 1 instead of playing three: stepping is most of their cost (#129).
+  let tenMinutes: TenMinutes = { ticks: [], hud: selectHud(newGame()), serialized: '' };
+  beforeAll(() => {
+    tenMinutes = playTenMinutes();
+  });
+
   it('spawns a grunt on tick 1 and then exactly one every 90 ticks', () => {
     const world = newGame();
     const seen = new Set<Entity>();
@@ -116,20 +141,21 @@ describe('MVP loop (#12)', () => {
   });
 
   it('never counts more kills and leaks than grunts spawned, over 10 minutes', () => {
-    const world = newGame();
+    // Plain comparisons, one `expect` at the end: three `expect` calls a tick cost more than stepping (#129).
+    const faults: string[] = [];
     let killEvents = 0;
     let leakEvents = 0;
-    for (let i = 0; i < TEN_MINUTES; i++) {
-      step(world);
-      killEvents += eventsOf(world, 'enemyKilled').length;
-      leakEvents += eventsOf(world, 'enemyLeaked').length;
-      const { tick, kills, leaks, lives } = selectHud(world);
-      const alive = withAsset(world, 'enemy.grunt').length;
-      expect(kills + leaks).toBeLessThanOrEqual(spawnedBy(tick));
-      expect(kills + leaks + alive).toBe(spawnedBy(tick));
-      expect(lives).toBe(STARTING_LIVES - leaks);
+    for (const { tick, kills, leaks, lives, alive, killed, leaked } of tenMinutes.ticks) {
+      killEvents += killed;
+      leakEvents += leaked;
+      const spawned = spawnedBy(tick);
+      if (kills + leaks > spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
+      if (kills + leaks + alive !== spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks + ${alive} alive ≠ ${spawned} spawned`);
+      if (lives !== STARTING_LIVES - leaks) faults.push(`tick ${tick}: ${lives} lives after ${leaks} leaks`);
     }
-    const { kills, leaks } = selectHud(world);
+    expect(faults).toEqual([]);
+    expect(tenMinutes.ticks).toHaveLength(TEN_MINUTES);
+    const { kills, leaks } = tenMinutes.hud;
     expect({ kills, leaks }).toEqual({ kills: killEvents, leaks: leakEvents });
     expect(kills).toBeGreaterThan(0);
     expect(leaks).toBeGreaterThan(0);
@@ -137,22 +163,20 @@ describe('MVP loop (#12)', () => {
 
   it('leaks within 2 points of 18.75% of grunts over 10 minutes on seed 1', () => {
     // #65 kept the 6-row U's balance (75 of 400 leaked) after deepening the U to 7 rows.
-    const world = newGame();
-    for (let i = 0; i < TEN_MINUTES; i++) step(world);
+    expect(tenMinutes.hud.tick).toBe(TEN_MINUTES);
     const spawned = spawnedBy(TEN_MINUTES);
     expect(spawned).toBe(400);
-    const leakPercent = (selectHud(world).leaks / spawned) * 100;
+    const leakPercent = (tenMinutes.hud.leaks / spawned) * 100;
     expect(leakPercent).toBeGreaterThanOrEqual(18.75 - 2);
     expect(leakPercent).toBeLessThanOrEqual(18.75 + 2);
   });
 
   it('gives identical serialize(world) for the same seed after 36,000 ticks', () => {
-    const run = (): string => {
-      const world = newGame();
-      for (let i = 0; i < TEN_MINUTES; i++) step(world);
-      expect(selectHud(world).tick).toBe(TEN_MINUTES);
-      return serialize(world);
-    };
-    expect(run()).toBe(run());
+    // A second game of seed 1, unobserved, against the shared one that the selectors read every tick.
+    const world = newGame();
+    for (let i = 0; i < TEN_MINUTES; i++) step(world);
+    expect(selectHud(world).tick).toBe(TEN_MINUTES);
+    expect(tenMinutes.hud.tick).toBe(TEN_MINUTES);
+    expect(serialize(world)).toBe(tenMinutes.serialized);
   });
 });
