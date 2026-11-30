@@ -13,6 +13,7 @@ import {
   selectClock,
   type Entity,
   type Point,
+  type ProjectileData,
   type WorldReader,
 } from '../sim/index.ts';
 import { CAMERA_ROTATION } from './camera.ts';
@@ -44,6 +45,12 @@ interface HealthBar {
   fraction: number;
 }
 
+/** A tower's muzzle as drawn this frame, and the drawn position of the tower it sits on. */
+interface Muzzle {
+  readonly tower: Point;
+  readonly pose: Pose;
+}
+
 /** Where a bolt was first seen in the sim, and the muzzle pose it was drawn leaving from. */
 interface Launch {
   readonly from: Point;
@@ -60,7 +67,7 @@ export class EntitySync {
   private readonly launches = new Map<Entity, Launch>();
   private readonly barrels = new Map<Entity, Barrel>();
   /** Each tower's muzzle as drawn this frame, for bolts it fired to leave from. */
-  private readonly muzzles = new Map<Entity, Pose>();
+  private readonly muzzles = new Map<Entity, Muzzle>();
   private readonly bars = new Map<Entity, HealthBar>();
   /** Models with no `healthBarAnchor`, so the search for one runs once per model, not every frame. */
   private readonly unanchored = new WeakSet<Object3D>();
@@ -84,7 +91,8 @@ export class EntitySync {
   update(world: WorldReader, alpha: number): void {
     this.seen.clear();
     this.muzzles.clear();
-    const time = selectClock(world).tick + alpha;
+    const { tick } = selectClock(world);
+    const time = tick + alpha;
     // Towers first, so a bolt fired this frame can leave from its tower's muzzle as drawn this frame.
     for (const [entity, tower, , renderable] of world.query(Tower, Position, Renderable)) {
       const drawn = interpolatedPosition(world, entity, alpha);
@@ -93,7 +101,7 @@ export class EntitySync {
       const object = this.ensure(entity, renderable.assetId, false);
       const aim = tower.target === null ? undefined : interpolatedPosition(world, tower.target, alpha);
       const pitch = this.pitchBarrel(entity, object, aim === undefined ? 0 : launchPitch(drawn, aim), time);
-      this.muzzles.set(entity, muzzleTip(drawn, yaw, pitch));
+      this.muzzles.set(entity, { tower: drawn, pose: muzzleTip(drawn, yaw, pitch) });
     }
 
     for (const [entity, , renderable] of world.query(Position, Renderable)) {
@@ -106,7 +114,7 @@ export class EntitySync {
       if (projectile !== undefined) {
         // Progress comes from the drawn (interpolated) sim position, so the bolt glides between ticks.
         const aim = interpolatedPosition(world, projectile.target, alpha) ?? { x: projectile.lastX, y: projectile.lastY };
-        const launch = this.launchOf(entity, drawn, this.muzzles.get(projectile.source), aim, world);
+        const launch = this.launchOf(entity, drawn, projectile, aim, world, tick);
         const travelled = Math.hypot(drawn.x - launch.from.x, drawn.y - launch.from.y);
         const distance = travelled + Math.hypot(aim.x - drawn.x, aim.y - drawn.y);
         const pose = boltPose(launch.pose, aim, distance > 0 ? travelled / distance : 1);
@@ -205,16 +213,41 @@ export class EntitySync {
   }
 
   /**
-   * A bolt leaves from where its tower's muzzle is drawn on the frame the bolt is first seen, with the barrel's yaw and
-   * pitch, wherever the sim has it by then. Without its tower it leaves level from where it is.
+   * A bolt leaves from its tower's muzzle tip on the frame it is first seen, wherever the sim has it by then, at the
+   * barrel's drawn pitch. Fired in the latest tick, it leaves along the barrel as drawn, which is at or before the fire
+   * tick. Fired in an earlier tick of the same frame (×2, ×4), the barrel may since have turned to a new target, so it
+   * leaves along the tower's facing at the fire tick instead. Without its tower it leaves level from where it is.
    */
-  private launchOf(entity: Entity, drawn: Point, muzzle: Pose | undefined, aim: Point, world: WorldReader): Launch {
+  private launchOf(
+    entity: Entity,
+    drawn: Point,
+    projectile: ProjectileData,
+    aim: Point,
+    world: WorldReader,
+    tick: number,
+  ): Launch {
     const existing = this.launches.get(entity);
     if (existing !== undefined) return existing;
-    const yaw = drawnYaw(world, entity, 0) ?? Math.atan2(aim.y - drawn.y, aim.x - drawn.x);
-    const launch = { from: drawn, pose: muzzle ?? { x: drawn.x, y: drawn.y, height: MUZZLE_HEIGHT, yaw, pitch: 0 } };
+    const launch = { from: drawn, pose: this.launchPose(entity, drawn, projectile, aim, world, tick) };
     this.launches.set(entity, launch);
     return launch;
+  }
+
+  private launchPose(
+    entity: Entity,
+    drawn: Point,
+    projectile: ProjectileData,
+    aim: Point,
+    world: WorldReader,
+    tick: number,
+  ): Pose {
+    const muzzle = this.muzzles.get(projectile.source);
+    if (muzzle === undefined) {
+      const yaw = drawnYaw(world, entity, 0) ?? Math.atan2(aim.y - drawn.y, aim.x - drawn.x);
+      return { x: drawn.x, y: drawn.y, height: MUZZLE_HEIGHT, yaw, pitch: 0 };
+    }
+    if (projectile.launchTick >= tick) return muzzle.pose;
+    return muzzleTip(muzzle.tower, projectile.launchAngle, muzzle.pose.pitch);
   }
 
   private ensure(entity: Entity, assetId: string, projectile: boolean): Object3D {
