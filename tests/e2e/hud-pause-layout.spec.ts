@@ -50,7 +50,7 @@ const isPaused = (page: Page) =>
 test('pausing and resuming through the HUD button does not move any HUD button', async ({ page }) => {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
-  // Labels measured before the web font swaps in would shift on their own.
+  // HUD uses system-ui today; guard stays in case a web font is added, since labels measured before it swaps in would shift on their own.
   await page.evaluate(() => document.fonts.ready);
 
   const buttons = hudButtons(page);
