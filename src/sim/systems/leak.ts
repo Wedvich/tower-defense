@@ -4,11 +4,10 @@ import { defineSystem } from '../ecs/world.ts';
 import { GameState, Path, Time } from '../singletons.ts';
 import { isDead } from '../utils/damage.ts';
 import { emitEvent } from '../utils/events.ts';
-import { pathLength } from '../utils/path.ts';
 
 /** Enemies at the end of the path cost lives and are destroyed. Lives may go below zero. */
 export const Leak = defineSystem('Leak', (world) => {
-  const length = pathLength(world.singleton(Path).waypoints);
+  const { length } = world.singleton(Path);
   const state = world.singleton(GameState);
   const { tick } = world.singleton(Time);
   for (const [entity, , progress] of world.query(Enemy, PathProgress)) {

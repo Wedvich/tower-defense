@@ -11,7 +11,7 @@ export const Spawn = defineSystem('Spawn', (world) => {
   if (spawner.nextSpawnTick === null || tick < spawner.nextSpawnTick) return;
 
   spawner.nextSpawnTick = tick + SPAWN_INTERVAL_TICKS;
-  const start = samplePath(world.singleton(Path).waypoints, 0);
+  const start = samplePath(world.singleton(Path), 0);
   world.deferred.spawn((_entity, add) => {
     add(Enemy, {});
     add(Position, { x: start.x, y: start.y });
