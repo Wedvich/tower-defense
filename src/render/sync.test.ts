@@ -1,4 +1,4 @@
-import { Box3, Group, type Object3D, Vector3 } from 'three';
+import { Group, type Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Facing,
@@ -6,38 +6,32 @@ import {
   PreviousFacing,
   PreviousPosition,
   Projectile,
+  DT,
   Renderable,
+  Tower,
   createWorld,
+  setupGame,
+  step,
   type Entity,
+  type Point,
   type World,
 } from '../sim/index.ts';
-import { boltHeight, boltPitch } from './arc.ts';
+import { BARREL_PITCH_RATE, boltPose, launchPitch } from './arc.ts';
+import { toSceneYaw } from './coords.ts';
 import { HIT_HEIGHT } from './effects/hit.ts';
-import { MUZZLE_HEIGHT } from './models/tower.ts';
+import { BARREL_LENGTH, MUZZLE_HEIGHT } from './models/tower.ts';
 import { EntitySync } from './sync.ts';
 
-describe('EntitySync projectile arc', () => {
-  const DISTANCE = 4;
+describe('EntitySync barrel and bolts', () => {
+  const DEG = Math.PI / 180;
 
-  // A bolt launched from (0, 0) at a target standing at (DISTANCE, 0).
-  function launch(): { world: World; bolt: Entity; target: Entity; sync: EntitySync } {
+  function game(): { world: World; tower: Entity; scene: Group; sync: EntitySync } {
     const world = createWorld({ seed: 1 });
-    const target = world.create();
-    world.add(target, Position, { x: DISTANCE, y: 0 });
-    const bolt = world.create();
-    world.add(bolt, Position, { x: 0, y: 0 });
-    world.add(bolt, PreviousPosition, { x: 0, y: 0 });
-    world.add(bolt, Facing, { angle: 0 });
-    world.add(bolt, Projectile, { target, damage: 1, tilesPerSecond: 8, lastX: DISTANCE, lastY: 0 });
-    world.add(bolt, Renderable, { assetId: 'projectile.bolt' });
-    const sync = new EntitySync(new Group());
-    sync.update(world, 0);
-    return { world, bolt, target, sync };
-  }
-
-  function moveTo(world: World, entity: Entity, from: number, to: number): void {
-    world.add(entity, PreviousPosition, { x: from, y: 0 });
-    world.add(entity, Position, { x: to, y: 0 });
+    setupGame(world);
+    const [tower] = [...world.query(Tower)].map(([entity]) => entity);
+    if (tower === undefined) throw new Error('no tower');
+    const scene = new Group();
+    return { world, tower, scene, sync: new EntitySync(scene) };
   }
 
   function objectOf(sync: EntitySync, entity: Entity): Object3D {
@@ -46,57 +40,185 @@ describe('EntitySync projectile arc', () => {
     return object;
   }
 
-  it('leaves the muzzle at MUZZLE_HEIGHT, nose up, pitching about the bolt centre', () => {
-    const { bolt, sync } = launch();
-    const object = objectOf(sync, bolt);
-    expect(object.position.y).toBeCloseTo(MUZZLE_HEIGHT, 9);
-    expect(object.rotation.z).toBeCloseTo(boltPitch(0, DISTANCE), 9);
-    expect(object.rotation.z).toBeGreaterThan(0);
+  function barrelOf(sync: EntitySync, tower: Entity): Object3D {
+    const barrel = objectOf(sync, tower).getObjectByName('barrel');
+    if (barrel === undefined) throw new Error('no barrel');
+    return barrel;
+  }
 
-    // The bolt geometry has MUZZLE_HEIGHT built in; the pivot cancels it so the bolt pitches in place.
-    object.updateMatrixWorld(true);
-    const centre = new Box3().setFromObject(object).getCenter(new Vector3());
-    expect(centre.y).toBeCloseTo(object.position.y, 6);
+  function bolts(world: World): Entity[] {
+    return [...world.query(Projectile)].map(([entity]) => entity);
+  }
+
+  function targetAim(world: World, tower: Entity, alpha: number): Point | undefined {
+    const target = world.get(tower, Tower)?.target ?? null;
+    if (target === null) return undefined;
+    const position = world.get(target, Position);
+    const previous = world.get(target, PreviousPosition) ?? position;
+    if (position === undefined || previous === undefined) return undefined;
+    return { x: previous.x + (position.x - previous.x) * alpha, y: previous.y + (position.y - previous.y) * alpha };
+  }
+
+  it("pitches the barrel to the launch angle of the arc to the tower's target, and is level without one", () => {
+    const { world, tower, sync } = game();
+    sync.update(world, 0);
+    expect(barrelOf(sync, tower).rotation.z).toBe(0);
+
+    // Run until the tower has held one target for a while, so the barrel has settled.
+    let held = 0;
+    let last: Entity | null = null;
+    while (held < 30) {
+      step(world);
+      sync.update(world, 0.5);
+      const target = world.get(tower, Tower)?.target ?? null;
+      held = target !== null && target === last ? held + 1 : 0;
+      last = target;
+    }
+    const position = world.get(tower, Position);
+    const aim = targetAim(world, tower, 0.5);
+    if (position === undefined || aim === undefined) throw new Error('no target');
+    const pitch = barrelOf(sync, tower).rotation.z;
+    expect(pitch).toBeCloseTo(launchPitch(position, aim), 9);
+    expect(pitch).toBeGreaterThan(10 * DEG);
   });
 
-  it('takes height and pitch from the alpha-interpolated position, not the tick Position', () => {
-    const { world, bolt, sync } = launch();
-    moveTo(world, bolt, 1, 3);
+  it('launches each bolt from the drawn muzzle tip along the barrel, and lands it on the target at HIT_HEIGHT', () => {
+    const { world, tower, scene, sync } = game();
+    const seen = new Set<Entity>();
+    const tip = new Vector3();
+    const barrelAxis = new Vector3();
+    const boltAxis = new Vector3();
+    let launched = 0;
+    let landed = 0;
+    let previous = new Map<Entity, Object3D>();
+    for (let tick = 0; tick < 2400; tick++) {
+      step(world);
+      // A tower mid-turn is drawn behind its sim heading; launches early and late in a tick must both line up.
+      const alpha = tick % 2 === 0 ? 0.1 : 0.9;
+      sync.update(world, alpha);
+      scene.updateMatrixWorld(true);
 
-    sync.update(world, 0.25);
-    const object = objectOf(sync, bolt);
-    expect(object.position.x).toBeCloseTo(1.5, 9);
-    expect(object.position.y).toBeCloseTo(boltHeight(1.5 / DISTANCE, DISTANCE), 9);
-    expect(object.rotation.z).toBeCloseTo(boltPitch(1.5 / DISTANCE, DISTANCE), 9);
-
-    sync.update(world, 0.75);
-    expect(object.position.y).toBeCloseTo(boltHeight(2.5 / DISTANCE, DISTANCE), 9);
-    expect(object.rotation.z).toBeLessThan(0);
+      for (const [bolt, object] of previous) {
+        if (sync.objectFor(bolt) !== undefined) continue;
+        // Gone: its last drawn frame was just short of the target's head.
+        expect(object.position.y).toBeLessThan(HIT_HEIGHT + 0.15);
+        landed++;
+      }
+      previous = new Map();
+      for (const bolt of bolts(world)) {
+        const object = objectOf(sync, bolt);
+        previous.set(bolt, object);
+        if (seen.has(bolt)) continue;
+        seen.add(bolt);
+        launched++;
+        const barrel = barrelOf(sync, tower);
+        barrel.localToWorld(tip.set(BARREL_LENGTH, 0, 0));
+        expect(object.position.distanceTo(tip)).toBeLessThan(1e-9);
+        barrelAxis.set(1, 0, 0).transformDirection(barrel.matrixWorld);
+        boltAxis.set(1, 0, 0).transformDirection(object.matrixWorld);
+        expect(boltAxis.angleTo(barrelAxis)).toBeLessThan(1e-6);
+        expect(object.rotation.z).toBeCloseTo(barrel.rotation.z, 9);
+      }
+    }
+    expect(launched).toBeGreaterThan(20);
+    expect(landed).toBeGreaterThan(20);
   });
 
-  it('aims at the interpolated target, then at lastX/lastY once the target is gone, landing at HIT_HEIGHT', () => {
-    const { world, bolt, target, sync } = launch();
-    moveTo(world, bolt, 1, 2);
-    moveTo(world, target, DISTANCE, DISTANCE + 2);
+  it('never jumps between frames, through retargets, at ×1, ×2 and ×4, and holds still while paused', () => {
+    for (const speed of [1, 2, 4]) {
+      const { world, tower, sync } = game();
+      let pitch = 0;
+      let retargets = 0;
+      let lastTarget: Entity | null = null;
+      const drawn = new Map<Entity, Vector3>();
+      for (let frame = 0; frame < 2400 / speed; frame++) {
+        for (let i = 0; i < speed; i++) step(world);
+        sync.update(world, 0.5);
+        const target = world.get(tower, Tower)?.target ?? null;
+        if (target !== null && lastTarget !== null && target !== lastTarget) retargets++;
+        lastTarget = target;
 
-    sync.update(world, 0.5);
+        const next = barrelOf(sync, tower).rotation.z;
+        expect(Math.abs(next - pitch)).toBeLessThanOrEqual(BARREL_PITCH_RATE * speed * DT + 1e-12);
+        pitch = next;
+
+        for (const bolt of bolts(world)) {
+          const position = objectOf(sync, bolt).position;
+          const before = drawn.get(bolt);
+          const flown = (world.get(bolt, Projectile)?.tilesPerSecond ?? 0) * speed * DT;
+          // The drawn arc covers less ground than the sim's straight flight, plus its climb.
+          if (before !== undefined) expect(position.distanceTo(before)).toBeLessThan(1.2 * flown);
+          drawn.set(bolt, position.clone());
+        }
+      }
+      expect(retargets).toBeGreaterThan(5);
+
+      // Paused: the same tick and alpha, frame after frame.
+      const held = barrelOf(sync, tower).rotation.z;
+      for (let i = 0; i < 10; i++) sync.update(world, 0.5);
+      expect(barrelOf(sync, tower).rotation.z).toBe(held);
+    }
+  });
+
+  it('eases the barrel back to level once its target is lost', () => {
+    const { world, tower, sync } = game();
+    while (world.get(tower, Tower)?.target == null || barrelOf(sync, tower).rotation.z < 10 * DEG) {
+      step(world);
+      sync.update(world, 0.5);
+    }
+
+    // Clear the field: the next spawn takes seconds to walk into range, far longer than the barrel needs to level.
+    for (const [entity] of [...world.query(Position)]) if (entity !== tower) world.destroy(entity);
+    let pitch = barrelOf(sync, tower).rotation.z;
+    for (let frame = 0; frame < 30; frame++) {
+      step(world);
+      sync.update(world, 0.5);
+      expect(world.get(tower, Tower)?.target).toBeNull();
+      const next = barrelOf(sync, tower).rotation.z;
+      expect(next).toBeLessThanOrEqual(pitch);
+      expect(pitch - next).toBeLessThanOrEqual(BARREL_PITCH_RATE * DT + 1e-12);
+      pitch = next;
+    }
+    expect(pitch).toBe(0);
+  });
+
+  it("launches a bolt whose source has no muzzle level from the bolt's own position, along its facing", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createWorld({ seed: 1 });
+    const bolt = world.create();
+    world.add(bolt, Position, { x: 0, y: 0 });
+    world.add(bolt, Facing, { angle: Math.PI / 4 });
+    // Its source is not a tower, and its target is gone, so it flies to (lastX, lastY).
+    world.add(bolt, Projectile, { source: bolt, target: bolt + 1, damage: 1, tilesPerSecond: 8, lastX: 4, lastY: 0 });
+    world.add(bolt, Renderable, { assetId: 'projectile.bolt' });
+    const sync = new EntitySync(new Group());
+
+    sync.update(world, 0);
     const object = objectOf(sync, bolt);
-    // Bolt drawn at 1.5, target drawn at 5: 1.5 of 5 tiles flown.
-    expect(object.position.y).toBeCloseTo(boltHeight(1.5 / 5, 5), 9);
+    expect(object.position.toArray()).toEqual([0, MUZZLE_HEIGHT, 0]);
+    expect(object.rotation.y).toBeCloseTo(toSceneYaw(Math.PI / 4), 9);
+    expect(object.rotation.z).toBeCloseTo(0, 9);
 
-    world.destroy(target);
-    moveTo(world, bolt, 2, 3);
-    world.add(bolt, Projectile, { target, damage: 1, tilesPerSecond: 8, lastX: 6, lastY: 0 });
-    sync.update(world, 1);
-    expect(object.position.y).toBeCloseTo(boltHeight(3 / 6, 6), 9);
-
-    moveTo(world, bolt, 6, 6);
-    sync.update(world, 1);
-    expect(object.position.y).toBeCloseTo(HIT_HEIGHT, 9);
+    // Later frames stay on the arc from that launch.
+    const launch = { x: 0, y: 0, height: MUZZLE_HEIGHT, yaw: Math.PI / 4, pitch: 0 };
+    world.add(bolt, Position, { x: 2, y: 0 });
+    sync.update(world, 0);
+    const expected = boltPose(launch, { x: 4, y: 0 }, 0.5);
+    expect(object.position.x).toBeCloseTo(expected.x, 9);
+    expect(object.position.y).toBeCloseTo(expected.height, 9);
+    expect(object.position.z).toBeCloseTo(expected.y, 9);
   });
 
   it('forgets a bolt once its entity is gone', () => {
-    const { world, bolt, sync } = launch();
+    const world = createWorld({ seed: 1 });
+    const bolt = world.create();
+    world.add(bolt, Position, { x: 0, y: 0 });
+    world.add(bolt, Facing, { angle: 0 });
+    world.add(bolt, Projectile, { source: bolt, target: bolt, damage: 1, tilesPerSecond: 8, lastX: 4, lastY: 0 });
+    world.add(bolt, Renderable, { assetId: 'projectile.bolt' });
+    const sync = new EntitySync(new Group());
+    sync.update(world, 0);
+    expect(sync.size).toBe(1);
     world.destroy(bolt);
     sync.update(world, 1);
     expect(sync.size).toBe(0);
