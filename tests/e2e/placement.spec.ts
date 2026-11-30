@@ -1,0 +1,204 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type {} from '../../src/debug.ts';
+
+// Acceptance criteria from #103, seed 1: building a tower through the Build button and the canvas.
+
+interface ClientPoint {
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
+/** Tile centres: a free tile inside the U, and a tile on the path's first leg. */
+const FREE = { x: 9.5, y: 6.5 } as const;
+const PATH = { x: 4.5, y: 2.5 } as const;
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+const screenOf = (page: Page, { x, y }: { readonly x: number; readonly y: number }): Promise<ClientPoint> =>
+  page.evaluate(([px, py]) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    return game.screenOf(px, py);
+  }, [x, y] as const);
+
+const build = (page: Page) =>
+  page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    const { towersLeft, pending } = game.build();
+    return { towersLeft, pending: pending === null ? null : pending.tile };
+  });
+
+const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
+
+/** Two frames, so input has re-picked under the pointer and the renderer has drawn the result. */
+const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+
+/** A fresh seed-1 game, paused at a fixed tick with nothing under the pointer. */
+async function openPaused(page: Page): Promise<void> {
+  await page.goto('/?debug=1&seed=1');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    game.restart();
+    game.pause();
+    game.step(120);
+  });
+  await nextFrames(page);
+}
+
+async function hover(page: Page, tile: typeof FREE | typeof PATH): Promise<ClientPoint> {
+  const point = await screenOf(page, tile);
+  await page.mouse.move(point.clientX, point.clientY);
+  return point;
+}
+
+async function click(page: Page, tile: typeof FREE | typeof PATH, button: 'left' | 'right' = 'left'): Promise<void> {
+  const point = await hover(page, tile);
+  await page.mouse.click(point.clientX, point.clientY, { button });
+}
+
+/** Steps the paused game past any drop, then clicks the tower: only a landed tower is selectable. */
+async function expectLandedAt(page: Page, tile: typeof FREE): Promise<void> {
+  await page.evaluate(() => window.__game?.step(60));
+  await nextFrames(page);
+  await click(page, tile);
+  await expect.poll(() => selection(page)).toMatchObject({ x: tile.x, y: tile.y });
+  expect(await build(page)).toEqual({ towersLeft: 0, pending: null });
+}
+
+function canvas(page: Page): Locator {
+  return page.locator('#game canvas');
+}
+
+test('Build enters placement mode; a path tile is blocked, a free tile builds a tower that lands', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const button = page.getByTestId('hud-build');
+  await expect(button).toHaveText('Build (1)');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toBeDisabled();
+
+  await hover(page, FREE);
+  await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
+  await nextFrames(page);
+  await page.screenshot({ path: 'test-results/placement-ghost-valid.png' });
+
+  await hover(page, PATH);
+  await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
+  await nextFrames(page);
+  await page.screenshot({ path: 'test-results/placement-ghost-blocked.png' });
+
+  await click(page, PATH);
+  await nextFrames(page);
+  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+
+  // Build while running: the tower spends the build, drops and lands.
+  await page.evaluate(() => window.__game?.resume());
+  await click(page, FREE);
+  await expect.poll(async () => (await build(page)).towersLeft).toBe(0);
+  await expect(button).toHaveText('Build (0)');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(button).toBeDisabled();
+
+  await page.evaluate(() => window.__game?.pause());
+  await expectLandedAt(page, FREE);
+  await expect(button).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('right-click leaves placement mode, and the next left-click places nothing', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const button = page.getByTestId('hud-build');
+
+  await button.click();
+  await hover(page, FREE);
+  await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
+
+  await click(page, FREE, 'right');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(button).toBeEnabled();
+  await expect(canvas(page)).not.toHaveCSS('cursor', 'crosshair');
+
+  await click(page, FREE);
+  await nextFrames(page);
+  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  expect(errors).toEqual([]);
+});
+
+test('while paused, a placement waits as pending and Escape cancels it', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const button = page.getByTestId('hud-build');
+
+  await button.click();
+  await click(page, FREE);
+  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+
+  // Many frames later it is still pending: a paused game never starts the drop.
+  for (let i = 0; i < 10; i++) await nextFrames(page);
+  expect(await build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+  await page.mouse.move(0, 0);
+  await nextFrames(page);
+  await page.screenshot({ path: 'test-results/placement-pending.png' });
+
+  await page.keyboard.press('Escape');
+  await expect.poll(() => build(page)).toEqual({ towersLeft: 1, pending: null });
+  await expect(button).toHaveText('Build (1)');
+  await expect(button).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('a tower placed while paused lands after unpausing', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+
+  await page.getByTestId('hud-build').click();
+  await click(page, FREE);
+  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+
+  await page.getByTestId('hud-pause').click();
+  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: null });
+  // Escape after the drop has started cancels nothing.
+  await page.keyboard.press('Escape');
+  await nextFrames(page);
+
+  await page.evaluate(() => window.__game?.pause());
+  await expectLandedAt(page, FREE);
+  expect(errors).toEqual([]);
+});
+
+test('Restart enables Build again after the tower is spent', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const button = page.getByTestId('hud-build');
+
+  await button.click();
+  await click(page, FREE);
+  await expect(button).toHaveText('Build (0)');
+  await expect(button).toBeDisabled();
+
+  await page.getByTestId('hud-restart').click();
+  await expect(button).toHaveText('Build (1)');
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  expect(errors).toEqual([]);
+});
