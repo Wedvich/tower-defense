@@ -200,7 +200,7 @@ The UI keeps one pointer listener, so hover and click always agree on what's und
 ## Testing and debugging
 
 - **Unit tests** sit next to the code (`src/**/*.test.ts`). The gameplay dev writes them for the World API, systems and utilities.
-- **UI unit tests** sit next to the component (`src/ui/**/*.test.ts`) and opt into a DOM per file with a `// @vitest-environment happy-dom` docblock. The global Vitest environment stays `node`, so sim and scenario tests never see DOM globals. Drive the UI through `data-testid`, and assert on the commands sent or callbacks called. Wiring through `main.ts` is covered by e2e tests, not here.
+- **UI unit tests** sit next to the component (`src/ui/**/*.test.ts`) and opt into a DOM per file with a `// @vitest-environment happy-dom` docblock. The global Vitest environment stays `node`, so sim and scenario tests never see DOM globals. Each test mounts into a fresh element appended to `document.body`, and `beforeEach` clears the body with `document.body.replaceChildren()`: focus and keyboard behaviour only work on an element in the document. Drive the UI through `data-testid`, and assert on the commands sent or callbacks called. Wiring through `main.ts` is covered by e2e tests, not here.
 - **Scenario tests** live in `tests/sim/` (QA): build a world with a seed, add towers and enemies, `step` N times, assert on selectors or `serialize(world)`.
 - **E2E tests** live in `tests/e2e/` (QA, Playwright) and run against the production build.
 - **URL parameters:** `?seed=N` fixes the RNG seed. `?debug=1` exposes `window.__game` with at least `world`, `step(n)`, `pause()`, `setSpeed(n)` and `hud()`, so Playwright and humans can drive the game.
