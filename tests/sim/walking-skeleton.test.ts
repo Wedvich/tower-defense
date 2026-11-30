@@ -39,10 +39,10 @@ describe('walking skeleton', () => {
   it('starts a new game with only the tower at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
     expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0 });
-    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6 }]);
+    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6.5 }]);
     step(world);
     expect(renderables(world)).toEqual([
-      { assetId: 'tower.basic', x: 6.5, y: 6 },
+      { assetId: 'tower.basic', x: 6.5, y: 6.5 },
       { assetId: 'enemy.grunt', x: 0, y: 2.5 },
     ]);
   });
