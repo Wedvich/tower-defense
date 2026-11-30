@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three';
 import {
   selectBuild,
   selectSelection,
+  Tower,
   type BuildView,
   type Entity,
   type Point,
@@ -36,13 +37,16 @@ class Footprint {
     this.tile ??= createModel('indicator.tile');
     this.range ??= createModel('indicator.range');
     const centre = toScene(tile.x + 0.5, tile.y + 0.5, 0, this.target);
-    for (const object of [this.tile, this.range]) {
-      if (object.parent !== this.parent) this.parent.add(object);
-      object.position.copy(centre);
-      setLook(object, look);
-    }
+    this.place(this.tile, centre, look);
+    this.place(this.range, centre, look);
     // Unit radius; scaled in the ground plane only, so its lift above the ground stays put.
     this.range.scale.set(range, 1, range);
+  }
+
+  private place(object: Object3D, centre: Vector3, look: 'ghost' | 'blocked'): void {
+    if (object.parent !== this.parent) this.parent.add(object);
+    object.position.copy(centre);
+    setLook(object, look);
   }
 
   hide(): void {
@@ -91,8 +95,10 @@ export class OverlayView {
 
     this.drawSelectionRange(selection);
     this.drawGhost(overlay.ghost, build);
-    if (build.pending === null) this.pendingFootprint.hide();
-    else this.pendingFootprint.show(build.pending.tile, build.range, 'ghost');
+    // The pending tower's own range, not what placing builds: the two differ once there is more than one tower type.
+    const pendingRange = build.pending === null ? undefined : world.get(build.pending.entity, Tower)?.range;
+    if (build.pending === null || pendingRange === undefined) this.pendingFootprint.hide();
+    else this.pendingFootprint.show(build.pending.tile, pendingRange, 'ghost');
   }
 
   /** Resets every look and removes everything drawn, e.g. when a new world replaces the old one. */
