@@ -1,0 +1,404 @@
+#!/usr/bin/env node
+/**
+ * Cross-engine perf bench (#138): runs a seeded stress scenario in Chromium (V8), Firefox (SpiderMonkey) and WebKit
+ * (JSC) through Playwright's library API, and prints a table and writes a JSON result file.
+ *
+ *   node scripts/bench/run.mjs                      # all three engines, default runs
+ *   node scripts/bench/run.mjs --engines chromium   # a subset: chromium,firefox,webkit
+ *   node scripts/bench/run.mjs --quick              # fewer runs and frames, for a smoke check (not for PR numbers)
+ *   node scripts/bench/compare.mjs before.json after.json   # before/after table for a fix PR
+ *
+ * Needs the browsers once: `pnpm exec playwright install chromium firefox webkit`.
+ * Not part of CI: timing there is too noisy. Run it on an idle machine, plugged in, with nothing else heavy running.
+ *
+ * Options: --runs N (timed runs per metric, default 9, minimum 7 for PR numbers), --warmup N (untimed runs first,
+ * default 2), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
+ * --sim-only (sim and its per-system breakdown only: quick iteration on a sim fix), --out FILE (default bench-results/<time>-<sha>.json), --port N (default: any free port), --no-profile
+ * (skip Chromium's CPU, allocation and GC profiles), --headed.
+ *
+ * What it measures, per engine (see scripts/bench/README.md for the scenario and how to read the numbers):
+ *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
+ *   frame   full frames (sim, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the runs.
+ *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
+ *           Firefox and WebKit expose neither to Playwright.
+ */
+import { createReadStream, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, extname, join, relative, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { chromium, firefox, webkit } from '@playwright/test';
+import { build } from 'vite';
+import { formatTable, summarize, percentiles } from './stats.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, '../..');
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const { values: opts } = parseArgs({
+  options: {
+    engines: { type: 'string', default: 'chromium,firefox,webkit' },
+    runs: { type: 'string', default: '9' },
+    warmup: { type: 'string', default: '2' },
+    ticks: { type: 'string', default: '1200' },
+    frames: { type: 'string', default: '300' },
+    out: { type: 'string' },
+    port: { type: 'string', default: '0' },
+    quick: { type: 'boolean', default: false },
+    'sim-only': { type: 'boolean', default: false },
+    'no-profile': { type: 'boolean', default: false },
+    headed: { type: 'boolean', default: false },
+  },
+});
+
+const config = {
+  runs: opts.quick ? 3 : Number(opts.runs),
+  warmup: opts.quick ? 1 : Number(opts.warmup),
+  ticks: opts.quick ? 300 : Number(opts.ticks),
+  frames: opts.quick ? 60 : Number(opts.frames),
+  profile: !opts['no-profile'] && !opts['sim-only'],
+  simOnly: opts['sim-only'],
+};
+const engines = opts.engines.split(',').map((name) => name.trim());
+const ENGINES = { chromium, firefox, webkit };
+for (const name of engines) if (!(name in ENGINES)) throw new Error(`unknown engine '${name}'`);
+
+const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+const sha = git('rev-parse', '--short', 'HEAD');
+const dirty = git('status', '--porcelain', '--', 'src').length > 0;
+
+// Unminified, so profiles name functions as in the source; minification renames locals, not properties, so the JIT
+// sees the same shapes and call sites.
+const outDir = join(repo, 'node_modules/.tmp/bench-dist');
+await build({
+  root: join(here, 'page'),
+  base: './',
+  configFile: false,
+  publicDir: false,
+  logLevel: 'warn',
+  build: { outDir, emptyOutDir: true, target: 'es2023', minify: false, sourcemap: true },
+});
+const sourceMaps = readSourceMaps(outDir);
+
+const server = await serve(outDir, Number(opts.port));
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
+
+const result = {
+  version: 1,
+  date: new Date().toISOString(),
+  git: { sha, dirty, branch: git('rev-parse', '--abbrev-ref', 'HEAD') },
+  machine: machineInfo(),
+  config,
+  engines: {},
+};
+
+try {
+  for (const name of engines) {
+    console.error(`\n[${name}] launching`);
+    result.engines[name] = await benchEngine(name);
+  }
+} finally {
+  server.close();
+}
+
+const outFile = resolve(opts.out ?? join(repo, 'bench-results', `${result.date.replace(/[:.]/g, '-')}-${sha}.json`));
+mkdirSync(dirname(outFile), { recursive: true });
+writeFileSync(outFile, `${JSON.stringify(result, null, 2)}\n`);
+console.log(formatTable(result));
+console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
+
+async function benchEngine(name) {
+  const browser = await ENGINES[name].launch(launchOptions(name));
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => console.error(`[${name}] page error: ${error.message}`));
+    await page.goto(url);
+    await page.waitForFunction(() => window.__bench !== undefined);
+    // The pointer rests over the field (on the path, between towers), so input re-picks every frame as in play.
+    await page.evaluate(() => window.__bench.mount());
+    await page.mouse.move(600, 380);
+    await page.mouse.move(640, 400);
+
+    const info = await page.evaluate(() => window.__bench.info());
+    info.browserVersion = browser.version();
+    if (/swiftshader|llvmpipe|software/i.test(info.webgl)) console.error(`[${name}] WARNING: software WebGL (${info.webgl}); frame times are not representative`);
+    console.error(`[${name}] ${browser.version()}, WebGL: ${info.webgl}, timer ${info.timerResolutionMs.toFixed(3)} ms, isolated ${info.crossOriginIsolated}`);
+
+    const call = (fn, args, speed = 1) => async () => {
+      await page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
+      return page.evaluate(([fn, args]) => window.__bench[fn](args), [fn, args]);
+    };
+    const sim = await repeat(name, 'sim', call('sim', { ticks: config.ticks }));
+    const hashes = [...new Set(sim.map((run) => run.hash))];
+    const breakdowns = await repeat(name, 'sim breakdown', call('simBreakdown', { ticks: config.ticks }), 3);
+    const engine = {
+      info,
+      sim: {
+        msPerTick: summarize(sim.map((run) => run.ms / config.ticks)),
+        hashes,
+        deterministic: hashes.length === 1,
+        last: { ...sim.at(-1), ms: undefined },
+        systemsMsPerTick: medianBreakdown(breakdowns, config.ticks),
+      },
+    };
+    if (config.simOnly) return engine;
+
+    const sync = await repeat(name, 'scene sync', call('sceneSync', { frames: config.frames }));
+    engine.sceneSyncMsPerFrame = summarize(sync.map((run) => run.ms / config.frames));
+    engine.frames = {};
+    for (const speed of [1, 4]) {
+      const runs = await repeat(name, `frames ×${speed}`, call('frames', { frames: config.frames }, speed));
+      engine.frames[`x${speed}`] = summarizeFrames(runs);
+    }
+    engine.draws = await call('drawStats', { frames: 30 })();
+    if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page);
+    await context.close();
+    return engine;
+  } finally {
+    await browser.close();
+  }
+}
+
+function launchOptions(name) {
+  const options = { headless: !opts.headed };
+  if (name === 'chromium') {
+    // Headless Chromium falls back to SwiftShader (software GL) unless told to use the GPU.
+    options.args = ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])];
+  }
+  if (name === 'firefox') {
+    // Full-precision performance.now(); the default rounds it, which hides sub-millisecond frame phases.
+    options.firefoxUserPrefs = { 'privacy.reduceTimerPrecision': false };
+  }
+  return options;
+}
+
+async function repeat(engine, label, run, runs = config.runs) {
+  for (let i = 0; i < config.warmup; i++) await run();
+  const results = [];
+  for (let i = 0; i < runs; i++) results.push(await run());
+  console.error(`[${engine}] ${label}: ${runs} runs`);
+  return results;
+}
+
+function summarizeFrames(runs) {
+  const pooled = runs.flatMap((run) => run.times);
+  const intervals = runs.flatMap((run) => run.intervals);
+  const phaseTotals = {};
+  for (const run of runs) for (const [phase, ms] of Object.entries(run.phases)) phaseTotals[phase] = (phaseTotals[phase] ?? 0) + ms;
+  const phasesMsPerFrame = Object.fromEntries(Object.entries(phaseTotals).map(([phase, ms]) => [phase, ms / pooled.length]));
+  return {
+    ...percentiles(pooled, [50, 95, 99]),
+    mean: pooled.reduce((a, b) => a + b, 0) / pooled.length,
+    // Run-to-run noise: the spread of each run's own p50.
+    p50PerRun: summarize(runs.map((run) => percentiles(run.times, [50]).p50)),
+    phasesMsPerFrame,
+    rafIntervalP50: percentiles(intervals, [50]).p50,
+    enemiesAtEnd: runs.at(-1).enemies,
+  };
+}
+
+function medianBreakdown(runs, ticks) {
+  const out = {};
+  for (const key of Object.keys(runs[0])) out[key] = summarize(runs.map((run) => run[key] / ticks)).median;
+  return out;
+}
+
+/** Chromium-only: CPU profile, sampled allocations and GC events, each over one sim run and one ×4 frames run. */
+async function chromiumProfiles(browser, page) {
+  const cdp = await page.context().newCDPSession(page);
+  const prepare = (speed) => page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
+  const runs = {
+    sim: { units: config.ticks, speed: 1, run: () => page.evaluate((ticks) => window.__bench.sim({ ticks }), config.ticks) },
+    framesX4: { units: config.frames, speed: 4, run: () => page.evaluate((frames) => window.__bench.frames({ frames }), config.frames) },
+  };
+
+  const out = {};
+  for (const [label, { units, speed, run }] of Object.entries(runs)) {
+    await prepare(speed);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+    await cdp.send('Profiler.start');
+    await run();
+    const { profile } = await cdp.send('Profiler.stop');
+    await cdp.send('Profiler.disable');
+
+    // Sampled allocations, including objects that later died in minor or major GCs: everything allocated.
+    await prepare(speed);
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('HeapProfiler.collectGarbage');
+    await cdp.send('HeapProfiler.startSampling', {
+      samplingInterval: 512,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    });
+    await run();
+    const { profile: heap } = await cdp.send('HeapProfiler.stopSampling');
+    await cdp.send('HeapProfiler.disable');
+
+    await prepare(speed);
+    await browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'disabled-by-default-v8.gc'] });
+    await run();
+    const trace = JSON.parse((await browser.stopTracing()).toString('utf8'));
+
+    out[label] = { units, cpuTop: topSelf(profile, 30), alloc: allocSummary(heap, units), gc: gcSummary(trace, units) };
+  }
+  await cdp.detach();
+  return out;
+}
+
+function locate(callFrame) {
+  if (!callFrame.url) return callFrame.functionName || '(native)';
+  const file = callFrame.url.split('/').pop();
+  const map = sourceMaps[file];
+  const where = map ? originalPosition(map, callFrame.lineNumber, callFrame.columnNumber) : file;
+  return `${callFrame.functionName || '(anonymous)'} ${where}`;
+}
+
+function topSelf(profile, n) {
+  const byId = new Map(profile.nodes.map((node) => [node.id, node]));
+  const self = new Map();
+  let total = 0;
+  profile.samples.forEach((id, i) => {
+    const dt = profile.timeDeltas[i] ?? 0;
+    total += dt;
+    const key = locate(byId.get(id).callFrame);
+    self.set(key, (self.get(key) ?? 0) + dt);
+  });
+  return [...self.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([fn, us]) => ({ fn, selfMs: us / 1000, share: us / total }));
+}
+
+function allocSummary(heap, units) {
+  const bySite = new Map();
+  let total = 0;
+  const visit = (node) => {
+    if (node.selfSize > 0) {
+      const key = locate(node.callFrame);
+      bySite.set(key, (bySite.get(key) ?? 0) + node.selfSize);
+      total += node.selfSize;
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(heap.head);
+  return {
+    totalBytes: total,
+    bytesPerUnit: total / units,
+    top: [...bySite.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 20)
+      .map(([site, bytes]) => ({ site, bytesPerUnit: bytes / units, share: bytes / total })),
+  };
+}
+
+function gcSummary(trace, units) {
+  const events = trace.traceEvents ?? trace;
+  const gcs = { minor: { count: 0, ms: 0 }, major: { count: 0, ms: 0 } };
+  for (const event of events) {
+    if (event.ph !== 'X') continue;
+    const kind = event.name === 'MinorGC' || event.name === 'MinorMS' ? 'minor' : event.name === 'MajorGC' ? 'major' : undefined;
+    if (kind === undefined) continue;
+    gcs[kind].count++;
+    gcs[kind].ms += (event.dur ?? 0) / 1000;
+  }
+  return { ...gcs, msPerUnit: (gcs.minor.ms + gcs.major.ms) / units };
+}
+
+/** The bundle's source maps, decoded, so profiles name source files and lines instead of bundle offsets. */
+function readSourceMaps(dir) {
+  const out = {};
+  const assets = join(dir, 'assets');
+  for (const file of readdirSync(assets)) {
+    if (extname(file) !== '.map') continue;
+    const map = JSON.parse(readFileSync(join(assets, file), 'utf8'));
+    const sources = map.sources.map((source) => source.replace(/^(\.\.\/)+/, '').replace(/^.*node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?/, ''));
+    out[file.replace(/\.map$/, '')] = { sources, lines: decodeMappings(map.mappings) };
+  }
+  return out;
+}
+
+/** Source map v3 `mappings` to, per generated line, segments of [generatedColumn, sourceIndex, originalLine]. */
+function decodeMappings(mappings) {
+  const lines = [];
+  let source = 0;
+  let originalLine = 0;
+  for (const line of mappings.split(';')) {
+    const segments = [];
+    let column = 0;
+    for (const segment of line.split(',')) {
+      if (segment === '') continue;
+      const fields = [];
+      let value = 0;
+      let shift = 0;
+      for (const char of segment) {
+        const digit = BASE64.indexOf(char);
+        value += (digit & 31) << shift;
+        if (digit & 32) {
+          shift += 5;
+          continue;
+        }
+        fields.push(value & 1 ? -(value >>> 1) : value >>> 1);
+        value = 0;
+        shift = 0;
+      }
+      column += fields[0];
+      if (fields.length >= 4) {
+        source += fields[1];
+        originalLine += fields[2];
+        segments.push([column, source, originalLine]);
+      }
+    }
+    lines.push(segments);
+  }
+  return lines;
+}
+
+/** `file:line` in the source for a zero-based bundle position. */
+function originalPosition(map, line, column) {
+  const segments = map.lines[line] ?? [];
+  let found;
+  for (const segment of segments) {
+    if (segment[0] > column) break;
+    found = segment;
+  }
+  found ??= segments[0];
+  return found ? `${map.sources[found[1]]}:${found[2] + 1}` : '?';
+}
+
+function machineInfo() {
+  const cpu = (() => {
+    try {
+      return execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string'], { encoding: 'utf8' }).trim();
+    } catch {
+      return process.arch;
+    }
+  })();
+  return { platform: process.platform, cpu, node: process.version };
+}
+
+/**
+ * Static server for the built page. Cross-origin isolation (COOP and COEP) gets every engine its finest
+ * `performance.now()`, which the frame percentiles need.
+ */
+function serve(root, port) {
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  return new Promise((resolveServer) => {
+    const server = createServer((req, res) => {
+      const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+      if (!path.startsWith(root) || !statSync(path, { throwIfNoEntry: false })?.isFile()) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': types[extname(path)] ?? 'application/octet-stream',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+      });
+      createReadStream(path).pipe(res);
+    });
+    server.listen(port, '127.0.0.1', () => resolveServer(server));
+  });
+}
