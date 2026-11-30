@@ -55,8 +55,8 @@ test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart st
   // Step applying Pause still runs its tick (#53).
   expect(restarted).toMatchObject({ tick: 1, lives: 20, kills: 0, leaks: 0 });
   await expectHudShows(page, restarted);
-  // Wall-clock time since the round started (#66): the frame that shows the new round can come a second later on CI.
-  await expect(page.getByTestId('hud-time')).toHaveText(/^00:0[01]$/);
+  // Game time (#78): tick 1 is 00:00.
+  await expect(page.getByTestId('hud-time')).toHaveText('00:00');
   await page.screenshot({ path: 'test-results/mvp-restarted.png' });
   expect(errors).toEqual([]);
 });
