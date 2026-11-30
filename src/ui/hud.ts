@@ -1,5 +1,7 @@
 import { GAME_SPEEDS, type Command, type Hud } from '../sim/index.ts';
 
+const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
+
 export interface HudView {
   /** Call once per frame; touches the DOM only when something changed. */
   update(hud: Hud): void;
@@ -25,7 +27,11 @@ export function createHud(root: HTMLElement, { send, restart }: HudOptions): Hud
   const leaks = createStat('Leaks', 'hud-leaks');
 
   const pause = createButton(() => send({ type: 'togglePause' }));
+  pause.className = 'hud-pause';
   pause.setAttribute('data-testid', 'hud-pause');
+  // Hidden sizers in styles.css reserve the widest label, so toggling doesn't shift the buttons after it.
+  pause.dataset.sizerA = PAUSE_LABEL.running;
+  pause.dataset.sizerB = PAUSE_LABEL.paused;
 
   const speeds = GAME_SPEEDS.map((speed) => {
     const button = createButton(() => send({ type: 'setSpeed', speed }));
@@ -57,7 +63,7 @@ export function createHud(root: HTMLElement, { send, restart }: HudOptions): Hud
       }
       if (hud.kills !== shown?.kills) kills.value.textContent = String(hud.kills);
       if (hud.leaks !== shown?.leaks) leaks.value.textContent = String(hud.leaks);
-      if (hud.paused !== shown?.paused) pause.textContent = hud.paused ? 'Resume' : 'Pause';
+      if (hud.paused !== shown?.paused) pause.textContent = hud.paused ? PAUSE_LABEL.paused : PAUSE_LABEL.running;
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
