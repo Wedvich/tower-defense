@@ -37,9 +37,9 @@ describe('TowerFire', () => {
     expect(projectiles(world)).toHaveLength(1);
   });
 
-  it('spawns a projectile.bolt at the tower, facing the target, carrying its damage', () => {
+  it('spawns a projectile.bolt at the tower, facing the target, carrying its damage and source', () => {
     const world = createWorld({ seed: 1 });
-    addTower(world, 5, 4.5, { range: 3, damage: 7 });
+    const tower = addTower(world, 5, 4.5, { range: 3, damage: 7 });
     const enemy = addEnemy(world, 5, 0);
     step(world);
 
@@ -51,6 +51,7 @@ describe('TowerFire', () => {
     // The enemy is due north (-y) of the tower.
     expect(world.get(projectile, Facing)?.angle).toBeCloseTo(-Math.PI / 2, 12);
     expect(world.get(projectile, Projectile)).toEqual({
+      source: tower,
       target: enemy,
       damage: 7,
       tilesPerSecond: PROJECTILE_SPEED,

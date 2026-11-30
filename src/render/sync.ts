@@ -1,17 +1,20 @@
 import { Group, type Object3D, Vector3 } from 'three';
 import {
+  DT,
   Facing,
   Position,
   PreviousFacing,
   PreviousPosition,
   Projectile,
   Renderable,
+  Tower,
   lerpAngle,
+  selectClock,
   type Entity,
   type Point,
   type WorldReader,
 } from '../sim/index.ts';
-import { boltHeight, boltPitch } from './arc.ts';
+import { boltPose, easePitch, launchPitch, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import { createModel } from './models/index.ts';
 import { MUZZLE_HEIGHT } from './models/tower.ts';
@@ -21,14 +24,30 @@ interface Synced {
   readonly assetId: string;
 }
 
+/** A tower's barrel as drawn: its pitch, and the game time (in ticks) that pitch was eased to. */
+interface Barrel {
+  readonly node: Object3D | undefined;
+  pitch: number;
+  time: number;
+}
+
+/** Where a bolt was first seen in the sim, and the muzzle pose it was drawn leaving from. */
+interface Launch {
+  readonly from: Point;
+  readonly pose: Pose;
+}
+
 /**
  * Keeps one Object3D per entity with Position and Renderable under `parent`.
  * Renderer-side state, not game state (docs/ARCHITECTURE.md, "Rendering").
  */
 export class EntitySync {
   private readonly objects = new Map<Entity, Synced>();
-  /** Where each projectile was first drawn: the start of its arc. The sim only knows where it is now. */
-  private readonly launches = new Map<Entity, Point>();
+  /** Each projectile's launch: the start of its arc. The sim only knows where it is now. */
+  private readonly launches = new Map<Entity, Launch>();
+  private readonly barrels = new Map<Entity, Barrel>();
+  /** Each tower's muzzle as drawn this frame, for bolts it fired to leave from. */
+  private readonly muzzles = new Map<Entity, Pose>();
   private readonly seen = new Set<Entity>();
   private readonly target = new Vector3();
   private readonly parent: Object3D;
@@ -48,6 +67,19 @@ export class EntitySync {
   /** `alpha` in [0, 1]: how far real time is between the previous tick and the current one. */
   update(world: WorldReader, alpha: number): void {
     this.seen.clear();
+    this.muzzles.clear();
+    const time = selectClock(world).tick + alpha;
+    // Towers first, so a bolt fired this frame can leave from its tower's muzzle as drawn this frame.
+    for (const [entity, tower, , renderable] of world.query(Tower, Position, Renderable)) {
+      const drawn = interpolatedPosition(world, entity, alpha);
+      const yaw = drawnYaw(world, entity, alpha);
+      if (drawn === undefined || yaw === undefined) continue;
+      const object = this.ensure(entity, renderable.assetId, false);
+      const aim = tower.target === null ? undefined : interpolatedPosition(world, tower.target, alpha);
+      const pitch = this.pitchBarrel(entity, object, aim === undefined ? 0 : launchPitch(drawn, aim), time);
+      this.muzzles.set(entity, muzzleTip(drawn, yaw, pitch));
+    }
+
     for (const [entity, , renderable] of world.query(Position, Renderable)) {
       this.seen.add(entity);
       const projectile = world.get(entity, Projectile);
@@ -55,31 +87,29 @@ export class EntitySync {
       const drawn = interpolatedPosition(world, entity, alpha);
       if (drawn === undefined) continue;
 
-      let elevation = 0;
-      let pitch = 0;
       if (projectile !== undefined) {
-        // Height and pitch come from the drawn (interpolated) position, so they glide with it between ticks.
-        const launch = this.launchOf(entity, drawn);
+        // Progress comes from the drawn (interpolated) sim position, so the bolt glides between ticks.
         const aim = interpolatedPosition(world, projectile.target, alpha) ?? { x: projectile.lastX, y: projectile.lastY };
-        const travelled = Math.hypot(drawn.x - launch.x, drawn.y - launch.y);
+        const launch = this.launchOf(entity, drawn, this.muzzles.get(projectile.source), aim, world);
+        const travelled = Math.hypot(drawn.x - launch.from.x, drawn.y - launch.from.y);
         const distance = travelled + Math.hypot(aim.x - drawn.x, aim.y - drawn.y);
-        const progress = distance > 0 ? travelled / distance : 1;
-        elevation = boltHeight(progress, distance);
-        pitch = boltPitch(progress, distance);
+        const pose = boltPose(launch.pose, aim, distance > 0 ? travelled / distance : 1);
+        object.position.copy(toScene(pose.x, pose.y, pose.height, this.target));
+        // Euler order XYZ pitches about the model's own z (nose along +x) before yawing it.
+        object.rotation.set(0, toSceneYaw(pose.yaw), pose.pitch);
+        continue;
       }
-      object.position.copy(toScene(drawn.x, drawn.y, elevation, this.target));
 
-      const facing = world.get(entity, Facing);
-      if (facing === undefined) continue;
-      const previousFacing = world.get(entity, PreviousFacing) ?? facing;
-      // Euler order XYZ pitches about the model's own z (nose along +x) before yawing it.
-      object.rotation.set(0, toSceneYaw(lerpAngle(previousFacing.angle, facing.angle, alpha)), pitch);
+      object.position.copy(toScene(drawn.x, drawn.y, 0, this.target));
+      const yaw = drawnYaw(world, entity, alpha);
+      if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
     }
     for (const [entity, { object }] of this.objects) {
       if (this.seen.has(entity)) continue;
       this.parent.remove(object);
       this.objects.delete(entity);
       this.launches.delete(entity);
+      this.barrels.delete(entity);
     }
   }
 
@@ -88,13 +118,33 @@ export class EntitySync {
     for (const { object } of this.objects.values()) this.parent.remove(object);
     this.objects.clear();
     this.launches.clear();
+    this.barrels.clear();
   }
 
-  private launchOf(entity: Entity, drawn: Point): Point {
+  /** Eases the tower's barrel towards `desired` by game time since last frame, so it never jumps and holds while paused. */
+  private pitchBarrel(entity: Entity, object: Object3D, desired: number, time: number): number {
+    let barrel = this.barrels.get(entity);
+    if (barrel === undefined) {
+      barrel = { node: object.getObjectByName('barrel'), pitch: 0, time };
+      this.barrels.set(entity, barrel);
+    }
+    barrel.pitch = easePitch(barrel.pitch, desired, (time - barrel.time) * DT);
+    barrel.time = time;
+    if (barrel.node !== undefined) barrel.node.rotation.z = barrel.pitch;
+    return barrel.pitch;
+  }
+
+  /**
+   * A bolt leaves from where its tower's muzzle is drawn on the frame the bolt is first seen, with the barrel's yaw and
+   * pitch, wherever the sim has it by then. Without its tower it leaves level from where it is.
+   */
+  private launchOf(entity: Entity, drawn: Point, muzzle: Pose | undefined, aim: Point, world: WorldReader): Launch {
     const existing = this.launches.get(entity);
     if (existing !== undefined) return existing;
-    this.launches.set(entity, drawn);
-    return drawn;
+    const yaw = drawnYaw(world, entity, 0) ?? Math.atan2(aim.y - drawn.y, aim.x - drawn.x);
+    const launch = { from: drawn, pose: muzzle ?? { x: drawn.x, y: drawn.y, height: MUZZLE_HEIGHT, yaw, pitch: 0 } };
+    this.launches.set(entity, launch);
+    return launch;
   }
 
   private ensure(entity: Entity, assetId: string, projectile: boolean): Object3D {
@@ -106,6 +156,13 @@ export class EntitySync {
     this.objects.set(entity, { object, assetId });
     return object;
   }
+}
+
+function drawnYaw(world: WorldReader, entity: Entity, alpha: number): number | undefined {
+  const facing = world.get(entity, Facing);
+  if (facing === undefined) return undefined;
+  const previous = world.get(entity, PreviousFacing) ?? facing;
+  return lerpAngle(previous.angle, facing.angle, alpha);
 }
 
 function interpolatedPosition(world: WorldReader, entity: Entity, alpha: number): Point | undefined {
