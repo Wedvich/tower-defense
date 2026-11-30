@@ -22,19 +22,27 @@ describe('effect.towerLand', () => {
     expect(scene.children[1]?.position.z).toBe(1.5);
   });
 
-  it('throws bits up and out from the base, then ends after its lifetime in game seconds', () => {
+  it.each([1, 2, 9, 687])('throws every bit clearly up and out early on (seed %i), then ends after its lifetime', (seed) => {
     const effect = createTowerLand();
-    effect.start(4.5, 2.5, 9);
-    const before = effect.object.children.map((child) => child.position.clone());
+    effect.start(4.5, 2.5, seed);
+    const bits = effect.object.children.filter((child) => child.name === 'bit');
+    const starts = bits.map((bit) => bit.position.clone());
+    const peaks = bits.map(() => 0);
+    const frame = 1 / 60;
 
-    expect(effect.update(TOWER_LAND_SECONDS * 0.3)).toBe(true);
-    const thrown = effect.object.children.filter((child, i) => {
-      const start = before[i];
-      if (start === undefined) return false;
-      return child.position.y > start.y && Math.hypot(child.position.x, child.position.z) > Math.hypot(start.x, start.z);
+    for (let elapsed = 0; elapsed < TOWER_LAND_SECONDS * 0.4; elapsed += frame) {
+      effect.update(frame);
+      bits.forEach((bit, i) => (peaks[i] = Math.max(peaks[i] ?? 0, bit.position.y)));
+    }
+
+    expect(bits.length).toBeGreaterThan(5);
+    for (const peak of peaks) expect(peak).toBeGreaterThan(0.1);
+    bits.forEach((bit, i) => {
+      const start = starts[i];
+      if (start === undefined) throw new Error('missing start');
+      expect(Math.hypot(bit.position.x, bit.position.z)).toBeGreaterThan(Math.hypot(start.x, start.z));
     });
-    expect(thrown.length).toBeGreaterThan(3);
-    expect(effect.update(TOWER_LAND_SECONDS * 0.71)).toBe(false);
+    expect(effect.update(TOWER_LAND_SECONDS)).toBe(false);
   });
 
   it('lasts well under a second and leaves the scene when done', () => {

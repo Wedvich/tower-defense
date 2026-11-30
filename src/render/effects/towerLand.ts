@@ -4,8 +4,8 @@ import { sequence, pop, type Effect } from './effect.ts';
 
 export const TOWER_LAND_SECONDS = 0.5;
 
-/** Just outside `tower.basic`'s ~0.88-wide plinth, so the bits kick up from under its edge. */
-const BASE_RADIUS = 0.42;
+/** Just past `tower.basic`'s plinth foot (0.44 radius), so bits start on open ground, not inside the stone. */
+const BASE_RADIUS = 0.46;
 const BITS = 10;
 const PUFFS = 5;
 const GRAVITY = 9;
@@ -22,6 +22,7 @@ const dustMaterial = new MeshStandardMaterial({ color: 0xc9b48e, flatShading: tr
  * `effect.towerLand`: ten dirt clods and pebbles thrown up and out from under the plinth's edge,
  * bouncing once under gravity, and a low ring of dust puffs rolling outward. Same scale as
  * `effect.death`'s debris, but earth-toned, lower and with no flash: weight, not violence.
+ * Named parts: `bit` (each clod or pebble), `puff` (each dust puff).
  */
 export function createTowerLand(): Effect {
   const object = new Group();
@@ -29,13 +30,18 @@ export function createTowerLand(): Effect {
   const bits = Array.from({ length: BITS }, (_, i) => {
     const pebble = i % 3 === 2;
     const bit = new Mesh(pebble ? pebbleGeometry : dirtGeometry, pebble ? pebbleMaterial : dirtMaterial);
+    bit.name = 'bit';
     bit.castShadow = true;
     return bit;
   });
   const sizes = bits.map(() => 0);
   const velocities = bits.map(() => new Vector3());
   const spins = bits.map(() => new Vector3());
-  const puffs = Array.from({ length: PUFFS }, () => new Mesh(puffGeometry, dustMaterial));
+  const puffs = Array.from({ length: PUFFS }, () => {
+    const puff = new Mesh(puffGeometry, dustMaterial);
+    puff.name = 'puff';
+    return puff;
+  });
   const puffDirections = puffs.map(() => new Vector3());
   object.add(...bits, ...puffs);
   let age = 0;
@@ -52,7 +58,8 @@ export function createTowerLand(): Effect {
       if (velocity === undefined || spin === undefined) return;
       velocity.y -= GRAVITY * gameSeconds;
       bit.position.addScaledVector(velocity, gameSeconds);
-      if (bit.position.y < size * 0.5) {
+      // Only a falling bit bounces: one still rising from its start must keep its launch velocity.
+      if (bit.position.y < size * 0.5 && velocity.y < 0) {
         bit.position.y = size * 0.5;
         velocity.set(velocity.x * 0.4, Math.abs(velocity.y) * 0.25, velocity.z * 0.4);
       }
@@ -85,10 +92,11 @@ export function createTowerLand(): Effect {
         const speed = 0.7 + random() * 0.9;
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
-        sizes[i] = BIT_SIZE * (0.7 + random() * 0.6);
+        const size = BIT_SIZE * (0.7 + random() * 0.6);
+        sizes[i] = size;
         velocities[i]?.set(cos * speed, 1.4 + random() * 1.4, sin * speed);
         spins[i]?.set((random() - 0.5) * 12, (random() - 0.5) * 12, (random() - 0.5) * 12);
-        bit.position.set(cos * BASE_RADIUS, 0.03, sin * BASE_RADIUS);
+        bit.position.set(cos * BASE_RADIUS, size * 0.5, sin * BASE_RADIUS);
         bit.rotation.set(random() * 3, random() * 3, random() * 3);
       });
       puffDirections.forEach((direction, i) => {
