@@ -109,14 +109,16 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 1. `AdvanceTime`: `tick += 1`. It comes first, so everything after it sees this tick's number.
 2. `SnapshotPositions`: copy `Position` into `PreviousPosition` for render interpolation
 3. `SnapshotFacings`: copy `Facing` into `PreviousFacing` for render interpolation. It comes before `Targeting` turns towers, so `PreviousFacing` is last tick's `Facing`.
-4. `Spawn`: spawn enemies from the spawner state
-5. `PathMovement`: move enemies along the path
-6. `Targeting`: towers choose targets
-7. `TowerFire`: towers with a target and no cooldown spawn projectiles
-8. `ProjectileMovement`: move projectiles, record hits
-9. `ApplyDamage`: apply recorded hits to `Health`
-10. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
-11. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
+4. `SnapshotPitches`: copy `Pitch` into `PreviousPitch` for render interpolation. It comes before `Targeting` tilts barrels, so `PreviousPitch` is last tick's `Pitch`.
+5. `Landing`: advance a placed tower's landing; when it finishes, remove `Landing`, add `Selectable` and emit `towerLanded`. It comes before `Targeting`, and the removal is deferred, so a tower targets from the tick after it lands.
+6. `Spawn`: spawn enemies from the spawner state
+7. `PathMovement`: move enemies along the path
+8. `Targeting`: towers choose targets, turn towards their aim at `Tower.turnRadiansPerSecond`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
+9. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
+10. `ProjectileMovement`: move projectiles, record hits
+11. `ApplyDamage`: apply recorded hits to `Health`
+12. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
+13. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
 
 Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.
 
@@ -164,19 +166,22 @@ The UI keeps one pointer listener, so hover and click always agree on what's und
 - **A placed tower lands, and landing is gameplay.** `placeTower` applies in any step, paused or not, and spawns the tower with a `Landing { elapsedTicks, durationTicks }` component and no `Selectable`. The `Landing` system is in `GAMEPLAY_SYSTEMS`, so it never advances while paused. When it finishes, it removes `Landing`, adds `Selectable` and emits `towerLanded`.
 - **Pending** means `Landing` with `elapsedTicks === 0`: placed, but its landing hasn't started. A tower placed while paused stays pending until unpause. `cancelTower { entity }` removes a pending tower and gives the build back; once the landing has started, it's ignored.
 - **A tower doesn't target or fire until it has landed.** Systems check that through one utility (`isBuilt`), not their own `Landing` test.
-- Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height and easing are a look, so they're render constants, not sim config.
+- Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height (`TOWER_DROP_HEIGHT`) and its gravity (`TOWER_DROP_GRAVITY`) are sim config, because they set how long a landing takes (`TOWER_LANDING_TICKS`), and so when the tower can fire. The easing of the drop is a look, so it's render's.
 
 ## Coordinates and units
 
-- The simulation is 2D on the ground plane: `(x, y)`, measured in **tiles** (1 unit = 1 tile). `+x` is east, `+y` is south. Height, when needed (flying units), is an optional `Elevation` component.
+- Positions and movement are 2D on the ground plane: `(x, y)`, measured in **tiles** (1 unit = 1 tile). `+x` is east, `+y` is south. Height, when needed (flying units), is an optional `Elevation` component.
 - Angles are radians, `0` = facing `+x`, increasing clockwise when seen from above (towards `+y`). A `Facing` component holds an entity's heading.
+- **Where heights and vertical angles are allowed.** Only in these places: a flying unit's `Elevation`, a tower's barrel pitch (`Pitch`, radians, positive nose up, `0` level) with its default tilt rate `TOWER_PITCH_RATE` and firing tolerance `TOWER_PITCH_TOLERANCE`, a projectile's `launchPitch`, the shot geometry in `src/sim/config.ts` (see "Rendering"), and `TOWER_DROP_HEIGHT`, the height a placed tower drops from, with its `TOWER_DROP_GRAVITY`. The sim owns those because they set `TOWER_LANDING_TICKS`, how long before the tower can fire; render draws the drop from it. Heights are in tiles above the ground, angles in radians, like everything else. Anything else that needs a height or a vertical angle is an `architecture` issue.
 - Render maps sim `(x, y)` to Three.js `(x, 0, y)`, with `Elevation` as Three's `y`. This mapping lives in one function in `src/render` and nowhere else.
 
 ## Rendering
 
 - Three.js with an **orthographic camera** at an isometric angle (rotated 45° around the vertical axis, tilted down about 35°). The exact angle and zoom are constants in `src/render/camera.ts`.
-- The renderer keeps its own `Map<Entity, Object3D>`. Each frame it creates objects for new entities that have `Position` and `Renderable`, updates transforms (interpolating between `PreviousPosition` and `Position` with `alpha`), applies `Facing`, and removes objects whose entities are gone. Renderer-side state like this is fine; it is not game state.
-- `Renderable { assetId: string }` is the only thing the simulation knows about visuals.
+- The renderer keeps its own `Map<Entity, Object3D>`. Each frame it creates objects for new entities that have `Position` and `Renderable`, updates transforms (interpolating between `PreviousPosition` and `Position` with `alpha`), applies `Facing` and a tower's barrel `Pitch` (each interpolated from its `Previous` copy the same way), and removes objects whose entities are gone. Renderer-side state like this is fine; it is not game state.
+- `Renderable { assetId: string }` is the only thing the simulation knows about **looks**: what an entity is drawn as.
+- **Shot geometry is gameplay, not looks.** A tower may fire only with its barrel at the pitch that launches a bolt's arc from the muzzle tip onto the aim, so the numbers that decide that pitch live in `src/sim/config.ts` and are exported from the sim's public API: `MUZZLE_HEIGHT`, `BARREL_PIVOT_OFFSET`, `BARREL_LENGTH`, `BARREL_PITCH_MIN`, `BARREL_PITCH_MAX`, `HIT_HEIGHT` and `BOLT_ARC_APEX_RATIO`. `launchPitch(tower, aim)` in `src/sim/utils/launch.ts` computes it. Render, the tower model and effects read these from the sim; they don't keep their own copies. The test: if changing a number can change when a tower fires, it's shot geometry and belongs to the sim. If it only changes how something looks (colours, shapes, the barrel's thickness, a recoil kick, the easing of a landing drop), it's render's.
+- **A tower's barrel pitch is sim state, like `Facing`.** Render draws the interpolated sim `Pitch` and keeps no tilt of its own, so a bolt always leaves along the barrel, at any game speed. A late-seen bolt is launched from its `Projectile.launchPitch`, not from a pitch render works out itself.
 - Render is a function of the world and the frame it's given: `alpha`, the frame's events, and the UI's `Overlay` (hover and ghost). It holds no UI view state (hover, selection, placement); that comes in through `Overlay`.
 - Health bars and other in-world indicators are drawn in the 3D scene, not as DOM elements. HTML is for the HUD, menus, tooltips and panels.
 - Use `InstancedMesh` once enemy counts make draw calls matter. Not needed for the MVP.
