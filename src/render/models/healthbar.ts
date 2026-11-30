@@ -23,6 +23,9 @@ const frameGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * FRAME, HEALTH_BAR
 const trackGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
 
+// Each bar's fill, so setHealthBarFraction needs no scene search per call. Weak: dropped bars are collected.
+const fills = new WeakMap<Object3D, Mesh<PlaneGeometry, MeshBasicMaterial>>();
+
 /**
  * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 3 draw calls.
  * Unlit and casts no shadow. Starts full; drive it with `setHealthBarFraction`.
@@ -45,6 +48,7 @@ export function createHealthBar(): Group {
   fill.renderOrder = 2;
 
   bar.add(frame, track, fill);
+  fills.set(bar, fill);
   setHealthBarFraction(bar, 1);
   return bar;
 }
@@ -61,8 +65,8 @@ function rampColor(fraction: number, target: Color): Color {
  * edge fixed, and runs green → yellow → red. `fraction` is clamped to [0, 1]; NaN counts as 0.
  */
 export function setHealthBarFraction(bar: Object3D, fraction: number): void {
-  const fill = bar.getObjectByName('fill');
-  if (!(fill instanceof Mesh) || !(fill.material instanceof MeshBasicMaterial)) {
+  const fill = fills.get(bar);
+  if (fill === undefined) {
     throw new Error(`'${bar.name}' is not an indicator.healthbar: it has no fill`);
   }
   const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);

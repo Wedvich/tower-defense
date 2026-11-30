@@ -8,7 +8,7 @@ const snoutGeometry = new ConeGeometry(0.08, 0.16, 4).rotateZ(-Math.PI / 2).tran
 const eyeGeometry = new BoxGeometry(0.03, 0.06, 0.06);
 const hornGeometry = new ConeGeometry(0.05, 0.2, 4);
 /** Height of `healthBarAnchor`: a little above the horn tips (~0.84), so a centred bar clears the head. */
-export const HEALTH_BAR_ANCHOR_HEIGHT = 1.02;
+const HEALTH_BAR_ANCHOR_HEIGHT = 1.02;
 
 const footGeometry = new BoxGeometry(0.2, 0.1, 0.11).translate(0.03, 0.05, 0);
 

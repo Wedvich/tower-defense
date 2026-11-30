@@ -4,7 +4,9 @@
  * origin at the centre of the footprint on the ground, facing +x.
  *
  * Factories are called once per entity, so share geometries and materials
- * between calls; the renderer does not dispose them.
+ * between calls; the renderer does not dispose them. One exception: each
+ * `indicator.healthbar` owns its fill material so it can be recoloured alone.
+ * The renderer doesn't dispose that one either; GC reclaims it.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
