@@ -31,6 +31,13 @@ export const PATH_WAYPOINTS: readonly Point[] = [
   { x: 0, y: 9.5 },
 ];
 
+/**
+ * Radius of the arc enemies walk at each path corner, in tiles: larger turns more gently. Keep it
+ * at most 0.5 so the curve stays inside the corner tile. Shrinks automatically where a segment is
+ * too short to fit it. At 0.25 and ENEMY_SPEED a 90° corner takes about 16 ticks.
+ */
+export const PATH_CORNER_RADIUS = 0.25;
+
 /** Ticks between enemy spawns (1.5 s). */
 export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
 /** Health a new enemy starts with. */
