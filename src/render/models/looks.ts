@@ -13,6 +13,7 @@ import {
   type Object3D,
 } from 'three';
 import { PALETTE } from './palette.ts';
+import { PATH_ELEVATION } from './path.ts';
 
 export type Look = 'none' | 'hover' | 'selected' | 'ghost' | 'blocked';
 
@@ -164,8 +165,20 @@ function translucent(material: Material, tint: Color, amount: number): void {
   emissiveOf(material)?.copy(tint).multiplyScalar(amount * 0.25);
 }
 
+/**
+ * Lowest world height the outline hull is drawn at: just above the path tiles, the highest ground layer. Ground-level
+ * hull vertices pushed down the screen end up below it (#174); lifting them back keeps the ring in front of the ground.
+ */
+export const OUTLINE_FLOOR = PATH_ELEVATION + 0.005;
+
 // One shared outline material. Pushes each vertex out along its smoothed normal in screen space, by a fixed number of
 // pixels, so the outline keeps its width when the orthographic camera zooms.
+//
+// A screen push keeps the vertex's depth, so near the ground it lands underground and the ground's depth hides it (a
+// grunt's planted foot). Such vertices slide along the view direction up to `floorHeight`: same pixel, nearer depth. Depth
+// testing stays on, so models in front still cover the outline; vertices above the floor are untouched, so the
+// hull never pokes through its own model. Chosen over `depthTest: false` (draws over nearer models) and a stencil
+// outline (needs a stencil buffer and per-look model materials).
 const outlineMaterial = new ShaderMaterial({
   name: 'look.outline',
   side: BackSide,
@@ -173,21 +186,29 @@ const outlineMaterial = new ShaderMaterial({
     color: { value: new Color(PALETTE.lookSelected) },
     width: { value: OUTLINE_WIDTH },
     viewport: { value: new Vector2(1, 1) },
+    floorHeight: { value: OUTLINE_FLOOR },
   },
   // Morph chunks: the hull follows a model's morph targets (a grunt's feet). No-ops on meshes without them.
   vertexShader: /* glsl */ `
     attribute vec3 smoothNormal;
     uniform float width;
     uniform vec2 viewport;
+    uniform float floorHeight;
     #include <morphtarget_pars_vertex>
     void main() {
       vec3 transformed = vec3(position);
       #include <morphtarget_vertex>
-      vec4 clip = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+      vec4 view = modelViewMatrix * vec4(transformed, 1.0);
+      vec4 clip = projectionMatrix * view;
       vec2 pixels = (projectionMatrix * vec4(normalMatrix * smoothNormal, 0.0)).xy * viewport;
       float len = length(pixels);
-      if (len > 1e-6) clip.xy += pixels / len * width * 2.0 / viewport * clip.w;
-      gl_Position = clip;
+      vec2 push = vec2(0.0);
+      if (len > 1e-6) push = pixels / len * width * 2.0 / viewport * clip.w / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+      view.xy += push;
+      // viewMatrix[1] holds world up in view space, so its dot with a view-space offset is the offset's world height.
+      float height = (modelMatrix * vec4(transformed, 1.0)).y + dot(viewMatrix[1].xy, push);
+      if (height < floorHeight && viewMatrix[1].z > 1e-6) view.z += (floorHeight - height) / viewMatrix[1].z;
+      gl_Position = projectionMatrix * view;
     }
   `,
   fragmentShader: /* glsl */ `
