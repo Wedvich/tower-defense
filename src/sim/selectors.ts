@@ -2,8 +2,10 @@ import type { Point } from './config.ts';
 import { Position, Selectable, Tower } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
-import { Events, GameState, Path, Selection, Time } from './singletons.ts';
+import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
 import { pathTiles } from './utils/path.ts';
+import { checkPlacement, type PlacementCheck } from './utils/placement.ts';
+import { BASIC_TOWER } from './utils/tower.ts';
 
 export interface Clock {
   readonly tick: number;
@@ -20,11 +22,32 @@ export interface Hud extends Clock {
   readonly lives: number;
   readonly kills: number;
   readonly leaks: number;
+  readonly towersLeft: number;
 }
 
 export function selectHud(world: WorldReader): Hud {
   const { lives, kills, leaks } = world.singleton(GameState);
-  return { ...selectClock(world), lives, kills, leaks };
+  const { towersLeft } = world.singleton(Build);
+  return { ...selectClock(world), lives, kills, leaks, towersLeft };
+}
+
+export interface BuildView {
+  readonly towersLeft: number;
+  /** What placing builds: the ghost draws this asset, and the range preview uses `range`. */
+  readonly assetId: string;
+  readonly range: number;
+  /** A placed tower that hasn't started landing yet; always null until landing exists (#99). */
+  readonly pending: { readonly entity: Entity; readonly tile: Point } | null;
+}
+
+export function selectBuild(world: WorldReader): BuildView {
+  const { towersLeft } = world.singleton(Build);
+  return { towersLeft, assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: null };
+}
+
+/** Whether a tower may be built on integer `tile`, by the same rule `placeTower` enforces. Cheap enough to call once per frame. */
+export function selectPlacement(world: WorldReader, tile: Point): PlacementCheck {
+  return checkPlacement(world, tile);
 }
 
 export interface PathView {

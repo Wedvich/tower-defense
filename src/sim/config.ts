@@ -84,3 +84,6 @@ export const PROJECTILE_HIT_RADIUS = 0.1;
 export const TOWER_TURN_RATE = (720 * Math.PI) / 180;
 /** How far off its target's heading a tower may still fire, in radians (1°). */
 export const TOWER_AIM_TOLERANCE = Math.PI / 180;
+
+/** Towers the player may build on top of the starting one. */
+export const EXTRA_TOWERS = 1;

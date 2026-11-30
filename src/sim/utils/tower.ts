@@ -1,0 +1,26 @@
+import { Facing, Position, PreviousFacing, Renderable, Tower } from '../components.ts';
+import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
+import type { AddComponent } from '../ecs/world.ts';
+
+/** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */
+export const BASIC_TOWER = { assetId: 'tower.basic', range: TOWER_RANGE } as const;
+
+/**
+ * Adds a basic tower's components, standing at the centre of integer `tile`. The starting tower and placed
+ * towers both use it, so the two can't drift. `Selectable` is left to the caller.
+ */
+export function addTowerComponents(add: AddComponent, tile: Point): void {
+  add(Tower, {
+    range: BASIC_TOWER.range,
+    damage: TOWER_DAMAGE,
+    fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+    turnRadiansPerSecond: TOWER_TURN_RATE,
+    nextFireTick: 0,
+    target: null,
+    aim: null,
+  });
+  add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
+  add(Facing, { angle: 0 });
+  add(PreviousFacing, { angle: 0 });
+  add(Renderable, { assetId: BASIC_TOWER.assetId });
+}
