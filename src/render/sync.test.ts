@@ -1,7 +1,8 @@
-import { Group, type Object3D, Vector3 } from 'three';
+import { Group, type Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Facing,
+  Health,
   Position,
   PreviousFacing,
   PreviousPosition,
@@ -10,6 +11,7 @@ import {
   Renderable,
   Tower,
   createWorld,
+  selectEvents,
   setupGame,
   step,
   type Entity,
@@ -17,10 +19,18 @@ import {
   type World,
 } from '../sim/index.ts';
 import { BARREL_PITCH_RATE, boltPose, launchPitch } from './arc.ts';
+import { createIsoCamera } from './camera.ts';
 import { toSceneYaw } from './coords.ts';
 import { HIT_HEIGHT } from './effects/hit.ts';
+import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
 import { BARREL_LENGTH, MUZZLE_HEIGHT } from './models/tower.ts';
 import { EntitySync } from './sync.ts';
+
+function objectOf(sync: EntitySync, entity: Entity): Object3D {
+  const object = sync.objectFor(entity);
+  if (object === undefined) throw new Error('no object for entity');
+  return object;
+}
 
 describe('EntitySync barrel and bolts', () => {
   const DEG = Math.PI / 180;
@@ -32,12 +42,6 @@ describe('EntitySync barrel and bolts', () => {
     if (tower === undefined) throw new Error('no tower');
     const scene = new Group();
     return { world, tower, scene, sync: new EntitySync(scene) };
-  }
-
-  function objectOf(sync: EntitySync, entity: Entity): Object3D {
-    const object = sync.objectFor(entity);
-    if (object === undefined) throw new Error('no object for entity');
-    return object;
   }
 
   function barrelOf(sync: EntitySync, tower: Entity): Object3D {
@@ -299,5 +303,161 @@ describe('EntitySync', () => {
     expect(sync.size).toBe(1);
     expect(scene.children).toHaveLength(1);
     expect(sync.objectFor(moving)).toBeUndefined();
+  });
+});
+
+describe('EntitySync health bars', () => {
+  // enemy.grunt's healthBarAnchor height, read from the model as sync does.
+  const anchorHeight = ((): number => {
+    const grunt = new EntitySync(new Group());
+    const world = createWorld({ seed: 1 });
+    const enemy = world.create();
+    world.add(enemy, Position, { x: 0, y: 0 });
+    world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
+    grunt.update(world, 0);
+    const anchor = grunt.objectFor(enemy)?.getObjectByName('healthBarAnchor');
+    if (anchor === undefined) throw new Error('enemy.grunt has no healthBarAnchor');
+    return anchor.position.y;
+  })();
+  const camera = createIsoCamera(10, 10).camera;
+
+  function barOf(sync: EntitySync, entity: Entity): Object3D {
+    const bar = sync.healthBarFor(entity);
+    if (bar === undefined) throw new Error(`no health bar for ${entity}`);
+    return bar;
+  }
+
+  function fillWidth(bar: Object3D): number {
+    const fill = bar.getObjectByName('fill');
+    if (fill === undefined) throw new Error('bar has no fill');
+    return fill.visible ? fill.scale.x : 0;
+  }
+
+  function enemies(world: World): Entity[] {
+    return [...world.query(Health)].map(([entity]) => entity);
+  }
+
+  it('keeps one camera-facing bar per enemy at its anchor height over the drawn position, filled to its health', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const scene = new Group();
+    const sync = new EntitySync(scene);
+    const barsSeen = new Map<Entity, Object3D>();
+    const yaws = new Set<number>();
+    let hits = 0;
+    let kills = 0;
+    let leaks = 0;
+    for (let tick = 0; tick < 10_000; tick++) {
+      step(world);
+      const alpha = (tick % 4) / 4;
+      sync.update(world, alpha);
+
+      for (const event of selectEvents(world)) {
+        if (event.type === 'enemyHit' && world.exists(event.entity)) {
+          // The fill drops on the frame the hit lands (when the hit effect fires).
+          const health = world.get(event.entity, Health);
+          if (health === undefined) throw new Error('hit enemy has no Health');
+          expect(health.current).toBeLessThan(health.max);
+          expect(fillWidth(barOf(sync, event.entity))).toBeCloseTo((health.current / health.max) * HEALTH_BAR_WIDTH, 12);
+          hits++;
+        }
+        if (event.type === 'enemyKilled' || event.type === 'enemyLeaked') {
+          if (event.type === 'enemyKilled') kills++;
+          else leaks++;
+          expect(sync.healthBarFor(event.entity)).toBeUndefined();
+          expect(scene.children).not.toContain(barsSeen.get(event.entity));
+        }
+      }
+
+      const alive = enemies(world);
+      expect(scene.children.filter((child) => child.name === 'indicator.healthbar')).toHaveLength(alive.length);
+      for (const enemy of alive) {
+        const bar = barOf(sync, enemy);
+        const model = objectOf(sync, enemy);
+        // Same bar every frame: none rebuilt, and not a child of the model, so it never takes the model's yaw.
+        expect(barsSeen.get(enemy) ?? bar).toBe(bar);
+        barsSeen.set(enemy, bar);
+        expect(bar.parent).toBe(scene);
+        expect(bar.position.x).toBe(model.position.x);
+        expect(bar.position.y).toBe(anchorHeight);
+        expect(bar.position.z).toBe(model.position.z);
+        expect(bar.quaternion.angleTo(camera.quaternion)).toBeLessThan(1e-9);
+        yaws.add(Math.round(model.rotation.y * 100));
+      }
+    }
+    // The run covers the corners (many headings), hits, kills and leaks.
+    expect(yaws.size).toBeGreaterThan(20);
+    expect(hits).toBeGreaterThan(50);
+    expect(kills).toBeGreaterThan(5);
+    expect(leaks).toBeGreaterThan(0);
+  });
+
+  it('puts the bar over the interpolated position, facing the camera whatever the facing', () => {
+    const world = createWorld({ seed: 1 });
+    const enemy = world.create();
+    world.add(enemy, PreviousPosition, { x: 2, y: 2 });
+    world.add(enemy, Position, { x: 4, y: 2 });
+    world.add(enemy, PreviousFacing, { angle: 0 });
+    world.add(enemy, Facing, { angle: Math.PI / 2 });
+    world.add(enemy, Health, { current: 6, max: 8 });
+    world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
+    const sync = new EntitySync(new Group());
+
+    sync.update(world, 0.25);
+    const bar = barOf(sync, enemy);
+    expect(bar.position.toArray()).toEqual([2.5, anchorHeight, 2]);
+    const facing = new Quaternion().copy(bar.quaternion);
+    // Its face (+z) points at the camera.
+    const normal = new Vector3(0, 0, 1).applyQuaternion(bar.quaternion);
+    const toCamera = new Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+    expect(normal.angleTo(toCamera)).toBeLessThan(1e-9);
+    expect(fillWidth(bar)).toBeCloseTo(0.75 * HEALTH_BAR_WIDTH, 12);
+
+    sync.update(world, 0.75);
+    expect(objectOf(sync, enemy).rotation.y).not.toBeCloseTo(0, 3);
+    expect(bar.quaternion.equals(facing)).toBe(true);
+    expect(bar.position.toArray()).toEqual([3.5, anchorHeight, 2]);
+  });
+
+  it('shows no bar without Health or without an anchor, and drops it when Health goes', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createWorld({ seed: 1 });
+    const unanchored = world.create();
+    world.add(unanchored, Position, { x: 0, y: 0 });
+    world.add(unanchored, Health, { current: 1, max: 1 });
+    world.add(unanchored, Renderable, { assetId: 'test.sync' });
+    const healthy = world.create();
+    world.add(healthy, Position, { x: 1, y: 0 });
+    world.add(healthy, Health, { current: 1, max: 1 });
+    world.add(healthy, Renderable, { assetId: 'enemy.grunt' });
+    const scene = new Group();
+    const sync = new EntitySync(scene);
+
+    sync.update(world, 0);
+    expect(sync.healthBarFor(unanchored)).toBeUndefined();
+    const bar = barOf(sync, healthy);
+    expect(fillWidth(bar)).toBe(HEALTH_BAR_WIDTH);
+
+    world.remove(healthy, Health);
+    sync.update(world, 0);
+    expect(sync.healthBarFor(healthy)).toBeUndefined();
+    expect(scene.children).not.toContain(bar);
+  });
+
+  it('clears every bar on clear(), as on restart', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const scene = new Group();
+    const sync = new EntitySync(scene);
+    for (let tick = 0; tick < 600; tick++) step(world);
+    sync.update(world, 0);
+    const alive = enemies(world);
+    expect(alive.length).toBeGreaterThan(1);
+    const bars = alive.map((enemy) => barOf(sync, enemy));
+
+    sync.clear();
+    expect(scene.children).toHaveLength(0);
+    for (const enemy of alive) expect(sync.healthBarFor(enemy)).toBeUndefined();
+    for (const bar of bars) expect(bar.parent).toBeNull();
   });
 });
