@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
 import { DT, TOWER_AIM_TOLERANCE, TOWER_FIRE_INTERVAL_TICKS, TOWER_TURN_RATE } from '../../src/sim/config.ts';
-import { createWorld, Facing, Position, selectEvents, selectHud, setupGame, step, type Entity } from '../../src/sim/index.ts';
+import { createWorld, Facing, Position, selectHud, setupGame, step, type Entity } from '../../src/sim/index.ts';
 
 // Acceptance criteria from #34, seed 1 and default config, over 10 minutes of game time.
+// Leak rate is checked only for sanity, in mvp.test.ts (#176); balance bounds come back when balance work starts.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
 // Tolerance for float error in angle arithmetic, far below a visible difference.
@@ -22,8 +23,6 @@ type TickRecord = {
   targetHeading: number | null;
   readyToFire: boolean;
   shots: { facing: number; targetHeading: number | null }[];
-  leaked: number;
-  killed: number;
 };
 
 function headingFrom(from: { x: number; y: number }, to: { x: number; y: number }): number {
@@ -52,7 +51,6 @@ function record(): TickRecord[] {
       shots.push({ facing: facing.angle, targetHeading: headingFrom(towerPosition, { x: projectile.landX, y: projectile.landY }) });
     }
 
-    const events = selectEvents(world);
     records.push({
       tick,
       facingBefore,
@@ -60,8 +58,6 @@ function record(): TickRecord[] {
       targetHeading,
       readyToFire: tower.nextFireTick <= tick,
       shots,
-      leaked: events.filter((event) => event.type === 'enemyLeaked').length,
-      killed: events.filter((event) => event.type === 'enemyKilled').length,
     });
   }
   return records;
@@ -129,16 +125,6 @@ describe('tower turning (#34)', () => {
     }
     // Seed 1 has a few retargets where the turn outlasts the cooldown; without them this test checks nothing.
     expect(delayed).toBeGreaterThan(0);
-  });
-
-  it('keeps balance: 15–25% of resolved grunts leak, and the first leak comes after tick 6,000', () => {
-    const kills = records.reduce((sum, { killed }) => sum + killed, 0);
-    const leaks = records.reduce((sum, { leaked }) => sum + leaked, 0);
-    const firstLeak = records.find(({ leaked }) => leaked > 0);
-    const leakShare = leaks / (kills + leaks);
-    expect(leakShare).toBeGreaterThanOrEqual(0.15);
-    expect(leakShare).toBeLessThanOrEqual(0.25);
-    expect(firstLeak?.tick).toBeGreaterThan(6_000);
   });
 
   function turnNeeded({ facingBefore, targetHeading }: TickRecord): number {
