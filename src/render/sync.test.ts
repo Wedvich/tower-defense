@@ -150,8 +150,9 @@ describe('EntitySync barrel and bolts', () => {
           const position = objectOf(sync, bolt).position;
           const before = drawn.get(bolt);
           const flown = (world.get(bolt, Projectile)?.tilesPerSecond ?? 0) * speed * DT;
-          // The drawn arc covers less ground than the sim's straight flight, plus its climb.
-          if (before !== undefined) expect(position.distanceTo(before)).toBeLessThan(1.2 * flown);
+          // The drawn arc covers about the sim's straight flight, plus its climb and dive. Fastest on the last frame
+          // of a max-range shot at a target moving away, at ×4: ~1.27 at range 4.5 (#65). A real jump is tiles.
+          if (before !== undefined) expect(position.distanceTo(before)).toBeLessThan(1.35 * flown);
           drawn.set(bolt, position.clone());
         }
       }

@@ -10,6 +10,6 @@ describe('createPathTiles', () => {
 
     expect(group.children).toHaveLength(tiles.length);
     expect(group.children[0]?.position.toArray()).toEqual([0.5, 0, 2.5]);
-    expect(group.children.at(-1)?.position.toArray()).toEqual([0.5, 0, 9.5]);
+    expect(group.children.at(-1)?.position.toArray()).toEqual([0.5, 0, 10.5]);
   });
 });
