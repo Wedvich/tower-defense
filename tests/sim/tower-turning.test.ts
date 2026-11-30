@@ -90,10 +90,11 @@ describe('tower turning (#34)', () => {
     }
   });
 
-  it('takes several ticks to swing round on the big retarget around tick 1,752, without firing', () => {
+  it('takes several ticks to swing round on its biggest retarget, without firing', () => {
     const maxStep = TOWER_TURN_RATE * DT;
-    const retarget = records.find(({ tick }) => tick >= 1_740 && tick <= 1_760 && turnNeeded(tick) > Math.PI / 2);
-    if (retarget === undefined) throw new Error('no retarget over 90° near tick 1,752');
+    // Found rather than pinned to a tick, so a change to enemy speed or spawn timing only moves it.
+    const retarget = records.reduce((best, entry) => (turnNeeded(entry.tick) > turnNeeded(best.tick) ? entry : best));
+    expect(turnNeeded(retarget.tick)).toBeGreaterThan(Math.PI / 2);
     const turnTicks = Math.ceil(turnNeeded(retarget.tick) / maxStep);
     expect(turnTicks).toBeGreaterThan(5);
     // The target walks on during the turn, so leave a tick of slack at the end.

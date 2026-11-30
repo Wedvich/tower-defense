@@ -13,19 +13,26 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
+import { ENEMY_SPEED, TICK_RATE } from '../../src/sim/config.ts';
 
-// Defaults from issue #5: one spawn every 1.5 s, 1.5 tiles/s, 20 lives, 1 life per leak.
-// The U is 12.5 + 7 + 12.5 = 32 tiles long, so a walk takes 32 / 1.5 s = 1280 ticks.
+// Defaults from issue #5: one spawn every 1.5 s, 20 lives, 1 life per leak.
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
-const WALK_TICKS = 1280;
 const WAYPOINTS = [
   { x: 0, y: 2.5 },
   { x: 12.5, y: 2.5 },
   { x: 12.5, y: 9.5 },
   { x: 0, y: 9.5 },
 ];
+const SEGMENTS = WAYPOINTS.slice(1).flatMap((b, i) => {
+  const a = WAYPOINTS[i];
+  return a === undefined ? [] : [{ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }];
+});
+const PATH_LENGTH = SEGMENTS.reduce((sum, { length }) => sum + length, 0);
+const TILES_PER_TICK = ENEMY_SPEED / TICK_RATE;
+// Moves needed to cover the whole U. Multiply before dividing so a whole result stays exact.
+const WALK_TICKS = Math.ceil((PATH_LENGTH * TICK_RATE) / ENEMY_SPEED);
 
 function newGame(): World {
   const world = createWorld({ seed: SEED });
@@ -52,19 +59,23 @@ function leakEvents(world: World): GameEvent[] {
   return selectEvents(world).filter((event) => event.type === 'enemyLeaked');
 }
 
-/** Distance from `p` to the nearest point on the polyline. */
-function distanceToPath(p: { x: number; y: number }): number {
-  let best = Infinity;
-  for (let i = 1; i < WAYPOINTS.length; i++) {
-    const a = WAYPOINTS[i - 1];
-    const b = WAYPOINTS[i];
-    if (a === undefined || b === undefined) continue;
+/** Nearest point on the polyline to `p`: how far `p` is from it, and how far along the path that point lies. */
+function nearestOnPath(p: { x: number; y: number }): { distance: number; along: number } {
+  let best = { distance: Infinity, along: 0 };
+  let start = 0;
+  for (const { a, b, length } of SEGMENTS) {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
-    best = Math.min(best, Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)));
+    const distance = Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+    if (distance < best.distance) best = { distance, along: start + t * length };
+    start += length;
   }
   return best;
+}
+
+function distanceToPath(p: { x: number; y: number }): number {
+  return nearestOnPath(p).distance;
 }
 
 describe('path and enemies (#5)', () => {
@@ -95,30 +106,28 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world).kills).toBeGreaterThan(0);
   });
 
-  it('walks a grunt along the U at 1.5 tiles/s, through both corners exactly, facing its segment', () => {
+  it('walks a grunt along the U at ENEMY_SPEED, staying on the path round both corners, facing its segment', () => {
     const world = newGameWithoutTower();
     step(world);
     const [grunt] = grunts(world);
     if (grunt === undefined) throw new Error('no grunt after tick 1');
 
-    const corners: { x: number; y: number }[] = [];
     const headings: number[] = [];
-    let last = { x: 0, y: 2.5 };
+    let lastAlong = 0;
     for (let i = 0; i < WALK_TICKS - 1; i++) {
       step(world);
       const position = world.get(grunt, Position);
       const facing = world.get(grunt, Facing);
       if (position === undefined || facing === undefined) throw new Error(`grunt gone after ${i + 2} ticks`);
-      expect(distanceToPath(position)).toBeLessThan(1e-9);
-      expect(Math.hypot(position.x - last.x, position.y - last.y)).toBeCloseTo(1.5 / 60, 9);
+      const { distance, along } = nearestOnPath(position);
+      expect(distance).toBeLessThan(1e-9);
+      // Measured along the path, so a step that rounds a corner must carry its leftover distance onto the next segment.
+      expect(along - lastAlong).toBeCloseTo(TILES_PER_TICK, 9);
       if (headings.at(-1) !== facing.angle) headings.push(facing.angle);
-      for (const corner of WAYPOINTS.slice(1, 3)) {
-        if (Math.abs(position.x - corner.x) < 1e-9 && Math.abs(position.y - corner.y) < 1e-9) corners.push(corner);
-      }
-      last = { x: position.x, y: position.y };
+      lastAlong = along;
     }
 
-    expect(corners).toEqual(WAYPOINTS.slice(1, 3));
+    expect(lastAlong).toBeCloseTo((WALK_TICKS - 1) * TILES_PER_TICK, 6);
     expect(headings).toEqual([0, Math.PI / 2, Math.PI]);
   });
 
@@ -161,7 +170,7 @@ describe('path and enemies (#5)', () => {
     }
     const { leaks, lives } = selectHud(world);
     expect(events).toBe(leaks);
-    // Leaks start around tick 1281, then one every 90 ticks.
+    // Leaks start on tick 1 + WALK_TICKS, then one every 90 ticks.
     expect(leaks).toBe(Math.floor((6_000 - 1 - WALK_TICKS) / SPAWN_INTERVAL) + 1);
     expect(lives).toBeLessThan(0);
   });
