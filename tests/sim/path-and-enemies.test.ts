@@ -181,11 +181,11 @@ describe('path and enemies (#5)', () => {
     expect(lastAlong).toBeCloseTo((WALK_TICKS - 1) * TILES_PER_TICK, 6);
     // Heading never snaps: it only ever turns right, by at most one tick's worth of arc.
     const maxTurnPerTick = TILES_PER_TICK / R + 1e-9;
-    headings.slice(1).forEach((angle, i) => {
+    for (const [i, angle] of headings.slice(1).entries()) {
       const delta = angle - (headings[i] ?? angle);
       expect(delta).toBeGreaterThanOrEqual(0);
       expect(delta).toBeLessThanOrEqual(maxTurnPerTick);
-    });
+    }
     expect(headings[0]).toBe(0);
     expect(headings.at(-1)).toBe(Math.PI);
     // Each corner turns over about a quarter second: πR/2 tiles at ENEMY_SPEED.
