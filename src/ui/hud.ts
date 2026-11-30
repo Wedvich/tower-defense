@@ -4,14 +4,19 @@ import { createRateMeter } from './rate-meter.ts';
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
 
 export interface HudView {
-  /** Call once per frame; touches the DOM only when something changed. */
-  update(hud: Hud): void;
+  /**
+   * Call once per frame; touches the DOM only when something changed.
+   * `placing` is `InputController.placing`; it defaults to false so callers without a Build button need not pass it.
+   */
+  update(hud: Hud, placing?: boolean): void;
 }
 
 export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
+  /** Enters placement mode. Without it the HUD has no Build button. */
+  readonly build?: () => void;
   /** Real milliseconds for the FPS/UPS readout; Time is game time from `Hud.tick`. Defaults to `performance.now`. */
   readonly now?: () => number;
 }
@@ -19,7 +24,7 @@ export interface HudOptions {
 /** Time, lives, kills and leaks readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
 export function createHud(
   root: HTMLElement,
-  { send, restart, now = () => performance.now() }: HudOptions,
+  { send, restart, build, now = () => performance.now() }: HudOptions,
 ): HudView {
   const panel = document.createElement('div');
   panel.className = 'hud ui-interactive';
@@ -55,7 +60,15 @@ export function createHud(
   restartButton.textContent = 'Restart';
   restartButton.setAttribute('data-testid', 'hud-restart');
 
-  panel.append(time.element, lives.element, kills.element, leaks.element, pause, speedGroup, restartButton);
+  const buildButton = build ? createButton(build) : null;
+  if (buildButton) {
+    buildButton.setAttribute('data-testid', 'hud-build');
+    buildButton.setAttribute('aria-pressed', 'false');
+  }
+
+  panel.append(time.element, lives.element, kills.element, leaks.element, pause, speedGroup);
+  if (buildButton) panel.append(buildButton);
+  panel.append(restartButton);
   // Separate from the panel so it can sit in the opposite corner without changing the HUD's layout.
   const perf = document.createElement('div');
   perf.className = 'perf';
@@ -70,8 +83,9 @@ export function createHud(
   root.append(panel, perf);
 
   let shown: Hud | undefined;
+  let shownPlacing: boolean | undefined;
   return {
-    update(hud) {
+    update(hud, placing = false) {
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
       if (hud.lives !== shown?.lives) {
         lives.value.textContent = String(hud.lives);
@@ -83,7 +97,13 @@ export function createHud(
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
+      if (buildButton && (hud.towersLeft !== shown?.towersLeft || placing !== shownPlacing)) {
+        buildButton.textContent = `Build (${hud.towersLeft})`;
+        buildButton.disabled = placing || hud.towersLeft === 0;
+        buildButton.setAttribute('aria-pressed', String(placing));
+      }
       shown = hud;
+      shownPlacing = placing;
 
       const rates = meter.sample(now(), hud.tick);
       if (!rates) return;

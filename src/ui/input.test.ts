@@ -1,6 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createWorld, type Command, type Entity, type World } from '../sim/index.ts';
+import {
+  createWorld,
+  enqueueCommand,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  selectBuild,
+  selectPath,
+  selectPlacement,
+  setupGame,
+  step,
+  type Command,
+  type Entity,
+  type Point,
+  type World,
+} from '../sim/index.ts';
 import { createInput, type InputController, type PickResult } from './input.ts';
 
 const TOWER: Entity = 7;
@@ -120,7 +134,7 @@ describe('createInput', () => {
     expect(sent).toEqual([]);
   });
 
-  it('deselects on Escape and ignores other keys', () => {
+  it('deselects on Escape when no tower is pending, and ignores other keys', () => {
     press('a');
     press('Escape');
     expect(sent).toEqual([{ type: 'select', entity: null }]);
@@ -168,3 +182,227 @@ describe('createInput', () => {
     expect(picks).toEqual([{ clientX: 30, clientY: 40 }]);
   });
 });
+
+describe('placement mode', () => {
+  let canvas: HTMLElement;
+  let sent: Command[];
+  let under: PickResult;
+  let input: InputController;
+  let world: World;
+  /** A tile `selectPlacement` allows, and one on the path it rejects. */
+  let free: Point;
+  let path: Point;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    sent = [];
+    under = NOTHING;
+    world = createWorld({ seed: 1 });
+    setupGame(world);
+    input = createInput(canvas, {
+      send: (command) => {
+        sent.push(command);
+        enqueueCommand(world, command);
+      },
+      pick: () => under,
+    });
+    input.update(world);
+    free = firstFreeTile(world);
+    path = selectPath(world).tiles[0] ?? fail('no path tiles');
+  });
+
+  afterEach(() => input.dispose());
+
+  function hover(tile: Point | null, entity: Entity | null = null): void {
+    under = { entity, tile };
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 1, clientY: 1 }));
+  }
+
+  function click(): void {
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1, button: 0, cancelable: true }));
+  }
+
+  function rightClick(): MouseEvent {
+    const event = new MouseEvent('contextmenu', { button: 2, cancelable: true });
+    canvas.dispatchEvent(event);
+    return event;
+  }
+
+  function press(key: string): void {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  }
+
+  /** Pauses the game, so a placed tower stays pending, and forgets the commands sent so far. */
+  function pause(): void {
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    sent = [];
+  }
+
+  /** Places on `free` while paused, so the tower stays pending. */
+  function placePending(): void {
+    pause();
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+    click();
+    step(world);
+    input.update(world);
+    sent = [];
+  }
+
+  it('deselects and drops hover when placement starts', () => {
+    hover({ x: 6, y: 6 }, TOWER);
+    expect(input.update(world).hovered).toBe(TOWER);
+    sent = [];
+
+    input.startPlacement();
+
+    expect(input.placing).toBe(true);
+    expect(sent).toEqual([{ type: 'select', entity: null }]);
+    expect(canvas.style.cursor).toBe('');
+    expect(input.update(world).hovered).toBeNull();
+  });
+
+  it('tracks the ghost tile and its validity, with a matching cursor', () => {
+    input.startPlacement();
+
+    hover(free, TOWER);
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true } });
+    expect(canvas.style.cursor).toBe('crosshair');
+
+    hover(path);
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: path, valid: false } });
+    expect(canvas.style.cursor).toBe('not-allowed');
+
+    hover(null);
+    expect(input.update(world)).toEqual({ hovered: null, ghost: null });
+    expect(canvas.style.cursor).toBe('');
+  });
+
+  it('returns the same view while the ghost stays put', () => {
+    input.startPlacement();
+    hover(free);
+    const first = input.update(world);
+    expect(input.update(world)).toBe(first);
+  });
+
+  it('places on a valid tile and holds the ghost there until the sim spends the tower', () => {
+    pause();
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+    sent = [];
+    click();
+    expect(sent).toEqual([{ type: 'placeTower', x: free.x, y: free.y }]);
+
+    // A frame with no step: still placing, and the ghost stays on the placed tile even as the cursor moves.
+    hover(path);
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true } });
+    expect(input.placing).toBe(true);
+
+    // A second click before the first applies sends nothing.
+    hover(free);
+    click();
+    expect(sent).toHaveLength(1);
+
+    step(world);
+    expect(input.update(world).ghost).toBeNull();
+    expect(input.placing).toBe(false);
+    expect(selectBuild(world).pending?.tile).toEqual(free);
+  });
+
+  it('sends nothing for a click on an invalid tile or off the map', () => {
+    input.startPlacement();
+    sent = [];
+    hover(path);
+    click();
+    hover(null);
+    click();
+    expect(sent).toEqual([]);
+    expect(input.placing).toBe(true);
+  });
+
+  it('never selects while placing', () => {
+    input.startPlacement();
+    sent = [];
+    hover(path, TOWER);
+    click();
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['Escape', (): void => press('Escape')],
+    ['right-click', (): void => void rightClick()],
+  ])('leaves placement mode on %s and sends nothing', (_, cancel) => {
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+    sent = [];
+
+    cancel();
+
+    expect(input.placing).toBe(false);
+    expect(sent).toEqual([]);
+    expect(input.update(world).ghost).toBeNull();
+  });
+
+  it('still suppresses the context menu when right-click cancels', () => {
+    input.startPlacement();
+    expect(rightClick().defaultPrevented).toBe(true);
+  });
+
+  it('cancels a pending tower on Escape before it deselects', () => {
+    placePending();
+    const pending = selectBuild(world).pending ?? fail('expected a pending tower');
+
+    press('Escape');
+    expect(sent).toEqual([{ type: 'cancelTower', entity: pending.entity }]);
+
+    step(world);
+    input.update(world);
+    expect(selectBuild(world).pending).toBeNull();
+    press('Escape');
+    expect(sent).toEqual([
+      { type: 'cancelTower', entity: pending.entity },
+      { type: 'select', entity: null },
+    ]);
+  });
+
+  it('leaves placement mode before cancelling a pending tower on Escape', () => {
+    placePending();
+    input.startPlacement();
+    sent = [];
+
+    press('Escape');
+    expect(input.placing).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('resets placement mode on a new world', () => {
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+
+    const restarted = createWorld({ seed: 1 });
+    setupGame(restarted);
+    expect(input.update(restarted)).toEqual({ hovered: null, ghost: null });
+    expect(input.placing).toBe(false);
+    expect(canvas.style.cursor).toBe('');
+  });
+});
+
+function firstFreeTile(world: World): Point {
+  for (let y = 0; y < MAP_HEIGHT; y += 1) {
+    for (let x = 0; x < MAP_WIDTH; x += 1) {
+      if (selectPlacement(world, { x, y }).ok) return { x, y };
+    }
+  }
+  return fail('no free tile');
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
