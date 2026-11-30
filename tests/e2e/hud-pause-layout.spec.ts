@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 
 interface Box {
@@ -29,31 +29,56 @@ function hudButtons(page: Page): ReadonlyMap<string, Locator> {
   ]);
 }
 
-async function measure(buttons: ReadonlyMap<string, Locator>): Promise<ReadonlyMap<string, Box>> {
-  const boxes = new Map<string, Box>();
+type HudHandles = ReadonlyMap<string, ElementHandle<SVGElement | HTMLElement>>;
+
+async function resolveHandles(buttons: ReadonlyMap<string, Locator>): Promise<HudHandles> {
+  const handles = new Map<string, ElementHandle<SVGElement | HTMLElement>>();
   for (const [name, button] of buttons) {
-    const box = await button.boundingBox();
-    if (box === null) throw new Error(`${name} button has no bounding box`);
-    boxes.set(name, box);
+    const handle = await button.elementHandle();
+    if (handle === null) throw new Error(`${name} button not found`);
+    handles.set(name, handle);
   }
-  return boxes;
+  return handles;
 }
 
-const scrollOffsets = (page: Page) =>
-  page.evaluate(() => ({
-    'window.scrollX': window.scrollX,
-    'documentElement.scrollLeft': document.documentElement.scrollLeft,
-    'body.scrollLeft': document.body.scrollLeft,
-  }));
+interface Snapshot {
+  readonly boxes: ReadonlyMap<string, Box>;
+  readonly scroll: Readonly<Record<string, number>>;
+}
+
+// One page round trip per snapshot, not one per button: under CI's software WebGL each round trip waits out a frame, and per-button boundingBox() calls pushed the default-viewport keyboard test past its 30s timeout.
+async function snapshot(page: Page, handles: HudHandles): Promise<Snapshot> {
+  const { rects, scroll } = await page.evaluate(
+    (elements) => ({
+      rects: elements.map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+      scroll: {
+        'window.scrollX': window.scrollX,
+        'documentElement.scrollLeft': document.documentElement.scrollLeft,
+        'body.scrollLeft': document.body.scrollLeft,
+      },
+    }),
+    [...handles.values()],
+  );
+  const boxes = new Map<string, Box>();
+  for (const [i, name] of [...handles.keys()].entries()) {
+    const rect = rects.at(i);
+    if (rect === undefined) throw new Error(`${name} button was not measured`);
+    boxes.set(name, rect);
+  }
+  return { boxes, scroll };
+}
 
 /** Checks every HUD button against its box while running, and that nothing scrolled the page. */
 async function expectUnmoved(
   page: Page,
-  buttons: ReadonlyMap<string, Locator>,
+  handles: HudHandles,
   before: ReadonlyMap<string, Box>,
   when: string,
 ): Promise<void> {
-  const after = await measure(buttons);
+  const { boxes: after, scroll } = await snapshot(page, handles);
   for (const [name, box] of before) {
     const now = after.get(name);
     for (const key of ['x', 'y', 'width', 'height'] as const) {
@@ -61,7 +86,7 @@ async function expectUnmoved(
       expect.soft(drift, `${name} button ${key} ${when}: ${box[key]} → ${now?.[key]}`).toBeLessThanOrEqual(TOLERANCE_PX);
     }
   }
-  for (const [offset, value] of Object.entries(await scrollOffsets(page))) {
+  for (const [offset, value] of Object.entries(scroll)) {
     expect.soft(value, `${offset} ${when}`).toBe(0);
   }
 }
@@ -95,7 +120,8 @@ for (const { name, size } of VIEWPORTS) {
         if (box === null) throw new Error('Pause button has no bounding box');
         await page.setViewportSize({ width: Math.floor(box.x + box.width / 2), height: size.height });
       }
-      const running = await measure(buttons);
+      const handles = await resolveHandles(buttons);
+      const running = (await snapshot(page, handles)).boxes;
       if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
         const viewport = page.viewportSize();
         if (viewport === null) throw new Error('no viewport size');
@@ -109,13 +135,13 @@ for (const { name, size } of VIEWPORTS) {
       await pause.click();
       await expect(pause).toHaveText('Resume');
       expect(await isPaused(page)).toBe(true);
-      await expectUnmoved(page, buttons, running, 'after clicking Pause');
+      await expectUnmoved(page, handles, running, 'after clicking Pause');
       await page.screenshot({ path: `test-results/hud-paused-${name}.png` });
 
       await pause.click();
       await expect(pause).toHaveText('Pause');
       expect(await isPaused(page)).toBe(false);
-      await expectUnmoved(page, buttons, running, 'after clicking Resume');
+      await expectUnmoved(page, handles, running, 'after clicking Resume');
     });
 
     // Keyboard focus scrolls a cut-off button into view much further than click() does: 301px against 68px at 400px wide.
@@ -125,7 +151,8 @@ for (const { name, size } of VIEWPORTS) {
       await openGame(page);
       const buttons = hudButtons(page);
       const pause = page.getByTestId('hud-pause');
-      const running = await measure(buttons);
+      const handles = await resolveHandles(buttons);
+      const running = (await snapshot(page, handles)).boxes;
       if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
         const restart = running.get('Restart');
         if (restart === undefined) throw new Error('Restart button was not measured');
@@ -136,22 +163,22 @@ for (const { name, size } of VIEWPORTS) {
 
       await page.keyboard.press('Tab');
       await expect(pause).toBeFocused();
-      await expectUnmoved(page, buttons, running, 'after tabbing to Pause');
+      await expectUnmoved(page, handles, running, 'after tabbing to Pause');
 
       await page.keyboard.press('Space');
       await expect(pause).toHaveText('Resume');
       expect(await isPaused(page)).toBe(true);
-      await expectUnmoved(page, buttons, running, 'after pausing with Space');
+      await expectUnmoved(page, handles, running, 'after pausing with Space');
 
       await page.keyboard.press('Space');
       await expect(pause).toHaveText('Pause');
       expect(await isPaused(page)).toBe(false);
-      await expectUnmoved(page, buttons, running, 'after resuming with Space');
+      await expectUnmoved(page, handles, running, 'after resuming with Space');
 
       for (const [label, button] of [...buttons].slice(1)) {
         await page.keyboard.press('Tab');
         await expect(button).toBeFocused();
-        await expectUnmoved(page, buttons, running, `after tabbing to ${label}`);
+        await expectUnmoved(page, handles, running, `after tabbing to ${label}`);
       }
     });
 
