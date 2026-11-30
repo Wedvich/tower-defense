@@ -14,6 +14,8 @@ export const PALETTE = {
   towerSteel: 0xa9bcd6,
   towerDark: 0x2c3442,
   energy: 0x7ff3ff,
+  // Range circle and tile outline: near-white with a cool cast, so it reads on both grass and dirt.
+  groundIndicator: 0xe6f8ff,
   // Health bar: ramp runs high -> mid -> low; frame and track stay dark so the fill pops on grass and path.
   healthHigh: 0x5fd35b,
   healthMid: 0xf2c14e,
