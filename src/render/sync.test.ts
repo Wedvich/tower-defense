@@ -401,6 +401,35 @@ describe('EntitySync health bars', () => {
     return [...world.query(Health)].map(([entity]) => entity);
   }
 
+  // Per-frame bar invariants as plain comparisons: an `expect` per enemy per property over thousands of
+  // frames was ~75% of the test's run time (#126). Returns a description of each broken invariant.
+  function barFaults(world: World, scene: Group, sync: EntitySync, barsSeen: Map<Entity, Object3D>): string[] {
+    const faults: string[] = [];
+    const alive = enemies(world);
+    const barCount = scene.children.reduce((n, child) => (child.name === 'indicator.healthbar' ? n + 1 : n), 0);
+    if (barCount !== alive.length) faults.push(`${barCount} bars for ${alive.length} enemies`);
+    for (const enemy of alive) {
+      const bar = sync.healthBarFor(enemy);
+      const model = sync.objectFor(enemy);
+      if (bar === undefined || model === undefined) {
+        faults.push(`enemy ${enemy}: no bar or no model`);
+        continue;
+      }
+      // Same bar every frame: none rebuilt, and not a child of the model, so it never takes the model's yaw.
+      const seen = barsSeen.get(enemy);
+      if (seen !== undefined && seen !== bar) faults.push(`enemy ${enemy}: bar rebuilt`);
+      barsSeen.set(enemy, bar);
+      if (bar.parent !== scene) faults.push(`enemy ${enemy}: bar parented to '${bar.parent?.name ?? 'nothing'}', not the scene`);
+      const at = bar.position;
+      if (at.x !== model.position.x || at.y !== anchorHeight || at.z !== model.position.z) {
+        faults.push(`enemy ${enemy}: bar at [${at.toArray().join(', ')}], expected [${model.position.x}, ${anchorHeight}, ${model.position.z}]`);
+      }
+      const offCamera = bar.quaternion.angleTo(camera.quaternion);
+      if (!(offCamera < 1e-9)) faults.push(`enemy ${enemy}: bar ${offCamera} rad off camera-facing`);
+    }
+    return faults;
+  }
+
   it('keeps one camera-facing bar per enemy at its anchor height over the drawn position, filled to its health', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
@@ -411,7 +440,9 @@ describe('EntitySync health bars', () => {
     let hits = 0;
     let kills = 0;
     let leaks = 0;
-    for (let tick = 0; tick < 10_000; tick++) {
+    const covered = (): boolean => yaws.size > 20 && hits > 50 && kills > 5 && leaks > 0;
+    // Stops once the run covers the corners (many headings), hits, kills and leaks; 10,000 ticks is the cap.
+    for (let tick = 0; tick < 10_000 && !covered(); tick++) {
       step(world);
       const alpha = (tick % 4) / 4;
       sync.update(world, alpha);
@@ -433,23 +464,9 @@ describe('EntitySync health bars', () => {
         }
       }
 
-      const alive = enemies(world);
-      expect(scene.children.filter((child) => child.name === 'indicator.healthbar')).toHaveLength(alive.length);
-      for (const enemy of alive) {
-        const bar = barOf(sync, enemy);
-        const model = objectOf(sync, enemy);
-        // Same bar every frame: none rebuilt, and not a child of the model, so it never takes the model's yaw.
-        expect(barsSeen.get(enemy) ?? bar).toBe(bar);
-        barsSeen.set(enemy, bar);
-        expect(bar.parent).toBe(scene);
-        expect(bar.position.x).toBe(model.position.x);
-        expect(bar.position.y).toBe(anchorHeight);
-        expect(bar.position.z).toBe(model.position.z);
-        expect(bar.quaternion.angleTo(camera.quaternion)).toBeLessThan(1e-9);
-        yaws.add(Math.round(model.rotation.y * 100));
-      }
+      expect(barFaults(world, scene, sync, barsSeen), `tick ${tick}`).toEqual([]);
+      for (const enemy of enemies(world)) yaws.add(Math.round(objectOf(sync, enemy).rotation.y * 100));
     }
-    // The run covers the corners (many headings), hits, kills and leaks.
     expect(yaws.size).toBeGreaterThan(20);
     expect(hits).toBeGreaterThan(50);
     expect(kills).toBeGreaterThan(5);
