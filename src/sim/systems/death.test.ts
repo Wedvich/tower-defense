@@ -30,13 +30,19 @@ describe('ApplyDamage and Death', () => {
     expect(selectHud(world).kills).toBe(1);
   });
 
-  it('several lethal hits in one tick hit once and kill once', () => {
+  it('several lethal hits in one tick all hit, with full damage, and kill once', () => {
     const world = createWorld({ seed: 1 });
     const enemy = addEnemy(world, 3, 0);
     world.singleton(PendingHits).list.push({ target: enemy, damage: 10 }, { target: enemy, damage: 10 });
     step(world);
     expect(selectHud(world).kills).toBe(1);
-    expect(selectEvents(world).map(({ type }) => type)).toEqual(['enemyHit', 'enemyKilled']);
+    expect(selectEvents(world)).toEqual([
+      { type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 10, tick: 1 },
+      { type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 10, tick: 1 },
+      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, tick: 1 },
+    ]);
+    stepN(world, 10);
+    expect(selectHud(world).kills).toBe(1);
   });
 
   it('ignores hits on entities that are gone or have no health, and never kills non-enemies', () => {

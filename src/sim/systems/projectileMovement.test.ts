@@ -7,6 +7,7 @@ import { selectEvents } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Time } from '../singletons.ts';
 import { pathLength } from '../utils/path.ts';
+import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { addEnemy, addTower, projectiles } from './testing.ts';
 
@@ -214,21 +215,59 @@ describe('ProjectileMovement', () => {
       expect(ofType(all, 'enemyHit')).toEqual([]);
     });
 
-    it('accounts for every landed projectile in a game: a hit or one miss each', () => {
+    it('is not emitted when two lethal bolts land on the same tick: both hit, one kill', () => {
+      const world = createWorld({ seed: 1 });
+      addTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
+      addTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
+      const enemy = addEnemy(world, 5, 1.5);
+      step(world);
+      const [first, second] = projectiles(world);
+      if (first === undefined || second === undefined) throw new Error('missing shot');
+
+      const { tick, events, all } = landingStep(world, first);
+      expect(world.exists(second)).toBe(false);
+      expect(world.exists(enemy)).toBe(false);
+      const hit = { type: 'enemyHit', entity: enemy, x: expect.any(Number), y: expect.any(Number), damage: 10, tick };
+      expect(events.filter(({ type }) => type !== 'projectileMissed')).toEqual([
+        hit,
+        hit,
+        expect.objectContaining({ type: 'enemyKilled', entity: enemy, tick }),
+      ]);
+      expect(ofType(all, 'projectileMissed')).toEqual([]);
+      expect(ofType(all, 'enemyKilled')).toHaveLength(1);
+    });
+
+    it('accounts for every bolt that lands in a two-tower game: one hit or one miss each, on its landing tick', () => {
       const world = createWorld({ seed: 1 });
       setupGame(world);
-      const fired = new Set<Entity>();
-      const events: GameEvent[] = [];
+      const tower = world.create();
+      // A tile where the two towers' bolts often land on the same grunt on the same tick.
+      addTowerComponents((def, data) => world.add(tower, def, data), { x: 3, y: 6 });
+      let flying = new Set<Entity>();
+      let landedTotal = 0;
+      let missedTotal = 0;
+      const mismatches: string[] = [];
       for (let i = 0; i < 3000; i++) {
         step(world);
-        events.push(...selectEvents(world));
-        for (const entity of projectiles(world)) fired.add(entity);
+        const events = selectEvents(world);
+        const landed = [...flying].filter((entity) => !world.exists(entity));
+        const missed = events.flatMap((event) => (event.type === 'projectileMissed' ? [event.entity] : []));
+        const hits = ofType(events, 'enemyHit').length;
+        const tick = world.singleton(Time).tick;
+        if (hits + missed.length !== landed.length) {
+          mismatches.push(`tick ${tick}: ${landed.length} landed, ${hits} hit, ${missed.length} missed`);
+        }
+        if (new Set(missed).size !== missed.length || !missed.every((entity) => landed.includes(entity))) {
+          mismatches.push(`tick ${tick}: misses ${missed.join()} not one each of landed ${landed.join()}`);
+        }
+        landedTotal += landed.length;
+        missedTotal += missed.length;
+        flying = new Set(projectiles(world));
       }
-      const landed = [...fired].filter((entity) => !world.exists(entity));
-      const missed = events.flatMap((event) => (event.type === 'projectileMissed' ? [event.entity] : []));
-      expect(new Set(missed).size).toBe(missed.length);
-      expect(missed.every((entity) => landed.includes(entity))).toBe(true);
-      expect(ofType(events, 'enemyHit').length + missed.length).toBe(landed.length);
+      expect(mismatches).toEqual([]);
+      // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt.
+      expect(landedTotal).toBeGreaterThan(50);
+      expect(missedTotal).toBeGreaterThan(0);
     });
   });
 

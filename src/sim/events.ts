@@ -15,8 +15,9 @@ export type GameEvent =
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. */
   | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number }
   /**
-   * A projectile landed without recording a hit: its target was gone or out of `PROJECTILE_HIT_RADIUS`. `x, y`: its
-   * landing point; `heading`: its `launchAngle`; `speed`: its `tilesPerSecond`. It is gone by the time consumers see this.
+   * A projectile landed without hitting: its target was destroyed on an earlier tick or is out of
+   * `PROJECTILE_HIT_RADIUS`. A bolt that lands on a target killed earlier in the same tick is an `enemyHit`, not this.
+   * Every landed projectile emits exactly one of the two. `x, y`: its landing point; `heading`: its `launchAngle`; `speed`: its `tilesPerSecond`. It is gone by the time consumers see this.
    */
   | {
       type: 'projectileMissed';
