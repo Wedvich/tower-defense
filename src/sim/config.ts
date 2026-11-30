@@ -57,3 +57,11 @@ export const TOWER_DAMAGE = 5;
 export const TOWER_FIRE_INTERVAL_TICKS = Math.round(0.85 * TICK_RATE);
 /** Projectile speed in tiles per second; keep it well above ENEMY_SPEED so homing shots catch up. */
 export const PROJECTILE_SPEED = 8;
+/**
+ * How fast a tower turns, in radians per second (720°/s: a half turn in 15 ticks). Towers fire only
+ * once they face their target, so a retarget can delay a shot. The fire interval still dominates: with
+ * seed 1 over 10 minutes, leaks stay ~19% and only the first leak comes earlier (#34).
+ */
+export const TOWER_TURN_RATE = (720 * Math.PI) / 180;
+/** How far off its target's heading a tower may still fire, in radians (1°). */
+export const TOWER_AIM_TOLERANCE = Math.PI / 180;

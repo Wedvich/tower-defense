@@ -1,6 +1,6 @@
 import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { Facing, Position, PreviousPosition, Renderable, createWorld } from '../sim/index.ts';
+import { Facing, Position, PreviousFacing, PreviousPosition, Renderable, createWorld } from '../sim/index.ts';
 import { EntitySync } from './sync.ts';
 
 describe('EntitySync facing', () => {
@@ -20,6 +20,26 @@ describe('EntitySync facing', () => {
     const forward = new Vector3(1, 0, 0).applyEuler(object.rotation);
     expect(forward.x).toBeCloseTo(0, 9);
     expect(forward.z).toBeCloseTo(1, 9);
+  });
+
+  it('interpolates from PreviousFacing to Facing the short way across ±180°', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createWorld({ seed: 1 });
+    const entity = world.create();
+    world.add(entity, Position, { x: 1, y: 1 });
+    world.add(entity, PreviousFacing, { angle: (170 * Math.PI) / 180 });
+    world.add(entity, Facing, { angle: (-170 * Math.PI) / 180 });
+    world.add(entity, Renderable, { assetId: 'test.sync' });
+
+    const sync = new EntitySync(new Group());
+    sync.update(world, 0.5);
+
+    const object = sync.objectFor(entity);
+    if (object === undefined) throw new Error('no object for entity');
+    // Halfway through a 20° turn across the wrap faces sim -x (scene -x), not +x the long way round.
+    const forward = new Vector3(1, 0, 0).applyEuler(object.rotation);
+    expect(forward.x).toBeCloseTo(-1, 9);
+    expect(forward.z).toBeCloseTo(0, 9);
   });
 });
 

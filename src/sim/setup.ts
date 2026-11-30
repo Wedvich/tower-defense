@@ -1,5 +1,5 @@
-import { Facing, Position, Renderable, Tower } from './components.ts';
-import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_POSITION, TOWER_RANGE } from './config.ts';
+import { Facing, Position, PreviousFacing, Renderable, Tower } from './components.ts';
+import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_POSITION, TOWER_RANGE, TOWER_TURN_RATE } from './config.ts';
 import type { World } from './ecs/world.ts';
 import { Spawner, Time } from './singletons.ts';
 
@@ -11,10 +11,12 @@ export function setupGame(world: World): void {
     range: TOWER_RANGE,
     damage: TOWER_DAMAGE,
     fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+    turnRadiansPerSecond: TOWER_TURN_RATE,
     nextFireTick: 0,
     target: null,
   });
   world.add(tower, Position, { x: TOWER_POSITION.x, y: TOWER_POSITION.y });
   world.add(tower, Facing, { angle: 0 });
+  world.add(tower, PreviousFacing, { angle: 0 });
   world.add(tower, Renderable, { assetId: 'tower.basic' });
 }

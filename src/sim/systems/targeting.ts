@@ -1,10 +1,13 @@
 import { Enemy, Facing, PathProgress, Position, Tower, type PositionData } from '../components.ts';
+import { DT } from '../config.ts';
 import { defineSystem, type Entity, type World } from '../ecs/world.ts';
+import { headingTo, turnToward } from '../utils/angle.ts';
 import { isDead } from '../utils/damage.ts';
 
 /**
  * Each tower keeps its target while it is alive and in range; otherwise it picks the enemy in range
- * furthest along the path (ties: lowest entity id), or none. It faces its target.
+ * furthest along the path (ties: lowest entity id), or none. It turns towards its target by at most
+ * its turn rate per tick, the short way round; with no target it holds its heading.
  */
 export const Targeting = defineSystem('Targeting', (world) => {
   for (const [, tower, position, facing] of world.query(Tower, Position, Facing)) {
@@ -13,7 +16,8 @@ export const Targeting = defineSystem('Targeting', (world) => {
     }
     if (tower.target === null) continue;
     const target = world.get(tower.target, Position);
-    if (target !== undefined) facing.angle = Math.atan2(target.y - position.y, target.x - position.x);
+    if (target === undefined) continue;
+    facing.angle = turnToward(facing.angle, headingTo(position, target), tower.turnRadiansPerSecond * DT);
   }
 });
 

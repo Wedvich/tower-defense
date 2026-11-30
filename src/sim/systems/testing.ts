@@ -23,7 +23,16 @@ export function addEnemy(world: World, distance: number, tilesPerSecond: number)
 /** A tower at `(x, y)` with the immediate API; stats default to small round numbers that tests can reason about. */
 export function addTower(world: World, x: number, y: number, stats: Partial<TowerData> = {}): Entity {
   const entity = world.create();
-  world.add(entity, Tower, { range: 2, damage: 4, fireIntervalTicks: 30, nextFireTick: 0, target: null, ...stats });
+  world.add(entity, Tower, {
+    range: 2,
+    damage: 4,
+    fireIntervalTicks: 30,
+    nextFireTick: 0,
+    target: null,
+    // Effectively instant, so tests about other things need not wait for the turn; turning tests set their own.
+    turnRadiansPerSecond: 1000,
+    ...stats,
+  });
   world.add(entity, Position, { x, y });
   world.add(entity, Facing, { angle: 0 });
   return entity;
