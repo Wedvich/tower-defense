@@ -1,8 +1,9 @@
-import { Box3, Mesh, MeshBasicMaterial, ShaderLib, Triangle, Vector3, type Object3D } from 'three';
+import { Box3, Line3, Matrix4, Mesh, MeshBasicMaterial, ShaderLib, Triangle, Vector2, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createIsoCamera } from '../camera.ts';
 import { HEALTH_BAR_FRAME } from './healthbar.ts';
 import { createModel } from './index.ts';
-import { RANGE_STROKE, insetStrokeShader, rangeVertexRadius } from './indicators.ts';
+import { INDICATOR_STROKE, strokeOffset, strokeVertexShader } from './indicators.ts';
 import { setLook } from './looks.ts';
 
 const IDS = ['indicator.range', 'indicator.tile'] as const;
@@ -15,27 +16,72 @@ function meshes(model: Object3D): Mesh[] {
   return found;
 }
 
+function meshOf(id: string): Mesh {
+  const [mesh] = meshes(createModel(id));
+  if (mesh === undefined) throw new Error(`${id} has no mesh`);
+  return mesh;
+}
+
 function sizeOf(model: Object3D): Vector3 {
   return new Box3().setFromObject(model).getSize(new Vector3());
 }
 
-/** 1 where the range shader pulls a vertex in by the stroke width, else 0. */
-function insetOf(mesh: Mesh, i: number): number {
-  return mesh.geometry.hasAttribute('strokeInset') ? mesh.geometry.getAttribute('strokeInset').getX(i) : 0;
+interface Vertex {
+  readonly position: Vector3;
+  readonly alpha: number;
+  readonly shade: number;
+  readonly inset: boolean;
+  readonly edgeIn: Vector2;
+  readonly edgeOut: Vector2;
 }
 
-/** Alpha of the vertex furthest from the centre and of the one nearest it, after the range shader's inset. */
-function edgeAndCentreAlpha(mesh: Mesh): { edge: number; centre: number } {
-  const position = mesh.geometry.getAttribute('position');
-  const color = mesh.geometry.getAttribute('color');
-  let edge = { distance: -Infinity, alpha: 0 };
-  let centre = { distance: Infinity, alpha: 0 };
-  for (let i = 0; i < position.count; i++) {
-    const distance = Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i))) * (1 - insetOf(mesh, i) * RANGE_STROKE);
-    if (distance > edge.distance) edge = { distance, alpha: color.getW(i) };
-    if (distance < centre.distance) centre = { distance, alpha: color.getW(i) };
+function verticesOf(mesh: Mesh): Vertex[] {
+  const { geometry } = mesh;
+  const position = geometry.getAttribute('position');
+  const color = geometry.getAttribute('color');
+  const inset = geometry.getAttribute('strokeInset');
+  const edgeIn = geometry.getAttribute('edgeIn');
+  const edgeOut = geometry.getAttribute('edgeOut');
+  return Array.from({ length: position.count }, (_, i) => ({
+    position: new Vector3().fromBufferAttribute(position, i),
+    alpha: color.getW(i),
+    shade: color.getX(i),
+    inset: inset.getX(i) === 1,
+    edgeIn: new Vector2(edgeIn.getX(i), edgeIn.getY(i)),
+    edgeOut: new Vector2(edgeOut.getX(i), edgeOut.getY(i)),
+  }));
+}
+
+/** The game's camera at a window size; the view matrix is all the stroke depends on. */
+function viewAt(width: number, height: number): Matrix4 {
+  const iso = createIsoCamera(16, 12);
+  iso.resize(width, height);
+  return iso.camera.matrixWorldInverse;
+}
+
+/** Scaled and placed like `overlay.ts` does: at a tile, x and z scaled by `scale`. */
+function placed(scale: number): Matrix4 {
+  return new Matrix4().makeTranslation(6.5, 0.02, -3.5).multiply(new Matrix4().makeScale(scale, 1, scale));
+}
+
+/**
+ * On-screen stroke width at every edge vertex: view-space distance from the inset vertex, moved by `strokeOffset`, to
+ * the lines of the two outline edges through the outer vertex. View units are screen pixels times one factor.
+ */
+function strokeWidths(mesh: Mesh, view: Matrix4, model: Matrix4): number[] {
+  const toView = (world: Vector3): Vector3 => world.clone().applyMatrix4(view).setZ(0);
+  const widths: number[] = [];
+  for (const vertex of verticesOf(mesh).filter((v) => v.inset && v.alpha > 0.5)) {
+    const outer = vertex.position.clone().applyMatrix4(model);
+    const offset = strokeOffset(view, model, new Vector2(vertex.position.x, vertex.position.z), vertex.edgeIn, vertex.edgeOut);
+    const inner = toView(outer.clone().add(new Vector3(offset.x, 0, offset.y)));
+    for (const edge of [vertex.edgeIn, vertex.edgeOut]) {
+      const along = new Vector3(edge.x, 0, edge.y).transformDirection(model).add(outer);
+      const line = new Line3(toView(outer), toView(along));
+      widths.push(line.closestPointToPoint(inner, false, new Vector3()).distanceTo(inner));
+    }
   }
-  return { edge: edge.alpha, centre: centre.alpha };
+  return widths;
 }
 
 describe.each(IDS)('%s', (id) => {
@@ -89,13 +135,59 @@ describe.each(IDS)('%s', (id) => {
     }
   });
 
-  it('has a soft fill and a clear edge', () => {
-    for (const mesh of meshes(createModel(id))) {
-      const { edge, centre } = edgeAndCentreAlpha(mesh);
-      expect(centre).toBeGreaterThan(0);
-      expect(centre).toBeLessThan(0.2);
-      expect(edge).toBeGreaterThan(0.75);
+  it('is a flat faint fill, then a hard step to a solid stroke on the edge: no ramp', () => {
+    const vertices = verticesOf(meshOf(id));
+    const fill = vertices.filter((v) => v.alpha < 0.5);
+    const stroke = vertices.filter((v) => v.alpha >= 0.5);
+    expect(new Set(fill.map((v) => `${v.alpha}|${v.shade}`)).size).toBe(1);
+    expect(new Set(stroke.map((v) => `${v.alpha}|${v.shade}`)).size).toBe(1);
+    expect(fill[0]?.alpha).toBeGreaterThan(0);
+    expect(fill[0]?.alpha).toBeLessThan(0.15);
+    expect(stroke[0]?.alpha).toBeGreaterThan(0.75);
+    // Fill and stroke meet at the inset ring: every outer fill vertex has a stroke vertex at the same spot, moved
+    // by the same offset, so the step between them has zero width.
+    const key = (v: Vertex): string => `${v.position.x.toFixed(6)},${v.position.z.toFixed(6)}`;
+    const strokeInner = new Set(stroke.filter((v) => v.inset).map(key));
+    const fillOuter = fill.filter((v) => v.inset);
+    expect(fillOuter.length).toBeGreaterThan(0);
+    for (const v of fillOuter) expect(strokeInner.has(key(v))).toBe(true);
+    // The stroke starts on the shape's edge; only the shader moves it in.
+    const reach = (v: Vertex): number =>
+      id === 'indicator.range'
+        ? Math.hypot(v.position.x, v.position.z)
+        : Math.max(Math.abs(v.position.x), Math.abs(v.position.z));
+    const edge = Math.max(...vertices.map(reach));
+    for (const v of stroke) expect(reach(v)).toBeCloseTo(edge, 6);
+  });
+
+  it.each([
+    [1280, 720],
+    [1920, 1080],
+    [800, 1200],
+  ])('has a stroke as thick on screen as the health-bar frame, all the way round, at %d×%d', (width, height) => {
+    expect(INDICATOR_STROKE).toBe(HEALTH_BAR_FRAME);
+    const scales = id === 'indicator.range' ? [2, 4.5, 8] : [1];
+    for (const scale of scales) {
+      const widths = strokeWidths(meshOf(id), viewAt(width, height), placed(scale));
+      expect(widths.length).toBeGreaterThan(0);
+      for (const w of widths) expect(w).toBeCloseTo(HEALTH_BAR_FRAME, 5);
     }
+  });
+
+  it('keeps the stroke in the ghost and blocked looks, whose materials are clones', () => {
+    const model = createModel(id);
+    const [mesh] = meshes(model);
+    if (mesh === undefined || !(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected a mesh');
+    const original = mesh.material;
+    for (const look of ['ghost', 'blocked'] as const) {
+      setLook(model, look);
+      expect(mesh.material).not.toBe(original);
+      expect(mesh.material).toBeInstanceOf(original.constructor);
+      if (!(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected MeshBasicMaterial');
+      expect(mesh.material.onBeforeCompile).toBe(original.onBeforeCompile);
+      expect(mesh.material.customProgramCacheKey()).toBe(original.customProgramCacheKey());
+    }
+    setLook(model, 'none');
   });
 
   it('shares geometry and material between instances', () => {
@@ -104,6 +196,19 @@ describe.each(IDS)('%s', (id) => {
       expect(mesh.geometry).toBe(b[i]?.geometry);
       expect(mesh.material).toBe(b[i]?.material);
     });
+  });
+});
+
+describe('stroke shader', () => {
+  it('moves only stroke vertices, in world space, replacing three.js projection', () => {
+    const shader = strokeVertexShader(ShaderLib.basic.vertexShader);
+    expect(shader).toContain('attribute float strokeInset;');
+    expect(shader).toContain('attribute vec2 edgeIn;');
+    expect(shader).toContain('attribute vec2 edgeOut;');
+    expect(shader).not.toContain('#include <project_vertex>');
+    expect(shader).toContain('strokeWorld.xz += strokeOffset(position.xz, edgeIn, edgeOut);');
+    expect(shader).toContain(`* ${HEALTH_BAR_FRAME.toFixed(6)};`);
+    expect(shader.indexOf('#include <begin_vertex>')).toBeLessThan(shader.indexOf('vec4 strokeWorld'));
   });
 });
 
@@ -119,70 +224,6 @@ describe('indicator.range', () => {
       for (let i = 0; i < position.count; i++) furthest = Math.max(furthest, Math.hypot(position.getX(i), position.getZ(i)));
       expect(furthest).toBeCloseTo(1, 6);
     }
-  });
-
-  /** Rings of the range circle as drawn at `range`: radius in tiles after the shader's inset, alpha and shade. */
-  function ringsAt(range: number): { radius: number; alpha: number; shade: number }[] {
-    const mesh = meshes(createModel('indicator.range'))[0];
-    if (mesh === undefined) throw new Error('expected a mesh');
-    const position = mesh.geometry.getAttribute('position');
-    const color = mesh.geometry.getAttribute('color');
-    const rings = new Map<string, { radius: number; alpha: number; shade: number }>();
-    for (let i = 0; i < position.count; i++) {
-      const ring = {
-        radius: rangeVertexRadius(Math.hypot(position.getX(i), position.getZ(i)), insetOf(mesh, i) === 1, range),
-        alpha: color.getW(i),
-        shade: color.getX(i),
-      };
-      rings.set(`${ring.radius.toFixed(6)}|${ring.alpha}`, ring);
-    }
-    return [...rings.values()].sort((a, b) => a.radius - b.radius || a.alpha - b.alpha);
-  }
-
-  it('is a flat faint fill, then a hard step to a solid stroke: no ramp', () => {
-    const rings = ringsAt(4);
-    const fill = rings.filter((ring) => ring.alpha < 0.5);
-    const stroke = rings.filter((ring) => ring.alpha >= 0.5);
-    expect(new Set(fill.map((ring) => `${ring.alpha}|${ring.shade}`)).size).toBe(1);
-    expect(new Set(stroke.map((ring) => `${ring.alpha}|${ring.shade}`)).size).toBe(1);
-    expect(fill[0]?.alpha).toBeGreaterThan(0);
-    expect(fill[0]?.alpha).toBeLessThan(0.15);
-    expect(stroke[0]?.alpha).toBeGreaterThan(0.75);
-    // The fill ends exactly where the stroke starts: a zero-width step, nothing blends between them.
-    expect(fill.at(-1)?.radius).toBeCloseTo(stroke[0]?.radius ?? NaN, 5);
-  });
-
-  it.each([2, 4.5, 8])('has a stroke as wide as the health-bar frame at range %d', (range) => {
-    const rings = ringsAt(range);
-    const stroke = rings.filter((ring) => ring.alpha >= 0.5).map((ring) => ring.radius);
-    expect(RANGE_STROKE).toBe(HEALTH_BAR_FRAME);
-    expect(Math.max(...stroke)).toBeCloseTo(range, 5);
-    expect(Math.max(...stroke) - Math.min(...stroke)).toBeCloseTo(HEALTH_BAR_FRAME, 5);
-  });
-
-  it('insets stroke vertices in the shader by the width over the circle scale, read from modelMatrix', () => {
-    const shader = insetStrokeShader(ShaderLib.basic.vertexShader);
-    expect(shader).toContain('attribute float strokeInset;');
-    const begin = shader.indexOf('#include <begin_vertex>');
-    const inset = shader.indexOf(`transformed.xz *= 1.0 - strokeInset * ${RANGE_STROKE.toFixed(6)} / length(modelMatrix[0].xyz);`);
-    expect(begin).toBeGreaterThan(-1);
-    expect(inset).toBeGreaterThan(begin);
-  });
-
-  it('keeps the stroke inset in the ghost and blocked looks, whose materials are clones', () => {
-    const range = createModel('indicator.range');
-    const [mesh] = meshes(range);
-    if (mesh === undefined || !(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected a mesh');
-    const original = mesh.material;
-    for (const look of ['ghost', 'blocked'] as const) {
-      setLook(range, look);
-      expect(mesh.material).not.toBe(original);
-      expect(mesh.material).toBeInstanceOf(original.constructor);
-      if (!(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected MeshBasicMaterial');
-      expect(mesh.material.customProgramCacheKey()).toBe(original.customProgramCacheKey());
-      expect(mesh.material.onBeforeCompile).toBe(original.onBeforeCompile);
-    }
-    setLook(range, 'none');
   });
 });
 
