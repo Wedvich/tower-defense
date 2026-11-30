@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installDebugApi } from './debug.ts';
 import { createGameSession } from './session.ts';
-import { selectClock } from './sim/index.ts';
+import { Selectable, enqueueCommand, selectClock } from './sim/index.ts';
+
+const options = { project: (x: number, y: number) => ({ clientX: x * 10, clientY: y * 100 }) };
 
 describe('installDebugApi', () => {
   afterEach(() => {
@@ -11,7 +13,7 @@ describe('installDebugApi', () => {
   it('acts on the new world after restart', () => {
     vi.stubGlobal('window', {});
     const session = createGameSession({ chooseSeed: () => 1 });
-    const api = installDebugApi(session);
+    const api = installDebugApi(session, options);
     api.step(5);
     const old = api.world;
 
@@ -26,7 +28,7 @@ describe('installDebugApi', () => {
 
   it('runs one tick on pause, none on resume, and exactly n ticks per step while paused', () => {
     vi.stubGlobal('window', {});
-    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }));
+    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }), options);
 
     api.pause();
     expect(api.hud()).toMatchObject({ tick: 1, paused: true });
@@ -39,5 +41,21 @@ describe('installDebugApi', () => {
 
     api.resume();
     expect(api.hud()).toMatchObject({ tick: 7, paused: false });
+  });
+
+  it('passes screenOf to project and reads the selection of the current world', () => {
+    vi.stubGlobal('window', {});
+    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }), options);
+    expect(api.screenOf(6.5, 2)).toEqual({ clientX: 65, clientY: 200 });
+
+    expect(api.selection()).toBeNull();
+    const [tower] = [...api.world.query(Selectable)].map(([entity]) => entity);
+    if (tower === undefined) throw new Error('no Selectable tower');
+    enqueueCommand(api.world, { type: 'select', entity: tower });
+    api.step(1);
+    expect(api.selection()).toMatchObject({ entity: tower, x: 6.5, y: 6.5 });
+
+    api.restart();
+    expect(api.selection()).toBeNull();
   });
 });
