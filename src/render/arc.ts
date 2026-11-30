@@ -67,31 +67,23 @@ export function easePitch(current: number, desired: number, seconds: number): nu
 }
 
 /**
- * Where a bolt launched with `launch` is `progress` (0 at the muzzle, 1 at the target) of the way to `aim`, landing at
- * HIT_HEIGHT. Seen from above it follows a quadratic Bézier that leaves along the launch yaw and bends onto `aim`, so a
- * bolt fired a few degrees off its target still leaves straight out of the barrel. Its height is the parabola that leaves
- * at the launch pitch and lands at HIT_HEIGHT; at the barrel's launch angle that's the standard arc.
+ * Where a bolt launched with `launch` is `progress` (0 at the muzzle, 1 at the landing point) of the way to `aim`,
+ * landing at HIT_HEIGHT. Seen from above it flies the straight line from the muzzle to `aim`, as the sim's shot does;
+ * the tower faces that line within TOWER_AIM_TOLERANCE, so it still leaves out of the barrel. Its height is the parabola
+ * that leaves at the launch pitch and lands at HIT_HEIGHT; at the barrel's launch angle that's the standard arc.
  */
 export function boltPose(launch: Pose, aim: Point, progress: number): Pose {
   const p = clamp(progress, 0, 1);
-  const distance = Math.hypot(aim.x - launch.x, aim.y - launch.y);
+  const dx = aim.x - launch.x;
+  const dy = aim.y - launch.y;
+  const distance = Math.hypot(dx, dy);
   if (distance <= 0) return { x: aim.x, y: aim.y, height: HIT_HEIGHT, yaw: launch.yaw, pitch: 0 };
-
-  // Control point half the distance out along the launch yaw: the curve starts along it at speed `distance`.
-  const cx = launch.x + (Math.cos(launch.yaw) * distance) / 2;
-  const cy = launch.y + (Math.sin(launch.yaw) * distance) / 2;
-  const q = 1 - p;
-  const x = q * q * launch.x + 2 * p * q * cx + p * p * aim.x;
-  const y = q * q * launch.y + 2 * p * q * cy + p * p * aim.y;
-  const dx = 2 * q * (cx - launch.x) + 2 * p * (aim.x - cx);
-  const dy = 2 * q * (cy - launch.y) + 2 * p * (aim.y - cy);
 
   const rise = Math.tan(launch.pitch) * distance;
   const bend = HIT_HEIGHT - launch.height - rise;
   const height = launch.height + rise * p + bend * p * p;
-  const ground = Math.hypot(dx, dy);
-  const pitch = ground > 0 ? Math.atan((rise + 2 * bend * p) / ground) : launch.pitch;
-  return { x, y, height, yaw: ground > 0 ? Math.atan2(dy, dx) : launch.yaw, pitch };
+  const pitch = Math.atan((rise + 2 * bend * p) / distance);
+  return { x: launch.x + dx * p, y: launch.y + dy * p, height, yaw: Math.atan2(dy, dx), pitch };
 }
 
 function clamp(value: number, min: number, max: number): number {

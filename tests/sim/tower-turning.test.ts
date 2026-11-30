@@ -18,7 +18,7 @@ type TickRecord = {
   tick: number;
   facingBefore: number;
   facing: number;
-  /** Heading from the tower to its target after the step, or null with no target. */
+  /** Heading from the tower to its aim (where it leads its target, #109) after the step, or null with no target. */
   targetHeading: number | null;
   readyToFire: boolean;
   shots: { facing: number; targetHeading: number | null }[];
@@ -43,15 +43,13 @@ function record(): TickRecord[] {
     const facingBefore = towerFacing.angle;
     step(world);
     const { tick } = selectHud(world);
-    const targetPosition = tower.target === null ? undefined : world.get(tower.target, Position);
-    const targetHeading = targetPosition === undefined ? null : headingFrom(towerPosition, targetPosition);
+    const targetHeading = tower.aim === null ? null : headingFrom(towerPosition, tower.aim);
 
     const shots: TickRecord['shots'] = [];
     for (const [bolt, projectile, facing] of world.query(Projectile, Facing)) {
       if (seenBolts.has(bolt)) continue;
       seenBolts.add(bolt);
-      const boltTarget = world.get(projectile.target, Position);
-      shots.push({ facing: facing.angle, targetHeading: boltTarget === undefined ? null : headingFrom(towerPosition, boltTarget) });
+      shots.push({ facing: facing.angle, targetHeading: headingFrom(towerPosition, { x: projectile.landX, y: projectile.landY }) });
     }
 
     const events = selectEvents(world);
@@ -105,11 +103,11 @@ describe('tower turning (#34)', () => {
     }
   });
 
-  it('never fires a bolt unless the tower faces its target, and the bolt leaves along the tower’s facing', () => {
+  it('never fires a bolt unless the tower faces its aim, and the bolt flies along the line to where it lands', () => {
     const shots = records.flatMap(({ tick, facing, shots }) => shots.map((shot) => ({ tick, towerFacing: facing, ...shot })));
     expect(shots.length).toBeGreaterThan(500);
     for (const { tick, towerFacing, facing, targetHeading } of shots) {
-      expect(facing, `tick ${tick}`).toBe(towerFacing);
+      expect(facing, `tick ${tick}`).toBeCloseTo(targetHeading ?? Number.NaN, 12);
       expect(isAligned(towerFacing, targetHeading), `tick ${tick}`).toBe(true);
     }
   });

@@ -1,30 +1,23 @@
-import { Facing, Position, Projectile } from '../components.ts';
-import { DT } from '../config.ts';
-import { defineSystem } from '../ecs/world.ts';
+import { Position, Projectile, type ProjectileData } from '../components.ts';
+import { DT, PROJECTILE_HIT_RADIUS } from '../config.ts';
+import { defineSystem, type World } from '../ecs/world.ts';
 import { PendingHits } from '../singletons.ts';
 
 /**
- * Projectiles home on their target, facing where they fly, and record a hit when they reach it.
- * One whose target is gone flies on to where the target was last seen and disappears there without a hit.
+ * Projectiles fly straight to their landing point at constant speed, never changing course or Facing. On arrival they
+ * record a hit if their target is there, and disappear either way.
  */
 export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => {
   const hits = world.singleton(PendingHits).list;
-  for (const [entity, projectile, position, facing] of world.query(Projectile, Position, Facing)) {
-    const target = world.get(projectile.target, Position);
-    if (target !== undefined) {
-      projectile.lastX = target.x;
-      projectile.lastY = target.y;
-    }
-    const dx = projectile.lastX - position.x;
-    const dy = projectile.lastY - position.y;
+  for (const [entity, projectile, position] of world.query(Projectile, Position)) {
+    const dx = projectile.landX - position.x;
+    const dy = projectile.landY - position.y;
     const distance = Math.hypot(dx, dy);
     const stepLength = projectile.tilesPerSecond * DT;
-    if (distance > 0) facing.angle = Math.atan2(dy, dx);
-
     if (distance <= stepLength) {
-      position.x = projectile.lastX;
-      position.y = projectile.lastY;
-      if (target !== undefined) hits.push({ target: projectile.target, damage: projectile.damage });
+      position.x = projectile.landX;
+      position.y = projectile.landY;
+      if (targetAtLanding(world, projectile)) hits.push({ target: projectile.target, damage: projectile.damage });
       world.deferred.destroy(entity);
       continue;
     }
@@ -32,3 +25,9 @@ export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => 
     position.y += (dy / distance) * stepLength;
   }
 });
+
+function targetAtLanding(world: World, projectile: ProjectileData): boolean {
+  const target = world.get(projectile.target, Position);
+  if (target === undefined) return false;
+  return Math.hypot(target.x - projectile.landX, target.y - projectile.landY) <= PROJECTILE_HIT_RADIUS;
+}

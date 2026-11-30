@@ -68,8 +68,14 @@ export const TOWER_DAMAGE = 5;
  * 54 ~29%; at 45 or less nothing leaks.
  */
 export const TOWER_FIRE_INTERVAL_TICKS = Math.round(0.85 * TICK_RATE);
-/** Projectile speed in tiles per second; keep it well above ENEMY_SPEED so homing shots catch up. */
+/** Projectile speed in tiles per second; above ENEMY_SPEED, or a shot lands only once its target stops at the path end. */
 export const PROJECTILE_SPEED = 8;
+/**
+ * How close to a shot's landing point its target must be for it to hit, in tiles. The lead is exact to the tick, but a
+ * shot can land a tick early or late (ENEMY_SPEED / TICK_RATE = 0.025 tiles off), so this clears that with margin; an
+ * enemy that changes speed in flight misses.
+ */
+export const PROJECTILE_HIT_RADIUS = 0.1;
 /**
  * How fast a tower turns, in radians per second (720°/s: a half turn in 15 ticks). Towers fire only
  * once they face their target, so a retarget can delay a shot. The fire interval still dominates: with

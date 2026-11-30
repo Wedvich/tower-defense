@@ -94,12 +94,14 @@ describe('boltPose', () => {
     }
   });
 
-  it("leaves along the launch yaw when that's off the aim, then bends onto the aim", () => {
+  it('flies the straight line to the aim seen from above, whatever the launch yaw', () => {
     const skewed = { ...launch, yaw: 9 * DEG };
-    expect(boltPose(skewed, aim, 0).yaw).toBeCloseTo(9 * DEG, 12);
-    expect(boltPose(skewed, aim, 0.01).y).toBeGreaterThan(aim.y);
-    expect(boltPose(skewed, aim, 1).yaw).toBeLessThan(0);
-    expect(boltPose(skewed, aim, 1).y).toBeCloseTo(aim.y, 12);
+    for (const p of [0, 0.01, 0.3, 0.7, 1]) {
+      const pose = boltPose(skewed, aim, p);
+      expect(pose.y).toBeCloseTo(aim.y, 12);
+      expect(pose.x).toBeCloseTo(launch.x + (aim.x - launch.x) * p, 12);
+      expect(pose.yaw).toBeCloseTo(0, 12);
+    }
   });
 
   it('sits on the aim at HIT_HEIGHT over no distance', () => {

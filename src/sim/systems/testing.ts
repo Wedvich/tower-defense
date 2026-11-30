@@ -29,6 +29,7 @@ export function addTower(world: World, x: number, y: number, stats: Partial<Towe
     fireIntervalTicks: 30,
     nextFireTick: 0,
     target: null,
+    aim: null,
     // Effectively instant, so tests about other things need not wait for the turn; turning tests set their own.
     turnRadiansPerSecond: 1000,
     ...stats,

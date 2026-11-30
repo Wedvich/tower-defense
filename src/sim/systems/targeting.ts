@@ -1,23 +1,24 @@
 import { Enemy, Facing, PathProgress, Position, Tower, type PositionData } from '../components.ts';
-import { DT } from '../config.ts';
+import { DT, PROJECTILE_SPEED } from '../config.ts';
 import { defineSystem, type Entity, type World } from '../ecs/world.ts';
 import { headingTo, turnToward } from '../utils/angle.ts';
 import { isDead } from '../utils/damage.ts';
+import { leadPoint } from '../utils/lead.ts';
 
 /**
  * Each tower keeps its target while it is alive and in range; otherwise it picks the enemy in range
- * furthest along the path (ties: lowest entity id), or none. It turns towards its target by at most
- * its turn rate per tick, the short way round; with no target it holds its heading.
+ * furthest along the path (ties: lowest entity id), or none. It aims where a shot fired now would meet the target
+ * (`Tower.aim`) and turns towards that by at most its turn rate per tick, the short way round; with no target it holds
+ * its heading.
  */
 export const Targeting = defineSystem('Targeting', (world) => {
   for (const [, tower, position, facing] of world.query(Tower, Position, Facing)) {
     if (tower.target === null || !isValidTarget(world, tower.target, position, tower.range)) {
       tower.target = chooseTarget(world, position, tower.range);
     }
-    if (tower.target === null) continue;
-    const target = world.get(tower.target, Position);
-    if (target === undefined) continue;
-    facing.angle = turnToward(facing.angle, headingTo(position, target), tower.turnRadiansPerSecond * DT);
+    tower.aim = tower.target === null ? null : (leadPoint(world, position, tower.target, PROJECTILE_SPEED) ?? null);
+    if (tower.aim === null) continue;
+    facing.angle = turnToward(facing.angle, headingTo(position, tower.aim), tower.turnRadiansPerSecond * DT);
   }
 });
 

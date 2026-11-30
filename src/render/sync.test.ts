@@ -10,6 +10,7 @@ import {
   DT,
   Renderable,
   TOWER_AIM_TOLERANCE,
+  TOWER_TURN_RATE,
   Tower,
   createWorld,
   selectEvents,
@@ -55,26 +56,14 @@ describe('EntitySync barrel and bolts', () => {
     return [...world.query(Projectile)].map(([entity]) => entity);
   }
 
-  function targetAim(world: World, tower: Entity, alpha: number): Point | undefined {
-    const target = world.get(tower, Tower)?.target ?? null;
-    if (target === null) return undefined;
-    const position = world.get(target, Position);
-    const previous = world.get(target, PreviousPosition) ?? position;
-    if (position === undefined || previous === undefined) return undefined;
-    return { x: previous.x + (position.x - previous.x) * alpha, y: previous.y + (position.y - previous.y) * alpha };
-  }
-
-  /** Where a bolt is drawn heading at alpha 0.5: its target's interpolated position, or where the target was last. */
-  function aimOf(world: World, bolt: Entity): Point {
+  /** Where a bolt lands. */
+  function landingOf(world: World, bolt: Entity): Point {
     const projectile = world.get(bolt, Projectile);
     if (projectile === undefined) throw new Error('not a projectile');
-    const position = world.get(projectile.target, Position);
-    if (position === undefined) return { x: projectile.lastX, y: projectile.lastY };
-    const previous = world.get(projectile.target, PreviousPosition) ?? position;
-    return { x: (previous.x + position.x) / 2, y: (previous.y + position.y) / 2 };
+    return { x: projectile.landX, y: projectile.landY };
   }
 
-  it("pitches the barrel to the launch angle of the arc to the tower's target, and is level without one", () => {
+  it("pitches the barrel to the launch angle of the arc to the tower's aim, and is level without one", () => {
     const { world, tower, sync } = game();
     sync.update(world, 0);
     expect(barrelOf(sync, tower).rotation.z).toBe(0);
@@ -90,14 +79,14 @@ describe('EntitySync barrel and bolts', () => {
       last = target;
     }
     const position = world.get(tower, Position);
-    const aim = targetAim(world, tower, 0.5);
-    if (position === undefined || aim === undefined) throw new Error('no target');
+    const aim = world.get(tower, Tower)?.aim;
+    if (position === undefined || aim === undefined || aim === null) throw new Error('no target');
     const pitch = barrelOf(sync, tower).rotation.z;
     expect(pitch).toBeCloseTo(launchPitch(position, aim), 9);
     expect(pitch).toBeGreaterThan(10 * DEG);
   });
 
-  it('launches each bolt from the drawn muzzle tip along the barrel, and lands it on the target at HIT_HEIGHT', () => {
+  it('launches each bolt from the drawn muzzle tip at the barrel pitch, straight at its landing point, and lands it at HIT_HEIGHT', () => {
     const { world, tower, scene, sync } = game();
     const seen = new Set<Entity>();
     const tip = new Vector3();
@@ -115,7 +104,7 @@ describe('EntitySync barrel and bolts', () => {
 
       for (const [bolt, object] of previous) {
         if (sync.objectFor(bolt) !== undefined) continue;
-        // Gone: its last drawn frame was just short of the target's head.
+        // Gone: its last drawn frame was just short of the landing point at head height.
         expect(object.position.y).toBeLessThan(HIT_HEIGHT + 0.15);
         landed++;
       }
@@ -129,9 +118,13 @@ describe('EntitySync barrel and bolts', () => {
         const barrel = barrelOf(sync, tower);
         barrel.localToWorld(tip.set(BARREL_LENGTH, 0, 0));
         expect(object.position.distanceTo(tip)).toBeLessThan(1e-9);
+        // Seen from above it heads straight for its landing point, which the barrel as drawn points at to within a
+        // tick's turn (a tower mid-turn is drawn behind its sim heading) plus the aim tolerance.
+        const land = landingOf(world, bolt);
+        expect(-object.rotation.y).toBeCloseTo(Math.atan2(land.y - object.position.z, land.x - object.position.x), 9);
         barrelAxis.set(1, 0, 0).transformDirection(barrel.matrixWorld);
         boltAxis.set(1, 0, 0).transformDirection(object.matrixWorld);
-        expect(boltAxis.angleTo(barrelAxis)).toBeLessThan(1e-6);
+        expect(boltAxis.angleTo(barrelAxis)).toBeLessThan(TOWER_TURN_RATE * DT + TOWER_AIM_TOLERANCE + 1e-6);
         expect(object.rotation.z).toBeCloseTo(barrel.rotation.z, 9);
       }
     }
@@ -145,16 +138,12 @@ describe('EntitySync barrel and bolts', () => {
       let pitch = 0;
       let retargets = 0;
       let lastTarget: Entity | null = null;
-      const drawn = new Map<Entity, { position: Vector3; aim: Point }>();
-      // A bolt is drawn leaving the muzzle tip close to the line to its target: along the barrel as drawn if it fired
-      // in the latest tick (at most a tick's turn off), else along its tower's facing at the fire tick (within
-      // TOWER_AIM_TOLERANCE), however far the barrel has turned since. Per unit of progress the Bézier moves d (muzzle
-      // to aim) at launch, rising to d·√(5 − 4cos θ) at landing for a bend θ; progress advances flown / D a frame, D
-      // the sim's flight from where the bolt was first seen to the aim. The tip is ≥ 0.45 tiles out along the bolt's
-      // line (pivot offset plus the barrel at 30°) and the bolt is first seen ≤ 0.33 tiles out (2.5 ticks' flight at
-      // ×4, alpha 0.5), so d < D, and a bend of a few degrees doesn't make up the difference: the bolt moves under
-      // `flown` at every speed (peak ~0.83 over 36,000 ticks). The aim it bends onto also walks. A real jump moves
-      // tiles a frame.
+      const drawn = new Map<Entity, Vector3>();
+      // A bolt is drawn on the straight line from the muzzle tip to its landing point. Per unit of progress it moves d
+      // (muzzle to landing); progress advances flown / D a frame, D the sim's flight from where the bolt was first seen
+      // to the landing point. The tip is ≥ 0.45 tiles out along the shot line (pivot offset plus the barrel at 30°)
+      // and the bolt is first seen ≤ 0.33 tiles out (2.5 ticks' flight at ×4, alpha 0.5), so d < D: the bolt moves
+      // under `flown` at every speed. A real jump moves tiles a frame.
       for (let frame = 0; frame < 2400 / speed; frame++) {
         for (let i = 0; i < speed; i++) step(world);
         sync.update(world, 0.5);
@@ -168,15 +157,13 @@ describe('EntitySync barrel and bolts', () => {
 
         for (const bolt of bolts(world)) {
           const position = objectOf(sync, bolt).position;
-          const aim = aimOf(world, bolt);
           const before = drawn.get(bolt);
-          drawn.set(bolt, { position: position.clone(), aim });
+          drawn.set(bolt, position.clone());
           if (before === undefined) continue;
-          const flown = (world.get(bolt, Projectile)?.tilesPerSecond ?? 0) * speed * DT;
-          const ground = flown + Math.hypot(aim.x - before.aim.x, aim.y - before.aim.y);
-          expect(Math.hypot(position.x - before.position.x, position.z - before.position.z)).toBeLessThan(ground);
+          const ground = (world.get(bolt, Projectile)?.tilesPerSecond ?? 0) * speed * DT;
+          expect(Math.hypot(position.x - before.x, position.z - before.z)).toBeLessThan(ground);
           // Shots here are well over a tile, so even the dive onto a head below the muzzle stays under 45°.
-          expect(Math.abs(position.y - before.position.y)).toBeLessThan(ground);
+          expect(Math.abs(position.y - before.y)).toBeLessThan(ground);
         }
       }
       expect(retargets).toBeGreaterThan(5);
@@ -195,7 +182,7 @@ describe('EntitySync barrel and bolts', () => {
     let checked = 0;
     let maxTurned = 0;
     for (let frame = 0; frame < 36_000 / 4 && checked < 5; frame++) {
-      // Each new bolt's heading from the tower to its target at the fire tick, and whether the tower retargets after.
+      // Each new bolt's heading from the tower to its landing point, and whether the tower retargets after firing it.
       const fired = new Map<Entity, { heading: number; target: Entity; retargeted: boolean }>();
       for (let i = 0; i < 4; i++) {
         step(world);
@@ -203,10 +190,9 @@ describe('EntitySync barrel and bolts', () => {
         for (const entry of fired.values()) if (target !== entry.target) entry.retargeted = true;
         for (const bolt of bolts(world)) {
           const projectile = world.get(bolt, Projectile);
-          const aim = projectile === undefined ? undefined : world.get(projectile.target, Position);
-          if (projectile === undefined || aim === undefined) continue;
+          if (projectile === undefined) continue;
           if (sync.objectFor(bolt) !== undefined || fired.has(bolt)) continue;
-          const heading = Math.atan2(aim.y - position.y, aim.x - position.x);
+          const heading = Math.atan2(projectile.landY - position.y, projectile.landX - position.x);
           fired.set(bolt, { heading, target: projectile.target, retargeted: false });
         }
       }
@@ -246,20 +232,20 @@ describe('EntitySync barrel and bolts', () => {
     expect(pitch).toBe(0);
   });
 
-  it("launches a bolt whose source has no muzzle level from the bolt's own position, along its facing", () => {
+  it("launches a bolt whose source has no muzzle level from the bolt's own position, straight at its landing point", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const world = createWorld({ seed: 1 });
     const bolt = world.create();
     world.add(bolt, Position, { x: 0, y: 0 });
     world.add(bolt, Facing, { angle: Math.PI / 4 });
-    // Its source is not a tower, and its target is gone, so it flies to (lastX, lastY).
+    // Its source is not a tower, and its target is gone; it still flies to its landing point.
     world.add(bolt, Projectile, {
       source: bolt,
       target: bolt + 1,
       damage: 1,
       tilesPerSecond: 8,
-      lastX: 4,
-      lastY: 0,
+      landX: 4,
+      landY: 0,
       launchAngle: Math.PI / 4,
       launchTick: 0,
     });
@@ -269,7 +255,7 @@ describe('EntitySync barrel and bolts', () => {
     sync.update(world, 0);
     const object = objectOf(sync, bolt);
     expect(object.position.toArray()).toEqual([0, MUZZLE_HEIGHT, 0]);
-    expect(object.rotation.y).toBeCloseTo(toSceneYaw(Math.PI / 4), 9);
+    expect(object.rotation.y).toBeCloseTo(toSceneYaw(0), 9);
     expect(object.rotation.z).toBeCloseTo(0, 9);
 
     // Later frames stay on the arc from that launch.
@@ -292,8 +278,8 @@ describe('EntitySync barrel and bolts', () => {
       target: bolt,
       damage: 1,
       tilesPerSecond: 8,
-      lastX: 4,
-      lastY: 0,
+      landX: 4,
+      landY: 0,
       launchAngle: 0,
       launchTick: 0,
     });
