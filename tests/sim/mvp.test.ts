@@ -149,7 +149,7 @@ describe('MVP loop (#12)', () => {
       killEvents += killed;
       leakEvents += leaked;
       const spawned = spawnedBy(tick);
-      if (kills + leaks > spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
+      if (!(kills + leaks <= spawned)) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
       if (kills + leaks + alive !== spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks + ${alive} alive ≠ ${spawned} spawned`);
       if (lives !== STARTING_LIVES - leaks) faults.push(`tick ${tick}: ${lives} lives after ${leaks} leaks`);
     }

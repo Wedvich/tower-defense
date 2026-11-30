@@ -54,7 +54,8 @@ describe('walking skeleton', () => {
     for (let i = 0; i < 10_000; i++) {
       step(world);
       for (const { x, y } of positions(world)) {
-        if (x < 0 || x > MAP_WIDTH || y < 0 || y > MAP_HEIGHT) outside.push(`tick ${selectHud(world).tick}: (${x}, ${y})`);
+        // Negated in-bounds check, so NaN counts as outside.
+        if (!(x >= 0 && x <= MAP_WIDTH && y >= 0 && y <= MAP_HEIGHT)) outside.push(`tick ${selectHud(world).tick}: (${x}, ${y})`);
       }
     }
     expect(outside).toEqual([]);
