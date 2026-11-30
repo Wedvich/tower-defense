@@ -1,14 +1,16 @@
 import { Position, Projectile, type ProjectileData } from '../components.ts';
 import { DT, PROJECTILE_HIT_RADIUS } from '../config.ts';
 import { defineSystem, type World } from '../ecs/world.ts';
-import { PendingHits } from '../singletons.ts';
+import { PendingHits, Time } from '../singletons.ts';
+import { emitEvent } from '../utils/events.ts';
 
 /**
  * Projectiles fly straight to their landing point at constant speed, never changing course or Facing. On arrival they
- * record a hit if their target is there, and disappear either way.
+ * record a hit if their target is there, or emit `projectileMissed` if not, and disappear either way.
  */
 export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => {
   const hits = world.singleton(PendingHits).list;
+  const { tick } = world.singleton(Time);
   for (const [entity, projectile, position] of world.query(Projectile, Position)) {
     const dx = projectile.landX - position.x;
     const dy = projectile.landY - position.y;
@@ -17,8 +19,20 @@ export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => 
     if (distance <= stepLength) {
       position.x = projectile.landX;
       position.y = projectile.landY;
-      if (targetAtLanding(world, projectile)) hits.push({ target: projectile.target, damage: projectile.damage });
       world.deferred.destroy(entity);
+      if (targetAtLanding(world, projectile)) {
+        hits.push({ target: projectile.target, damage: projectile.damage });
+        continue;
+      }
+      emitEvent(world, {
+        type: 'projectileMissed',
+        entity,
+        x: projectile.landX,
+        y: projectile.landY,
+        heading: projectile.launchAngle,
+        speed: projectile.tilesPerSecond,
+        tick,
+      });
       continue;
     }
     position.x += (dx / distance) * stepLength;
