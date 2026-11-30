@@ -35,3 +35,10 @@ export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpaw
 /** Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. */
 export type PendingHitsData = { list: { target: Entity; damage: number }[] };
 export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () => ({ list: [] }));
+
+/**
+ * The entity the player selected, or null. `select` only stores an entity with `Selectable`; readers still check it,
+ * since the entity can lose the tag or be destroyed later. Entity ids are never reused, so a stale id stays stale.
+ */
+export type SelectionData = { entity: Entity | null };
+export const Selection = defineSingleton<SelectionData>('Selection', () => ({ entity: null }));

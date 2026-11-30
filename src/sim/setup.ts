@@ -1,4 +1,4 @@
-import { Facing, Position, PreviousFacing, Renderable, Tower } from './components.ts';
+import { Facing, Position, PreviousFacing, Renderable, Selectable, Tower } from './components.ts';
 import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_POSITION, TOWER_RANGE, TOWER_TURN_RATE } from './config.ts';
 import type { World } from './ecs/world.ts';
 import { Spawner, Time } from './singletons.ts';
@@ -19,4 +19,5 @@ export function setupGame(world: World): void {
   world.add(tower, Facing, { angle: 0 });
   world.add(tower, PreviousFacing, { angle: 0 });
   world.add(tower, Renderable, { assetId: 'tower.basic' });
+  world.add(tower, Selectable, {});
 }

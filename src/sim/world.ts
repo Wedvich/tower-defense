@@ -1,5 +1,5 @@
 import { World } from './ecs/world.ts';
-import { Commands, Events, GameState, Path, PendingHits, Rng, Spawner, Time } from './singletons.ts';
+import { Commands, Events, GameState, Path, PendingHits, Rng, Selection, Spawner, Time } from './singletons.ts';
 import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from './systems/order.ts';
 import { createRngState } from './utils/random.ts';
 
@@ -19,6 +19,7 @@ export function createWorld({ seed }: CreateWorldOptions): World {
   world.singleton(Path);
   world.singleton(Spawner);
   world.singleton(PendingHits);
+  world.singleton(Selection);
   return world;
 }
 

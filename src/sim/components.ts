@@ -11,6 +11,9 @@ export const PreviousPosition = defineComponent<PositionData>('PreviousPosition'
 export type RenderableData = { assetId: string };
 export const Renderable = defineComponent<RenderableData>('Renderable');
 
+/** Tag: the player can select the entity. Towers get it; another kind becomes selectable by adding it. */
+export const Selectable = defineComponent<Record<string, never>>('Selectable');
+
 /** Tag: the entity is an enemy. */
 export const Enemy = defineComponent<Record<string, never>>('Enemy');
 
