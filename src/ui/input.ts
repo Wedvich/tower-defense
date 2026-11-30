@@ -1,4 +1,4 @@
-import type { Command, Entity, Point, WorldReader } from '../sim/index.ts';
+import { selectBuild, selectPlacement, type Command, type Entity, type Point, type WorldReader } from '../sim/index.ts';
 
 /** What is under a client-pixel position. `main.ts` passes render's `Pick`, which has this shape. */
 export interface PickResult {
@@ -21,18 +21,37 @@ export interface InputView {
 export interface InputController {
   /** Once per frame, after stepping: re-picks at the last pointer position and resets everything when `world` is a new world (restart). */
   update(world: WorldReader): InputView;
+  /** Enters placement mode: deselects, drops hover, and shows a ghost tile under the cursor until a place or a cancel. */
+  startPlacement(): void;
+  readonly placing: boolean;
   dispose(): void;
+}
+
+/** A sent `placeTower` the sim hasn't applied yet. */
+interface Placed {
+  readonly tile: Point;
+  readonly towersLeft: number;
 }
 
 const IDLE: InputView = { hovered: null, ghost: null };
 
-/** Owns the pointer on the game canvas: hover, click to select or deselect, Escape, cursor. Hover never enters the sim. */
+/**
+ * Owns the pointer on the game canvas: hover, click to select or deselect, placement mode, Escape, cursor.
+ * Hover and the ghost never enter the sim.
+ */
 export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): InputController {
   const listeners = new AbortController();
   const { signal } = listeners;
   let pointer: { readonly clientX: number; readonly clientY: number } | null = null;
   let world: WorldReader | null = null;
   let view = IDLE;
+  let placing = false;
+  let placed: Placed | null = null;
+
+  function stopPlacement(): void {
+    placing = false;
+    placed = null;
+  }
 
   canvas.addEventListener(
     'pointermove',
@@ -48,40 +67,110 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
     (event) => {
       if (event.button !== 0) return;
       // Pick at the click's own position: the last `update` may be a frame behind it.
-      send({ type: 'select', entity: pick(event.clientX, event.clientY).entity });
+      const { entity, tile } = pick(event.clientX, event.clientY);
+      if (!placing) {
+        send({ type: 'select', entity });
+        return;
+      }
+      // One tower per placement: a second click before the first applies would only be rejected by the sim.
+      if (placed !== null || tile === null || world === null) return;
+      if (!selectPlacement(world, tile).ok) return;
+      send({ type: 'placeTower', x: tile.x, y: tile.y });
+      placed = { tile, towersLeft: selectBuild(world).towersLeft };
     },
     { signal },
   );
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
+  canvas.addEventListener(
+    'contextmenu',
+    (event) => {
+      event.preventDefault();
+      stopPlacement();
+    },
+    { signal },
+  );
   window.addEventListener(
     'keydown',
     (event) => {
       if (event.key !== 'Escape') return;
-      send({ type: 'select', entity: null });
+      if (placing) {
+        stopPlacement();
+        return;
+      }
+      const pending = world === null ? null : selectBuild(world).pending;
+      send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
     },
     { signal },
   );
 
   function show(next: InputView): InputView {
-    if (next.hovered !== view.hovered) canvas.style.cursor = next.hovered === null ? '' : 'pointer';
+    const cursor = cursorFor(next);
+    if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
     view = next;
     return view;
+  }
+
+  /** Keeps the previous object when nothing changed, so an unchanged frame allocates nothing. */
+  function showGhost(ghost: InputView['ghost']): InputView {
+    const current = view.ghost;
+    const same =
+      ghost === current ||
+      (ghost !== null &&
+        current !== null &&
+        ghost.valid === current.valid &&
+        ghost.tile.x === current.tile.x &&
+        ghost.tile.y === current.tile.y);
+    return same && view.hovered === null ? view : show({ hovered: null, ghost });
+  }
+
+  function updatePlacement(current: WorldReader): InputView {
+    if (placed !== null) {
+      // Holding the ghost until the sim spends the tower avoids a blink on frames that run no step.
+      if (selectBuild(current).towersLeft < placed.towersLeft) {
+        stopPlacement();
+        return updateHover();
+      }
+      if (selectPlacement(current, placed.tile).ok) return showGhost({ tile: placed.tile, valid: true });
+      // The tile went bad before the command applied, so the sim will reject it: let the player pick again.
+      placed = null;
+    }
+    const tile = pointer === null ? null : pick(pointer.clientX, pointer.clientY).tile;
+    return showGhost(tile === null ? null : { tile, valid: selectPlacement(current, tile).ok });
+  }
+
+  function updateHover(): InputView {
+    if (pointer === null) return show(IDLE);
+    const hovered = pick(pointer.clientX, pointer.clientY).entity;
+    return hovered === view.hovered && view.ghost === null ? view : show({ hovered, ghost: null });
   }
 
   return {
     update(next) {
       if (next !== world) {
         world = next;
+        stopPlacement();
         // `pick` answers from what render drew last frame, which was the old world: its ids mean nothing here.
         return show(IDLE);
       }
-      if (pointer === null) return show(IDLE);
-      const hovered = pick(pointer.clientX, pointer.clientY).entity;
-      return hovered === view.hovered ? view : show({ hovered, ghost: null });
+      return placing ? updatePlacement(next) : updateHover();
+    },
+    startPlacement() {
+      // Deselecting first keeps the selected tower's range circle and the ghost's from showing together.
+      send({ type: 'select', entity: null });
+      placing = true;
+      placed = null;
+      show(IDLE);
+    },
+    get placing() {
+      return placing;
     },
     dispose() {
       listeners.abort();
       canvas.style.cursor = '';
     },
   };
+}
+
+function cursorFor({ hovered, ghost }: InputView): string {
+  if (ghost !== null) return ghost.valid ? 'crosshair' : 'not-allowed';
+  return hovered === null ? '' : 'pointer';
 }
