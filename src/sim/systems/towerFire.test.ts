@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Facing, Health, Position, PreviousPosition, Projectile, Renderable } from '../components.ts';
-import { PROJECTILE_SPEED } from '../config.ts';
+import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE } from '../config.ts';
+import type { Entity, World } from '../ecs/world.ts';
 import { selectClock } from '../selectors.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower, projectiles } from './testing.ts';
@@ -56,5 +57,73 @@ describe('TowerFire', () => {
       lastX: 5,
       lastY: 2.5,
     });
+  });
+});
+
+describe('TowerFire alignment', () => {
+  const DEG = Math.PI / 180;
+
+  /** Tower at (5, 2.5) facing east, turning 30° a tick, with a tough enemy due west (180°): a 6-tick turn. */
+  function misaligned(nextFireTick: number): { world: World; tower: Entity } {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, 5, 2.5, { range: 2, nextFireTick, turnRadiansPerSecond: 30 * DEG * TICK_RATE });
+    const enemy = addEnemy(world, 4, 0);
+    world.add(enemy, Health, { current: 1000, max: 1000 });
+    return { world, tower };
+  }
+
+  /** The tick of each new projectile over `ticks` steps. */
+  function fireTicks(world: World, ticks: number): number[] {
+    const seen = new Set<number>();
+    const result: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(world);
+      for (const projectile of projectiles(world)) {
+        if (seen.has(projectile)) continue;
+        seen.add(projectile);
+        result.push(selectClock(world).tick);
+      }
+    }
+    return result;
+  }
+
+  it('holds fire while turning, even with the cooldown over, and fires on the first aligned tick', () => {
+    const { world, tower } = misaligned(0);
+    expect(fireTicks(world, 5)).toEqual([]);
+    expect(Math.abs(world.get(tower, Facing)?.angle ?? 0)).toBeLessThan(180 * DEG - TOWER_AIM_TOLERANCE);
+    // Aligned on tick 6; the cooldown restarts from there.
+    expect(fireTicks(world, 40)).toEqual([6, 36]);
+  });
+
+  it('waits out the cooldown when it aligns before the cooldown is over', () => {
+    const { world } = misaligned(20);
+    expect(fireTicks(world, 30)).toEqual([20]);
+  });
+
+  it('fires within the aim tolerance, but not just outside it', () => {
+    for (const [offset, fires] of [
+      [TOWER_AIM_TOLERANCE * 0.99, true],
+      [TOWER_AIM_TOLERANCE * 1.01, false],
+    ] as const) {
+      const world = createWorld({ seed: 1 });
+      // Turning is too slow to close the gap within the one tick under test.
+      const tower = addTower(world, 5, 2.5, { range: 2, turnRadiansPerSecond: 0 });
+      addEnemy(world, 4, 0);
+      world.add(tower, Facing, { angle: Math.PI - offset });
+      step(world);
+      expect(projectiles(world).length > 0).toBe(fires);
+    }
+  });
+
+  it('launches the projectile along the tower facing', () => {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, 5, 2.5, { range: 2, turnRadiansPerSecond: 0 });
+    addEnemy(world, 4, 0);
+    const facing = Math.PI - TOWER_AIM_TOLERANCE / 2;
+    world.add(tower, Facing, { angle: facing });
+    step(world);
+    const [projectile] = projectiles(world);
+    if (projectile === undefined) throw new Error('no projectile');
+    expect(world.get(projectile, Facing)?.angle).toBe(facing);
   });
 });

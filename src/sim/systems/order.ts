@@ -11,7 +11,7 @@ import { Death } from './death.ts';
 import { Leak } from './leak.ts';
 import { PathMovement } from './pathMovement.ts';
 import { ProjectileMovement } from './projectileMovement.ts';
-import { SnapshotPositions } from './snapshotPositions.ts';
+import { SnapshotFacings, SnapshotPositions } from './snapshotPositions.ts';
 import { Spawn } from './spawn.ts';
 import { Targeting } from './targeting.ts';
 import { TowerFire } from './towerFire.ts';
@@ -26,6 +26,7 @@ export const ALWAYS_SYSTEMS: readonly SystemDef[] = [
 export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   AdvanceTime, // first gameplay system: everything after sees this tick's number
   SnapshotPositions, // before anything moves, so PreviousPosition is last tick's Position
+  SnapshotFacings, // before Targeting turns towers, so PreviousFacing is last tick's Facing
   Spawn, // new enemies appear (end of tick) at the path start; they start moving next tick
   PathMovement, // movement after the snapshot, so render interpolates this tick's step
   Targeting, // after movement, so towers aim at where enemies are this tick
