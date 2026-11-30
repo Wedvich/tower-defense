@@ -21,12 +21,12 @@ function meshes(object: Object3D): Mesh[] {
 }
 
 describe('createEffects', () => {
-  it('plays a hit and a death and removes both from the scene within a second', () => {
+  it('plays a hit, its damage number and a death and removes them from the scene within a second', () => {
     const scene = sceneWithContent();
     const effects = createEffects(scene);
 
     effects.handle([hit(1), killed(1)]);
-    expect(scene.children).toHaveLength(4);
+    expect(scene.children.map((child) => child.name)).toEqual(['', '', 'effect.hit', 'effect.damageText', 'effect.death']);
     effects.update(1);
 
     expect(scene.children).toHaveLength(2);
@@ -37,7 +37,8 @@ describe('createEffects', () => {
     const effects = createEffects(scene);
 
     effects.handle([hit(1, 4, 7), killed(2, 5, 1)]);
-    const [hitEffect, deathEffect] = scene.children;
+    const hitEffect = scene.getObjectByName('effect.hit');
+    const deathEffect = scene.getObjectByName('effect.death');
     if (hitEffect === undefined || deathEffect === undefined) throw new Error('expected two effects');
 
     expect(hitEffect.position.x).toBe(4);
