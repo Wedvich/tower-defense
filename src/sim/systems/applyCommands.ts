@@ -3,6 +3,7 @@ import { defineSystem } from '../ecs/world.ts';
 import { Selectable } from '../components.ts';
 import { Commands, Selection, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
+import { placeTower } from '../utils/placement.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
   return GAME_SPEEDS.some((allowed) => allowed === speed);
@@ -27,6 +28,9 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
       case 'select':
         if (command.entity !== null && !world.has(command.entity, Selectable)) break;
         world.singleton(Selection).entity = command.entity;
+        break;
+      case 'placeTower':
+        placeTower(world, { x: command.x, y: command.y });
         break;
     }
   }

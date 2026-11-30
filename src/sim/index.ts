@@ -14,13 +14,17 @@ export { lerpAngle } from './utils/angle.ts';
 export { enqueueCommand, type Command } from './commands.ts';
 export type { GameEvent } from './events.ts';
 export {
+  selectBuild,
   selectClock,
   selectEvents,
   selectHud,
   selectPath,
+  selectPlacement,
   selectSelection,
+  type BuildView,
   type Clock,
   type Hud,
   type PathView,
   type SelectionView,
 } from './selectors.ts';
+export type { PlacementCheck } from './utils/placement.ts';
