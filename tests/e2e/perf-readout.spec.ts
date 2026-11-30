@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 
-// FPS/UPS readout and round time (#66). CI renders WebGL in software, often well under 60 FPS, so every
+// FPS/UPS readout (#66) and game time (#78). CI renders WebGL in software, often well under 60 FPS, so every
 // rate check allows for that, and each check reads its values in one page round trip.
 
 /** Ticks the driver runs at most per frame (src/driver.ts), which caps UPS on a slow frame rate. */
@@ -51,14 +51,45 @@ const shownSeconds = (text: string | null): number => {
   return Number(match[1]) * 60 + Number(match[2]);
 };
 
-/** Waits `ms` in the page and returns how far `hud-time` moved, in shown seconds. */
-const timeAdvance = (page: Page, ms: number): Promise<{ before: string | null; after: string | null }> =>
+interface TimeWindow {
+  readonly before: string | null;
+  readonly after: string | null;
+  /** Sim tick when `after` was read. */
+  readonly tick: number;
+  readonly realSeconds: number;
+  readonly fps: number;
+}
+
+/** Waits `ms` in the page; reads `hud-time` before and after, plus the tick and FPS at the end, in one round trip. */
+const timeWindow = (page: Page, ms: number): Promise<TimeWindow> =>
   page.evaluate(async (windowMs) => {
-    const read = (): string | null => document.querySelector('[data-testid="hud-time"]')?.textContent ?? null;
-    const before = read();
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    const read = (id: string): string | null => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+    const before = read('hud-time');
+    const start = performance.now();
     await new Promise((resolve) => setTimeout(resolve, windowMs));
-    return { before, after: read() };
+    // HUD updates in the same frame as the steps, so between frames its text matches the tick.
+    return {
+      before,
+      after: read('hud-time'),
+      tick: game.hud().tick,
+      realSeconds: (performance.now() - start) / 1000,
+      fps: Number(read('perf-fps')),
+    };
   }, ms);
+
+/** Restarts and pauses in one task, so no frame runs on the new game before the HUD shows it; returns the tick. */
+const restartPaused = (page: Page, via: 'button' | 'hook'): Promise<number> =>
+  page.evaluate((how) => {
+    const game = window.__game;
+    const button = document.querySelector('[data-testid="hud-restart"]');
+    if (game === undefined || !(button instanceof HTMLButtonElement)) throw new Error('no __game or Restart button');
+    if (how === 'button') button.click();
+    else game.restart();
+    game.pause();
+    return game.hud().tick;
+  }, via);
 
 test('UPS reads about 60 at ×1 and 240 at ×4, drops to 0 on pause, and FPS is above 0', async ({ page }) => {
   const errors = collectErrors(page);
@@ -89,33 +120,42 @@ test('UPS reads about 60 at ×1 and 240 at ×4, drops to 0 on pause, and FPS is 
   expect(errors).toEqual([]);
 });
 
-test('Time counts real seconds at ×4 and while paused, and resets on Restart from the button and the debug hook', async ({
+test('Time is game time: about 4 s per real second at ×4, still while paused, 00:00 after Restart from the button and the debug hook', async ({
   page,
 }) => {
   const errors = collectErrors(page);
   await openGame(page);
   const time = page.getByTestId('hud-time');
-  await expect(time).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(page.getByTestId('perf-fps')).toHaveText(/^\d+$/);
 
   await page.evaluate(() => window.__game?.setSpeed(4));
-  const fast = await timeAdvance(page, 3_000);
-  // 3 s of wall clock: 2–4 shown seconds by rounding and frame timing; ×4 game time would show about 12.
-  expect(shownSeconds(fast.after) - shownSeconds(fast.before), `at ×4: ${fast.before} → ${fast.after}`).toBeGreaterThanOrEqual(2);
-  expect(shownSeconds(fast.after) - shownSeconds(fast.before), `at ×4: ${fast.before} → ${fast.after}`).toBeLessThanOrEqual(4);
+  // Let the meter's ~1 s window fill at ×4 before reading FPS.
+  await timeWindow(page, 1_000);
+  const fast = await timeWindow(page, 3_000);
+  const advance = shownSeconds(fast.after) - shownSeconds(fast.before);
+  const label = `at ×4: ${fast.before} → ${fast.after} in ${fast.realSeconds.toFixed(2)} s at ${fast.fps} FPS, tick ${fast.tick}`;
+  expect(shownSeconds(fast.after), label).toBe(Math.floor(fast.tick / TICK_RATE));
+  // 4 game seconds per real second unless slow frames cap the steps (#78 notes); ±1 for whole-second rounding.
+  const gameSecondsPerSecond = Math.min(TICK_RATE * 4, MAX_STEPS_PER_FRAME * fast.fps) / TICK_RATE;
+  expect(advance, label).toBeGreaterThanOrEqual(Math.floor(gameSecondsPerSecond * fast.realSeconds * 0.75) - 1);
+  expect(advance, label).toBeLessThanOrEqual(Math.ceil(4 * fast.realSeconds) + 1);
 
   await page.getByTestId('hud-pause').click();
   await expect(page.getByTestId('hud-pause')).toHaveText('Resume');
-  const paused = await timeAdvance(page, 2_000);
-  expect(shownSeconds(paused.after) - shownSeconds(paused.before), `paused: ${paused.before} → ${paused.after}`).toBeGreaterThanOrEqual(1);
-  expect(shownSeconds(paused.after)).toBeGreaterThanOrEqual(3);
+  const paused = await timeWindow(page, 2_000);
+  expect(paused.after, `paused: ${paused.before} → ${paused.after}`).toBe(paused.before);
+  expect(shownSeconds(paused.after), `paused at tick ${paused.tick}`).toBe(Math.floor(paused.tick / TICK_RATE));
+  expect(shownSeconds(paused.after), 'a reset must be visible').toBeGreaterThan(0);
 
-  await page.getByTestId('hud-restart').click();
-  await expect(time).toHaveText(/^00:0[01]$/);
+  // Step applying Pause still runs its tick (#53).
+  expect(await restartPaused(page, 'button')).toBe(1);
+  await expect(time).toHaveText('00:00');
 
-  // Let the new round run past 00:01, so a reset is visible.
-  await expect(time).toHaveText(/^00:0[2-9]$/, { timeout: 10_000 });
-  await page.evaluate(() => window.__game?.restart());
-  await expect(time).toHaveText(/^00:0[01]$/);
+  // 600 ticks plus the pausing one: tick 602.
+  await page.evaluate(() => window.__game?.step(600));
+  await expect(time).toHaveText('00:10');
+  expect(await restartPaused(page, 'hook')).toBe(1);
+  await expect(time).toHaveText('00:00');
   expect(errors).toEqual([]);
 });
 
