@@ -6,3 +6,4 @@
  * events and selectors".
  */
 export { createHud, type HudOptions, type HudView } from './hud.ts';
+export { createInput, type InputController, type InputOptions, type InputView, type PickResult } from './input.ts';
