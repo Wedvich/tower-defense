@@ -1,4 +1,4 @@
-import { MathUtils, OrthographicCamera, Vector3 } from 'three';
+import { Euler, MathUtils, OrthographicCamera, Vector3 } from 'three';
 import { toScene } from './coords.ts';
 
 /** Rotation around the vertical axis: looking along the map diagonal. */
@@ -9,6 +9,11 @@ export const CAMERA_PITCH = MathUtils.degToRad(35.264);
 const CAMERA_DISTANCE = 50;
 /** Empty space around the map, as a fraction of its on-screen size. */
 export const CAMERA_MARGIN = 0.08;
+/**
+ * The camera's fixed orientation: yaw, then tilt down, no roll. Billboards (health bars) copy it so they face the
+ * camera without reading it each frame. Never mutate it.
+ */
+export const CAMERA_ROTATION = new Euler(-CAMERA_PITCH, CAMERA_YAW, 0, 'YXZ');
 
 export interface IsoCamera {
   readonly camera: OrthographicCamera;
@@ -26,7 +31,7 @@ export function createIsoCamera(mapWidth: number, mapHeight: number): IsoCamera 
     Math.cos(CAMERA_PITCH) * Math.cos(CAMERA_YAW),
   ).multiplyScalar(CAMERA_DISTANCE);
   camera.position.copy(target).add(offset);
-  camera.lookAt(target);
+  camera.rotation.copy(CAMERA_ROTATION);
   camera.updateMatrixWorld();
 
   // Half extents of the map in view space, independent of the viewport.

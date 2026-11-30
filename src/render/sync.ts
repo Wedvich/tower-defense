@@ -2,6 +2,7 @@ import { Group, type Object3D, Vector3 } from 'three';
 import {
   DT,
   Facing,
+  Health,
   Position,
   PreviousFacing,
   PreviousPosition,
@@ -14,8 +15,10 @@ import {
   type Point,
   type WorldReader,
 } from '../sim/index.ts';
+import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, easePitch, launchPitch, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
+import { setHealthBarFraction } from './models/healthbar.ts';
 import { createModel } from './models/index.ts';
 import { MUZZLE_HEIGHT } from './models/tower.ts';
 
@@ -29,6 +32,16 @@ interface Barrel {
   readonly node: Object3D | undefined;
   pitch: number;
   time: number;
+}
+
+/** An enemy's health bar: a sibling of its model, so it never turns with the model's yaw. */
+interface HealthBar {
+  readonly bar: Object3D;
+  /** The model the bar was built for; a replaced model gets a new bar. */
+  readonly model: Object3D;
+  /** `healthBarAnchor.position.y`, read once when the bar is built. */
+  readonly height: number;
+  fraction: number;
 }
 
 /** Where a bolt was first seen in the sim, and the muzzle pose it was drawn leaving from. */
@@ -48,6 +61,9 @@ export class EntitySync {
   private readonly barrels = new Map<Entity, Barrel>();
   /** Each tower's muzzle as drawn this frame, for bolts it fired to leave from. */
   private readonly muzzles = new Map<Entity, Pose>();
+  private readonly bars = new Map<Entity, HealthBar>();
+  /** Models with no `healthBarAnchor`, so the search for one runs once per model, not every frame. */
+  private readonly unanchored = new WeakSet<Object3D>();
   private readonly seen = new Set<Entity>();
   private readonly target = new Vector3();
   private readonly parent: Object3D;
@@ -103,6 +119,7 @@ export class EntitySync {
       object.position.copy(toScene(drawn.x, drawn.y, 0, this.target));
       const yaw = drawnYaw(world, entity, alpha);
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
+      this.syncHealthBar(world, entity, object, drawn);
     }
     for (const [entity, { object }] of this.objects) {
       if (this.seen.has(entity)) continue;
@@ -110,6 +127,7 @@ export class EntitySync {
       this.objects.delete(entity);
       this.launches.delete(entity);
       this.barrels.delete(entity);
+      this.removeBar(entity);
     }
   }
 
@@ -119,6 +137,58 @@ export class EntitySync {
     this.objects.clear();
     this.launches.clear();
     this.barrels.clear();
+    for (const { bar } of this.bars.values()) this.parent.remove(bar);
+    this.bars.clear();
+  }
+
+  /** The entity's health bar, if it has one. */
+  healthBarFor(entity: Entity): Object3D | undefined {
+    return this.bars.get(entity)?.bar;
+  }
+
+  /** Puts the entity's bar at its anchor height over `drawn`, facing the camera, and refills it when health changed. */
+  private syncHealthBar(world: WorldReader, entity: Entity, model: Object3D, drawn: Point): void {
+    const health = world.get(entity, Health);
+    if (health === undefined) {
+      this.removeBar(entity);
+      return;
+    }
+    const entry = this.barOf(entity, model);
+    if (entry === undefined) return;
+    entry.bar.position.copy(toScene(drawn.x, drawn.y, entry.height, this.target));
+    const fraction = health.current / health.max;
+    // Recolouring writes the fill's material; skip it on the many frames health hasn't moved.
+    if (fraction === entry.fraction) return;
+    setHealthBarFraction(entry.bar, fraction);
+    entry.fraction = fraction;
+  }
+
+  private barOf(entity: Entity, model: Object3D): HealthBar | undefined {
+    const existing = this.bars.get(entity);
+    if (existing !== undefined && existing.model === model) return existing;
+    this.removeBar(entity);
+    if (this.unanchored.has(model)) return undefined;
+    const anchor = model.getObjectByName('healthBarAnchor');
+    if (anchor === undefined) {
+      this.unanchored.add(model);
+      return undefined;
+    }
+    const bar = createModel('indicator.healthbar');
+    // The iso camera never turns, so facing it is a fixed rotation, set once.
+    bar.rotation.copy(CAMERA_ROTATION);
+    this.parent.add(bar);
+    // NaN never equals itself, so the first sync always sets the fill.
+    const entry: HealthBar = { bar, model, height: anchor.position.y, fraction: Number.NaN };
+    this.bars.set(entity, entry);
+    return entry;
+  }
+
+  /** Drops the entity's bar. Its fill material is left to GC: disposing it would recompile the shared shader. */
+  private removeBar(entity: Entity): void {
+    const entry = this.bars.get(entity);
+    if (entry === undefined) return;
+    this.parent.remove(entry.bar);
+    this.bars.delete(entity);
   }
 
   /** Eases the tower's barrel towards `desired` by game time since last frame, so it never jumps and holds while paused. */
