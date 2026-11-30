@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Facing, Health, PathProgress, Tower } from '../components.ts';
+import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower } from './testing.ts';
@@ -87,5 +88,56 @@ describe('Targeting', () => {
     addEnemy(world, 4, 0);
     step(world);
     expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.PI, 12);
+  });
+});
+
+describe('Targeting turn rate', () => {
+  const DEG = Math.PI / 180;
+  const STEP = 30 * DEG;
+
+  /** A tower at (x, y) turning STEP per tick, starting at `startAngle`. */
+  function turning(x: number, y: number, startAngle: number): { world: World; tower: Entity } {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, x, y, {
+      range: 2,
+      nextFireTick: Number.MAX_SAFE_INTEGER,
+      turnRadiansPerSecond: STEP * TICK_RATE,
+    });
+    const facing = world.get(tower, Facing);
+    if (facing === undefined) throw new Error('no facing');
+    facing.angle = startAngle;
+    return { world, tower };
+  }
+
+  function anglesOver(world: World, tower: Entity, ticks: number): number[] {
+    const angles: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(world);
+      const angle = world.get(tower, Facing)?.angle;
+      if (angle === undefined) throw new Error('no facing');
+      angles.push(angle / DEG);
+    }
+    return angles;
+  }
+
+  it('turns by at most its rate per tick, then lands on and holds the target heading', () => {
+    const { world, tower } = turning(TOWER_X, TOWER_Y, 0);
+    addEnemy(world, 4, 0); // due west: 180°
+    const angles = anglesOver(world, tower, 7).map((a) => Math.abs(a));
+    expect(angles).toEqual([30, 60, 90, 120, 150, 180, 180].map((a) => expect.closeTo(a, 9)));
+  });
+
+  it('takes the short way round across ±180°', () => {
+    // Tower two tiles south of an enemy on the top leg: the target is due north, -90°. From 150° the
+    // short way is +120° through 180°, not -240° through 0°.
+    const { world, tower } = turning(5, 4.5, 150 * DEG);
+    addEnemy(world, 5, 0);
+    const angles = anglesOver(world, tower, 5).map((a) => ((a % 360) + 360) % 360);
+    expect(angles).toEqual([180, 210, 240, 270, 270].map((a) => expect.closeTo(a, 9)));
+  });
+
+  it('holds its heading without a target', () => {
+    const { world, tower } = turning(TOWER_X, TOWER_Y, 42 * DEG);
+    expect(anglesOver(world, tower, 3)).toEqual([42, 42, 42].map((a) => expect.closeTo(a, 9)));
   });
 });

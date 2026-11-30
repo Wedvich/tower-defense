@@ -21,6 +21,9 @@ export const Health = defineComponent<HealthData>('Health');
 export type FacingData = { angle: number };
 export const Facing = defineComponent<FacingData>('Facing');
 
+/** Facing at the end of the previous tick; render interpolates from here to Facing, the short way round. */
+export const PreviousFacing = defineComponent<FacingData>('PreviousFacing');
+
 /** Tiles travelled along the Path from its first waypoint. */
 export type PathProgressData = { distance: number };
 export const PathProgress = defineComponent<PathProgressData>('PathProgress');
@@ -29,11 +32,15 @@ export const PathProgress = defineComponent<PathProgressData>('PathProgress');
 export type SpeedData = { tilesPerSecond: number };
 export const Speed = defineComponent<SpeedData>('Speed');
 
-/** A tower's stats and firing state. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again. */
+/**
+ * A tower's stats and firing state. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again.
+ * `turnRadiansPerSecond` caps how fast its Facing turns towards the target.
+ */
 export type TowerData = {
   range: number;
   damage: number;
   fireIntervalTicks: number;
+  turnRadiansPerSecond: number;
   nextFireTick: number;
   target: Entity | null;
 };
