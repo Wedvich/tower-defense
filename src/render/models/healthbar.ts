@@ -6,7 +6,7 @@ export const HEALTH_BAR_WIDTH = 0.56;
 /** Height of the fill, in tiles. */
 export const HEALTH_BAR_HEIGHT = 0.1;
 /** Dark frame around the track, in tiles; thick enough to outline the bar against grass and path. */
-const FRAME = 0.03;
+export const HEALTH_BAR_FRAME = 0.03;
 /** Track and fill sit this far in front of the frame (+z) so the layers never z-fight. */
 const LAYER_GAP = 0.002;
 
@@ -19,7 +19,7 @@ const mid = new Color(PALETTE.healthMid);
 const low = new Color(PALETTE.healthLow);
 
 // Built once; every bar shares these. The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
-const frameGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * FRAME, HEALTH_BAR_HEIGHT + 2 * FRAME);
+const frameGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * HEALTH_BAR_FRAME, HEALTH_BAR_HEIGHT + 2 * HEALTH_BAR_FRAME);
 const trackGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
 
