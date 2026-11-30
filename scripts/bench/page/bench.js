@@ -139,8 +139,9 @@ window.__bench = {
   },
 
   /**
-   * Like `sim`, but times each system on its own (the same work `step` does, split up). Timer overhead makes the total
-   * a little higher than `sim`; use it for shares, not for the headline number.
+   * Like `sim`, but times each system on its own (the same work `step` does, split up). Mirrors `step` in
+   * `src/sim/world.ts` minus its `paused` check (the stress world never pauses): change both together. Timer overhead
+   * makes the total a little higher than `sim`; use it for shares, not for the headline number.
    */
   simBreakdown({ ticks }) {
     const world = take();

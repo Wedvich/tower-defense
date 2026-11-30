@@ -41,3 +41,13 @@ and metric, `change = after / before − 1`, and the threshold is the larger of 
 - **Regression:** worse by more than the threshold in any engine. A fix may not regress any engine.
 - **Neutral:** within the threshold.
 - **Win:** better by more than the threshold. A big win in one engine is worth taking when the others are neutral.
+- **Noisy: rerun:** a file's own run-to-run noise for that metric is above 5%. Rerun on a quieter machine. WebKit
+  frame times are the noisiest metric, so expect to rerun there now and then; it isn't a failure of the fix.
+
+Only sim and frame p50 have run-to-run noise. Frame p95/p99 are pooled over all runs and alloc comes from one profiled
+run, so those are judged by the floor alone and never read "noisy" (a +14% p99 under a 15% floor is neutral).
+
+`compare.mjs` exits 1 on any regression or noisy metric, since both need action before the table goes in a PR. It
+warns when the two files used different `runs`, `warmup`, `ticks` or `frames`, or when "before" had uncommitted
+changes in `src/`. Metrics missing from either file are skipped, so a `--sim-only` run compares against a full one on
+the sim rows alone.
