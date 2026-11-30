@@ -174,12 +174,16 @@ const outlineMaterial = new ShaderMaterial({
     width: { value: OUTLINE_WIDTH },
     viewport: { value: new Vector2(1, 1) },
   },
+  // Morph chunks: the hull follows a model's morph targets (a grunt's feet). No-ops on meshes without them.
   vertexShader: /* glsl */ `
     attribute vec3 smoothNormal;
     uniform float width;
     uniform vec2 viewport;
+    #include <morphtarget_pars_vertex>
     void main() {
-      vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec3 transformed = vec3(position);
+      #include <morphtarget_vertex>
+      vec4 clip = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
       vec2 pixels = (projectionMatrix * vec4(normalMatrix * smoothNormal, 0.0)).xy * viewport;
       float len = length(pixels);
       if (len > 1e-6) clip.xy += pixels / len * width * 2.0 / viewport * clip.w;
@@ -203,6 +207,8 @@ function hullFor(mesh: Mesh): Mesh {
   if (cached !== undefined) return cached;
   const hull = new Mesh(hullGeometryOf(mesh.geometry), outlineMaterial);
   hull.name = 'look.outline';
+  // The same array, not a copy: the hull poses with the mesh with no per-frame sync.
+  if (mesh.morphTargetInfluences !== undefined) hull.morphTargetInfluences = mesh.morphTargetInfluences;
   hull.castShadow = false;
   hull.receiveShadow = false;
   // Picking must see the model, not its outline.
@@ -219,13 +225,17 @@ function hullFor(mesh: Mesh): Mesh {
   return hull;
 }
 
-/** Shares the source's position and index buffers and adds `smoothNormal`; built once per geometry. */
+/** Shares the source's position, index and morph buffers and adds `smoothNormal`; built once per geometry. */
 function hullGeometryOf(source: BufferGeometry): BufferGeometry {
   const cached = hullGeometries.get(source);
   if (cached !== undefined) return cached;
   const hull = new BufferGeometry();
   hull.setIndex(source.index);
   hull.setAttribute('position', source.getAttribute('position'));
+  hull.morphAttributes = source.morphAttributes;
+  hull.morphTargetsRelative = source.morphTargetsRelative;
+  hull.boundingBox = source.boundingBox;
+  hull.boundingSphere = source.boundingSphere;
   hull.setAttribute('smoothNormal', new Float32BufferAttribute(smoothNormals(source), 3));
   hullGeometries.set(source, hull);
   return hull;
