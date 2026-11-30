@@ -13,6 +13,10 @@
   --ui-fg-muted: rgb(242 239 232 / 0.65);
   --ui-danger: #ff6b5e;
   --ui-label-size: 0.75em;
+  /* HUD spacing, tight enough that the row with Build fits at the supported 768px (#133). */
+  --hud-font-size: 15px;
+  --hud-gap: 8px;
+  --hud-button-padding-x: 6px;
 }
 
 *,
@@ -61,10 +65,11 @@ body {
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--hud-gap);
+  padding: 8px 10px;
   border-radius: var(--ui-radius);
   background: var(--ui-bg);
+  font-size: var(--hud-font-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -76,7 +81,7 @@ body {
 .hud-stat {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
 }
 
 .hud-stat-label {
@@ -107,7 +112,7 @@ body {
   background: transparent;
   border: 1px solid rgb(242 239 232 / 0.3);
   border-radius: calc(var(--ui-radius) / 2);
-  padding: 4px 10px;
+  padding: 4px var(--hud-button-padding-x);
   cursor: pointer;
 }
 
@@ -175,8 +180,8 @@ body {
 }
 
 /*
- * HUD row ends near 721px, so below this width the corner has no room beside it: drop the readout under the
- * HUD row instead. Offset is the HUD's bottom (12px top, 16px panel padding, 10px button padding and border,
+ * HUD row with Build ends near 698px locally and about 735px with CI's wider fonts, so below this width the
+ * corner has no room beside it: drop the readout under the HUD row instead. Offset is the HUD's bottom (12px top, 16px panel padding, 10px button padding and border,
  * one line of text at up to 1.25em) plus an 8px gap.
  */
 @media (width < 1024px) {
