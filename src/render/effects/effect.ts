@@ -22,8 +22,12 @@ export function sequence(seed: number): () => number {
   };
 }
 
-/** 0 → 1 → 0 pop: rises over the first `peak` of `t`, falls over the rest. */
-export function pop(t: number, peak: number): number {
-  if (t <= 0 || t >= 1) return 0;
-  return t < peak ? t / peak : 1 - (t - peak) / (1 - peak);
+/**
+ * `start` → 1 → 0 pop: rises over the first `peak` of `t`, falls over the rest. A non-zero `start`
+ * makes the first frame already a burst: an effect that replaces a vanished object (a bolt that
+ * hit) must not draw at scale 0 for a frame, or the impact point blinks empty.
+ */
+export function pop(t: number, peak: number, start = 0): number {
+  if (t < 0 || t >= 1) return 0;
+  return t < peak ? start + ((1 - start) * t) / peak : 1 - (t - peak) / (1 - peak);
 }
