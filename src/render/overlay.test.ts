@@ -9,16 +9,19 @@ import {
   Tower,
   createWorld,
   enqueueCommand,
+  selectBuild,
+  selectPlacement,
   setupGame,
   step,
   type Entity,
+  type Point,
   type World,
 } from '../sim/index.ts';
 import { createModel } from './models/index.ts';
 import { OverlayView, type Overlay } from './overlay.ts';
 
 /** The look `setLook` left on `object`, read back from what it changes: outline hulls and variant materials. */
-function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'other' {
+function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'ghost' | 'blocked' | 'other' {
   const meshes: Mesh[] = [];
   object.traverse((child) => {
     if (child instanceof Mesh) meshes.push(child);
@@ -26,7 +29,10 @@ function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'other' {
   if (meshes.some((mesh) => mesh.name === 'look.outline')) return 'selected';
   const names = meshes.flatMap((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.name));
   if (names.every((name) => !name.includes('#'))) return 'none';
-  return names.every((name) => name.endsWith('#hover')) ? 'hover' : 'other';
+  for (const look of ['hover', 'ghost', 'blocked'] as const) {
+    if (names.every((name) => name.endsWith(`#${look}`))) return look;
+  }
+  return 'other';
 }
 
 interface Fixture {
@@ -165,5 +171,95 @@ describe('OverlayView', () => {
 
     expect(towers.map((tower) => lookOf(objectOf(tower)))).toEqual(['none', 'none']);
     expect(rangeCircles(scene)).toHaveLength(0);
+  });
+});
+
+/** Off the path and clear of both fixture towers. */
+const FREE_TILE: Point = { x: 5, y: 3 };
+/** On the path's top leg. */
+const PATH_TILE: Point = { x: 5, y: 2 };
+
+/** Scene children drawn for a tower-to-be: the ghost model and its tile outline and range circle. */
+function ghostParts(scene: Scene): { tower: Object3D[]; tile: Object3D[]; range: Object3D[] } {
+  const tower = scene.children.filter((child) => !child.name.startsWith('indicator.'));
+  return { tower, tile: scene.children.filter((child) => child.name === 'indicator.tile'), range: rangeCircles(scene) };
+}
+
+function groundOf(object: Object3D): [number, number] {
+  return [object.position.x, object.position.z];
+}
+
+describe('OverlayView placement', () => {
+  it('draws the ghost tower, tile outline and range circle at the tile centre, ghost on a valid tile, blocked on an invalid one', () => {
+    const { world, scene, draw } = fixture();
+    expect(selectPlacement(world, FREE_TILE).ok).toBe(true);
+    expect(selectPlacement(world, PATH_TILE).ok).toBe(false);
+    const { range } = selectBuild(world);
+
+    for (const [tile, valid, look] of [
+      [FREE_TILE, true, 'ghost'],
+      [PATH_TILE, false, 'blocked'],
+    ] as const) {
+      draw({ ghost: { tile, valid } });
+      const parts = ghostParts(scene);
+      const all = [...parts.tower, ...parts.tile, ...parts.range];
+      expect(all).toHaveLength(3);
+      expect(all.map(lookOf)).toEqual([look, look, look]);
+      expect(all.map(groundOf)).toEqual(Array(3).fill([tile.x + 0.5, tile.y + 0.5]));
+      expect(parts.range[0]?.scale.toArray()).toEqual([range, 1, range]);
+    }
+  });
+
+  it('draws nothing for a ghost off the map, and removes the ghost once placing ends', () => {
+    const { scene, draw } = fixture();
+    draw();
+    expect(scene.children).toHaveLength(0);
+
+    draw({ ghost: { tile: FREE_TILE, valid: true } });
+    expect(scene.children).toHaveLength(3);
+    draw({ ghost: null });
+    expect(scene.children).toHaveLength(0);
+  });
+
+  it('shows no hover or selection look and no selection circle while placing', () => {
+    const { scene, towers, objectOf, draw, select } = fixture();
+    select(towers[0]);
+
+    draw({ hovered: towers[1], ghost: { tile: FREE_TILE, valid: true } });
+
+    expect(towers.map((tower) => lookOf(objectOf(tower)))).toEqual(['none', 'none']);
+    expect(rangeCircles(scene)).toHaveLength(1);
+    expect(groundOf(rangeCircles(scene)[0] ?? scene)).toEqual([FREE_TILE.x + 0.5, FREE_TILE.y + 0.5]);
+  });
+
+  it("gives a pending tower the ghost look and footprint, and drops them once its landing starts", () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
+    step(world);
+    const pending = selectBuild(world).pending;
+    if (pending === null) throw new Error('no pending tower');
+
+    const scene = new Scene();
+    const view = new OverlayView(scene);
+    const model = createModel('tower.basic');
+    const draw = (): void => view.update(world, { hovered: null, ghost: null }, (e) => (e === pending.entity ? model : undefined));
+
+    draw();
+    expect(lookOf(model)).toBe('ghost');
+    const parts = ghostParts(scene);
+    expect([...parts.tile, ...parts.range].map(lookOf)).toEqual(['ghost', 'ghost']);
+    expect([...parts.tile, ...parts.range].map(groundOf)).toEqual(Array(2).fill([FREE_TILE.x + 0.5, FREE_TILE.y + 0.5]));
+    expect(parts.range[0]?.scale.toArray()).toEqual([selectBuild(world).range, 1, selectBuild(world).range]);
+
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    step(world);
+    expect(selectBuild(world).pending).toBeNull();
+    draw();
+    expect(lookOf(model)).toBe('none');
+    expect(scene.children).toHaveLength(0);
   });
 });

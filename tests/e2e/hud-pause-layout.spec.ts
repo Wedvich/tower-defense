@@ -25,6 +25,7 @@ function hudButtons(page: Page): ReadonlyMap<string, Locator> {
     ['×1', page.getByRole('button', { name: 'Speed 1', exact: true })],
     ['×2', page.getByRole('button', { name: 'Speed 2', exact: true })],
     ['×4', page.getByRole('button', { name: 'Speed 4', exact: true })],
+    ['Build', page.getByTestId('hud-build')],
     ['Restart', page.getByTestId('hud-restart')],
   ]);
 }

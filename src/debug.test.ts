@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installDebugApi } from './debug.ts';
 import { createGameSession } from './session.ts';
-import { Selectable, enqueueCommand, selectClock } from './sim/index.ts';
+import { Selectable, enqueueCommand, selectClock, step } from './sim/index.ts';
 
 const options = { project: (x: number, y: number) => ({ clientX: x * 10, clientY: y * 100 }) };
 
@@ -57,5 +57,19 @@ describe('installDebugApi', () => {
 
     api.restart();
     expect(api.selection()).toBeNull();
+  });
+
+  it('reads the build state, pending tower included, of the current world', () => {
+    vi.stubGlobal('window', {});
+    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }), options);
+    expect(api.build()).toMatchObject({ towersLeft: 1, assetId: 'tower.basic', pending: null });
+
+    api.pause();
+    enqueueCommand(api.world, { type: 'placeTower', x: 5, y: 3 });
+    step(api.world);
+    expect(api.build()).toMatchObject({ towersLeft: 0, pending: { tile: { x: 5, y: 3 } } });
+
+    api.restart();
+    expect(api.build()).toMatchObject({ towersLeft: 1, pending: null });
   });
 });

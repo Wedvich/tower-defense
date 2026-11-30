@@ -3,6 +3,7 @@ import {
   DT,
   Facing,
   Health,
+  Landing,
   Position,
   PreviousFacing,
   PreviousPosition,
@@ -12,6 +13,7 @@ import {
   lerpAngle,
   selectClock,
   type Entity,
+  type LandingData,
   type Point,
   type ProjectileData,
   type WorldReader,
@@ -22,6 +24,22 @@ import { toScene, toSceneYaw } from './coords.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
 import { createModel } from './models/index.ts';
 import { MUZZLE_HEIGHT } from './models/tower.ts';
+
+/** Height in tiles a placed tower drops from. A look, so it lives in render, not sim config. */
+export const LANDING_DROP_HEIGHT = 1.5;
+
+/**
+ * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
+ * `Landing` system removes the component one tick after this reaches 1, so the drop ends on a tick boundary.
+ */
+export function landingProgress({ elapsedTicks, durationTicks }: LandingData, alpha: number): number {
+  return Math.min(1, Math.max(0, (elapsedTicks - 1 + alpha) / durationTicks));
+}
+
+/** Height above the ground at drop `progress`: ease-in, so it falls faster and faster until it touches down. */
+export function dropHeight(progress: number): number {
+  return LANDING_DROP_HEIGHT * (1 - progress * progress);
+}
 
 interface Synced {
   readonly object: Object3D;
@@ -123,7 +141,9 @@ export class EntitySync {
         continue;
       }
 
-      object.position.copy(toScene(drawn.x, drawn.y, 0, this.target));
+      const landing = world.get(entity, Landing);
+      const height = landing === undefined ? 0 : dropHeight(landingProgress(landing, alpha));
+      object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
       const yaw = drawnYaw(world, entity, alpha);
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
       this.syncHealthBar(world, entity, object, drawn);

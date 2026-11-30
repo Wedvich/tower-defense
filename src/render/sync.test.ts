@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   Facing,
   Health,
+  Landing,
   Position,
   PreviousFacing,
   PreviousPosition,
@@ -13,6 +14,7 @@ import {
   TOWER_TURN_RATE,
   Tower,
   createWorld,
+  enqueueCommand,
   selectEvents,
   setupGame,
   step,
@@ -26,7 +28,7 @@ import { toSceneYaw } from './coords.ts';
 import { HIT_HEIGHT } from './effects/hit.ts';
 import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
 import { BARREL_LENGTH, MUZZLE_HEIGHT } from './models/tower.ts';
-import { EntitySync } from './sync.ts';
+import { EntitySync, LANDING_DROP_HEIGHT, dropHeight, landingProgress } from './sync.ts';
 
 function objectOf(sync: EntitySync, entity: Entity): Object3D {
   const object = sync.objectFor(entity);
@@ -540,5 +542,77 @@ describe('EntitySync health bars', () => {
     expect(scene.children).toHaveLength(0);
     for (const enemy of alive) expect(sync.healthBarFor(enemy)).toBeUndefined();
     for (const bar of bars) expect(bar.parent).toBeNull();
+  });
+});
+
+describe('EntitySync landing drop', () => {
+  /** A set-up game with a tower placed on a free tile, its command applied in a running step. */
+  function placed(): { world: World; entity: Entity; durationTicks: number } {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+    step(world);
+    const [found] = [...world.query(Landing)];
+    if (found === undefined) throw new Error('no landing tower');
+    return { world, entity: found[0], durationTicks: found[1].durationTicks };
+  }
+
+  it('eases in from LANDING_DROP_HEIGHT at progress 0 to the ground at 1', () => {
+    expect(dropHeight(0)).toBe(LANDING_DROP_HEIGHT);
+    expect(dropHeight(0.5)).toBeCloseTo(LANDING_DROP_HEIGHT * 0.75);
+    expect(dropHeight(1)).toBe(0);
+    // Ease-in: the second half of the drop covers more height than the first.
+    expect(dropHeight(0.5) - dropHeight(1)).toBeGreaterThan(dropHeight(0) - dropHeight(0.5));
+  });
+
+  it('measures progress from the tick after placing, clamped to [0, 1]', () => {
+    const durationTicks = 20;
+    expect(landingProgress({ elapsedTicks: 0, durationTicks }, 0.7)).toBe(0);
+    expect(landingProgress({ elapsedTicks: 1, durationTicks }, 0)).toBe(0);
+    expect(landingProgress({ elapsedTicks: 11, durationTicks }, 0)).toBe(0.5);
+    expect(landingProgress({ elapsedTicks: 20, durationTicks }, 1)).toBe(1);
+    expect(landingProgress({ elapsedTicks: 21, durationTicks }, 0.5)).toBe(1);
+  });
+
+  it('draws a placed tower falling smoothly onto its tile, touching down on a tick boundary with no pop', () => {
+    const { world, entity, durationTicks } = placed();
+    const sync = new EntitySync(new Group());
+
+    const heights: number[] = [];
+    for (let i = 0; i < durationTicks + 4; i++) {
+      for (const alpha of [0, 0.5, 1]) {
+        sync.update(world, alpha);
+        heights.push(objectOf(sync, entity).position.y);
+      }
+      step(world);
+    }
+
+    expect(heights[0]).toBe(LANDING_DROP_HEIGHT);
+    expect(world.get(entity, Landing)).toBeUndefined();
+    expect(heights.at(-1)).toBe(0);
+    for (let i = 1; i < heights.length; i++) {
+      const before = heights[i - 1] ?? Number.NaN;
+      const after = heights[i] ?? Number.NaN;
+      expect(after).toBeLessThanOrEqual(before);
+      // The steepest half tick of an ease-in from H over d ticks falls H / d; anything more is a pop.
+      expect(before - after).toBeLessThanOrEqual(LANDING_DROP_HEIGHT / durationTicks + 1e-9);
+    }
+  });
+
+  it('holds the drop still while paused', () => {
+    const { world, entity } = placed();
+    for (let i = 0; i < 5; i++) step(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    const sync = new EntitySync(new Group());
+
+    sync.update(world, 0.4);
+    const frozen = objectOf(sync, entity).position.y;
+    for (let i = 0; i < 10; i++) step(world);
+    sync.update(world, 0.4);
+
+    expect(frozen).toBeGreaterThan(0);
+    expect(frozen).toBeLessThan(LANDING_DROP_HEIGHT);
+    expect(objectOf(sync, entity).position.y).toBe(frozen);
   });
 });
