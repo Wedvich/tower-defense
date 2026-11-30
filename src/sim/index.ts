@@ -8,7 +8,7 @@ export type { Entity, World, WorldReader } from './ecs/world.ts';
 export { createWorld, serialize, step, type CreateWorldOptions } from './world.ts';
 export { setupGame } from './setup.ts';
 export { DT, GAME_SPEEDS, MAP_HEIGHT, MAP_WIDTH, TICK_RATE, TOWER_AIM_TOLERANCE, type GameSpeed, type Point } from './config.ts';
-export { Facing, Health, Position, PreviousFacing, PreviousPosition, Projectile, Renderable, Tower } from './components.ts';
+export { Facing, Health, Position, PreviousFacing, PreviousPosition, Projectile, Renderable, Selectable, Tower } from './components.ts';
 export type { ProjectileData } from './components.ts';
 export { lerpAngle } from './utils/angle.ts';
 export { enqueueCommand, type Command } from './commands.ts';
@@ -18,7 +18,9 @@ export {
   selectEvents,
   selectHud,
   selectPath,
+  selectSelection,
   type Clock,
   type Hud,
   type PathView,
+  type SelectionView,
 } from './selectors.ts';
