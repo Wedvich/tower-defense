@@ -105,6 +105,83 @@ describe('createHud', () => {
   });
 });
 
+describe('Build button', () => {
+  let root: HTMLElement;
+  const build = vi.fn<() => void>();
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    build.mockClear();
+  });
+
+  function mount(): { view: HudView; button: HTMLButtonElement } {
+    const view = createHud(root, { send: () => undefined, restart: () => undefined, build });
+    view.update(base);
+    const button = byTestId(root, 'hud-build');
+    if (!(button instanceof HTMLButtonElement)) throw new Error('hud-build is not a button');
+    return { view, button };
+  }
+
+  it('calls build from a keyboard-reachable, interactive button', () => {
+    const { button } = mount();
+
+    expect(button.tabIndex).toBe(0);
+    expect(button.closest('.ui-interactive')).not.toBeNull();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+
+    button.click();
+    expect(build).toHaveBeenCalledOnce();
+  });
+
+  it('is disabled and pressed while placing, and enabled again after', () => {
+    const { view, button } = mount();
+
+    view.update(base, true);
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.click();
+    expect(build).not.toHaveBeenCalled();
+
+    view.update(base, false);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('is disabled with no towers left, and re-enabled when a new game resets the count', () => {
+    const { view, button } = mount();
+
+    view.update({ ...base, towersLeft: 0 });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.textContent).toBe('Build (0)');
+
+    view.update(base);
+    expect(button.disabled).toBe(false);
+    expect(button.textContent).toBe('Build (1)');
+  });
+
+  it('touches the DOM only when the count or placing changes', () => {
+    const { view } = mount();
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+
+    view.update({ ...base }, false);
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    view.update(base, true);
+    expect(observer.takeRecords().length).toBeGreaterThan(0);
+    observer.disconnect();
+  });
+
+  it('is left out when no build callback is given', () => {
+    createHud(root, { send: () => undefined, restart: () => undefined }).update(base);
+    expect(root.querySelector('[data-testid="hud-build"]')).toBeNull();
+  });
+});
+
 describe('Time and FPS/UPS readouts', () => {
   let root: HTMLElement;
   let time: number;
