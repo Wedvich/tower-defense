@@ -52,22 +52,32 @@ async function clickAt(page: Page, point: ClientPoint): Promise<void> {
   await page.mouse.click(point.clientX, point.clientY);
 }
 
-/** RGB of the screenshot pixel at a client point: what the player sees, not what the sim says. */
-async function pixelAt(page: Page, point: ClientPoint): Promise<Rgb> {
-  const png = await page.screenshot({ clip: { x: Math.round(point.clientX), y: Math.round(point.clientY), width: 1, height: 1 } });
-  return page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('no 2d context');
-    context.drawImage(image, 0, 0);
-    const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
-    return [r, g, b] as const;
-  }, png.toString('base64'));
+/**
+ * RGB at each client point of one viewport screenshot: what the player sees, not what the sim says. One screenshot
+ * for all points, because under CI's software WebGL each screenshot waits out a frame and per-point ones time out.
+ */
+async function pixelsAt(page: Page, points: readonly ClientPoint[]): Promise<Rgb[]> {
+  const png = await page.screenshot();
+  return page.evaluate(
+    async ([base64, list]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (context === null) throw new Error('no 2d context');
+      context.drawImage(image, 0, 0);
+      // Screenshot pixels per CSS pixel, in case the device scale factor isn't 1.
+      const scale = image.width / window.innerWidth;
+      return list.map(({ clientX, clientY }) => {
+        const [r = 0, g = 0, b = 0] = context.getImageData(Math.round(clientX * scale), Math.round(clientY * scale), 1, 1).data;
+        return [r, g, b] as const;
+      });
+    },
+    [png.toString('base64'), points] as const,
+  );
 }
 
 /** Ground points 3 tiles from the tower, well inside its 4.5-tile range circle, where the circle's fill tints the ground. */
@@ -75,12 +85,6 @@ async function insideCirclePoints(page: Page): Promise<ClientPoint[]> {
   const angles = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4);
   return Promise.all(angles.map((a) => screenOf(page, TOWER.x + 3 * Math.cos(a), TOWER.y + 3 * Math.sin(a))));
 }
-
-const pixelsAt = async (page: Page, points: readonly ClientPoint[]): Promise<Rgb[]> => {
-  const pixels: Rgb[] = [];
-  for (const point of points) pixels.push(await pixelAt(page, point));
-  return pixels;
-};
 
 /** Restarts the seeded game and lets it run, so selecting happens in a live game. */
 async function openRunning(page: Page): Promise<void> {
