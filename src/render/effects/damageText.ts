@@ -18,8 +18,13 @@ const FADE_FROM = 0.45;
 const PUNCH = 0.45;
 const PUNCH_SECONDS = 0.12;
 
-/** One glyph pixel, in tiles. Glyphs are 3 × 5 pixels: 0.3 × 0.5 tiles, so a digit reads at full-map zoom. */
-const PIXEL = 0.1;
+/**
+ * Size relative to #87's first cut (glyph pixel 0.1 tiles), which Martin found a bit big (#114). The one knob for
+ * text size: glyphs, outline and digit spacing all scale with it.
+ */
+export const DAMAGE_TEXT_SIZE = 0.67;
+/** One glyph pixel, in tiles. Glyphs are 3 × 5 pixels. */
+const PIXEL = 0.1 * DAMAGE_TEXT_SIZE;
 const GLYPH_COLUMNS = 3;
 const GLYPH_ROWS = 5;
 const DIGIT_GAP = 1;
