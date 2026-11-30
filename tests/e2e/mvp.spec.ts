@@ -20,11 +20,8 @@ const stepPaused = (page: Page, ticks: number) =>
     return game.hud();
   }, ticks);
 
-async function expectHudShows(
-  page: Page,
-  hud: { tick: number; lives: number; kills: number; leaks: number },
-): Promise<void> {
-  await expect(page.getByTestId('hud-tick')).toHaveText(`Tick ${hud.tick}`);
+// Tick isn't on the HUD (#66); callers read it from the debug hook.
+async function expectHudShows(page: Page, hud: { lives: number; kills: number; leaks: number }): Promise<void> {
   await expect(page.getByTestId('hud-lives')).toHaveText(String(hud.lives));
   await expect(page.getByTestId('hud-kills')).toHaveText(String(hud.kills));
   await expect(page.getByTestId('hud-leaks')).toHaveText(String(hud.leaks));
@@ -35,7 +32,7 @@ test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart st
   const errors = collectErrors(page);
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
-  for (const id of ['hud-lives', 'hud-kills', 'hud-leaks']) await expect(page.getByTestId(id)).toBeVisible();
+  for (const id of ['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks']) await expect(page.getByTestId(id)).toBeVisible();
 
   const after = await stepPaused(page, 9_000);
   expect(after.tick).toBeGreaterThanOrEqual(9_000);
@@ -58,6 +55,8 @@ test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart st
   // Step applying Pause still runs its tick (#53).
   expect(restarted).toMatchObject({ tick: 1, lives: 20, kills: 0, leaks: 0 });
   await expectHudShows(page, restarted);
+  // Wall-clock time since the round started (#66): the frame that shows the new round can come a second later on CI.
+  await expect(page.getByTestId('hud-time')).toHaveText(/^00:0[01]$/);
   await page.screenshot({ path: 'test-results/mvp-restarted.png' });
   expect(errors).toEqual([]);
 });

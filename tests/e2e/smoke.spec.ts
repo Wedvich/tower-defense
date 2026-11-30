@@ -29,14 +29,13 @@ test('the game runs, and pausing stops the clock', async ({ page }) => {
 
   await expect(page.locator('#game canvas')).toBeVisible();
   await expect.poll(() => tick(page)).toBeGreaterThan(10);
-  await expect(page.getByTestId('hud-tick')).toHaveText(/^Tick \d+$/);
+  await expect(page.getByTestId('hud-time')).toHaveText(/^\d{2,}:\d{2}$/);
 
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
   const pausedAt = await tick(page);
   await page.waitForTimeout(500);
   expect(await tick(page)).toBe(pausedAt);
-  await expect(page.getByTestId('hud-tick')).toHaveText(`Tick ${pausedAt}`);
 
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect.poll(() => tick(page)).toBeGreaterThan(pausedAt);
