@@ -16,9 +16,10 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
-import { BARREL_PITCH_RATE, launchPitch } from './arc.ts';
+import { BARREL_PITCH_RATE, boltPose, launchPitch } from './arc.ts';
+import { toSceneYaw } from './coords.ts';
 import { HIT_HEIGHT } from './effects/hit.ts';
-import { BARREL_LENGTH } from './models/tower.ts';
+import { BARREL_LENGTH, MUZZLE_HEIGHT } from './models/tower.ts';
 import { EntitySync } from './sync.ts';
 
 describe('EntitySync barrel and bolts', () => {
@@ -157,6 +158,55 @@ describe('EntitySync barrel and bolts', () => {
       for (let i = 0; i < 10; i++) sync.update(world, 0.5);
       expect(barrelOf(sync, tower).rotation.z).toBe(held);
     }
+  });
+
+  it('eases the barrel back to level once its target is lost', () => {
+    const { world, tower, sync } = game();
+    while (world.get(tower, Tower)?.target == null || barrelOf(sync, tower).rotation.z < 10 * DEG) {
+      step(world);
+      sync.update(world, 0.5);
+    }
+
+    // Clear the field: the next spawn takes seconds to walk into range, far longer than the barrel needs to level.
+    for (const [entity] of [...world.query(Position)]) if (entity !== tower) world.destroy(entity);
+    let pitch = barrelOf(sync, tower).rotation.z;
+    for (let frame = 0; frame < 30; frame++) {
+      step(world);
+      sync.update(world, 0.5);
+      expect(world.get(tower, Tower)?.target).toBeNull();
+      const next = barrelOf(sync, tower).rotation.z;
+      expect(next).toBeLessThanOrEqual(pitch);
+      expect(pitch - next).toBeLessThanOrEqual(BARREL_PITCH_RATE * DT + 1e-12);
+      pitch = next;
+    }
+    expect(pitch).toBe(0);
+  });
+
+  it("launches a bolt whose source has no muzzle level from the bolt's own position, along its facing", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createWorld({ seed: 1 });
+    const bolt = world.create();
+    world.add(bolt, Position, { x: 0, y: 0 });
+    world.add(bolt, Facing, { angle: Math.PI / 4 });
+    // Its source is not a tower, and its target is gone, so it flies to (lastX, lastY).
+    world.add(bolt, Projectile, { source: bolt, target: bolt + 1, damage: 1, tilesPerSecond: 8, lastX: 4, lastY: 0 });
+    world.add(bolt, Renderable, { assetId: 'projectile.bolt' });
+    const sync = new EntitySync(new Group());
+
+    sync.update(world, 0);
+    const object = objectOf(sync, bolt);
+    expect(object.position.toArray()).toEqual([0, MUZZLE_HEIGHT, 0]);
+    expect(object.rotation.y).toBeCloseTo(toSceneYaw(Math.PI / 4), 9);
+    expect(object.rotation.z).toBeCloseTo(0, 9);
+
+    // Later frames stay on the arc from that launch.
+    const launch = { x: 0, y: 0, height: MUZZLE_HEIGHT, yaw: Math.PI / 4, pitch: 0 };
+    world.add(bolt, Position, { x: 2, y: 0 });
+    sync.update(world, 0);
+    const expected = boltPose(launch, { x: 4, y: 0 }, 0.5);
+    expect(object.position.x).toBeCloseTo(expected.x, 9);
+    expect(object.position.y).toBeCloseTo(expected.height, 9);
+    expect(object.position.z).toBeCloseTo(expected.y, 9);
   });
 
   it('forgets a bolt once its entity is gone', () => {

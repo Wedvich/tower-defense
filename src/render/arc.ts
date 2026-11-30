@@ -41,8 +41,10 @@ export function muzzleTip(tower: Point, yaw: number, pitch: number): Pose {
 /**
  * The barrel pitch whose muzzle tip launches the standard arc (bulging BOLT_ARC_APEX_RATIO of its distance above the
  * straight line) onto `aim` at HIT_HEIGHT, for a tower at `tower` facing `aim`. The tip moves as the barrel pitches, so
- * this iterates to the fixed point. Each round shrinks the error by about BARREL_LENGTH / distance, so it settles in a
- * handful of rounds at tower range.
+ * this iterates to the fixed point. Each round shrinks the error by a factor that grows as the target nears the tower:
+ * about 0.1 at 3 tiles (10 rounds), 0.2 at 2 (13 rounds), but about 0.6 near 1 tile, where it runs into the 30-round cap
+ * (from about 0.94 to 1.1 tiles). The residual there is under 1e-5 rad (< 0.001°), far below anything visible, so the
+ * cap is the stopping rule in that band and the 1e-9 tolerance everywhere else.
  */
 export function launchPitch(tower: Point, aim: Point): number {
   const range = Math.hypot(aim.x - tower.x, aim.y - tower.y);
@@ -52,7 +54,7 @@ export function launchPitch(tower: Point, aim: Point): number {
     if (distance <= 0) return BARREL_PITCH_MIN;
     const height = MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(pitch);
     const next = clamp(Math.atan((HIT_HEIGHT - height) / distance + 4 * BOLT_ARC_APEX_RATIO), BARREL_PITCH_MIN, BARREL_PITCH_MAX);
-    if (Math.abs(next - pitch) < 1e-12) return next;
+    if (Math.abs(next - pitch) < 1e-9) return next;
     pitch = next;
   }
   return pitch;
