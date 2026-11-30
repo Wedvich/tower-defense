@@ -1,0 +1,157 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from '../../src/debug.ts';
+
+// Acceptance criteria from #97 (design: #88, points 1 to 3), production build, seed 1.
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+interface ClientPoint {
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
+type Rgb = readonly [number, number, number];
+
+const TOWER = { x: 6.5, y: 6.5 } as const;
+const GRASS = { x: 14.5, y: 11.5 } as const;
+
+const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
+  page.evaluate(([px, py]) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    return game.screenOf(px, py);
+  }, [x, y] as const);
+
+const selectedEntity = (page: Page): Promise<number | null> =>
+  page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    return game.selection()?.entity ?? null;
+  });
+
+const cursor = (page: Page): Promise<string> => page.locator('#game canvas').evaluate((canvas) => canvas.style.cursor);
+
+/** Two frames, so the renderer has drawn the current world and overlay. */
+const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+
+async function moveTo(page: Page, point: ClientPoint): Promise<void> {
+  await page.mouse.move(point.clientX, point.clientY);
+}
+
+async function clickAt(page: Page, point: ClientPoint): Promise<void> {
+  await page.mouse.click(point.clientX, point.clientY);
+}
+
+/** RGB of the screenshot pixel at a client point: what the player sees, not what the sim says. */
+async function pixelAt(page: Page, point: ClientPoint): Promise<Rgb> {
+  const png = await page.screenshot({ clip: { x: Math.round(point.clientX), y: Math.round(point.clientY), width: 1, height: 1 } });
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext('2d');
+    if (context === null) throw new Error('no 2d context');
+    context.drawImage(image, 0, 0);
+    const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b] as const;
+  }, png.toString('base64'));
+}
+
+/** Ground points 3 tiles from the tower, well inside its 4.5-tile range circle, where the circle's fill tints the ground. */
+async function insideCirclePoints(page: Page): Promise<ClientPoint[]> {
+  const angles = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4);
+  return Promise.all(angles.map((a) => screenOf(page, TOWER.x + 3 * Math.cos(a), TOWER.y + 3 * Math.sin(a))));
+}
+
+const pixelsAt = async (page: Page, points: readonly ClientPoint[]): Promise<Rgb[]> => {
+  const pixels: Rgb[] = [];
+  for (const point of points) pixels.push(await pixelAt(page, point));
+  return pixels;
+};
+
+/** Restarts the seeded game and lets it run, so selecting happens in a live game. */
+async function openRunning(page: Page): Promise<void> {
+  await page.goto('/?debug=1&seed=1');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    game.restart();
+    game.step(120);
+  });
+  await nextFrames(page);
+}
+
+test('the mouse selects the tower, and pause, a grass click, Escape and Restart behave', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openRunning(page);
+  const tower = await screenOf(page, TOWER.x, TOWER.y);
+  const grass = await screenOf(page, GRASS.x, GRASS.y);
+  expect(await selectedEntity(page)).toBeNull();
+
+  await test.step('hovering the tower shows the pointer cursor', async () => {
+    await moveTo(page, tower);
+    await expect.poll(() => cursor(page)).toBe('pointer');
+    await moveTo(page, grass);
+    await expect.poll(() => cursor(page)).toBe('');
+  });
+
+  await test.step('clicking the tower selects it, with its range', async () => {
+    await clickAt(page, tower);
+    await expect.poll(() => page.evaluate(() => window.__game?.selection() ?? null)).toMatchObject({ ...TOWER, range: 4.5 });
+  });
+  const selected = await selectedEntity(page);
+
+  await test.step('pausing keeps it selected', async () => {
+    await page.getByTestId('hud-pause').click();
+    await expect.poll(() => page.evaluate(() => window.__game?.hud().paused)).toBe(true);
+    await nextFrames(page);
+    expect(await selectedEntity(page)).toBe(selected);
+  });
+
+  // Paused, so the frame stands still between the selected and deselected samples.
+  const inside = await insideCirclePoints(page);
+  await moveTo(page, grass);
+  await nextFrames(page);
+  const withCircle = await pixelsAt(page, inside);
+  await page.screenshot({ path: 'test-results/selection-selected.png' });
+
+  await test.step('clicking empty grass deselects and removes the range circle', async () => {
+    await clickAt(page, grass);
+    await expect.poll(() => selectedEntity(page)).toBeNull();
+    await nextFrames(page);
+    const withoutCircle = await pixelsAt(page, inside);
+    const tinted = withCircle.filter((pixel, i) => pixel.join() !== withoutCircle[i]?.join());
+    expect(tinted.length, `${withCircle.join(' | ')} vs ${withoutCircle.join(' | ')}`).toBeGreaterThanOrEqual(6);
+  });
+
+  await test.step('Escape deselects', async () => {
+    await clickAt(page, tower);
+    await expect.poll(() => selectedEntity(page)).toBe(selected);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => selectedEntity(page)).toBeNull();
+  });
+
+  await test.step('Restart deselects', async () => {
+    await clickAt(page, tower);
+    await expect.poll(() => selectedEntity(page)).toBe(selected);
+    await page.getByTestId('hud-restart').click();
+    await expect.poll(() => page.evaluate(() => window.__game?.hud().tick)).toBeLessThan(60);
+    expect(await selectedEntity(page)).toBeNull();
+  });
+
+  expect(errors).toEqual([]);
+});
