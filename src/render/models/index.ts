@@ -15,6 +15,8 @@ import { createHealthBar } from './healthbar.ts';
 import { createPathTile } from './path.ts';
 import { createTower } from './tower.ts';
 
+export { setLook, type Look } from './looks.ts';
+
 export type ModelFactory = () => Object3D;
 
 const registry = new Map<string, ModelFactory>([
