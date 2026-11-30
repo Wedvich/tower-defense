@@ -1,0 +1,253 @@
+import {
+  BoxGeometry,
+  type Color,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  Vector3,
+  type Material,
+  type Object3D,
+} from 'three';
+import { describe, expect, it } from 'vitest';
+import { createModel, setLook, type Look } from './index.ts';
+import { MATERIALS } from './palette.ts';
+
+const LOOKS: readonly Look[] = ['none', 'hover', 'selected', 'ghost', 'blocked'];
+
+/** The model's own parts, not outline hulls. */
+function parts(object: Object3D): Mesh[] {
+  const found: Mesh[] = [];
+  object.traverse((child) => {
+    if (child instanceof Mesh && child.name !== 'look.outline') found.push(child);
+  });
+  return found;
+}
+
+function hullsOf(object: Object3D): Mesh[] {
+  const found: Mesh[] = [];
+  object.traverse((child) => {
+    if (child instanceof Mesh && child.name === 'look.outline') found.push(child);
+  });
+  return found;
+}
+
+function snapshot(object: Object3D): unknown[] {
+  return parts(object).map((mesh) => ({
+    material: mesh.material,
+    castShadow: mesh.castShadow,
+    receiveShadow: mesh.receiveShadow,
+    children: [...mesh.children],
+  }));
+}
+
+function only(material: Material | Material[]): Material {
+  if (Array.isArray(material)) throw new Error('expected a single material');
+  return material;
+}
+
+function colorOf(material: Material): Color {
+  if (material instanceof MeshStandardMaterial || material instanceof MeshBasicMaterial) return material.color;
+  throw new Error(`no color on ${material.type}`);
+}
+
+function paletteState(): unknown[] {
+  return Object.values(MATERIALS).map((material) => ({
+    ...('color' in material ? { color: material.color.getHex() } : {}),
+    ...('emissive' in material ? { emissive: material.emissive.getHex() } : {}),
+    opacity: material.opacity,
+    transparent: material.transparent,
+    depthWrite: material.depthWrite,
+    version: material.version,
+  }));
+}
+
+function standIn(): Mesh<PlaneGeometry, MeshBasicMaterial> {
+  // A flat, unlit indicator-like mesh: a 1×1 tile on the ground.
+  return new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x88ccff }));
+}
+
+describe('setLook', () => {
+  it.each(LOOKS.filter((look) => look !== 'none'))("restores the original exactly from '%s'", (look) => {
+    const tower = createModel('tower.basic');
+    const before = snapshot(tower);
+
+    setLook(tower, look);
+    setLook(tower, 'none');
+
+    expect(snapshot(tower)).toEqual(before);
+    expect(hullsOf(tower)).toHaveLength(0);
+  });
+
+  it('switches straight from one look to another without leftovers', () => {
+    const tower = createModel('tower.basic');
+    const before = snapshot(tower);
+
+    setLook(tower, 'selected');
+    setLook(tower, 'ghost');
+    expect(hullsOf(tower)).toHaveLength(0);
+    expect(parts(tower).every((mesh) => only(mesh.material).transparent)).toBe(true);
+
+    setLook(tower, 'hover');
+    setLook(tower, 'none');
+    expect(snapshot(tower)).toEqual(before);
+  });
+
+  it('never changes shared palette materials or other towers', () => {
+    const paletteBefore = paletteState();
+    const other = createModel('tower.basic');
+    const otherBefore = snapshot(other);
+    const tower = createModel('tower.basic');
+
+    for (const look of LOOKS) setLook(tower, look);
+    setLook(tower, 'blocked');
+
+    expect(paletteState()).toEqual(paletteBefore);
+    expect(snapshot(other)).toEqual(otherBefore);
+    const palette = new Set<Material>(Object.values(MATERIALS));
+    expect(parts(tower).some((mesh) => palette.has(only(mesh.material)))).toBe(false);
+  });
+
+  it('creates nothing when called again with the same look', () => {
+    const tower = createModel('tower.basic');
+    for (const look of LOOKS) {
+      setLook(tower, look);
+      const first = snapshot(tower);
+      const hulls = hullsOf(tower);
+      setLook(tower, look);
+      expect(snapshot(tower)).toEqual(first);
+      expect(hullsOf(tower)).toEqual(hulls);
+    }
+  });
+
+  it('shares cached variants and hulls across towers and repeat uses', () => {
+    const a = createModel('tower.basic');
+    const b = createModel('tower.basic');
+
+    setLook(a, 'hover');
+    setLook(b, 'hover');
+    expect(parts(a).map((mesh) => mesh.material)).toEqual(parts(b).map((mesh) => mesh.material));
+    parts(a).forEach((mesh, i) => expect(mesh.material).toBe(parts(b)[i]?.material));
+
+    setLook(a, 'selected');
+    setLook(b, 'selected');
+    const hullsA = hullsOf(a);
+    hullsOf(b).forEach((hull, i) => expect(hull.geometry).toBe(hullsA[i]?.geometry));
+    // Hulls share the part's position buffer instead of copying it.
+    for (const hull of hullsA) {
+      const part = hull.parent;
+      expect(part).toBeInstanceOf(Mesh);
+      if (part instanceof Mesh) expect(hull.geometry.getAttribute('position')).toBe(part.geometry.getAttribute('position'));
+    }
+
+    setLook(a, 'none');
+    setLook(a, 'selected');
+    hullsOf(a).forEach((hull, i) => expect(hull).toBe(hullsA[i]));
+  });
+
+  describe('hover', () => {
+    it('lifts lit parts with emissive light and unlit parts toward white', () => {
+      const tower = createModel('tower.basic');
+      setLook(tower, 'hover');
+      for (const mesh of parts(tower)) {
+        const material = only(mesh.material);
+        if (material instanceof MeshStandardMaterial) expect(material.emissive.getHex()).not.toBe(0);
+        if (material instanceof MeshBasicMaterial) {
+          expect(material.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeGreaterThan(
+            MATERIALS.energy.color.getHSL({ h: 0, s: 0, l: 0 }).l,
+          );
+        }
+      }
+    });
+  });
+
+  describe('selected', () => {
+    it('gives every part, including head and barrel parts, its own outline hull child', () => {
+      const tower = createModel('tower.basic');
+      setLook(tower, 'selected');
+
+      const head = tower.getObjectByName('head');
+      const barrel = tower.getObjectByName('barrel');
+      for (const mesh of parts(tower)) {
+        expect(mesh.children.filter((child) => child.name === 'look.outline')).toHaveLength(1);
+      }
+      expect(barrel?.children.every((part) => hullsOf(part).length === 1)).toBe(true);
+      expect(hullsOf(head ?? tower).length).toBeGreaterThan(barrel?.children.length ?? 0);
+      expect(hullsOf(tower).every((hull) => !hull.castShadow)).toBe(true);
+      // Models are untouched apart from the hulls.
+      expect(parts(tower).some((mesh) => only(mesh.material).name.includes('#'))).toBe(false);
+    });
+
+    it("pushes every copy of a split corner the same way, so the hull doesn't crack", () => {
+      const box = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
+      setLook(box, 'selected');
+      const [hull] = hullsOf(box);
+      if (hull === undefined) throw new Error('no hull');
+
+      const position = hull.geometry.getAttribute('position');
+      const smooth = hull.geometry.getAttribute('smoothNormal');
+      const byCorner = new Map<string, Vector3[]>();
+      for (let i = 0; i < position.count; i++) {
+        const key = [position.getX(i), position.getY(i), position.getZ(i)].join(',');
+        byCorner.set(key, [...(byCorner.get(key) ?? []), new Vector3(smooth.getX(i), smooth.getY(i), smooth.getZ(i))]);
+      }
+      expect(byCorner.size).toBe(8);
+      for (const [key, normals] of byCorner) {
+        const corner = new Vector3(...key.split(',').map(Number)).normalize();
+        for (const n of normals) {
+          expect(n.x).toBeCloseTo(corner.x, 6);
+          expect(n.y).toBeCloseTo(corner.y, 6);
+          expect(n.z).toBeCloseTo(corner.z, 6);
+        }
+      }
+    });
+  });
+
+  describe('ghost and blocked', () => {
+    it.each(['ghost', 'blocked'] as const)("'%s' is translucent, writes no depth and casts no shadows", (look) => {
+      const tower = createModel('tower.basic');
+      setLook(tower, look);
+      for (const mesh of parts(tower)) {
+        const material = only(mesh.material);
+        expect(material.transparent).toBe(true);
+        expect(material.opacity).toBeLessThan(1);
+        expect(material.depthWrite).toBe(false);
+        expect(mesh.castShadow).toBe(false);
+        expect(mesh.receiveShadow).toBe(false);
+      }
+    });
+
+    it('tints blocked red', () => {
+      const ghost = createModel('tower.basic');
+      const blocked = createModel('tower.basic');
+      setLook(ghost, 'ghost');
+      setLook(blocked, 'blocked');
+      parts(blocked).forEach((mesh, i) => {
+        const red = colorOf(only(mesh.material));
+        const pale = parts(ghost)[i];
+        if (pale === undefined) throw new Error('parts differ');
+        const ghostColor = colorOf(only(pale.material));
+        expect(red.r).toBeGreaterThan(red.g);
+        expect(red.r).toBeGreaterThan(red.b);
+        expect(red.r - red.g).toBeGreaterThan(ghostColor.r - ghostColor.g);
+      });
+    });
+  });
+
+  describe('on a flat indicator', () => {
+    it.each(LOOKS.filter((look) => look !== 'none'))("applies '%s' and restores it", (look) => {
+      const indicator = standIn();
+      const material = indicator.material;
+      const color = material.color.getHex();
+
+      setLook(indicator, look);
+      if (look === 'ghost' || look === 'blocked') expect(only(indicator.material).transparent).toBe(true);
+      if (look === 'hover') expect(colorOf(only(indicator.material)).getHex()).not.toBe(color);
+      setLook(indicator, 'none');
+
+      expect(indicator.material).toBe(material);
+      expect(material.color.getHex()).toBe(color);
+      expect(indicator.children).toHaveLength(0);
+    });
+  });
+});

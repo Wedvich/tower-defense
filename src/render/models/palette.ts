@@ -20,6 +20,10 @@ export const PALETTE = {
   healthLow: 0xe0402f,
   healthFrame: 0x14110f,
   healthTrack: 0x4a2620,
+  // Looks (looks.ts): a warm outline stands out against the cool towers; ghosts lean pale, blocked ones red.
+  lookSelected: 0xffd54a,
+  lookGhost: 0xd8f4ff,
+  lookBlocked: 0xff3b30,
 } as const;
 
 function flat(color: number): MeshStandardMaterial {
