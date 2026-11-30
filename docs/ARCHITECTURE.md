@@ -32,6 +32,10 @@ Performance comes after these. Tower defense works at the scale of hundreds or l
 | `src/ui` | `src/sim` public API | `three`, render, sim internals; writing to components |
 | `src/main.ts`, `src/driver.ts`, `src/debug.ts`, `src/session.ts` | Everything | Game rules. They only wire, drive and debug |
 
+Render may answer **read-only queries** about what it drew, such as `Renderer.pick` (what's under the cursor) and `Renderer.project` (sim point to screen pixels). They read the world and last frame's objects and write nothing. `main.ts` hands them to UI and the debug hook as plain functions.
+
+Render and UI never import each other, even for types. When they share a shape (a pick result, the overlay render draws), each side declares the interface it needs, and `main.ts` connects them, so TypeScript checks at `main.ts` that the two match. That duplicates a few small interfaces; it's the price of the import ban.
+
 These rules are enforced, not just documented:
 
 - `eslint.config.js` restricts imports and bans `Math.random`, `Date`, `performance`, timers and DOM globals in `src/sim`.
@@ -98,7 +102,7 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 **Always** (`ALWAYS_SYSTEMS`, every step, even while paused):
 
 1. `ClearEvents`: drop the previous step's events. It comes first, so events emitted by commands survive their step.
-2. `ApplyCommands`: drain the command queue. It runs while paused so the player can unpause (and later build while paused).
+2. `ApplyCommands`: drain the command queue. It runs while paused so the player can unpause, select and place towers while paused.
 
 **Gameplay** (`GAMEPLAY_SYSTEMS`, only in steps that began unpaused):
 
@@ -122,11 +126,45 @@ Deferred changes are applied after the last system that ran, paused or not. `pau
 
 This is the whole contract between the UI and the simulation.
 
-- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and later `{ type: 'placeTower', ... }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
+- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and `{ type: 'placeTower', x, y }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
+
+  **A command that acts on an entity names it** (`{ type: 'cancelTower', entity }`, later `{ type: 'sellTower', entity }`). No command means "the selected one": the UI fills in the entity from `selectSelection`. *Why:* replaying the command stream never depends on what happened to be selected.
 - **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame and hands them to UI and render (for sounds, effects and floating numbers).
 
   Every event carries `tick`. Gameplay events carry the tick their step advanced to. Events emitted by `ApplyCommands` carry `Time.tick` as it was when the command applied: the last completed tick, before that step's `AdvanceTime`. So in a step that ends on tick 1, `speedChanged` has `tick: 0` and a gameplay event has `tick: 1`. A command event in a paused step carries the paused tick. A `pauseChanged` event for a pause carries T, but that step still advances to T + 1, and the game freezes on T + 1. To find the tick the game froze on, read `selectClock`, not the event. Sort or group events by their order in the list, not by `tick`.
 - **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout.
+
+## Input and selection
+
+**Selection is sim state; hover and placement mode are UI view state.**
+
+- **The mask is the `Selectable` tag component.** Only entities with it can be selected or hovered, and `pick` returns only them. Making another kind selectable means adding the tag to it, with no other change. A tower gets it in `setupGame`, or when it lands (see "Placing towers").
+- **The selection** is the `Selection` singleton (`{ entity: Entity | null }`), changed only by the `select` command (`null` deselects) and read through `selectSelection`. `ApplyCommands` ignores `select` for an entity without `Selectable`. `select` has no gameplay effect, so it doesn't affect determinism.
+- **A destroyed selection is checked when read, not cleaned up by a system:** `selectSelection` returns `null` for an entity that no longer has `Selectable`. Entity ids are never reused, so a stale id can't point at a new entity. A command that destroys a selectable entity (such as selling, later) also clears `Selection`.
+- **Hover, placement mode and the placement ghost** change on every mouse move and mean nothing to gameplay, so they stay out of the sim. The UI's input controller (`src/ui/input.ts`) holds them and passes them to render each frame as an `Overlay`, through `main.ts`.
+
+**Input routing:**
+
+| Concern | Owner |
+|---|---|
+| Pointer listeners on the canvas, `keydown` on `window`, suppressing `contextmenu` on the canvas | UI: `src/ui/input.ts` |
+| Raycasting (needs `three`) | Render: `Renderer.pick`, read-only |
+| Turning a click or key into a command | UI, through the `send` that `main.ts` passes it |
+| Hover entity, placement mode, ghost tile | UI view state in `src/ui/input.ts` |
+| Cursor style (`canvas.style.cursor`) | UI |
+| Escape and right-click | UI |
+| Drawing hover, selection and ghost | Render, from the `Overlay` the UI passes and from the sim's selectors |
+
+The UI keeps one pointer listener, so hover and click always agree on what's under the cursor. A pointer move only records the position; the controller re-picks once per frame after stepping, and again at a click's own coordinates.
+
+## Placing towers
+
+- **One placement rule:** `checkPlacement(world, tile)` in `src/sim/utils/placement.ts` decides whether a tower can go on a tile. `ApplyCommands` uses it to reject a bad `placeTower`, and the UI reads it through `selectPlacement`. Render never calls it: it draws the `valid` flag the UI passes. Don't write a second copy.
+- **`placeTower` carries integer tile coordinates.** The sim puts the tower at the tile centre.
+- **A placed tower lands, and landing is gameplay.** `placeTower` applies in any step, paused or not, and spawns the tower with a `Landing { elapsedTicks, durationTicks }` component and no `Selectable`. The `Landing` system is in `GAMEPLAY_SYSTEMS`, so it never advances while paused. When it finishes, it removes `Landing`, adds `Selectable` and emits `towerLanded`.
+- **Pending** means `Landing` with `elapsedTicks === 0`: placed, but its landing hasn't started. A tower placed while paused stays pending until unpause. `cancelTower { entity }` removes a pending tower and gives the build back; once the landing has started, it's ignored.
+- **A tower doesn't target or fire until it has landed.** Systems check that through one utility (`isBuilt`), not their own `Landing` test.
+- Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height and easing are a look, so they're render constants, not sim config.
 
 ## Coordinates and units
 
@@ -139,6 +177,7 @@ This is the whole contract between the UI and the simulation.
 - Three.js with an **orthographic camera** at an isometric angle (rotated 45° around the vertical axis, tilted down about 35°). The exact angle and zoom are constants in `src/render/camera.ts`.
 - The renderer keeps its own `Map<Entity, Object3D>`. Each frame it creates objects for new entities that have `Position` and `Renderable`, updates transforms (interpolating between `PreviousPosition` and `Position` with `alpha`), applies `Facing`, and removes objects whose entities are gone. Renderer-side state like this is fine; it is not game state.
 - `Renderable { assetId: string }` is the only thing the simulation knows about visuals.
+- Render is a function of the world and the frame it's given: `alpha`, the frame's events, and the UI's `Overlay` (hover and ghost). It holds no view state of its own beyond its object map and effects.
 - Health bars and other in-world indicators are drawn in the 3D scene, not as DOM elements. HTML is for the HUD, menus, tooltips and panels.
 - Use `InstancedMesh` once enemy counts make draw calls matter. Not needed for the MVP.
 
@@ -149,6 +188,8 @@ This is the whole contract between the UI and the simulation.
 - An unknown asset id renders a magenta placeholder cube and logs one warning. Gameplay never waits for art: it ships with placeholders, and art replaces them by registering the id.
 - Model conventions: 1 unit = 1 tile, origin at the centre of the footprint on the ground, facing `+x`, sized to read clearly from the isometric camera.
 - Effects (particles, trails, impact flashes) live in `src/render/effects/` and are triggered by sim events.
+- **Looks** (hover, selected, ghost, blocked) belong to the artist and go through one function, `setLook(object, look)`, in `src/render/models/looks.ts`, re-exported from `models/index.ts`. Render plumbing calls `setLook` on any object from the registry, models and indicators alike, and never changes materials itself. `setLook` is idempotent, cheap when the look is unchanged, and never mutates shared palette materials. The artist can change a look's technique inside `setLook` with no change to render. A ghost is the real model with the `ghost` look; there are no separate ghost asset ids.
+- **Indicators** (`indicator.range`, `indicator.tile`) lie flat on the ground with their origin at the centre and draw under units and health bars. `indicator.range` has unit radius, and render scales it by the tower's range.
 
 ## UI
 
