@@ -110,14 +110,15 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 2. `SnapshotPositions`: copy `Position` into `PreviousPosition` for render interpolation
 3. `SnapshotFacings`: copy `Facing` into `PreviousFacing` for render interpolation. It comes before `Targeting` turns towers, so `PreviousFacing` is last tick's `Facing`.
 4. `SnapshotPitches`: copy `Pitch` into `PreviousPitch` for render interpolation. It comes before `Targeting` tilts barrels, so `PreviousPitch` is last tick's `Pitch`.
-5. `Spawn`: spawn enemies from the spawner state
-6. `PathMovement`: move enemies along the path
-7. `Targeting`: towers choose targets, turn towards their aim at `TOWER_TURN_RATE`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
-8. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
-9. `ProjectileMovement`: move projectiles, record hits
-10. `ApplyDamage`: apply recorded hits to `Health`
-11. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
-12. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
+5. `Landing`: advance a placed tower's landing; when it finishes, remove `Landing`, add `Selectable` and emit `towerLanded`. It comes before `Targeting`, and the removal is deferred, so a tower targets from the tick after it lands.
+6. `Spawn`: spawn enemies from the spawner state
+7. `PathMovement`: move enemies along the path
+8. `Targeting`: towers choose targets, turn towards their aim at `TOWER_TURN_RATE`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
+9. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
+10. `ProjectileMovement`: move projectiles, record hits
+11. `ApplyDamage`: apply recorded hits to `Health`
+12. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
+13. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
 
 Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.
 
