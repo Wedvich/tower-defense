@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, PathProgress, Position, Tower } from '../components.ts';
+import { Facing, Health, PathProgress, Pitch, Position, Tower } from '../components.ts';
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
+import { launchPitch } from '../utils/launch.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower } from './testing.ts';
 
@@ -158,5 +159,52 @@ describe('Targeting turn rate', () => {
   it('holds its heading without a target', () => {
     const { world, tower } = turning(TOWER_X, TOWER_Y, 42 * DEG);
     expect(anglesOver(world, tower, 3)).toEqual([42, 42, 42].map((a) => expect.closeTo(a, 9)));
+  });
+});
+
+describe('Targeting pitch (#166)', () => {
+  const DEG = Math.PI / 180;
+
+  /** A tower at (5, 2.5) tilting 3° a tick from `startPitch`, with a still enemy 3 tiles due west. */
+  function tilting(startPitch: number): { world: World; tower: Entity; enemy: Entity; desired: number } {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(
+      world,
+      TOWER_X,
+      TOWER_Y,
+      { range: 3.5, nextFireTick: Number.MAX_SAFE_INTEGER },
+      { angle: startPitch, radiansPerSecond: 3 * DEG * TICK_RATE },
+    );
+    const enemy = addEnemy(world, 2, 0);
+    return { world, tower, enemy, desired: launchPitch({ x: TOWER_X, y: TOWER_Y }, { x: 2, y: TOWER_Y }) };
+  }
+
+  function pitchesOver(world: World, tower: Entity, ticks: number): number[] {
+    const pitches: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(world);
+      const pitch = world.get(tower, Pitch)?.angle;
+      if (pitch === undefined) throw new Error('no pitch');
+      pitches.push(pitch);
+    }
+    return pitches;
+  }
+
+  it('tilts towards the launch pitch for its aim by at most its rate per tick, from above or below, then lands on it', () => {
+    for (const start of [0, 30 * DEG]) {
+      const { world, tower, desired } = tilting(start);
+      const ticks = Math.ceil(Math.abs(desired - start) / (3 * DEG));
+      const pitches = pitchesOver(world, tower, ticks + 2);
+      const expected = pitches.map((_, i) => (i + 1 >= ticks ? desired : start + Math.sign(desired - start) * 3 * DEG * (i + 1)));
+      expect(pitches).toEqual(expected.map((p) => expect.closeTo(p, 12)));
+    }
+  });
+
+  it('holds its tilt once its target is gone, like its heading', () => {
+    const { world, tower, enemy, desired } = tilting(0);
+    pitchesOver(world, tower, 10);
+    world.destroy(enemy);
+    expect(pitchesOver(world, tower, 5)).toEqual([desired, desired, desired, desired, desired]);
+    expect(world.get(tower, Tower)?.aim).toBeNull();
   });
 });

@@ -1,19 +1,7 @@
-import type { Point } from '../sim/index.ts';
-import { HIT_HEIGHT } from './effects/hit.ts';
-import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from './models/tower.ts';
+import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, HIT_HEIGHT, MUZZLE_HEIGHT, type Point } from '../sim/index.ts';
 
-/** How far a bolt's arc bulges above the straight muzzle-to-head line, as a fraction of its horizontal flight distance. */
-export const BOLT_ARC_APEX_RATIO = 0.12;
-
-/** Barrel pitch range, in radians: the range the `tower.basic` barrel clears its housing in (models/tower.ts). */
-export const BARREL_PITCH_MIN = (-10 * Math.PI) / 180;
-export const BARREL_PITCH_MAX = (30 * Math.PI) / 180;
-
-/**
- * How fast a barrel pitches towards its launch angle, in radians per second of game time (240°/s). Typical retargets
- * change the angle by a few degrees, so the barrel settles within the ticks the tower spends turning.
- */
-export const BARREL_PITCH_RATE = (240 * Math.PI) / 180;
+// The launch pitch is the sim's: it gates firing (#166). Re-exported so effects keep one import for the arc maths.
+export { launchPitch } from '../sim/index.ts';
 
 /** A point above the ground with a direction: where and how a bolt leaves the muzzle, or where it is in flight. */
 export interface Pose {
@@ -36,34 +24,6 @@ export function muzzleTip(tower: Point, yaw: number, pitch: number): Pose {
     yaw,
     pitch,
   };
-}
-
-/**
- * The barrel pitch whose muzzle tip launches the standard arc (bulging BOLT_ARC_APEX_RATIO of its distance above the
- * straight line) onto `aim` at HIT_HEIGHT, for a tower at `tower` facing `aim`. The tip moves as the barrel pitches, so
- * this iterates to the fixed point. Each round shrinks the error by a factor that grows as the target nears the tower:
- * about 0.1 at 3 tiles (10 rounds), 0.2 at 2 (13 rounds), but about 0.6 near 1 tile, where it runs into the 30-round cap
- * (from about 0.94 to 1.1 tiles). The residual there is under 1e-5 rad (< 0.001°), far below anything visible, so the
- * cap is the stopping rule in that band and the 1e-9 tolerance everywhere else.
- */
-export function launchPitch(tower: Point, aim: Point): number {
-  const range = Math.hypot(aim.x - tower.x, aim.y - tower.y);
-  let pitch = 0;
-  for (let i = 0; i < 30; i++) {
-    const distance = range - BARREL_PIVOT_OFFSET - BARREL_LENGTH * Math.cos(pitch);
-    if (distance <= 0) return BARREL_PITCH_MIN;
-    const height = MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(pitch);
-    const next = clamp(Math.atan((HIT_HEIGHT - height) / distance + 4 * BOLT_ARC_APEX_RATIO), BARREL_PITCH_MIN, BARREL_PITCH_MAX);
-    if (Math.abs(next - pitch) < 1e-9) return next;
-    pitch = next;
-  }
-  return pitch;
-}
-
-/** `current` moved towards `desired` by at most BARREL_PITCH_RATE over `seconds` of game time. */
-export function easePitch(current: number, desired: number, seconds: number): number {
-  const step = BARREL_PITCH_RATE * Math.max(0, seconds);
-  return current + clamp(desired - current, -step, step);
 }
 
 /**

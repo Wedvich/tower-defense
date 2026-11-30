@@ -12,7 +12,7 @@ import { Landing } from './landing.ts';
 import { Leak } from './leak.ts';
 import { PathMovement } from './pathMovement.ts';
 import { ProjectileMovement } from './projectileMovement.ts';
-import { SnapshotFacings, SnapshotPositions } from './snapshotPositions.ts';
+import { SnapshotFacings, SnapshotPitches, SnapshotPositions } from './snapshotPositions.ts';
 import { Spawn } from './spawn.ts';
 import { Targeting } from './targeting.ts';
 import { TowerFire } from './towerFire.ts';
@@ -28,6 +28,7 @@ export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   AdvanceTime, // first gameplay system: everything after sees this tick's number
   SnapshotPositions, // before anything moves, so PreviousPosition is last tick's Position
   SnapshotFacings, // before Targeting turns towers, so PreviousFacing is last tick's Facing
+  SnapshotPitches, // before Targeting tilts barrels, so PreviousPitch is last tick's Pitch
   Landing, // before Targeting; the removal is deferred, so a tower targets from the tick after it lands
   Spawn, // new enemies appear (end of tick) at the path start; they start moving next tick
   PathMovement, // movement after the snapshot, so render interpolates this tick's step
