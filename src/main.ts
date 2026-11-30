@@ -41,7 +41,7 @@ function frame(now: number): void {
   const realSeconds = last === undefined ? 0 : (now - last) / 1000;
   last = now;
   const { alpha, events } = session.frame(realSeconds);
-  renderer.render(session.world, { alpha, events, realSeconds });
+  renderer.render(session.world, { alpha, events });
   hud.update(selectHud(session.world));
   requestAnimationFrame(frame);
 }
