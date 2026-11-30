@@ -2,7 +2,7 @@ import { PathProgress, Position, Speed } from '../components.ts';
 import { DT, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { Path } from '../singletons.ts';
-import { pathLength, samplePath } from './path.ts';
+import { samplePath, type PathGeometry } from './path.ts';
 
 /**
  * Where a shot fired from `from` this tick, flying `shotTilesPerSecond`, meets `target`: the target's point on the
@@ -16,7 +16,7 @@ export function leadPoint(world: World, from: Point, target: Entity, shotTilesPe
   const speed = world.get(target, Speed);
   if (progress === undefined || speed === undefined) return { x: position.x, y: position.y };
   return interceptOnPath(
-    world.singleton(Path).waypoints,
+    world.singleton(Path),
     from,
     progress.distance,
     speed.tilesPerSecond * DT,
@@ -31,16 +31,16 @@ export function leadPoint(world: World, from: Point, target: Entity, shotTilesPe
  * it exact around corners. A walker that reaches the end waits there, so there is always an answer.
  */
 export function interceptOnPath(
-  waypoints: readonly Point[],
+  path: PathGeometry,
   from: Point,
   distance: number,
   walkerStep: number,
   shotStep: number,
 ): Point {
   if (shotStep <= 0) throw new Error('interceptOnPath: the shot must move');
-  const length = pathLength(waypoints);
+  const { length } = path;
   const at = (ticks: number): Point => {
-    const { x, y } = samplePath(waypoints, Math.min(length, distance + walkerStep * ticks));
+    const { x, y } = samplePath(path, Math.min(length, distance + walkerStep * ticks));
     return { x, y };
   };
   // From `settled` ticks on the walker stands still, so the shot reaches it by `last` at the latest.

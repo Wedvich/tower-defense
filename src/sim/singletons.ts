@@ -1,8 +1,8 @@
 import type { Command } from './commands.ts';
-import type { PositionData } from './components.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
 import { EXTRA_TOWERS, PATH_WAYPOINTS, STARTING_LIVES, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
+import { buildPath, type PathGeometry } from './utils/path.ts';
 import type { RngState } from './utils/random.ts';
 
 export type TimeData = { tick: number; speed: GameSpeed; paused: boolean };
@@ -24,9 +24,9 @@ export const GameState = defineSingleton<GameStateData>('GameState', () => ({
   leaks: 0,
 }));
 
-/** The enemy path, in walking order. Query it with the functions in utils/path.ts. */
-export type PathData = { waypoints: PositionData[] };
-export const Path = defineSingleton<PathData>('Path', () => ({ waypoints: PATH_WAYPOINTS.map(({ x, y }) => ({ x, y })) }));
+/** The enemy path with its geometry, built once per world. Query it with the functions in utils/path.ts. */
+export type PathData = PathGeometry;
+export const Path = defineSingleton<PathData>('Path', () => buildPath(PATH_WAYPOINTS.map(({ x, y }) => ({ x, y }))));
 
 /** `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. */
 export type SpawnerData = { nextSpawnTick: number | null };

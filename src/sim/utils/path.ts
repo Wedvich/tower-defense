@@ -14,25 +14,37 @@ const TILE_SAMPLE_STEP = 0.25;
 const MIN_TURN = 1e-9;
 
 /** Straight run from `start` to `end`, heading `angle`. */
-interface LinePiece {
+export type LinePiece = {
   readonly kind: 'line';
   readonly start: Point;
   readonly end: Point;
   readonly angle: number;
   readonly length: number;
-}
+};
 
 /** Circular arc around `centre`, entered heading `startAngle`, turning by `turn` (signed, clockwise positive). */
-interface ArcPiece {
+export type ArcPiece = {
   readonly kind: 'arc';
   readonly centre: Point;
   readonly radius: number;
   readonly startAngle: number;
   readonly turn: number;
   readonly length: number;
-}
+};
 
-type Piece = LinePiece | ArcPiece;
+export type Piece = LinePiece | ArcPiece;
+
+/**
+ * A path's waypoints with its walked geometry, built once by `buildPath` so sampling doesn't rebuild it (#135).
+ * Plain data, so it serializes with the world. Never edit the fields: build a new one from new waypoints.
+ */
+export type PathGeometry = {
+  readonly waypoints: readonly Point[];
+  /** Straight runs and corner arcs, in walking order. */
+  readonly pieces: readonly Piece[];
+  /** Walked length: straight runs plus corner arcs. */
+  readonly length: number;
+};
 
 interface Segment {
   readonly a: Point;
@@ -137,25 +149,26 @@ function samplePiece(piece: Piece, distance: number): PathSample {
   };
 }
 
-/** Walked length of the path: straight runs plus corner arcs (see `samplePath`). */
-export function pathLength(waypoints: readonly Point[], radius: number = PATH_CORNER_RADIUS): number {
-  return toPieces(waypoints, radius).reduce((sum, piece) => sum + piece.length, 0);
+/**
+ * The walked geometry of `waypoints`. Each interior waypoint is rounded with an arc of `radius` tiles tangent to both
+ * segments, so position and heading change smoothly through corners.
+ */
+export function buildPath(waypoints: readonly Point[], radius: number = PATH_CORNER_RADIUS): PathGeometry {
+  const pieces = toPieces(waypoints, radius);
+  return { waypoints, pieces, length: pieces.reduce((sum, piece) => sum + piece.length, 0) };
 }
 
-/**
- * The point `distance` tiles along the path, clamped to its ends. Each interior waypoint is
- * rounded with an arc of `radius` tiles tangent to both segments, so position and heading change
- * smoothly through corners.
- */
-export function samplePath(
-  waypoints: readonly Point[],
-  distance: number,
-  radius: number = PATH_CORNER_RADIUS,
-): PathSample {
-  const [first] = waypoints;
+/** Walked length of the path (see `buildPath`). Builds the geometry each call: hot paths read `PathGeometry.length`. */
+export function pathLength(waypoints: readonly Point[], radius: number = PATH_CORNER_RADIUS): number {
+  return buildPath(waypoints, radius).length;
+}
+
+/** The point `distance` tiles along the path, clamped to its ends. */
+export function samplePath(path: PathGeometry, distance: number): PathSample {
+  const [first] = path.waypoints;
   if (first === undefined) throw new Error('samplePath: the path has no waypoints');
 
-  const pieces = toPieces(waypoints, radius);
+  const { pieces } = path;
   const last = pieces.at(-1);
   if (last === undefined) return { x: first.x, y: first.y, angle: 0 };
 
