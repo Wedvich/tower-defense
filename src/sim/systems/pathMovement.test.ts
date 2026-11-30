@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Facing, Position, PreviousFacing, PreviousPosition } from '../components.ts';
 import { DT, PATH_CORNER_RADIUS, TICK_RATE } from '../config.ts';
+import { GameState, Path } from '../singletons.ts';
 import { angleDelta } from '../utils/angle.ts';
+import { buildPath } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, stepN } from './testing.ts';
 
@@ -82,5 +84,21 @@ describe('PathMovement', () => {
     step(world);
     expect(world.get(enemy, PreviousPosition)).toEqual(before);
     expect(world.get(enemy, Position)?.x).toBeCloseTo(0.2, 9);
+  });
+
+  it("walks and leaks on the world's own path, not the default U", () => {
+    const world = createWorld({ seed: 1 });
+    // A 3-4-5 diagonal: no corners, length 5, nothing like the U.
+    Object.assign(world.singleton(Path), buildPath([{ x: 1, y: 1 }, { x: 4, y: 5 }]));
+    const enemy = addEnemy(world, 0, 2.5 * TICK_RATE);
+    step(world);
+    expect(world.get(enemy, Position)?.x).toBeCloseTo(2.5, 12);
+    expect(world.get(enemy, Position)?.y).toBeCloseTo(3, 12);
+    expect(world.get(enemy, Facing)?.angle).toBe(Math.atan2(4, 3));
+    expect(world.singleton(GameState).leaks).toBe(0);
+    // At 5 tiles it reaches this path's end, far short of the U's, and leaks.
+    step(world);
+    expect(world.singleton(GameState).leaks).toBe(1);
+    expect(world.has(enemy, Position)).toBe(false);
   });
 });
