@@ -5,13 +5,16 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  ShaderMaterial,
   Vector3,
   type Material,
   type Object3D,
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createModel, setLook, type Look } from './index.ts';
+import { OUTLINE_FLOOR } from './looks.ts';
 import { MATERIALS } from './palette.ts';
+import { PATH_ELEVATION } from './path.ts';
 
 const LOOKS: readonly Look[] = ['none', 'hover', 'selected', 'ghost', 'blocked'];
 
@@ -176,6 +179,24 @@ describe('setLook', () => {
       expect(hullsOf(tower).every((hull) => !hull.castShadow)).toBe(true);
       // Models are untouched apart from the hulls.
       expect(parts(tower).some((mesh) => only(mesh.material).name.includes('#'))).toBe(false);
+    });
+
+    it('lifts the outline above the ground but keeps depth-testing against nearer models', () => {
+      const grunt = createModel('enemy.grunt');
+      setLook(grunt, 'selected');
+      const [hull] = hullsOf(grunt);
+      if (hull === undefined) throw new Error('no hull');
+      const material = only(hull.material);
+      if (!(material instanceof ShaderMaterial)) throw new Error(`expected a ShaderMaterial, got ${material.type}`);
+
+      expect(material.uniforms.floorHeight?.value).toBe(OUTLINE_FLOOR);
+      expect(OUTLINE_FLOOR).toBeGreaterThan(PATH_ELEVATION);
+      expect(material.vertexShader).toContain('floorHeight');
+      // Depth stays on and the hull draws in the normal order, so a nearer model still covers it.
+      expect(material.depthTest).toBe(true);
+      expect(material.depthWrite).toBe(true);
+      expect(hull.renderOrder).toBe(0);
+      expect(material.stencilWrite).toBe(false);
     });
 
     it("pushes every copy of a split corner the same way, so the hull doesn't crack", () => {
