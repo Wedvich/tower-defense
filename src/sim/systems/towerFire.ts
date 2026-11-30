@@ -1,4 +1,4 @@
-import { Facing, Position, PreviousPosition, Projectile, Renderable, Tower } from '../components.ts';
+import { Facing, Position, PreviousFacing, PreviousPosition, Projectile, Renderable, Tower } from '../components.ts';
 import { PROJECTILE_SPEED, TOWER_AIM_TOLERANCE } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
 import { Time } from '../singletons.ts';
@@ -32,6 +32,7 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
       add(Position, { x, y });
       add(PreviousPosition, { x, y });
       add(Facing, { angle });
+      add(PreviousFacing, { angle });
       add(Renderable, { assetId: 'projectile.bolt' });
     });
   }
