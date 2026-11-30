@@ -48,7 +48,7 @@ docs/               architecture and workflow
 3. **Follow `docs/ARCHITECTURE.md`.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
 4. **`pnpm check` passes** before you open a PR, and every behaviour change comes with a test.
 5. **Ask instead of guessing.** Comment on the issue, set `status:blocked`, and stop.
-6. **Never push to `main`, never merge your own PR,** never force-push a branch someone else is working on.
+6. **Never push to `main`, never merge your own PR.** You may force-push your own task branch, for example to rebase it or to replace commits an earlier session of your role left on it. Always use `git push --force-with-lease`, never bare `--force`. Never force-push `main` or a branch another role is working on.
 7. **Sign your comments** with your role: `**[Gameplay]** ...`. All agents share one GitHub account.
 
 ## Conventions
