@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand } from '../commands.ts';
-import { Facing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
-import { EXTRA_TOWERS, MAP_HEIGHT, MAP_WIDTH, TOWER_POSITION, type Point } from '../config.ts';
+import { Facing, Landing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
+import { EXTRA_TOWERS, MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, TOWER_TILE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPath, selectPlacement } from '../selectors.ts';
@@ -88,7 +88,7 @@ describe('placeTower', () => {
     expect(selectHud(newGame()).towersLeft).toBe(EXTRA_TOWERS);
   });
 
-  it('builds a Selectable tower at the tile centre, with the starting tower’s components', () => {
+  it('builds a pending tower at the tile centre, with the starting tower’s components plus Landing and no Selectable', () => {
     const world = newGame();
     const [starting] = towers(world);
     if (starting === undefined) throw new Error('no starting tower');
@@ -99,7 +99,8 @@ describe('placeTower', () => {
     const placed = towers(world).find((entity) => entity !== starting);
     if (placed === undefined) throw new Error('no tower placed');
     expect(world.get(placed, Position)).toEqual({ x: FREE_TILE.x + 0.5, y: FREE_TILE.y + 0.5 });
-    expect(world.has(placed, Selectable)).toBe(true);
+    expect(world.has(placed, Selectable)).toBe(false);
+    expect(world.get(placed, Landing)).toEqual({ elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
     expect(world.get(placed, Tower)).toEqual(world.get(starting, Tower));
     expect(world.get(placed, Facing)).toEqual(world.get(starting, Facing));
     expect(world.get(placed, PreviousFacing)).toEqual(world.get(starting, PreviousFacing));
@@ -189,10 +190,12 @@ describe('selectBuild', () => {
 });
 
 describe('setupGame', () => {
-  it('keeps the starting tower on TOWER_POSITION', () => {
+  it('keeps the starting tower at the centre of TOWER_TILE, landed and Selectable', () => {
     const world = newGame();
     const [starting] = towers(world);
     if (starting === undefined) throw new Error('no starting tower');
-    expect(world.get(starting, Position)).toEqual(TOWER_POSITION);
+    expect(world.get(starting, Position)).toEqual({ x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5 });
+    expect(world.has(starting, Landing)).toBe(false);
+    expect(world.has(starting, Selectable)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
-import { Facing, Position, PreviousFacing, Renderable, Tower } from '../components.ts';
+import { Facing, Landing, Position, PreviousFacing, Renderable, Tower } from '../components.ts';
 import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
-import type { AddComponent } from '../ecs/world.ts';
+import type { AddComponent, Entity, WorldReader } from '../ecs/world.ts';
 
 /** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */
 export const BASIC_TOWER = { assetId: 'tower.basic', range: TOWER_RANGE } as const;
@@ -23,4 +23,14 @@ export function addTowerComponents(add: AddComponent, tile: Point): void {
   add(Facing, { angle: 0 });
   add(PreviousFacing, { angle: 0 });
   add(Renderable, { assetId: BASIC_TOWER.assetId });
+}
+
+/** Whether a tower has finished landing, so it may target and fire. The one place systems test for `Landing`. */
+export function isBuilt(world: WorldReader, entity: Entity): boolean {
+  return !world.has(entity, Landing);
+}
+
+/** Whether `entity` is a placed tower whose landing hasn't started: what `cancelTower` may remove. */
+export function isPending(world: WorldReader, entity: Entity): boolean {
+  return world.get(entity, Landing)?.elapsedTicks === 0;
 }

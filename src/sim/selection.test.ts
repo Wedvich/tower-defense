@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
 import { Enemy, Selectable, Tower } from './components.ts';
-import { TOWER_POSITION, TOWER_RANGE } from './config.ts';
+import { TOWER_RANGE, TOWER_TILE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
@@ -51,7 +51,7 @@ describe('selection', () => {
 
     select(world, tower);
 
-    expect(selectSelection(world)).toEqual({ entity: tower, x: TOWER_POSITION.x, y: TOWER_POSITION.y, range: TOWER_RANGE });
+    expect(selectSelection(world)).toEqual({ entity: tower, x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5, range: TOWER_RANGE });
     expect(selectEvents(world)).toEqual([]);
   });
 
