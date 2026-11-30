@@ -50,7 +50,7 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
 
 1. **Triage `inbox` and `bug` issues.**
    - If it's unclear, ask focused questions on the issue, label `needs:martin`, and move on.
-   - Otherwise break it into tasks (see below), relabel the original `epic`, and add a task list linking the tasks.
+   - Otherwise break it into tasks (see below), relabel the original `epic`, and create the tasks as its sub-issues.
    - For bugs: reproduce the details into a `task` for the owning role (and a QA task for a regression test if the fix doesn't include one).
 2. **Unblock.** For every `status:blocked` task whose dependencies are now closed, switch to `status:ready`.
 3. **Check PRs.**
@@ -71,7 +71,7 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
 - Foundations first: sim data and systems, then render and UI on top, then polish.
 - Art never blocks gameplay. Gameplay ships with placeholder visuals; the art task registers the real model under the same asset id.
 - Every task has acceptance criteria QA can verify without asking anyone.
-- Write tasks with the structure in `docs/WORKFLOW.md` ("Task anatomy"). Create them with `gh issue create --label task,role:<role>,status:<ready|blocked> --title ... --body ...`.
+- Write tasks with the structure in `docs/WORKFLOW.md` ("Task anatomy"). Create them with `gh issue create --parent <epic> --label task,role:<role>,status:<ready|blocked> --title ... --body ...`.
 
 ## Dispatching
 

@@ -40,13 +40,13 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 ## Issue lifecycle
 
 1. **Martin files** an issue with the `inbox` template: what he wants, in his own words.
-2. **The PM triages** it: asks clarifying questions on the issue if needed (label `needs:martin`), then breaks it into `task` issues and relabels the original as `epic`. The epic gets a task list linking its tasks.
+2. **The PM triages** it: asks clarifying questions on the issue if needed (label `needs:martin`), then breaks it into `task` issues and relabels the original as `epic`. Each task is a sub-issue of its epic: the PM creates it with `gh issue create --parent <epic>`, or links it later with `gh issue edit <task> --parent <epic>`. A task that serves several epics has one parent; the other epics link it from their body.
 3. **Each task** gets one `role:*` label and either `status:ready` or `status:blocked` (with "Depends on #N").
 4. **The PM dispatches** ready tasks (see "Starting agents"). The worker sets `status:in-progress` when it starts.
 5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
 6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
-8. **Both approved and CI green:** the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The PM ticks it off in the epic and dispatches whatever it unblocked.
+8. **Both approved and CI green:** the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The epic's sub-issue progress updates by itself. The PM dispatches whatever the task unblocked, and closes the epic when its last sub-issue closes, unless Martin keeps it open.
 
 The PM merges only with `reviewer:approved`, `qa:passed` and green CI, and never a PR without both labels or one Martin has kept for himself. Martin can still merge anything.
 
@@ -54,7 +54,7 @@ The PM merges only with `reviewer:approved`, `qa:passed` and green CI, and never
 
 The PM writes tasks with the `task` template structure:
 
-- **Parent:** the epic, `#N`
+- **Parent:** the epic, `#N`, also set as the task's GitHub parent (sub-issue)
 - **Goal:** one or two sentences on what and why
 - **Acceptance criteria:** a checklist QA can verify, each item observable (a test, a screenshot, a selector value)
 - **Out of scope:** what not to do, so the worker doesn't wander
