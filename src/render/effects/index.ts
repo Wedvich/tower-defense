@@ -2,7 +2,7 @@
  * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts), `enemyKilled` → `effect.death` (death.ts).
- * - Effects run on real time, so they keep their length at any sim speed.
+ * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are module singletons.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
  *   past it the oldest one restarts, bounding cost under mass deaths at ×4 speed.
@@ -16,8 +16,8 @@ import { createHit } from './hit.ts';
 export interface Effects {
   /** Events from every step since the last frame, in order. */
   handle(events: readonly GameEvent[]): void;
-  /** Advances running effects by real (not sim) time. */
-  update(realSeconds: number): void;
+  /** Advances running effects by game time: frozen on pause, faster at ×2/×4. */
+  update(gameSeconds: number): void;
   /** Drops every running effect, e.g. on restart. */
   clear(): void;
 }
@@ -53,11 +53,11 @@ export function createEffects(scene: Scene): Effects {
         else if (event.type === 'enemyKilled') play(deaths, event.x, event.y, event.entity * 31 + event.tick);
       }
     },
-    update(realSeconds) {
+    update(gameSeconds) {
       for (const pool of pools) {
         let kept = 0;
         for (const effect of pool.active) {
-          if (effect.update(realSeconds)) {
+          if (effect.update(gameSeconds)) {
             pool.active[kept++] = effect;
             continue;
           }

@@ -6,8 +6,8 @@ export interface Effect {
   readonly object: Object3D;
   /** Resets to the first frame at sim ground position `(x, y)`; `seed` varies the shape. */
   start(x: number, y: number, seed: number): void;
-  /** Advances by real seconds; false once finished. */
-  update(realSeconds: number): boolean;
+  /** Advances by game seconds; false once finished. */
+  update(gameSeconds: number): boolean;
 }
 
 /** Deterministic 0..1 sequence from an integer seed (mulberry32): variety without Math.random, stable in tests. */
