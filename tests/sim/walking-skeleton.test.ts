@@ -49,15 +49,16 @@ describe('walking skeleton', () => {
 
   it('keeps every enemy inside the map over a 10,000-tick run', () => {
     const world = newGame();
+    // Plain comparisons, one `expect` at the end: four `expect` calls per entity per tick cost more than stepping (#129).
+    const outside: string[] = [];
     for (let i = 0; i < 10_000; i++) {
       step(world);
       for (const { x, y } of positions(world)) {
-        expect(x).toBeGreaterThanOrEqual(0);
-        expect(x).toBeLessThanOrEqual(MAP_WIDTH);
-        expect(y).toBeGreaterThanOrEqual(0);
-        expect(y).toBeLessThanOrEqual(MAP_HEIGHT);
+        // Negated in-bounds check, so NaN counts as outside.
+        if (!(x >= 0 && x <= MAP_WIDTH && y >= 0 && y <= MAP_HEIGHT)) outside.push(`tick ${selectHud(world).tick}: (${x}, ${y})`);
       }
     }
+    expect(outside).toEqual([]);
     expect(selectHud(world).tick).toBe(10_000);
     expect(selectHud(world).leaks).toBeGreaterThan(0);
   });
