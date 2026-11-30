@@ -29,8 +29,8 @@ describe('PathMovement', () => {
     expect(position?.y).toBeCloseTo(2.5 + R + (1 - (R + FIRST_ARC.length)), 9);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI / 2);
 
-    stepN(world, 7 * TICK_RATE);
-    expect(world.get(enemy, Position)?.y).toBe(9.5);
+    stepN(world, 8 * TICK_RATE);
+    expect(world.get(enemy, Position)?.y).toBe(10.5);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI);
   });
 

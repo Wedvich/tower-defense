@@ -63,6 +63,16 @@ describe('EntitySync barrel and bolts', () => {
     return { x: previous.x + (position.x - previous.x) * alpha, y: previous.y + (position.y - previous.y) * alpha };
   }
 
+  /** Where a bolt is drawn heading at alpha 0.5: its target's interpolated position, or where the target was last. */
+  function aimOf(world: World, bolt: Entity): Point {
+    const projectile = world.get(bolt, Projectile);
+    if (projectile === undefined) throw new Error('not a projectile');
+    const position = world.get(projectile.target, Position);
+    if (position === undefined) return { x: projectile.lastX, y: projectile.lastY };
+    const previous = world.get(projectile.target, PreviousPosition) ?? position;
+    return { x: (previous.x + position.x) / 2, y: (previous.y + position.y) / 2 };
+  }
+
   it("pitches the barrel to the launch angle of the arc to the tower's target, and is level without one", () => {
     const { world, tower, sync } = game();
     sync.update(world, 0);
@@ -134,7 +144,13 @@ describe('EntitySync barrel and bolts', () => {
       let pitch = 0;
       let retargets = 0;
       let lastTarget: Entity | null = null;
-      const drawn = new Map<Entity, Vector3>();
+      const drawn = new Map<Entity, { position: Vector3; aim: Point }>();
+      // A bolt leaves along the barrel as drawn on the first frame it's seen. At ×N its tower may have turned for up
+      // to N − 1 ticks since the fire tick (it retargeted in the same frame), so the bolt can leave up to `turned` off
+      // its target and bend onto it. The Bézier's ground speed then peaks at √(5 − 4cos θ) × the straight flight, at
+      // landing: 1 at ×1, ~1.33 at ×4 with 720°/s. The aim it bends onto also walks. A real jump moves tiles a frame.
+      const turned = (world.get(tower, Tower)?.turnRadiansPerSecond ?? 0) * (speed - 1) * DT;
+      const bend = Math.sqrt(5 - 4 * Math.cos(turned));
       for (let frame = 0; frame < 2400 / speed; frame++) {
         for (let i = 0; i < speed; i++) step(world);
         sync.update(world, 0.5);
@@ -148,11 +164,15 @@ describe('EntitySync barrel and bolts', () => {
 
         for (const bolt of bolts(world)) {
           const position = objectOf(sync, bolt).position;
+          const aim = aimOf(world, bolt);
           const before = drawn.get(bolt);
+          drawn.set(bolt, { position: position.clone(), aim });
+          if (before === undefined) continue;
           const flown = (world.get(bolt, Projectile)?.tilesPerSecond ?? 0) * speed * DT;
-          // The drawn arc covers less ground than the sim's straight flight, plus its climb.
-          if (before !== undefined) expect(position.distanceTo(before)).toBeLessThan(1.2 * flown);
-          drawn.set(bolt, position.clone());
+          const ground = bend * flown + Math.hypot(aim.x - before.aim.x, aim.y - before.aim.y);
+          expect(Math.hypot(position.x - before.position.x, position.z - before.position.z)).toBeLessThan(ground);
+          // Shots here are well over a tile, so even the dive onto a head below the muzzle stays under 45°.
+          expect(Math.abs(position.y - before.position.y)).toBeLessThan(ground);
         }
       }
       expect(retargets).toBeGreaterThan(5);

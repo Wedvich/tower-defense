@@ -12,20 +12,19 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
-import { ENEMY_SPEED, PATH_WAYPOINTS, TICK_RATE } from '../../src/sim/config.ts';
+import { ENEMY_SPEED, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
-// Defaults from #5 and #7: a grunt every 90 ticks, 20 lives, 1 life per leak, tower at (6.5, 6)
-// with range 4.
+// Defaults from #5 and #7: a grunt every 90 ticks, 20 lives, 1 life per leak. Tower at the centre of
+// tile (6, 6) since #65; its range is a balance knob, so it comes from config.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 // Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
 // which the leak loop's +10 slack covers.
 const WALK_TICKS = Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / ENEMY_SPEED);
 const STARTING_LIVES = 20;
-const TOWER = { x: 6.5, y: 6 };
-const TOWER_RANGE = 4;
+const TOWER = { x: 6.5, y: 6.5 };
 const TEN_MINUTES = 36_000;
 
 function newGame(): World {
@@ -134,6 +133,17 @@ describe('MVP loop (#12)', () => {
     expect({ kills, leaks }).toEqual({ kills: killEvents, leaks: leakEvents });
     expect(kills).toBeGreaterThan(0);
     expect(leaks).toBeGreaterThan(0);
+  });
+
+  it('leaks within 2 points of 18.75% of grunts over 10 minutes on seed 1', () => {
+    // #65 kept the 6-row U's balance (75 of 400 leaked) after deepening the U to 7 rows.
+    const world = newGame();
+    for (let i = 0; i < TEN_MINUTES; i++) step(world);
+    const spawned = spawnedBy(TEN_MINUTES);
+    expect(spawned).toBe(400);
+    const leakPercent = (selectHud(world).leaks / spawned) * 100;
+    expect(leakPercent).toBeGreaterThanOrEqual(18.75 - 2);
+    expect(leakPercent).toBeLessThanOrEqual(18.75 + 2);
   });
 
   it('gives identical serialize(world) for the same seed after 36,000 ticks', () => {
