@@ -46,8 +46,8 @@ export function createDeath(): Effect {
   object.add(flash, ...chunks, ...puffs);
   let age = 0;
 
-  function update(realSeconds: number): boolean {
-    age += realSeconds;
+  function update(gameSeconds: number): boolean {
+    age += gameSeconds;
     const t = age / DEATH_SECONDS;
     if (t >= 1) return false;
     flash.scale.setScalar(0.75 * pop(t, 0.12, FIRST_FRAME) ** 2);
@@ -56,15 +56,15 @@ export function createDeath(): Effect {
       const velocity = velocities[i];
       const spin = spins[i];
       if (velocity === undefined || spin === undefined) return;
-      velocity.y -= GRAVITY * realSeconds;
-      chunk.position.addScaledVector(velocity, realSeconds);
+      velocity.y -= GRAVITY * gameSeconds;
+      chunk.position.addScaledVector(velocity, gameSeconds);
       if (chunk.position.y < CHUNK_SIZE * 0.5) {
         chunk.position.y = CHUNK_SIZE * 0.5;
         velocity.set(velocity.x * 0.5, Math.abs(velocity.y) * 0.3, velocity.z * 0.5);
       }
-      chunk.rotation.x += spin.x * realSeconds;
-      chunk.rotation.y += spin.y * realSeconds;
-      chunk.rotation.z += spin.z * realSeconds;
+      chunk.rotation.x += spin.x * gameSeconds;
+      chunk.rotation.y += spin.y * gameSeconds;
+      chunk.rotation.z += spin.z * gameSeconds;
       chunk.scale.setScalar(chunkScale);
     });
     const spread = 0.12 + 0.35 * Math.sqrt(t);
