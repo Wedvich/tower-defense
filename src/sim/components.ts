@@ -37,7 +37,8 @@ export const Speed = defineComponent<SpeedData>('Speed');
 
 /**
  * A tower's stats and firing state. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again.
- * `turnRadiansPerSecond` caps how fast its Facing turns towards the target.
+ * `turnRadiansPerSecond` caps how fast its Facing turns towards `aim`: where a shot fired this tick would meet the
+ * target (`leadPoint`), or null without a target.
  */
 export type TowerData = {
   range: number;
@@ -46,23 +47,25 @@ export type TowerData = {
   turnRadiansPerSecond: number;
   nextFireTick: number;
   target: Entity | null;
+  aim: PositionData | null;
 };
 export const Tower = defineComponent<TowerData>('Tower');
 
 /**
- * A homing projectile. `lastX`/`lastY` is where the target was last seen, so the projectile
- * can finish its flight there (and do nothing) once the target is gone. `source` is the tower that fired it;
- * the renderer launches it from that tower's muzzle. It may be gone. `launchAngle` is the tower's Facing and
- * `launchTick` the tick it fired on: Facing turns to home from the next tick, so the renderer needs them to launch
- * a bolt it first draws ticks later (at ×2 and ×4) along the heading it was fired at.
+ * A ballistic shot. It flies straight to `landX`/`landY`, where its target was due to be when it arrives, and never
+ * changes course; it hits `target` only if that is still within PROJECTILE_HIT_RADIUS of the landing point then.
+ * `source` is the tower that fired it; the renderer launches it from that tower's muzzle. It may be gone.
+ * `launchAngle` is the tower's Facing and `launchTick` the tick it fired on: the tower may turn to a new target from the
+ * next tick, so the renderer needs them to launch a bolt it first draws ticks later (at ×2 and ×4) along the heading
+ * it was fired at.
  */
 export type ProjectileData = {
   source: Entity;
   target: Entity;
   damage: number;
   tilesPerSecond: number;
-  lastX: number;
-  lastY: number;
+  landX: number;
+  landY: number;
   launchAngle: number;
   launchTick: number;
 };

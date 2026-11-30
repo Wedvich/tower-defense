@@ -14,6 +14,7 @@ export function setupGame(world: World): void {
     turnRadiansPerSecond: TOWER_TURN_RATE,
     nextFireTick: 0,
     target: null,
+    aim: null,
   });
   world.add(tower, Position, { x: TOWER_POSITION.x, y: TOWER_POSITION.y });
   world.add(tower, Facing, { angle: 0 });
