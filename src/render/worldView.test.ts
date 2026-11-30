@@ -1,10 +1,15 @@
 import { Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { createFixedStepDriver } from '../driver.ts';
 import {
+  DT,
   Position,
   Renderable,
   createWorld,
+  enqueueCommand,
   selectPath,
+  setupGame,
+  step,
   type Entity,
   type GameEvent,
   type World,
@@ -12,18 +17,28 @@ import {
 import type { Effects } from './effects/index.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
-function recordingEffects(): Effects & { readonly log: string[]; readonly handled: GameEvent[] } {
+interface RecordingEffects extends Effects {
+  readonly log: string[];
+  readonly handled: GameEvent[];
+  /** Seconds passed to each `update`, in order. */
+  readonly updates: number[];
+}
+
+function recordingEffects(): RecordingEffects {
   const log: string[] = [];
   const handled: GameEvent[] = [];
+  const updates: number[] = [];
   return {
     log,
     handled,
+    updates,
     handle(events) {
       log.push('handle');
       handled.push(...events);
     },
-    update(realSeconds) {
-      log.push(`update ${realSeconds}`);
+    update(seconds) {
+      log.push('update');
+      updates.push(seconds);
     },
     clear() {
       log.push('clear');
@@ -45,7 +60,24 @@ function worldWithEnemies(count: number): { world: World; first: Entity } {
   return { world, first };
 }
 
-const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 1, events, realSeconds: 0.5 });
+const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events });
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+/** A set-up game at `speed`, driven frame by frame like main.ts does, rendered into `view`. */
+function playedGame(view: WorldView, speed = 1): { world: World; play: (frames: number) => void } {
+  const world = createWorld({ seed: 1 });
+  setupGame(world);
+  if (speed !== 1) {
+    enqueueCommand(world, { type: 'setSpeed', speed });
+    step(world);
+  }
+  const driver = createFixedStepDriver(world);
+  const play = (frames: number): void => {
+    for (let i = 0; i < frames; i++) view.update(world, driver.frame(1 / 60));
+  };
+  return { world, play };
+}
 
 describe('WorldView', () => {
   it('drops every object and the path of the old world when a new world is rendered', () => {
@@ -85,15 +117,54 @@ describe('WorldView', () => {
     view.update(createWorld({ seed: 1 }), frame());
 
     expect(effects.handled).toEqual([leaked]);
-    expect(effects.log).toEqual([
-      'clear',
-      'handle',
-      'update 0.5',
-      'handle',
-      'update 0.5',
-      'clear',
-      'handle',
-      'update 0.5',
-    ]);
+    expect(effects.log).toEqual(['clear', 'handle', 'update', 'handle', 'update', 'clear', 'handle', 'update']);
+  });
+
+  it('advances effects by game time, and not at all while paused', () => {
+    const effects = recordingEffects();
+    const view = new WorldView(new Scene(), effects);
+    const { world, play } = playedGame(view);
+
+    play(30);
+    // The first frame of a world is the baseline; every later one moves on by one tick at ×1.
+    expect(effects.updates[0]).toBe(0);
+    for (const seconds of effects.updates.slice(1)) expect(seconds).toBeCloseTo(DT);
+
+    enqueueCommand(world, { type: 'togglePause' });
+    play(1); // the pausing step still runs its tick
+    effects.updates.length = 0;
+    play(20);
+    expect(effects.updates).toEqual(Array.from({ length: 20 }, () => 0));
+
+    enqueueCommand(world, { type: 'togglePause' });
+    play(10);
+    expect(effects.updates.at(-1)).toBeGreaterThan(0);
+  });
+
+  it('advances effects 4× as far at ×4 as at ×1 over the same frames', () => {
+    const atSpeed = (speed: number): number => {
+      const effects = recordingEffects();
+      playedGame(new WorldView(new Scene(), effects), speed).play(60);
+      return sum(effects.updates);
+    };
+
+    const normal = atSpeed(1);
+    expect(normal).toBeGreaterThan(0.9);
+    expect(atSpeed(4)).toBeCloseTo(4 * normal);
+  });
+
+  it('advances effects by 0 on the first frame after a restart', () => {
+    const effects = recordingEffects();
+    const view = new WorldView(new Scene(), effects);
+    playedGame(view).play(30);
+
+    // A new world further on than the old one, and then one behind it: neither is a step in time.
+    const ahead = playedGame(new WorldView(new Scene(), recordingEffects()), 4);
+    ahead.play(30);
+    effects.updates.length = 0;
+    view.update(ahead.world, { alpha: 0.5, events: [] });
+    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [] });
+
+    expect(effects.updates).toEqual([0, 0]);
   });
 });

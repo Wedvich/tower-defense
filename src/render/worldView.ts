@@ -1,5 +1,5 @@
 import type { Object3D, Scene } from 'three';
-import { selectPath, type GameEvent, type WorldReader } from '../sim/index.ts';
+import { DT, selectClock, selectPath, type GameEvent, type WorldReader } from '../sim/index.ts';
 import { createEffects, type Effects } from './effects/index.ts';
 import { createPathTiles } from './path.ts';
 import { EntitySync } from './sync.ts';
@@ -9,7 +9,6 @@ export interface RenderFrame {
   readonly alpha: number;
   /** Events from every step this frame, in order. */
   readonly events: readonly GameEvent[];
-  readonly realSeconds: number;
 }
 
 /**
@@ -22,6 +21,8 @@ export class WorldView {
   private readonly effects: Effects;
   private world: WorldReader | undefined;
   private path: Object3D | undefined;
+  /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
+  private lastGameTicks: number | undefined;
 
   constructor(scene: Scene, effects: Effects = createEffects(scene)) {
     this.scene = scene;
@@ -33,7 +34,18 @@ export class WorldView {
     if (world !== this.world) this.bind(world);
     this.sync.update(world, frame.alpha);
     this.effects.handle(frame.events);
-    this.effects.update(frame.realSeconds);
+    this.effects.update(this.advanceGameSeconds(world, frame.alpha));
+  }
+
+  /**
+   * Effects run on game time, like everything else in the world: still while paused, faster at
+   * ×2 and ×4. Clamped at 0 so a step backwards in alpha never rewinds them.
+   */
+  private advanceGameSeconds(world: WorldReader, alpha: number): number {
+    const gameTicks = selectClock(world).tick + alpha;
+    const previous = this.lastGameTicks ?? gameTicks;
+    this.lastGameTicks = gameTicks;
+    return Math.max(0, gameTicks - previous) * DT;
   }
 
   private bind(world: WorldReader): void {
@@ -44,5 +56,6 @@ export class WorldView {
     this.path = createPathTiles(selectPath(world).tiles);
     this.scene.add(this.path);
     this.world = world;
+    this.lastGameTicks = undefined;
   }
 }
