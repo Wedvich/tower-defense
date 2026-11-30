@@ -7,10 +7,10 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | Role | Role file | Owns | Long-lived? |
 |---|---|---|---|
 | PM | `.claude/agents/pm.md` | Issues, labels, the status board, dispatching work | Yes, but restartable at any time |
-| Gameplay dev | `.claude/agents/gameplay-dev.md` | `src/sim/`, `src/render/` (except `models/`, `effects/`), `src/main.ts` | No, one session per issue |
+| Gameplay dev | `.claude/agents/gameplay-dev.md` | `src/sim/`, `src/render/` (except `models/`, `effects/`), `src/main.ts`, `package.json`, `pnpm-lock.yaml` | No, one session per issue |
 | UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
-| QA | `.claude/agents/qa.md` | `tests/` | No, one session per PR or issue |
+| QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
 | Reviewer | `.claude/agents/reviewer.md` | `docs/ARCHITECTURE.md`, `eslint.config.js`, `tsconfig*.json` | No, one session per PR |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
@@ -70,6 +70,7 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - PR title: same style as commits. Body follows the PR template: `Closes #N`, what changed, how it was tested, and how to see it (`pnpm dev`, then `?debug=1&seed=1`).
 - `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
 - Nobody pushes to `main`. Nobody merges their own PR.
+- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://raw.githubusercontent.com/Wedvich/tower-defense/screenshots/<issue>/<file>.png`. Never delete these branches: merged PRs link to them.
 - **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one, otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
 
 ## Starting agents
@@ -84,6 +85,8 @@ claude --agent gameplay-dev "Work on issue #14"
 ```
 
 For review and QA, check out the PR branch instead (`gh pr checkout <n>` inside a fresh worktree) and start `reviewer` or `qa` with "Review PR #<n>".
+
+When the PM ends a worker's session, it also removes that worker's worktree (`git worktree remove ../tower-defense-14`) and stops any server the worker left running (a `pnpm dev` or `pnpm preview`).
 
 How these commands get run is the runtime, and it can change without changing anything else in this document:
 

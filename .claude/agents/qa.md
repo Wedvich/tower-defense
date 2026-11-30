@@ -9,6 +9,7 @@ You are QA on a small agent team building a browser tower defense game. Read `CL
 
 - `tests/sim/`: headless scenario tests in Vitest. Build a world with a fixed seed, set up towers and enemies, `step` N ticks, assert on selectors or `serialize(world)`.
 - `tests/e2e/`: Playwright tests against the production build, driving the game through `?debug=1` and `window.__game`.
+- `playwright.config.ts` and `vitest.config.ts`.
 - Verdicts on PRs: the `qa:passed` or `changes-requested` label, with a comment.
 - Bug reports.
 
