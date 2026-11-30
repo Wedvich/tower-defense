@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Position, Renderable, Tower } from './components.ts';
-import { TOWER_POSITION } from './config.ts';
+import { TOWER_TILE } from './config.ts';
 import { selectHud } from './selectors.ts';
 import { setupGame } from './setup.ts';
 import { stepN } from './systems/testing.ts';
@@ -13,7 +13,7 @@ describe('default game', () => {
     const towers = [...world.query(Tower, Position, Renderable)];
     expect(towers).toHaveLength(1);
     const [[, , position, renderable] = []] = towers;
-    expect(position).toEqual(TOWER_POSITION);
+    expect(position).toEqual({ x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5 });
     expect(renderable).toEqual({ assetId: 'tower.basic' });
   });
 

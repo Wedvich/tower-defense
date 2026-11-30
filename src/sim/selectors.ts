@@ -1,10 +1,10 @@
 import type { Point } from './config.ts';
-import { Position, Selectable, Tower } from './components.ts';
+import { Landing, Position, Selectable, Tower } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
 import { pathTiles } from './utils/path.ts';
-import { checkPlacement, type PlacementCheck } from './utils/placement.ts';
+import { checkPlacement, tileOf, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
 
 export interface Clock {
@@ -36,13 +36,20 @@ export interface BuildView {
   /** What placing builds: the ghost draws this asset, and the range preview uses `range`. */
   readonly assetId: string;
   readonly range: number;
-  /** A placed tower that hasn't started landing yet; always null until landing exists (#99). */
+  /** A placed tower whose landing hasn't started (placed while paused), and its tile; what `cancelTower` takes. */
   readonly pending: { readonly entity: Entity; readonly tile: Point } | null;
 }
 
 export function selectBuild(world: WorldReader): BuildView {
   const { towersLeft } = world.singleton(Build);
-  return { towersLeft, assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: null };
+  return { towersLeft, assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: selectPending(world) };
+}
+
+function selectPending(world: WorldReader): BuildView['pending'] {
+  for (const [entity, landing, position] of world.query(Landing, Position)) {
+    if (landing.elapsedTicks === 0) return { entity, tile: tileOf(position) };
+  }
+  return null;
 }
 
 /** Whether a tower may be built on integer `tile`, by the same rule `placeTower` enforces. Cheap enough to call once per frame. */

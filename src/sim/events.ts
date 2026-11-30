@@ -13,4 +13,6 @@ export type GameEvent =
   /** `x, y`: where the enemy was when hit. */
   | { type: 'enemyHit'; entity: Entity; x: number; y: number; damage: number; tick: number }
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. */
-  | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number };
+  | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number }
+  /** `x, y`: the tower's Position. It is Selectable, and can target, from the next step. */
+  | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number };
