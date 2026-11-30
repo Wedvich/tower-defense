@@ -57,7 +57,7 @@ const feet = [
   { geometry: footGeometry, color: PALETTE.bruteDark, matrix: at(0, 0, FOOT_Z) },
 ] as const;
 const body: readonly Part[] = [
-  { geometry: bellyGeometry, color: PALETTE.bruteSkin, matrix: at(0.02, 0.54, 0, new Euler(), new Vector3(1, 0.95, 0.92)) },
+  { geometry: bellyGeometry, color: PALETTE.bruteSkin, matrix: at(0.03, 0.5, 0, new Euler(), new Vector3(1.08, 0.98, 1.06)) },
   { geometry: beltGeometry, color: PALETTE.bruteDark, matrix: at(0, 0.3, 0) },
   { geometry: humpGeometry, color: PALETTE.bruteSkin, matrix: at(-0.07, 0.82, 0) },
   { geometry: headGeometry, color: PALETTE.bruteSkin, matrix: at(0.18, 0.93, 0) },
