@@ -51,8 +51,9 @@ test('restart with ?seed=1 starts over at tick 0 and replays the same game exact
   await page.screenshot({ path: 'test-results/restart-before.png' });
 
   const hud = await restartPaused(page);
-  expect(hud).toMatchObject({ tick: 0, leaks: 0, kills: 0, lives: 20 });
-  await page.screenshot({ path: 'test-results/restart-tick0.png' });
+  // Step applying Pause still runs its tick (#53), so restarted game freezes at tick 1.
+  expect(hud).toMatchObject({ tick: 1, leaks: 0, kills: 0, lives: 20 });
+  await page.screenshot({ path: 'test-results/restart-tick1.png' });
 
   expect(await stepAndSerialize(page, 1_500)).toBe(first);
   expect(seeds).toEqual([1, 1, 1]);
