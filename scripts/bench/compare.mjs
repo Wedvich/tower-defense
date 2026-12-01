@@ -13,7 +13,7 @@
  *   change > +threshold  → regression (blocks the PR unless another engine's win is big and the PR argues it)
  *   change < -threshold  → win
  *   otherwise            → neutral
- * Frame p95 rows are shown without a verdict (see P95 below).
+ * Frame p95, whole-frame p99 and render p99 rows are shown without a verdict (see NOT_JUDGED below).
  * A paired Firefox sim row compares its page-load modes separately and takes the smaller change, or reads "one mode:
  * rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that exits 1 too.
  * Unpaired sim rows also use twice the larger of the two files' own run-to-run noise when that is above the floor, and
@@ -27,11 +27,15 @@ import { pathToFileURL } from 'node:url';
 import { markdownTable, summarize } from './stats.mjs';
 
 /**
- * Noise floors per engine and metric kind (sim median, frame p50, frame p99, Chromium bytes allocated): the largest
- * change between identical interleaved runs (`run.mjs --base HEAD`) on the reference machine (a laptop with a GPU) with other agents running
- * (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
- * Largest seen: Chromium sim 2.5%, p50 3.7%; Firefox 9.1%, 5.5%; WebKit 2.9%, 5.6% (#148, six runs). p99 over seven
- * runs (#148, #190, #191): Chromium 3.8%, Firefox 11.2%, WebKit 4.1%.
+ * Noise floors per engine and metric kind (sim median, frame p50, frame p99 of sim + input + HUD, Chromium bytes
+ * allocated): the largest change between identical interleaved runs (`run.mjs --base HEAD`) on the reference machine (a laptop with a GPU) with
+ * other agents running (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
+ * Largest seen: Chromium sim 2.5%, p50 3.7%; Firefox 9.1%, 5.5%; WebKit 2.9%, 5.6% (#148, six runs).
+ * p99 is sim + input + HUD per frame, with frames padded to a fixed duty cycle (#198, three runs): Chromium 4.6%,
+ * Firefox 10.3%, WebKit 9.2%. Chromium uses its p50 floor, as tails are no steadier than medians. Firefox's 10.3% came
+ * from a busy Mac, where two stalled runs on one side moved its median of 8 up a rank: 15%, about 1.5× that. WebKit's
+ * tail lands on one of two levels per page load, up to 15.5% apart, so a side stuck on one level reads the whole gap:
+ * 17%.
  * `simUnpaired` is the sim floor for two separate files, where it differs from `sim`. Firefox's sim runs in one of two
  * modes about 15% apart, set per page load (#186). A plain run loads the page once and lands in the same mode every
  * time, so separate files use 5%. Paired, its blocks are compared mode by mode (modalSimChange): over 19 A/A runs
@@ -41,18 +45,21 @@ import { markdownTable, summarize } from './stats.mjs';
  */
 export const FLOORS = {
   chromium: { sim: 0.07, p50: 0.06, p99: 0.06, alloc: 0.02 },
-  firefox: { sim: 0.1, simUnpaired: 0.05, p50: 0.09, p99: 0.17, alloc: 0.02 },
-  webkit: { sim: 0.06, p50: 0.09, p99: 0.08, alloc: 0.02 },
+  firefox: { sim: 0.1, simUnpaired: 0.05, p50: 0.09, p99: 0.15, alloc: 0.02 },
+  webkit: { sim: 0.06, p50: 0.09, p99: 0.17, alloc: 0.02 },
 };
 
 /**
- * Frame p95 rows get no verdict (#190). In Firefox and WebKit each run's p95 lands in one of two modes about 40% apart,
- * depending on which side of a cluster of slow frames the run's p95 falls, which varies by page load and run. When about
- * half the runs land in each, each side's median is a coin toss however many blocks there are: identical code read
- * +19.5% and −19.6%. p99 sits inside the cluster, so it doesn't depend on the mode and moves when frames get slower.
- * Chromium's p95 is stable, but its p99 flags the same slowdowns, so one rule covers every engine. See the README.
+ * Rows shown without a verdict. See the README.
+ * - Frame p95 (#190). In Firefox and WebKit each run's p95 lands in one of two modes about 40% apart, depending on which
+ *   side of a cluster of slow frames the run's p95 falls, which varies by page load and run. When about half the runs
+ *   land in each, each side's median is a coin toss however many blocks there are: identical code read +19.5% and
+ *   −19.6%.
+ * - Whole-frame and render p99 (#198). Render includes WebGL calls that block on GPU back-pressure, so when the work
+ *   before render gets cheaper, more frames land in the blocking class and the tail rises: PR #197 cut Firefox's sim by
+ *   64% and its ×4 frame p99 read +26 to +53%. The tail is judged on sim + input + HUD per frame (kind 'p99') instead.
  */
-const P95 = 'p95';
+const NOT_JUDGED = new Set(['p95', 'p99Frame', 'p99Render']);
 
 const percent = (change) => `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`;
 
@@ -125,6 +132,17 @@ export function modalSimChange(before, after, floor) {
 /** A file whose own run-to-run noise is above this for a metric was taken on a busy machine: rerun it. */
 const NOISY = 0.05;
 
+/** A speed's p99 rows: the whole frame and render shown, sim + input + HUD judged (NOT_JUDGED). */
+function phaseTailMetrics(speed) {
+  const label = `frame ×${speed.slice(1)} p99`;
+  const phase = (name) => (e, paired) => (paired ? e.frames?.[speed].phasesP99PerRun?.[name].median : e.frames?.[speed].phasesP99?.[name]);
+  return [
+    [`${label} ms`, 'p99Frame', (e, paired) => (paired ? e.frames?.[speed].p99PerRun?.median : e.frames?.[speed].p99), () => 0],
+    [`${label} sim+input+hud ms`, 'p99', phase('nonRender'), () => 0],
+    [`${label} render ms`, 'p99Render', phase('render'), () => 0],
+  ];
+}
+
 /**
  * [label, kind, value, noise] for every compared metric. Interleaved (paired) frame rows use the median of the runs'
  * own percentiles; separate files only have the pooled ones.
@@ -132,11 +150,11 @@ const NOISY = 0.05;
 const METRICS = [
   ['sim ms/tick', 'sim', (e) => e.sim?.msPerTick.median, (e) => e.sim?.msPerTick.noise ?? 0],
   ['frame ×1 p50 ms', 'p50', (e, paired) => (paired ? e.frames?.x1.p50PerRun.median : e.frames?.x1.p50), (e) => e.frames?.x1.p50PerRun.noise ?? 0],
-  ['frame ×1 p95 ms', P95, (e, paired) => (paired ? e.frames?.x1.p95PerRun?.median : e.frames?.x1.p95), () => 0],
-  ['frame ×1 p99 ms', 'p99', (e, paired) => (paired ? e.frames?.x1.p99PerRun?.median : e.frames?.x1.p99), () => 0],
+  ['frame ×1 p95 ms', 'p95', (e, paired) => (paired ? e.frames?.x1.p95PerRun?.median : e.frames?.x1.p95), () => 0],
+  ...phaseTailMetrics('x1'),
   ['frame ×4 p50 ms', 'p50', (e, paired) => (paired ? e.frames?.x4.p50PerRun.median : e.frames?.x4.p50), (e) => e.frames?.x4.p50PerRun.noise ?? 0],
-  ['frame ×4 p95 ms', P95, (e, paired) => (paired ? e.frames?.x4.p95PerRun?.median : e.frames?.x4.p95), () => 0],
-  ['frame ×4 p99 ms', 'p99', (e, paired) => (paired ? e.frames?.x4.p99PerRun?.median : e.frames?.x4.p99), () => 0],
+  ['frame ×4 p95 ms', 'p95', (e, paired) => (paired ? e.frames?.x4.p95PerRun?.median : e.frames?.x4.p95), () => 0],
+  ...phaseTailMetrics('x4'),
   ['alloc KB/tick (sim)', 'alloc', (e) => e.chromium?.sim.alloc.bytesPerUnit / 1024, () => 0],
   ['alloc KB/frame (×4)', 'alloc', (e) => e.chromium?.framesX4.alloc.bytesPerUnit / 1024, () => 0],
 ];
@@ -199,7 +217,7 @@ export function formatComparison(before, after, { paired }) {
           continue;
         }
       }
-      if (kind === P95) {
+      if (NOT_JUDGED.has(kind)) {
         rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, '–', 'not judged']);
         continue;
       }
