@@ -21,6 +21,10 @@ export const Selectable = defineComponent<Record<string, never>>('Selectable');
 export type LandingData = { elapsedTicks: number; durationTicks: number };
 export const Landing = defineComponent<LandingData>('Landing');
 
+/** Lives the enemy costs when it reaches the end of the path; `Spawn` copies it from the enemy's type. */
+export type LeakCostData = { lives: number };
+export const LeakCost = defineComponent<LeakCostData>('LeakCost');
+
 /** Tag: the entity is an enemy. */
 export const Enemy = defineComponent<Record<string, never>>('Enemy');
 
