@@ -27,12 +27,6 @@ export interface InputController {
   dispose(): void;
 }
 
-/** A sent `placeTower` the sim hasn't applied yet. */
-interface Placed {
-  readonly tile: Point;
-  readonly towersLeft: number;
-}
-
 const IDLE: InputView = { hovered: null, ghost: null };
 
 /**
@@ -46,7 +40,8 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
   let world: WorldReader | null = null;
   let view = IDLE;
   let placing = false;
-  let placed: Placed | null = null;
+  /** Tile of a sent `placeTower` the sim hasn't applied yet. */
+  let placed: Point | null = null;
 
   function stopPlacement(): void {
     placing = false;
@@ -76,7 +71,7 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
       if (placed !== null || tile === null || world === null) return;
       if (!selectPlacement(world, tile).ok) return;
       send({ type: 'placeTower', x: tile.x, y: tile.y });
-      placed = { tile, towersLeft: selectBuild(world).towersLeft };
+      placed = tile;
     },
     { signal },
   );
@@ -125,11 +120,13 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
   function updatePlacement(current: WorldReader): InputView {
     if (placed !== null) {
       // Holding the ghost until the sim spends the tower avoids a blink on frames that run no step.
-      if (selectBuild(current).towersLeft < placed.towersLeft) {
+      // The placed tile turning occupied is our tower spawning. Not gold: a bounty in the same step can hide the spend.
+      const check = selectPlacement(current, placed);
+      if (!check.ok && check.reason === 'occupied') {
         stopPlacement();
         return updateHover();
       }
-      if (selectPlacement(current, placed.tile).ok) return showGhost({ tile: placed.tile, valid: true });
+      if (check.ok) return showGhost({ tile: placed, valid: true });
       // The tile went bad before the command applied, so the sim will reject it: let the player pick again.
       placed = null;
     }

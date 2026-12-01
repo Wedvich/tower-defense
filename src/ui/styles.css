@@ -12,6 +12,8 @@
   --ui-radius: 8px;
   --ui-fg-muted: rgb(242 239 232 / 0.65);
   --ui-danger: #ff6b5e;
+  /* Same hex as render's PALETTE.gold (the world "+N" text, #208), so gold reads as one colour; UI may not import render. */
+  --ui-gold: #ffc83d;
   --ui-label-size: 0.75em;
   /* HUD spacing, tight enough that the row with Build fits at the supported 768px (#133). */
   --hud-font-size: 15px;
@@ -84,7 +86,9 @@ body {
   gap: 4px;
 }
 
-.hud-stat-label {
+/* One label look for the HUD and the tower panel. */
+.hud-stat-label,
+.tower-panel-stats dt {
   font-size: var(--ui-label-size);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -94,6 +98,10 @@ body {
 .hud-stat-value {
   min-width: 3ch;
   font-weight: 600;
+}
+
+.hud-gold .hud-stat-value {
+  color: var(--ui-gold);
 }
 
 .hud-stat-danger .hud-stat-label,
@@ -180,11 +188,18 @@ body {
 }
 
 /*
- * HUD row with Build ends near 698px locally and about 735px with CI's wider fonts, so below this width the
+ * HUD row with Build and Gold ends near 706px locally (781px above this width) and about 5% further with CI's wider fonts, so below this width the
  * corner has no room beside it: drop the readout under the HUD row instead. Offset is the HUD's bottom (12px top, 16px panel padding, 10px button padding and border,
  * one line of text at up to 1.25em) plus an 8px gap.
  */
 @media (width < 1024px) {
+  /* Gold (#209) pushed the row past 768px; a tighter HUD here keeps it on one row without changing wider windows. */
+  :root {
+    --hud-font-size: 14px;
+    --hud-gap: 6px;
+    --hud-button-padding-x: 4px;
+  }
+
   .perf {
     top: calc(46px + 1.25em);
   }
@@ -220,13 +235,6 @@ body {
   gap: 4px 16px;
   align-items: baseline;
   margin: 0;
-}
-
-.tower-panel-stats dt {
-  font-size: var(--ui-label-size);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ui-fg-muted);
 }
 
 .tower-panel-stats dd {

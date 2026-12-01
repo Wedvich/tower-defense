@@ -6,6 +6,7 @@ import {
   MAP_HEIGHT,
   MAP_WIDTH,
   selectBuild,
+  selectEvents,
   selectPath,
   selectPlacement,
   setupGame,
@@ -289,7 +290,7 @@ describe('placement mode', () => {
     expect(input.update(world)).toBe(first);
   });
 
-  it('places on a valid tile and holds the ghost there until the sim spends the tower', () => {
+  it('places on a valid tile and holds the ghost there until the tower spawns', () => {
     pause();
     input.startPlacement();
     hover(free);
@@ -312,6 +313,31 @@ describe('placement mode', () => {
     expect(input.update(world).ghost).toBeNull();
     expect(input.placing).toBe(false);
     expect(selectBuild(world).pending?.tile).toEqual(free);
+  });
+
+  it('ends placement when a kill pays out in the placing step, even if the bounty hides the spend', () => {
+    // A step whose kill pays enough that gold after spending and earning still affords as many towers as before:
+    // detection by gold or towersLeft would miss this placement.
+    const target = findHidingStep(free);
+    const fresh = createWorld({ seed: 1 });
+    setupGame(fresh);
+    for (let i = 0; i < target; i += 1) step(fresh);
+    world = fresh;
+    input.update(world);
+
+    input.startPlacement();
+    hover(free);
+    input.update(world);
+    const before = selectBuild(world);
+    click();
+    step(world);
+
+    const after = selectBuild(world);
+    expect(selectEvents(world).some((event) => event.type === 'enemyKilled' && event.bounty > 0)).toBe(true);
+    expect(after.gold).toBeLessThan(before.gold);
+    expect(Math.floor(after.gold / after.towerCost)).toBe(Math.floor(before.gold / before.towerCost));
+    expect(input.update(world).ghost).toBeNull();
+    expect(input.placing).toBe(false);
   });
 
   it('sends nothing for a click on an invalid tile or off the map', () => {
@@ -417,6 +443,23 @@ describe('placement mode', () => {
     expect(canvas.style.cursor).toBe('');
   });
 });
+
+/**
+ * Steps before which placing on `tile` hides the spend: the next step pays a bounty that keeps `floor(gold / cost)`
+ * unchanged after the tower's cost. Searched in a twin world without the tower; seed 1 is deterministic.
+ */
+function findHidingStep(tile: Point): number {
+  const world = createWorld({ seed: 1 });
+  setupGame(world);
+  for (let steps = 0; steps < 60 * 60 * 60; steps += 1) {
+    const { gold, towerCost } = selectBuild(world);
+    step(world);
+    const bounty = selectEvents(world).reduce((sum, event) => sum + (event.type === 'enemyKilled' ? event.bounty : 0), 0);
+    const hides = gold >= towerCost && bounty > 0 && Math.floor((gold - towerCost + bounty) / towerCost) === Math.floor(gold / towerCost);
+    if (hides && selectPlacement(world, tile).ok) return steps;
+  }
+  return fail('no step where a bounty hides the spend');
+}
 
 function firstFreeTile(world: World): Point {
   for (let y = 0; y < MAP_HEIGHT; y += 1) {
