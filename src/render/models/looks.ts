@@ -12,6 +12,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import { PartsMaterial } from './merge.ts';
 import { PALETTE } from './palette.ts';
 import { PATH_ELEVATION } from './path.ts';
 
@@ -161,7 +162,13 @@ function translucent(material: Material, tint: Color, amount: number): void {
   material.transparent = true;
   material.opacity *= GHOST_OPACITY;
   material.depthWrite = false;
-  colorOf(material)?.lerp(tint, amount);
+  if (material instanceof PartsMaterial) {
+    // White times vertex colours: lerp the vertex colours themselves, as each part's own material used to be.
+    material.color.copy(tint);
+    material.colorMix = amount;
+  } else {
+    colorOf(material)?.lerp(tint, amount);
+  }
   emissiveOf(material)?.copy(tint).multiplyScalar(amount * 0.25);
 }
 

@@ -37,7 +37,7 @@ describe('indicator.healthbar', () => {
     vi.restoreAllMocks();
   });
 
-  it('is registered: a flat bar in the XY plane, centred on its origin, in at most 3 draw calls', () => {
+  it('is registered: a flat bar in the XY plane, centred on its origin, in 2 draw calls', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bar = createModel('indicator.healthbar');
     const box = new Box3().setFromObject(bar);
@@ -45,7 +45,8 @@ describe('indicator.healthbar', () => {
     const centre = box.getCenter(new Vector3());
 
     expect(warn).not.toHaveBeenCalled();
-    expect(meshes(bar).length).toBeLessThanOrEqual(3);
+    expect(meshes(bar)).toHaveLength(2);
+    expect(meshes(bar).filter((mesh) => mesh.name === 'fill')).toHaveLength(1);
     expect(meshes(bar).some((mesh) => mesh.castShadow)).toBe(false);
     expect(size.z).toBeLessThan(0.01);
     expect(size.x).toBeGreaterThan(3 * size.y);

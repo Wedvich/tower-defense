@@ -151,4 +151,14 @@ describe('registered models', () => {
       });
     }
   });
+
+  // One draw call per mesh (twice for shadow casters), so a part added unmerged fails here.
+  it.each([
+    ['enemy.grunt', 1],
+    ['enemy.brute', 1],
+    ['tower.basic', 3],
+    ['indicator.healthbar', 2],
+  ] as const)('builds %s from %d mesh(es)', (id, count) => {
+    expect(meshes(createModel(id))).toHaveLength(count);
+  });
 });
