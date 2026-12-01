@@ -63,14 +63,21 @@ const MODAL_SIM = new Set(['firefox']);
 const MODE_BAND = 0.08;
 
 /**
+ * A side is in one mode unless its slow level is at least this far above its fast level: under the smallest gap seen
+ * (11%), and over MODE_BAND, so one block a little more than the band off a stuck side doesn't pass for a second mode.
+ */
+const MIN_MODE_GAP = 0.1;
+
+/**
  * The paired sim row for an engine with page-load modes: each side's fast mode against the other's, and slow against
- * slow. Each side's first block has always run slow so far, and most later blocks fast, but a side can stick in one
- * mode for every block, so comparing medians compared slow with fast: identical code read −13.1% (#190). A real change
- * moves both modes, so both comparisons see it; a flipped mode mix moves at most one.
+ * slow. In default runs most sides mix the modes, but a side can stick in one mode, slow or fast, for every block, so
+ * comparing medians compared slow with fast: identical code read −13.1% (#190). A real change moves both modes, so
+ * both comparisons see it; a flipped mode mix moves at most one.
  * - Both sides show both modes: judge the smaller change, or nothing if the two disagree in sign.
- * - A side shows one mode (every block in one band): its mode can't be placed, so its level stands in for both, and
- *   one comparison is off by the whole mode gap. Judge the smaller change only if both pass `floor` the same way;
- *   otherwise, if either passes it, ask for a rerun (a regression of up to about 28% can hide here); else nothing.
+ * - One side shows one mode (MIN_MODE_GAP): its mode can't be placed, so one comparison may be off by the whole mode
+ *   gap. Judge the smaller change only if both pass `floor` the same way; otherwise, if either passes it, ask for a
+ *   rerun (a regression of up to about 28% can hide here); else nothing.
+ * - Both sides show one mode: a change the size of the gap looks just like a mode swap, so always ask for a rerun.
  * `before` and `after` are { runs, rounds }, runs in block order. Returns the change to judge and the values compared,
  * the mode label, `rerun`, and `changeText` with both changes when there is no single change to show.
  */
@@ -82,10 +89,12 @@ export function modalSimChange(before, after, floor) {
     const fastest = Math.min(...levels);
     const slowest = Math.max(...levels);
     const level = (keep) => summarize(blocks.filter((_, i) => keep(levels[i])).flat()).median;
+    const fast = level((v) => v <= fastest * (1 + MODE_BAND));
+    const slow = level((v) => v >= slowest / (1 + MODE_BAND));
     return {
-      fast: level((v) => v <= fastest * (1 + MODE_BAND)),
-      slow: level((v) => v >= slowest / (1 + MODE_BAND)),
-      oneMode: slowest <= fastest * (1 + MODE_BAND),
+      fast,
+      slow,
+      oneMode: slow < fast * (1 + MIN_MODE_GAP),
     };
   };
   const b = modes(before);
@@ -104,6 +113,7 @@ export function modalSimChange(before, after, floor) {
     after: summarize(after.runs).median,
     changeText: `fast ${percent(fast)}, slow ${percent(slow)}`,
   });
+  if (b.oneMode && a.oneMode) return unjudged('one mode: rerun', true);
   if (b.oneMode || a.oneMode) {
     if (agree && Math.abs(smaller.change) > floor) return { ...smaller, mode: 'one mode' };
     if (Math.max(Math.abs(fast), Math.abs(slow)) > floor) return unjudged('one mode: rerun', true);

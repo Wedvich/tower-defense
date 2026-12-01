@@ -93,8 +93,8 @@ example before queueing a run), use `pgrep -fl '^[^ ]*node .*scripts/bench/run[.
 command is node, so not a shell (or the `pgrep` itself) whose command line mentions the script.
 
 **Firefox sim: mode against mode** (#195). Firefox's sim runs in one of two modes about 15% apart (~0.27 and
-~0.23 ms/tick on the M4 Pro; the gap has reached 17%). The mode is set per page load: so far each side's first block
-has always run slow and most later blocks fast, but a side can stick in the slow mode for every block. An interleaved
+~0.23 ms/tick on the M4 Pro; the gap has reached 17%). The mode is set per page load. In default runs most sides mix the modes,
+but a side can stick in one mode, slow or fast, for every block. An interleaved
 run loads each side four times, so the sides' medians can land a whole mode gap apart on identical code (−13.1% in one
 run). A longer warm-up doesn't help, because the mode doesn't change within a load (#186).
 
@@ -105,22 +105,27 @@ different mode mix between the sides moves at most one. When the two changes dis
 "modes disagree", shows both changes and the plain medians, and is neutral. In 19 A/A runs (#148, #190, #191, #195)
 the judged change was at most 4.1%, where the medians moved by up to 13.1%.
 
-**A side stuck in one mode** (all its blocks within 8% of each other, as "before" was in one A/A run of 19) can't be
-placed: its one level stands in for both its modes, so one of the two comparisons is off by the whole mode gap. With
-"before" stuck slow, a +20% regression reads fast about +3% and slow +20%, and taking the smaller would pass regressions of up
-to about 28%. So when a side shows one mode, the row reads "one mode": it is judged on the smaller change only if both
-changes pass 10% the same way (#148's spin: +96%, a regression), and reads **"one mode: rerun"** (exit 1, like
-"noisy: rerun") if only one does. A stuck A/A with the full 17% gap reads about −15% in one comparison, so it asks for a
-rerun rather than giving a false verdict.
+**A side stuck in one mode** (its slow level less than 10% above its fast level, as "before" was in one default A/A run
+of 19; non-default runs have also stuck fast) can't be placed: one of the two comparisons may be off by the whole mode
+gap. With "before" stuck slow, a +20% regression reads fast about +3% and slow +20%, and taking the smaller would pass
+regressions of up to about 28%. So when one side shows one mode, the row reads "one mode": it is judged on the smaller
+change only if both changes pass 10% the same way (#148's spin: +96%, a regression), and reads **"one mode: rerun"**
+(exit 1, like "noisy: rerun") if only one does. A stuck A/A with the full 17% gap reads about ±15% in one comparison,
+so it asks for a rerun rather than giving a false verdict. When **both** sides show one mode, the two comparisons are
+one number, and a change the size of the gap looks just like a mode swap, so the row always reads "one mode: rerun".
 
-- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix. If a side is stuck in one
-  mode, a change past 10% in either comparison reads "one mode: rerun".
+After "one mode: rerun", run the `--base` bench again. If a side sticks again, compare two `--sim-only` runs with
+`compare.mjs before.json after.json` (unpaired, 5%).
+
+- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix. If one side is stuck in one
+  mode, a change past 10% in either comparison reads "one mode: rerun"; if both are, any change does.
 - **Smallest change flagged, unpaired:** more than 5% (`simUnpaired`). A plain run loads the page once, right after
   launch, and lands in the same mode each time. For a sim-only fix, a `--sim-only` run on each commit compared with
   `compare.mjs before.json after.json` is the finer test in Firefox.
 
 `compare.test.mjs` checks these: a flipped mode mix stays neutral, moving both modes by just over 10% is flagged, a
-disagreeing row is not judged, and a stuck side asks for a rerun from an A/A up to a +20% regression.
+disagreeing row is not judged, a side stuck slow or fast asks for a rerun from an A/A up to a +20% regression, and two
+stuck sides always ask for one.
 
 What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
