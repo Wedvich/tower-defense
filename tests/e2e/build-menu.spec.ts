@@ -246,9 +246,6 @@ test('the keyboard opens the menu, arrows move and wrap, Enter picks, Tab leaves
 });
 
 test('Tab out of the open menu closes it', async ({ page }) => {
-  // Fails on 164d336: the menu is the bar's last tab stop, so Tab sends focus to the browser with no relatedTarget, and the
-  // focusout handler only closes on a relatedTarget outside the menu. Reported on PR #283; drop this line once fixed.
-  test.fail();
   await openPaused(page);
   await buildTrigger(page).focus();
   await page.keyboard.press('Enter');

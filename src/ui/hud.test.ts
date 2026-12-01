@@ -271,6 +271,44 @@ describe('Build menu', () => {
     expect(build.mock.calls).toEqual([['mine']]);
   });
 
+  it('closes when focus leaves it, including out of the page, but not when it moves inside it', () => {
+    const mounted = mount();
+    const { trigger, tower, mine } = mounted;
+    const focusout = (from: HTMLElement, to: HTMLElement | null): boolean =>
+      from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+
+    trigger.click();
+    focusout(tower, mine);
+    focusout(mine, trigger);
+    expect(isOpen(mounted)).toBe(true);
+    // Tab from the bar's last tab stop: focus goes to the browser, with no relatedTarget.
+    focusout(tower, null);
+    expect(isOpen(mounted)).toBe(false);
+
+    trigger.click();
+    focusout(tower, document.body);
+    expect(isOpen(mounted)).toBe(false);
+  });
+
+  it('closes on Shift+Tab from an item and returns focus to the trigger', () => {
+    const mounted = mount();
+    const { trigger, tower, mine } = mounted;
+
+    trigger.click();
+    key(tower, 'ArrowDown');
+    expect(document.activeElement).toBe(mine);
+    const shiftTab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    expect(mine.dispatchEvent(shiftTab)).toBe(false);
+    expect(isOpen(mounted)).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps focus in the menu on a click on its padding', () => {
+    const { trigger, menu } = mount();
+    trigger.click();
+    expect(menu.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+  });
+
   it('leaves Escape to the ghost while closed', () => {
     const { trigger } = mount();
     const escapes = vi.fn<() => void>();
