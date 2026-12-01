@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
-import { PROJECTILE_HIT_RADIUS, TOWER_TURN_RATE } from '../../src/sim/config.ts';
+import { TOWER_TURN_RATE } from '../../src/sim/config.ts';
 import {
   createWorld,
   Facing,
@@ -14,8 +14,10 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 
-// Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time. Everything is observed from outside
-// the sim: where each bolt starts, flies and lands, where its target is, and which hits land.
+// Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time, updated for hits on the body's
+// surface (#267, #269): a bolt now ends where it first touches its target's body, on its way to the landing point.
+// Everything is observed from outside the sim: where each bolt starts, flies and ends, where its target is, and which
+// hits land. `contact-hits.test.ts` checks that each hit lies on the target's body circle.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
 // Float error in positions and angles, far below a visible difference.
@@ -36,6 +38,8 @@ const CORNERS_AND_EXIT: readonly Layout[] = [
 type Shot = {
   bolt: Entity;
   firedTick: number;
+  /** The tower's position on the fire tick: the start of the bolt's line. */
+  launch: Point;
   from: Point;
   land: Point;
   facing: number;
@@ -45,14 +49,17 @@ type Shot = {
   offLine: number;
   /** Whether its Facing or landing point ever changed after the fire tick. */
   courseChanged: boolean;
-  landedTick: number;
-  /** Whether the target was still in the world when the landing tick began. */
-  targetAliveAtLanding: boolean;
-  /** Positions of the landing tick's `enemyHit` events on the target. */
-  hitsAtLanding: Point[];
+  /** The tick the bolt disappeared on, by contact or at its landing point. */
+  endedTick: number;
+  /** Whether the target was still in the world when the bolt's last tick began. */
+  targetAliveAtEnd: boolean;
+  /** Positions of the last tick's `enemyHit` events on the target, from any bolt. */
+  hitsAtEnd: Point[];
+  /** Whether the bolt emitted `projectileMissed`. */
+  missed: boolean;
 };
 
-type Flight = Omit<Shot, 'landedTick' | 'targetAliveAtLanding' | 'hitsAtLanding'> & { target: Entity };
+type Flight = Omit<Shot, 'endedTick' | 'targetAliveAtEnd' | 'hitsAtEnd' | 'missed'> & { target: Entity };
 
 function distanceToLine(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
@@ -78,7 +85,14 @@ function addTower(world: World, { at, range, damage, fireIntervalTicks }: Layout
   world.add(tower, PreviousFacing, { angle: 0 });
 }
 
-/** Plays seed 1 for ten minutes, with `layout` in place of the default tower if given, and returns every shot that landed. */
+/** Whether `p` lies on the segment from `a` to `b`, within float error. */
+function onSegment(p: Point, a: Point, b: Point): boolean {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+  return distanceToLine(p, a, b) < EPSILON && along >= -EPSILON && along <= length + EPSILON;
+}
+
+/** Plays seed 1 for ten minutes, with `layout` in place of the default tower if given, and returns every shot that ended. */
 function play(layout?: readonly Layout[]): Shot[] {
   const world = createWorld({ seed: SEED });
   setupGame(world);
@@ -92,7 +106,9 @@ function play(layout?: readonly Layout[]): Shot[] {
   for (let tick = 1; tick <= TEN_MINUTES; tick++) {
     const aliveBefore = new Set([...flights.values()].map(({ target }) => target).filter((t) => world.exists(t)));
     step(world);
-    const hits = selectEvents(world).filter((event) => event.type === 'enemyHit');
+    const events = selectEvents(world);
+    const hits = events.filter((event) => event.type === 'enemyHit');
+    const missed = new Set(events.filter((event) => event.type === 'projectileMissed').map(({ entity }) => entity));
 
     const flying = new Set<Entity>();
     for (const [bolt, projectile, position, facing] of world.query(Projectile, Position, Facing)) {
@@ -104,6 +120,7 @@ function play(layout?: readonly Layout[]): Shot[] {
           bolt,
           target: projectile.target,
           firedTick: tick,
+          launch: { x: projectile.launchX, y: projectile.launchY },
           from: { x: position.x, y: position.y },
           land: { x: projectile.landX, y: projectile.landY },
           facing: facing.angle,
@@ -123,9 +140,10 @@ function play(layout?: readonly Layout[]): Shot[] {
       flights.delete(bolt);
       landed.push({
         ...flight,
-        landedTick: tick,
-        targetAliveAtLanding: aliveBefore.has(flight.target),
-        hitsAtLanding: hits.filter((hit) => hit.entity === flight.target).map(({ x, y }) => ({ x, y })),
+        endedTick: tick,
+        targetAliveAtEnd: aliveBefore.has(flight.target),
+        hitsAtEnd: hits.filter((hit) => hit.entity === flight.target).map(({ x, y }) => ({ x, y })),
+        missed: missed.has(bolt),
       });
     }
   }
@@ -133,7 +151,7 @@ function play(layout?: readonly Layout[]): Shot[] {
 }
 
 function label(shot: Shot): string {
-  return `bolt ${shot.bolt}, fired tick ${shot.firedTick}, landed tick ${shot.landedTick}`;
+  return `bolt ${shot.bolt}, fired tick ${shot.firedTick}, ended tick ${shot.endedTick}`;
 }
 
 function expectStraight(shots: readonly Shot[]): void {
@@ -145,13 +163,15 @@ function expectStraight(shots: readonly Shot[]): void {
   }
 }
 
-function expectHitAtLanding(shots: readonly Shot[]): void {
+/** Each bolt ended in a hit on its target, somewhere on its line between the tower and the landing point. */
+function expectHitOnPath(shots: readonly Shot[]): void {
   for (const shot of shots) {
-    // A second bolt landing in the tick the first one kills the target is ignored by damage, so any hit counts.
-    expect(shot.hitsAtLanding.length, label(shot)).toBeGreaterThan(0);
-    for (const hit of shot.hitsAtLanding) {
-      expect(Math.hypot(hit.x - shot.land.x, hit.y - shot.land.y), label(shot)).toBeLessThanOrEqual(PROJECTILE_HIT_RADIUS);
-    }
+    expect(shot.missed, label(shot)).toBe(false);
+    // Other bolts may hit the same target in the same tick; one of the hits is this bolt's, on its own line.
+    expect(
+      shot.hitsAtEnd.some((hit) => onSegment(hit, shot.launch, shot.land)),
+      label(shot),
+    ).toBe(true);
   }
 }
 
@@ -169,30 +189,33 @@ describe('ballistic leading shots (#109)', () => {
     expectStraight(withCornerTowers);
   });
 
-  it('hits every target still alive when its shot lands, within PROJECTILE_HIT_RADIUS of the landing point', () => {
-    const live = game.filter((shot) => shot.targetAliveAtLanding);
+  it('hits every target still alive at the end of its shot, on the line between the tower and the landing point', () => {
+    const live = game.filter((shot) => shot.targetAliveAtEnd);
     expect(live.length).toBeGreaterThan(500);
-    expectHitAtLanding(live);
-    expectHitAtLanding(withCornerTowers.filter((shot) => shot.targetAliveAtLanding));
+    expectHitOnPath(live);
+    expectHitOnPath(withCornerTowers.filter((shot) => shot.targetAliveAtEnd));
   });
 
   it('leads exactly around the corners of the U: a target that turns a corner in flight is still hit', () => {
     // The legs are axis-aligned, so a target that stayed on one leg shares an x or a y with where the shot lands.
     const turned = withCornerTowers.filter(
-      ({ targetAliveAtLanding, targetAtFire, land }) =>
-        targetAliveAtLanding &&
+      ({ targetAliveAtEnd, targetAtFire, land }) =>
+        targetAliveAtEnd &&
         targetAtFire !== null &&
         Math.abs(targetAtFire.x - land.x) > EPSILON &&
         Math.abs(targetAtFire.y - land.y) > EPSILON,
     );
     // Without such shots this test checks nothing; both corners should supply some.
     expect(new Set(turned.map(({ land }) => land.y < 6.5))).toEqual(new Set([true, false]));
-    expectHitAtLanding(turned);
+    expectHitOnPath(turned);
   });
 
-  it('does nothing when its target died or leaked in flight', () => {
-    const orphaned = withCornerTowers.filter((shot) => !shot.targetAliveAtLanding);
+  it('flies on and misses at its landing point when its target died or leaked in flight', () => {
+    const orphaned = withCornerTowers.filter((shot) => !shot.targetAliveAtEnd);
     expect(orphaned.length).toBeGreaterThan(0);
-    for (const shot of orphaned) expect(shot.hitsAtLanding, label(shot)).toEqual([]);
+    for (const shot of orphaned) {
+      expect(shot.hitsAtEnd, label(shot)).toEqual([]);
+      expect(shot.missed, label(shot)).toBe(true);
+    }
   });
 });
