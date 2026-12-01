@@ -107,7 +107,7 @@ body {
 }
 
 /*
- * Each value reserves its own realistic range (tabular digits), so nothing after it shifts as it grows: Time 999:59, Lives 20, Leaks 999,
+ * Each value reserves its own realistic range (tabular digits), so nothing after it shifts as it grows: Time 999:59, Lives −99 to 20, Leaks 999,
  * Kills and Gold 9999. Right-aligned, so the unused part of that range sits between label and value rather than between stats: the gaps
  * between stats stay even at any value (QA on #223), and the dividers keep each value with its label.
  */
@@ -124,10 +124,7 @@ body {
   min-width: 6ch;
 }
 
-.hud-lives .hud-stat-value {
-  min-width: 2ch;
-}
-
+.hud-lives .hud-stat-value,
 .hud-leaks .hud-stat-value {
   min-width: 3ch;
 }
