@@ -1,4 +1,5 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -37,24 +38,29 @@ export function disposeGround(group: Group): void {
   });
 }
 
+/** Two triangles per tile, wound counter-clockwise seen from above so their fronts face up. */
+const TILE_CORNERS = [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const;
+
 function createTiles({ width, height, terrain }: MapView): Mesh {
-  const positions: number[] = [];
-  const colors: number[] = [];
+  // Written in place: the map has thousands of tiles, and this runs for every world.
+  const positions = new Float32Array(width * height * TILE_CORNERS.length * 3);
+  const colors = new Float32Array(positions.length);
   const corner = new Vector3();
   const color = new Color();
+  let i = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       color.setHex(TERRAIN_LOOK.ground[terrain[y * width + x] ?? 'grass']);
-      // Two triangles per tile, wound counter-clockwise seen from above so their fronts face up.
-      for (const [dx, dy] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) {
-        positions.push(...toScene(x + dx, y + dy, 0, corner).toArray());
-        colors.push(color.r, color.g, color.b);
+      for (const [dx, dy] of TILE_CORNERS) {
+        toScene(x + dx, y + dy, 0, corner).toArray(positions, i);
+        color.toArray(colors, i);
+        i += 3;
       }
     }
   }
   const geometry = new BufferGeometry()
-    .setAttribute('position', new Float32BufferAttribute(positions, 3))
-    .setAttribute('color', new Float32BufferAttribute(colors, 3));
+    .setAttribute('position', new BufferAttribute(positions, 3))
+    .setAttribute('color', new BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true }));
   mesh.name = 'ground.tiles';
