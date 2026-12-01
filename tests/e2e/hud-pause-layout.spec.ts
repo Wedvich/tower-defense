@@ -25,8 +25,10 @@ function hudButtons(page: Page): ReadonlyMap<string, Locator> {
     ['×1', page.getByRole('button', { name: 'Speed 1', exact: true })],
     ['×2', page.getByRole('button', { name: 'Speed 2', exact: true })],
     ['×4', page.getByRole('button', { name: 'Speed 4', exact: true })],
-    ['Build', page.getByTestId('hud-build')],
     ['Restart', page.getByTestId('hud-restart')],
+    // Build group comes after Restart in the bar since #254, so in tab order too.
+    ['Tower', page.getByTestId('hud-build')],
+    ['Gold mine', page.getByTestId('hud-build-mine')],
   ]);
 }
 

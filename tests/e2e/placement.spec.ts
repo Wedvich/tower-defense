@@ -81,7 +81,7 @@ async function expectLandedAt(page: Page, tile: typeof FREE): Promise<void> {
   expect(after.gold).toBeLessThan(TOWER_COST);
 }
 
-const BUILD_LABEL = `Build · ${TOWER_COST}`;
+const BUILD_LABEL = `Tower · ${TOWER_COST}`;
 
 function canvas(page: Page): Locator {
   return page.locator('#game canvas');
