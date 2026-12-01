@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
-import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { Spawner, Time } from '../../src/sim/singletons.ts';
 import {
   createWorld,
@@ -18,6 +18,8 @@ import {
 // once it has landed (#99). The loop's first step is the first running one, so the placed tower lands on step
 // TOWER_LANDING_TICKS, counting from 0, and is an ordinary tower from the step after.
 const SEED = 1;
+/** Gold left once the starting budget has bought a tower. */
+const SPENT = STARTING_GOLD - TOWER_COST;
 const TEN_MINUTES = 36_000;
 const LANDED_FROM = TOWER_LANDING_TICKS + 1;
 
@@ -68,7 +70,7 @@ describe('a placed tower', () => {
   it('plays exactly like the starting tower over 10 minutes of seed 1 once landed, aiming and firing ballistic shots', () => {
     const starting = startingTowerGame();
     const placed = placedTowerGame();
-    expect(selectBuild(placed).towersLeft).toBe(0);
+    expect(selectBuild(placed).gold).toBe(SPENT);
     expect(serialize(placed)).not.toBe(serialize(starting));
 
     let shots = 0;
