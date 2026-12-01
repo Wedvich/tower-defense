@@ -14,12 +14,12 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { Enemy } from '../../src/sim/components.ts';
-import { BRUTE_SPAWN_EVERY, ENEMY_SPEED, ENEMY_TYPES, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
+import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_SPEED, ENEMY_TYPES, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
-// Defaults from #5 and #7: an enemy every 90 ticks, 20 lives, 1 life per grunt's leak; since #182 every
-// BRUTE_SPAWN_EVERY-th enemy is a brute, whose leak costs its own row's lives. Tower at the centre of
+// Defaults from #5 and #7: an enemy every 90 ticks, 20 lives, 1 life per grunt's leak; since #258 each bag of
+// BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak costs its own row's lives. Tower at the centre of
 // tile (6, 6) since #65; its range is a balance knob, so it comes from config.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
@@ -112,7 +112,8 @@ describe('MVP loop (#12)', () => {
     tenMinutes = playTenMinutes();
   });
 
-  it('spawns an enemy (a grunt first) on tick 1 and then exactly one every 90 ticks', () => {
+  // Seed 1's first bag puts its brute 3rd (#258), so its first enemy is a grunt; another seed's could be a brute.
+  it('spawns an enemy (a grunt first, on seed 1) on tick 1 and then exactly one every 90 ticks', () => {
     const world = newGame();
     const seen = new Set<Entity>();
     const spawns: { tick: number; assetId: string }[] = [];
@@ -200,8 +201,11 @@ describe('MVP loop (#12)', () => {
     expect({ kills, leaks }).toEqual({ kills: killEvents, leaks: leakEvents });
     expect(kills).toBeGreaterThan(0);
     expect(leaks).toBeGreaterThan(0);
-    // Brutes are in the mix, and some of them leak, so the costs above are not all grunts'.
-    expect(tenMinutes.spawnedBrutes).toBe(Math.floor(spawnedBy(TEN_MINUTES) / BRUTE_SPAWN_EVERY));
+    // Brutes are in the mix, and some of them leak, so the costs above are not all grunts'. Every full bag holds
+    // BRUTES_PER_BAG; a part-spawned last bag may hold any number up to that.
+    const spawned = spawnedBy(TEN_MINUTES);
+    expect(tenMinutes.spawnedBrutes).toBeGreaterThanOrEqual(Math.floor(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
+    expect(tenMinutes.spawnedBrutes).toBeLessThanOrEqual(Math.ceil(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
     expect(tenMinutes.leakedBrutes).toBeGreaterThan(0);
   });
 

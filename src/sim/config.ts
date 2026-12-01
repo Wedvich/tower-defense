@@ -58,17 +58,23 @@ export type EnemyType = {
   readonly assetId: string;
 };
 
-const GRUNT = { name: 'grunt', health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 2, assetId: 'enemy.grunt' } as const satisfies EnemyType;
+const GRUNT = { name: 'grunt', health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 1, assetId: 'enemy.grunt' } as const satisfies EnemyType;
 
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
-  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 8 gold. */
-  brute: { name: 'brute', health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 8, assetId: 'enemy.brute' },
+  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 4 gold. */
+  brute: { name: 'brute', health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 4, assetId: 'enemy.brute' },
 } as const satisfies { readonly [K in EnemyTypeName]: EnemyType & { readonly name: K } };
 
-/** Every this-many-th spawn (the 8th, 16th, …) is a brute; the rest are grunts. */
-export const BRUTE_SPAWN_EVERY = 8;
+/**
+ * Brutes come by controlled chance, from a shuffle bag (#258): each run of `BRUTE_BAG_SIZE` spawns (the 1st–8th,
+ * 9th–16th, …) holds exactly `BRUTES_PER_BAG` brutes at seeded positions; the rest are grunts. At 1 in 8 that's never
+ * more than 2 brutes in a row and never more than 14 spawns without one (Martin: not 8 in a row, not none in 20).
+ */
+export const BRUTE_BAG_SIZE = 8;
+/** Brutes in each bag of `BRUTE_BAG_SIZE` spawns; at most the bag size. */
+export const BRUTES_PER_BAG = 1;
 
 /** Health a new grunt starts with. */
 export const ENEMY_HEALTH = ENEMY_TYPES.grunt.health;
@@ -111,8 +117,9 @@ export const PROJECTILE_HIT_RADIUS = 0.1;
  * Towers fire only once they face their aim and their barrel is at its launch pitch, so a retarget can delay a shot.
  * Seed 1 over 10 minutes, one tower: 86 of 400 grunts leak (21.5%), first leak at tick 5363; at 720°/s it was 74
  * (18.5%), first at 8063. The pitch gate alone changes neither count. With a second tower at (9, 6) nothing leaks.
- * With every 8th spawn a brute (#182), one tower leaks 136 of 400 (34%: 48 of 50 brutes, 88 grunts), first leak at
- * tick 1943, the first brute; a second tower at (9, 6) still leaks nothing.
+ * With brutes from a shuffle bag, one in each 8 spawns (#258), one tower leaks 125 of 400 (31%: 49 of 50 brutes, 76 of
+ * 350 grunts), first leak at tick 1493, the first brute; a second tower at (9, 6) still leaks nothing. (With every 8th
+ * spawn a brute, #182, it was 136: 48 brutes, 88 grunts, first at tick 1943.)
  */
 export const TOWER_TURN_RATE = (240 * Math.PI) / 180;
 /** How far off its target's heading a tower may still fire, in radians (1°). */

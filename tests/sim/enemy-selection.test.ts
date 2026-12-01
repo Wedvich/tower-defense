@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy } from '../../src/sim/components.ts';
-import { BRUTE_SPAWN_EVERY, ENEMY_TYPES, TOWER_DAMAGE } from '../../src/sim/config.ts';
+import { ENEMY_TYPES, TOWER_DAMAGE } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -39,6 +39,15 @@ function newGameWithoutTower(): World {
 function select(world: World, entity: Entity | null): void {
   enqueueCommand(world, { type: 'select', entity });
   step(world);
+}
+
+/** Steps until the first enemy with model `assetId` has spawned and returns it; brutes come by chance (#258). */
+function firstOfType(world: World, assetId: string): Entity {
+  for (let i = 0; i < 36_000; i++) {
+    for (const [entity, , { assetId: model }] of world.query(Enemy, Renderable)) if (model === assetId) return entity;
+    step(world);
+  }
+  throw new Error(`no ${assetId} within 10 minutes`);
 }
 
 /** Steps until the `n`th enemy (1-based) has spawned and returns it. */
@@ -111,7 +120,7 @@ describe('enemy selection', () => {
 
   it('selects a brute as a brute, with its own health and speed', () => {
     const world = newGameWithoutTower();
-    const brute = nthEnemy(world, BRUTE_SPAWN_EVERY);
+    const brute = firstOfType(world, BRUTE.assetId);
     select(world, brute);
 
     expect(selectSelection(world)?.enemy).toEqual({

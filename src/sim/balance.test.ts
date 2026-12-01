@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Position, Renderable, Tower } from './components.ts';
 import { TOWER_TILE } from './config.ts';
+import { addTowerComponents } from './utils/tower.ts';
 import type { Entity } from './ecs/world.ts';
 import { selectEvents, selectHud } from './selectors.ts';
 import { setupGame } from './setup.ts';
@@ -17,7 +18,8 @@ describe('default game', () => {
     expect(renderable).toEqual({ assetId: 'tower.basic' });
   });
 
-  // Brutes have no band until Martin decides their balance (#180); today one tower leaks 48 of 50.
+  // Brutes have no band until Martin decides their balance (#180). With seed 1 and brutes from the bag (#258), one tower
+  // leaks 49 of 50 brutes and 76 of 350 grunts (21.7%), the first at tick 1493 (a brute); see TOWER_TURN_RATE in config.ts.
   it('with seed 1, leaks between 10% and 30% of spawned grunts over 10 minutes, and counts every brute', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
@@ -46,5 +48,16 @@ describe('default game', () => {
     expect([...leaked.keys()].filter((assetId) => assetId !== 'enemy.grunt' && assetId !== 'enemy.brute')).toEqual([]);
     expect(gruntLeaks + (leaked.get('enemy.brute') ?? 0)).toBe(leaks);
     expect(kills).toBeGreaterThan(leaks);
+  });
+
+  it('with seed 1 and a second tower at (9, 6), leaks nothing over 10 minutes, brutes included', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const second = world.create();
+    addTowerComponents((def, data) => world.add(second, def, data), { x: 9, y: 6 });
+    for (let i = 0; i < 36_000; i++) step(world);
+    const { kills, leaks } = selectHud(world);
+    expect(leaks).toBe(0);
+    expect(kills).toBeGreaterThan(390);
   });
 });

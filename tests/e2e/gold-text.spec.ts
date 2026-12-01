@@ -15,7 +15,8 @@ import {
 
 /**
  * #208, redone for #240's world text: a paying kill shows "● N", coin first, in gold. With ?seed=1 the first grunt
- * dies just after tick 250 and pays 2, and the next kill is more than a gold label's lifetime later.
+ * dies just after tick 250 and pays a grunt's bounty (1 since #258), and the next kill is more than a gold label's
+ * lifetime later.
  * worldTextProbe.ts says how the probe sees a label.
  */
 const LIFETIME_TICKS = GOLD_TEXT_SECONDS * TICK_RATE;
@@ -29,7 +30,7 @@ test('a paying kill shows one gold label, coin and bounty, for about 1.2 s', asy
   const kill = frames.find((frame) => frame.kills > 0);
   const bounty = (kill?.gold ?? 0) - (frames[0]?.gold ?? 0);
   expect(bounty, 'the kill paid').toBeGreaterThan(0);
-  // One quad pair for the coin, one per digit of the bounty: "● 2" is 24 indices.
+  // One quad pair for the coin, one per digit of the bounty: "● 1" is 24 indices.
   const label = goldIndices(bounty);
   const golds = (frame: (typeof frames)[number]): number => frame.labels.filter((count) => count === label).length;
 

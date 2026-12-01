@@ -1,11 +1,38 @@
-import { BRUTE_SPAWN_EVERY, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, type EnemyTypeName } from '../config.ts';
+import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, type EnemyTypeName } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
-import { Path, Spawner, Time } from '../singletons.ts';
+import { Path, Rng, Spawner, Time } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
+import { createRngState, nextInt, nextUint32, type RngState } from '../utils/random.ts';
 
-/** The type of the `n`th enemy a game spawns, counting from 1: every `BRUTE_SPAWN_EVERY`th is a brute. */
-export function spawnType(n: number): EnemyTypeName {
-  return n % BRUTE_SPAWN_EVERY === 0 ? 'brute' : 'grunt';
+/**
+ * An RNG for one bag, derived from the game's seed and the bag's index alone. Deriving it, rather than drawing from the
+ * world's `Rng` stream, keeps `spawnType` a pure function: no bag state to store, any spawn's type can be asked for in
+ * any order, and spawning never shifts other draws from `Rng`.
+ */
+function bagRng(seed: number, bag: number): RngState {
+  const mixer = createRngState((seed ^ Math.imul(bag + 1, 0x9e3779b9)) >>> 0);
+  return createRngState(nextUint32(mixer));
+}
+
+/**
+ * The type of the `n`th enemy (counting from 1) of a game seeded `seed`. Spawns come in bags of `BRUTE_BAG_SIZE`, each
+ * holding exactly `BRUTES_PER_BAG` brutes at seeded positions; the rest are grunts. The same seed gives the same sequence.
+ */
+export function spawnType(seed: number, n: number): EnemyTypeName {
+  const bag = Math.floor((n - 1) / BRUTE_BAG_SIZE);
+  const slot = (n - 1) % BRUTE_BAG_SIZE;
+  const rng = bagRng(seed, bag);
+  // Partial Fisher–Yates: the first BRUTES_PER_BAG entries of a shuffled bag are its brute slots.
+  const slots = Array.from({ length: BRUTE_BAG_SIZE }, (_, i) => i);
+  const brutes = Math.min(BRUTES_PER_BAG, BRUTE_BAG_SIZE);
+  for (let i = 0; i < brutes; i++) {
+    const j = nextInt(rng, i, BRUTE_BAG_SIZE);
+    const picked = slots[j] ?? j;
+    slots[j] = slots[i] ?? i;
+    slots[i] = picked;
+    if (picked === slot) return 'brute';
+  }
+  return 'grunt';
 }
 
 /** Spawns an enemy at the start of the path whenever `Spawner.nextSpawnTick` comes due, with its type's stats. */
@@ -16,7 +43,7 @@ export const Spawn = defineSystem('Spawn', (world) => {
 
   spawner.nextSpawnTick = tick + SPAWN_INTERVAL_TICKS;
   spawner.spawned += 1;
-  const type = ENEMY_TYPES[spawnType(spawner.spawned)];
+  const type = ENEMY_TYPES[spawnType(world.singleton(Rng).seed, spawner.spawned)];
   const path = world.singleton(Path);
   world.deferred.spawn((_entity, add) => addEnemyComponents(add, path, type, 0));
 });

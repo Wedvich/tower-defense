@@ -28,7 +28,8 @@ async function startPaused(page: Page): Promise<void> {
 }
 
 // Ticks are relative to wherever the page was when paused, so screenshots show "about" this state.
-// With seed 1 the tower (#7) holds every enemy until the first leak at about tick 1,940, the first brute (#182).
+// With seed 1 the tower (#7) holds every enemy until the first leak at about tick 1,490, the first brute (seed 1's
+// 3rd spawn, #258).
 // Lives per leaked enemy type are checked exactly in tests/sim; here lives only have to fall within their range.
 test('enemies walk the U and leak at the west exit, raising leaks and lowering lives', async ({ page }) => {
   const errors = collectErrors(page);
