@@ -218,19 +218,15 @@ body {
 }
 
 /*
- * HUD row with Build and Gold ends near 781px at 15px, so below this width the readout has no room beside it: it takes its own line inside the bar,
- * still at the right end. Tighter HUD spacing keeps the row on one line at the supported 768px (#133); scoped to the bar so the tower panel keeps its size.
+ * Bar wraps by itself: HUD, build group and readout fit one line from about 1150px. Narrower, the readout and then the build group wrap to a
+ * second line; the readout's auto margin keeps it at the right end. Tighter HUD spacing keeps the HUD group on one line at the supported
+ * 768px (#133); scoped to the bar so the tower panel keeps its size.
  */
 @media (width < 1024px) {
   .top-bar {
     --hud-font-size: 14px;
     --hud-gap: 6px;
     --hud-button-padding-x: 4px;
-  }
-
-  .perf {
-    flex-basis: 100%;
-    justify-content: flex-end;
   }
 }
 

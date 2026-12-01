@@ -11,6 +11,7 @@ import {
   selectPlacement,
   setupGame,
   step,
+  type BuildKind,
   type Command,
   type Entity,
   type Point,
@@ -210,7 +211,7 @@ describe('placement mode', () => {
       pick: () => under,
     });
     input.update(world);
-    free = firstFreeTile(world);
+    free = firstTile(world, 'tower');
     path = selectPath(world).tiles[0] ?? fail('no path tiles');
   });
 
@@ -245,7 +246,7 @@ describe('placement mode', () => {
   /** Places on `free` while paused, so the tower stays pending. */
   function placePending(): void {
     pause();
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
     click();
@@ -259,23 +260,23 @@ describe('placement mode', () => {
     expect(input.update(world).hovered).toBe(TOWER);
     sent = [];
 
-    input.startPlacement();
+    input.startPlacement('tower');
 
-    expect(input.placing).toBe(true);
+    expect(input.placing).toBe('tower');
     expect(sent).toEqual([{ type: 'select', entity: null }]);
     expect(canvas.style.cursor).toBe('');
     expect(input.update(world).hovered).toBeNull();
   });
 
   it('tracks the ghost tile and its validity, with a matching cursor', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
 
     hover(free, TOWER);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true } });
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower' } });
     expect(canvas.style.cursor).toBe('crosshair');
 
     hover(path);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: path, valid: false } });
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: path, valid: false, kind: 'tower' } });
     expect(canvas.style.cursor).toBe('not-allowed');
 
     hover(null);
@@ -284,7 +285,7 @@ describe('placement mode', () => {
   });
 
   it('returns the same view while the ghost stays put', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     const first = input.update(world);
     expect(input.update(world)).toBe(first);
@@ -292,7 +293,7 @@ describe('placement mode', () => {
 
   it('places on a valid tile and holds the ghost there until the tower spawns', () => {
     pause();
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
     sent = [];
@@ -301,8 +302,8 @@ describe('placement mode', () => {
 
     // A frame with no step: still placing, and the ghost stays on the placed tile even as the cursor moves.
     hover(path);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true } });
-    expect(input.placing).toBe(true);
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower' } });
+    expect(input.placing).toBe('tower');
 
     // A second click before the first applies sends nothing.
     hover(free);
@@ -311,7 +312,7 @@ describe('placement mode', () => {
 
     step(world);
     expect(input.update(world).ghost).toBeNull();
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
     expect(selectBuild(world).pending?.tile).toEqual(free);
   });
 
@@ -325,7 +326,7 @@ describe('placement mode', () => {
     world = fresh;
     input.update(world);
 
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
     const before = selectBuild(world);
@@ -337,22 +338,22 @@ describe('placement mode', () => {
     expect(after.gold).toBeLessThan(before.gold);
     expect(Math.floor(after.gold / after.towerCost)).toBe(Math.floor(before.gold / before.towerCost));
     expect(input.update(world).ghost).toBeNull();
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
   });
 
   it('sends nothing for a click on an invalid tile or off the map', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
     sent = [];
     hover(path);
     click();
     hover(null);
     click();
     expect(sent).toEqual([]);
-    expect(input.placing).toBe(true);
+    expect(input.placing).toBe('tower');
   });
 
   it('never selects while placing', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
     sent = [];
     hover(path, TOWER);
     click();
@@ -363,14 +364,14 @@ describe('placement mode', () => {
     ['Escape', (): void => press('Escape')],
     ['right-click', (): void => void rightClick()],
   ])('leaves placement mode on %s and sends nothing', (_, cancel) => {
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
     sent = [];
 
     cancel();
 
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
     expect(sent).toEqual([]);
     expect(input.update(world).ghost).toBeNull();
   });
@@ -380,14 +381,14 @@ describe('placement mode', () => {
     ['right-click', (): void => void rightClick()],
   ])('on %s between the click and the step, leaves placement mode but the queued tower still goes pending', (_, cancel) => {
     pause();
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
     click();
     sent = [];
 
     cancel();
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
     expect(sent).toEqual([]);
 
     step(world);
@@ -400,7 +401,7 @@ describe('placement mode', () => {
   });
 
   it('still suppresses the context menu when right-click cancels', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
     expect(rightClick().defaultPrevented).toBe(true);
   });
 
@@ -423,23 +424,104 @@ describe('placement mode', () => {
 
   it('leaves placement mode before cancelling a pending tower on Escape', () => {
     placePending();
-    input.startPlacement();
+    input.startPlacement('tower');
     sent = [];
 
     press('Escape');
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
     expect(sent).toEqual([]);
   });
 
+  describe('placing a gold mine', () => {
+    let deposit: Point;
+
+    beforeEach(() => {
+      deposit = firstTile(world, 'mine');
+    });
+
+    it('validates the ghost by kind: a mine only on a free deposit, a tower never on one', () => {
+      input.startPlacement('mine');
+      hover(deposit);
+      expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: deposit, valid: true, kind: 'mine' } });
+      expect(canvas.style.cursor).toBe('crosshair');
+
+      hover(free);
+      expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: false, kind: 'mine' } });
+      expect(canvas.style.cursor).toBe('not-allowed');
+
+      input.startPlacement('tower');
+      hover(deposit);
+      expect(input.update(world).ghost).toEqual({ tile: deposit, valid: false, kind: 'tower' });
+    });
+
+    it('sends nothing for a click on grass', () => {
+      input.startPlacement('mine');
+      sent = [];
+      hover(free);
+      click();
+      expect(sent).toEqual([]);
+      expect(input.placing).toBe('mine');
+    });
+
+    it('sends placeMine on a deposit, holds the ghost until the mine stands, then leaves placement mode', () => {
+      input.startPlacement('mine');
+      hover(deposit);
+      input.update(world);
+      sent = [];
+      click();
+      expect(sent).toEqual([{ type: 'placeMine', x: deposit.x, y: deposit.y }]);
+
+      hover(free);
+      expect(input.update(world).ghost).toEqual({ tile: deposit, valid: true, kind: 'mine' });
+      hover(deposit);
+      click();
+      expect(sent).toHaveLength(1);
+
+      step(world);
+      expect(input.update(world).ghost).toBeNull();
+      expect(input.placing).toBeNull();
+      expect(selectPlacement(world, deposit, 'mine')).toEqual({ ok: false, reason: 'occupied' });
+    });
+
+    it('switches kind while placing', () => {
+      input.startPlacement('tower');
+      hover(deposit);
+      input.update(world);
+
+      input.startPlacement('mine');
+      expect(input.placing).toBe('mine');
+      expect(input.update(world).ghost).toEqual({ tile: deposit, valid: true, kind: 'mine' });
+      sent = [];
+      click();
+      expect(sent).toEqual([{ type: 'placeMine', x: deposit.x, y: deposit.y }]);
+    });
+
+    it.each([
+      ['Escape', (): void => press('Escape')],
+      ['right-click', (): void => void rightClick()],
+    ])('leaves placement mode on %s and sends nothing', (_, cancel) => {
+      input.startPlacement('mine');
+      hover(deposit);
+      input.update(world);
+      sent = [];
+
+      cancel();
+
+      expect(input.placing).toBeNull();
+      expect(sent).toEqual([]);
+      expect(input.update(world).ghost).toBeNull();
+    });
+  });
+
   it('resets placement mode on a new world', () => {
-    input.startPlacement();
+    input.startPlacement('tower');
     hover(free);
     input.update(world);
 
     const restarted = createWorld({ seed: 1 });
     setupGame(restarted);
     expect(input.update(restarted)).toEqual({ hovered: null, ghost: null });
-    expect(input.placing).toBe(false);
+    expect(input.placing).toBeNull();
     expect(canvas.style.cursor).toBe('');
   });
 });
@@ -461,13 +543,14 @@ function findHidingStep(tile: Point): number {
   return fail('no step where a bounty hides the spend');
 }
 
-function firstFreeTile(world: World): Point {
+/** First tile where `kind` may be built: grass for a tower, a free deposit for a mine. */
+function firstTile(world: World, kind: BuildKind): Point {
   for (let y = 0; y < MAP_HEIGHT; y += 1) {
     for (let x = 0; x < MAP_WIDTH; x += 1) {
-      if (selectPlacement(world, { x, y }).ok) return { x, y };
+      if (selectPlacement(world, { x, y }, kind).ok) return { x, y };
     }
   }
-  return fail('no free tile');
+  return fail(`no tile for a ${kind}`);
 }
 
 function fail(message: string): never {
