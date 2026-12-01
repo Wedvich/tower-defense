@@ -4,25 +4,30 @@ import {
   Facing,
   Health,
   Landing,
+  PathProgress,
   Position,
   PreviousFacing,
   PreviousPosition,
   Projectile,
   Renderable,
+  Speed,
   TOWER_DROP_HEIGHT,
   Tower,
   lerpAngle,
   selectClock,
   type Entity,
   type LandingData,
+  type PathProgressData,
   type Point,
   type ProjectileData,
+  type SpeedData,
   type WorldReader,
 } from '../sim/index.ts';
 import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, easePitch, launchPitch, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
+import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
 import { createModel } from './models/index.ts';
 import { MUZZLE_HEIGHT } from './models/tower.ts';
 
@@ -46,6 +51,16 @@ export function dropHeight(progress: number): number {
 export function landingHeight(landing: LandingData, alpha: number): number {
   if (landing.elapsedTicks === 0) return 0;
   return dropHeight(landingProgress(landing, alpha));
+}
+
+/**
+ * Distance along the path as drawn at `alpha`. `PathMovement` adds `tilesPerSecond · DT` every tick, and `Leak` removes
+ * an enemy on the tick it reaches the end, so the distance a tick ago is exactly that much less: no previous value needs
+ * storing. Clamped at 0 for an enemy spawned this tick, which hasn't moved yet.
+ */
+export function drawnDistance(progress: PathProgressData, speed: SpeedData | undefined, alpha: number): number {
+  if (speed === undefined) return progress.distance;
+  return Math.max(0, progress.distance - (1 - alpha) * speed.tilesPerSecond * DT);
 }
 
 interface Synced {
@@ -153,6 +168,7 @@ export class EntitySync {
       object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
       const yaw = drawnYaw(world, entity, alpha);
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
+      if (renderable.assetId === 'enemy.grunt') syncWalk(world, entity, object, alpha);
       this.syncHealthBar(world, entity, object, drawn);
     }
     for (const [entity, { object }] of this.objects) {
@@ -289,6 +305,13 @@ export class EntitySync {
     this.objects.set(entity, { object, assetId });
     return object;
   }
+}
+
+/** Steps the grunt's feet by the distance it has walked, so they keep pace with its speed and hold while paused. */
+function syncWalk(world: WorldReader, entity: Entity, grunt: Object3D, alpha: number): void {
+  const progress = world.get(entity, PathProgress);
+  if (progress === undefined) return;
+  setWalkPhase(grunt, drawnDistance(progress, world.get(entity, Speed), alpha) / GRUNT_STRIDE);
 }
 
 function drawnYaw(world: WorldReader, entity: Entity, alpha: number): number | undefined {
