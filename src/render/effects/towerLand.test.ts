@@ -32,16 +32,17 @@ describe('effect.towerLand', () => {
 
     for (let elapsed = 0; elapsed < TOWER_LAND_SECONDS * 0.4; elapsed += frame) {
       effect.update(frame);
-      bits.forEach((bit, i) => (peaks[i] = Math.max(peaks[i] ?? 0, bit.position.y)));
+      for (let i = 0; i < bits.length; i++) peaks[i] = Math.max(peaks[i] ?? 0, bits[i]?.position.y ?? 0);
     }
 
     expect(bits.length).toBeGreaterThan(5);
     for (const peak of peaks) expect(peak).toBeGreaterThan(0.1);
-    bits.forEach((bit, i) => {
+    for (let i = 0; i < bits.length; i++) {
+      const bit = bits[i];
       const start = starts[i];
-      if (start === undefined) throw new Error('missing start');
+      if (bit === undefined || start === undefined) throw new Error('missing start');
       expect(Math.hypot(bit.position.x, bit.position.z)).toBeGreaterThan(Math.hypot(start.x, start.z));
-    });
+    }
     expect(effect.update(TOWER_LAND_SECONDS)).toBe(false);
   });
 

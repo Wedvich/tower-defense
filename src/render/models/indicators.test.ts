@@ -192,10 +192,10 @@ describe.each(IDS)('%s', (id) => {
 
   it('shares geometry and material between instances', () => {
     const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
-    a.forEach((mesh, i) => {
-      expect(mesh.geometry).toBe(b[i]?.geometry);
-      expect(mesh.material).toBe(b[i]?.material);
-    });
+    for (let i = 0; i < a.length; i++) {
+      expect(a[i]?.geometry).toBe(b[i]?.geometry);
+      expect(a[i]?.material).toBe(b[i]?.material);
+    }
   });
 });
 

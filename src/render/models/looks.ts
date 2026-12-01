@@ -300,7 +300,10 @@ function smoothNormals(geometry: BufferGeometry): Float32Array {
     // Opposite faces at one point (a double-sided plane) cancel out; keep the first face's normal.
     averages.set(key, sum.lengthSq() > 1e-12 ? sum.normalize() : (seen[0] ?? sum));
   }
-  keys.forEach((key, i) => averages.get(key)?.toArray(out, i * 3));
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key !== undefined) averages.get(key)?.toArray(out, i * 3);
+  }
   return out;
 }
 
