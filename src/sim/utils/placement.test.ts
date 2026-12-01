@@ -134,7 +134,7 @@ describe('checkPlacement', () => {
 });
 
 describe('placeMine', () => {
-  it('builds a gold mine on the deposit at once for MINE_COST: no landing, no Selectable, first payout one interval on', () => {
+  it('builds a Selectable gold mine on the deposit at once for MINE_COST: no landing, first payout one interval on', () => {
     const world = newGame();
     const { tick } = selectClock(world);
 
@@ -153,7 +153,7 @@ describe('placeMine', () => {
       nextPayoutTick: tick + MINE_INTERVAL_TICKS,
     });
     expect(world.has(mine, Landing)).toBe(false);
-    expect(world.has(mine, Selectable)).toBe(false);
+    expect(world.has(mine, Selectable)).toBe(true);
     expect(selectBuild(world).pending).toBeNull();
   });
 
