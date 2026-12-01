@@ -1,14 +1,15 @@
-import { Mesh, type Object3D } from 'three';
+import { BoxGeometry, Mesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bruteWalkPose, setBruteWalkPhase } from './brute.ts';
 import { setWalkPhase, walkPose } from './grunt.ts';
 import { createModel } from './index.ts';
-import type { Gait, WalkPose } from './walk.ts';
+import { buildWalkerGeometry, poseWalker, type Gait, type WalkPose } from './walk.ts';
 
 /**
  * `gaitPose` as it was on `main` before #189, frozen with the walkers' gaits from then, so the allocation-free
- * `poseWalker` is held to the exact pose every walker drew before it. Guards that refactor only; it isn't the gait
- * spec. A deliberate gait change (the waddle, #184) extends this reference or deletes it, never "fixes" it to match.
+ * `poseWalker` is held to the exact pose every walker drew before it, extended with the waddle (#213). Guards those
+ * changes only; it isn't the gait spec. A deliberate gait change extends this reference or deletes it, never "fixes"
+ * it to match.
  */
 function mainGaitPose(gait: Gait, phase: number): WalkPose {
   const fraction = (value: number): number => value - Math.floor(value);
@@ -19,14 +20,20 @@ function mainGaitPose(gait: Gait, phase: number): WalkPose {
     return { x: -reach + reach * (1 - Math.cos(Math.PI * swing)), y: gait.footLift * Math.sin(Math.PI * swing) };
   };
   const cycle = fraction(phase);
-  return { left: foot(cycle), right: foot(fraction(cycle + 0.5)), bob: gait.bodyBob * Math.sin(2 * Math.PI * cycle) ** 2 };
+  return {
+    left: foot(cycle),
+    right: foot(fraction(cycle + 0.5)),
+    bob: gait.bodyBob * Math.sin(2 * Math.PI * cycle) ** 2,
+    // #213: lean over the planted foot, left (-z) first.
+    sway: -((gait.waddle * Math.PI) / 180) * Math.sin(2 * Math.PI * cycle),
+  };
 }
 
-const MAIN_GRUNT_GAIT: Gait = { stride: 0.8, footLift: 0.08, bodyBob: 0.015 };
-const MAIN_BRUTE_GAIT: Gait = { stride: 1.1, footLift: 0.1, bodyBob: 0.03 };
+const MAIN_GRUNT_GAIT: Gait = { stride: 0.8, footLift: 0.08, bodyBob: 0.015, waddle: 6, hipHeight: 0.12 };
+const MAIN_BRUTE_GAIT: Gait = { stride: 1.1, footLift: 0.1, bodyBob: 0.03, waddle: 4, hipHeight: 0.3 };
 
 function influencesOf(pose: WalkPose): number[] {
-  return [pose.left.x, pose.left.y, pose.right.x, pose.right.y, pose.bob];
+  return [pose.left.x, pose.left.y, pose.right.x, pose.right.y, pose.bob, pose.sway];
 }
 
 // Every step of a few cycles, both halves' edges, negative phases and phases far down a long path.
@@ -68,6 +75,20 @@ describe.each(WALKERS)('posing $id', ({ id, gait, pose, setPhase }) => {
     const influences = model.morphTargetInfluences;
     for (const phase of PHASES) setPhase(model, phase);
     expect(model.morphTargetInfluences).toBe(influences);
-    expect(influences).toHaveLength(5);
+    expect(influences).toHaveLength(6);
+  });
+});
+
+describe('a gait without a waddle', () => {
+  it('gets no sway target and poses only the feet and bob', () => {
+    const box = new BoxGeometry(0.2, 0.1, 0.1);
+    const gait: Gait = { ...MAIN_GRUNT_GAIT, waddle: 0 };
+    const part = { geometry: box, color: 0 };
+    const geometry = buildWalkerGeometry(gait, part, part, [part]);
+    expect(geometry.morphAttributes.position).toHaveLength(5);
+    const model = new Mesh(geometry);
+    model.name = 'test.walker';
+    for (const phase of PHASES) poseWalker(model, 'test.walker', gait, phase);
+    expect(model.morphTargetInfluences).toHaveLength(5);
   });
 });

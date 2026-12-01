@@ -6,6 +6,9 @@ import { PartsMaterial } from './merge.ts';
 
 const SAMPLES = Array.from({ length: 200 }, (_, i) => i / 200);
 const EPSILON = 1e-4;
+/** Where the legs meet the body: the waddle's axis. */
+const HIP_HEIGHT = 0.12;
+const WADDLE_DEGREES = 6;
 
 function meshes(object: Object3D): Mesh[] {
   const found: Mesh[] = [];
@@ -34,6 +37,10 @@ function onGround(point: Vector3): boolean {
   return Math.abs(point.y) < 1e-9;
 }
 
+function near(a: Vector3, b: Vector3): boolean {
+  return a.distanceTo(b) < 1e-6;
+}
+
 function expectPose(actual: FootPose, expected: FootPose): void {
   expect(actual.x).toBeCloseTo(expected.x, 9);
   expect(actual.y).toBeCloseTo(expected.y, 9);
@@ -60,19 +67,42 @@ describe('enemy.grunt', () => {
     }
   });
 
-  it.each([0.1, 0.25, 0.5, 0.75, 0.9])('moves only the feet, rigidly, to the pose at phase %s', (phase) => {
+  it.each([0.1, 0.25, 0.5, 0.75, 0.9])('moves the feet rigidly and sways the body about the hips at phase %s', (phase) => {
     const model = grunt();
     setWalkPhase(model, phase);
     const pose = walkPose(phase);
     const all = vertices(model);
     expect(all.filter(({ rest }) => onGround(rest))).toHaveLength(24);
+    let body = 0;
     for (const { rest, posed } of all) {
       const offset = posed.clone().sub(rest);
-      expect(offset.z).toBe(0);
-      // Foot soles are the only vertices on the ground; left is -z.
-      if (onGround(rest)) expectPose(offset, rest.z < 0 ? pose.left : pose.right);
-      if (rest.y > 0.2) expectPose(offset, { x: 0, y: pose.bob });
+      const foot = rest.z < 0 ? pose.left : pose.right;
+      // Body: bobbed, then leaned about the x axis through the hips (linearised rotation).
+      const leaned = new Vector3(0, pose.bob - rest.z * pose.sway, (rest.y - HIP_HEIGHT) * pose.sway);
+      const isFoot = Math.abs(offset.z) < 1e-9 && near(offset, new Vector3(foot.x, foot.y, 0));
+      // Foot soles are the only vertices on the ground, and they never sway; left is -z.
+      if (onGround(rest)) expect(isFoot).toBe(true);
+      if (rest.y > 0.2) expect(near(offset, leaned)).toBe(true);
+      if (!isFoot) {
+        expect(near(offset, leaned)).toBe(true);
+        body++;
+      }
     }
+    expect(body).toBeGreaterThan(all.length / 2);
+  });
+
+  it(`leans ${WADDLE_DEGREES}° over the planted foot, once each way per cycle`, () => {
+    const leans = SAMPLES.map((phase) => walkPose(phase).sway);
+    expect(Math.max(...leans.map(Math.abs))).toBeCloseTo((WADDLE_DEGREES * Math.PI) / 180, 4);
+    for (const [i, phase] of SAMPLES.entries()) {
+      const pose = walkPose(phase);
+      const lean = leans[i] ?? Number.NaN;
+      // Left foot (-z) planted: lean toward -z. Upright where the weight changes feet.
+      if (pose.left.y === 0 && pose.right.y > 0) expect(lean).toBeLessThan(0);
+      if (pose.right.y === 0 && pose.left.y > 0) expect(lean).toBeGreaterThan(0);
+    }
+    expect(walkPose(0).sway).toBeCloseTo(0, 9);
+    expect(walkPose(0.5).sway).toBeCloseTo(0, 9);
   });
 
   it('keeps every pose inside its bounds', () => {
@@ -110,7 +140,7 @@ describe('enemy.grunt', () => {
   });
 
   describe('looks', () => {
-    it('outlines the walking feet: the hull shares the morphs and the pose', () => {
+    it('outlines the walking, swaying grunt: the hull shares the morphs and the pose', () => {
       const model = grunt();
       setLook(model, 'selected');
       const hull = model.children.find((child) => child.name === 'look.outline');
@@ -120,7 +150,8 @@ describe('enemy.grunt', () => {
       expect(hull.geometry.morphTargetsRelative).toBe(true);
       setWalkPhase(model, 0.3);
       expect(hull.morphTargetInfluences).toBe(model.morphTargetInfluences);
-      for (let i = 0; i < 50; i++) {
+      // Feet and body alike: every vertex, so the hull follows the sway too.
+      for (let i = 0; i < model.geometry.getAttribute('position').count; i++) {
         expect(hull.getVertexPosition(i, new Vector3())).toEqual(model.getVertexPosition(i, new Vector3()));
       }
     });
@@ -148,6 +179,7 @@ describe('walkPose', () => {
       expectPose(a.left, b.left);
       expectPose(a.right, b.right);
       expect(a.bob).toBeCloseTo(b.bob, 9);
+      expect(a.sway).toBeCloseTo(b.sway, 9);
     }
   });
 
