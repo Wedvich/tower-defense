@@ -27,7 +27,7 @@ the same ticks. It imports sim internals the way `tests/sim/` does and changes n
 | Metric | How |
 |---|---|
 | sim | `ticks` stress steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
-| frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. |
+| frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, render, HUD), with a mean and a p99 per phase and for sim + input + HUD. |
 | scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
 | draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). |
 | alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
@@ -38,6 +38,8 @@ before/after comparisons on one machine; don't compare absolute numbers across m
 ## Judging a fix (#137)
 
 On the branch, run `node scripts/bench/run.mjs --base main` and paste the comparison table it prints into the PR.
+If `main` has moved on since the branch was cut, pass the branch's merge base instead (`--base $(git merge-base HEAD
+origin/main)`): otherwise "before" includes other PRs' changes.
 `--base <ref>` builds `<ref>`'s `src/` next to this checkout's (with this checkout's bench page and dependencies), and
 measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
 reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
@@ -52,19 +54,39 @@ and p99 rather than percentiles pooled over all runs, so one stalled run (a GC p
 p99 by itself. The threshold is that engine's noise floor for the metric kind (`FLOORS` in `compare.mjs`): the largest
 change seen between identical interleaved runs on a Mac with other agents running, with margin.
 
-**Tail rows: p99 is judged, p95 is shown but "not judged"** (#190). In Firefox and WebKit a run's p95 lands in one of
-two modes about 40% apart (WebKit ×4: ~6.8 or ~9.8 ms), and which one varies by page load and even by run. Their
-frames have a cluster of slow frames at roughly the p95 mark, and p95 falls on whichever side of it the run's share of
-slow frames puts it. Identical code read +19.5% and −19.6%. More blocks don't help: when about half the runs land in
-each mode, as in WebKit ×4, each side's median is a coin toss between the modes however many blocks there are. Judging
-on the lower mode doesn't either: in one run every "before" run of Firefox ×1 was in the slow mode. p99 sits inside the slow
-cluster and p50 below it, so neither depends on the mode, and both move when the code makes frames slower: in
-identical runs p99 moved by at most 3.8% in Chromium, 11.2% in Firefox and 4.1% in WebKit, under its floors of 6%,
-17% and 8%. Those floors are also the smallest tail change the bench flags: a slowdown that raises every run's p99 by
-more than the floor is a regression, and a speed-up by more than the floor is a win (`compare.test.mjs` checks both,
-and that a flip of the p95 mode mix stays neutral). A change that only makes slow frames more frequent, without making
-them slower, shows in the p95 row's change but gets no verdict: it can't be told apart from the page-load mode.
-Chromium's p95 is stable, but its p99 flags the same slowdowns, so one rule covers every engine.
+**Frames are padded to a fixed duty cycle** (#198). Each timed frame busy-waits, untimed, until 10 ms after it
+started (`FRAME_PAD_MS` in `page/bench.js`). Without it, a change that makes frames lighter leaves the main thread idle
+for more of each 16.7 ms interval, macOS lowers its clock or moves it to an efficiency core, and every phase gets
+slower: PR #199 made ×1 frames lighter, and Chromium ×1 p99 read +44% in every run while the unchanged sim phase inside
+those frames got ~20% slower. With padding, both sides keep the same duty cycle whatever the code costs. 10 ms is above
+every engine's p99 frame and well under the frame budget, so it doesn't change how long a run takes. It also makes
+frames faster and steadier than before (Chromium ×1 p50 ~3.7 → ~2.0 ms, Firefox ×1 p99 ~12 → ~4 ms), so numbers from
+before #198 can't be compared with ones after it.
+
+**Tail rows: p99 of sim + input + HUD is judged; whole-frame p99, render p99 and p95 are shown but "not judged".**
+
+- **Render isn't judged** (#198). The render phase includes WebGL calls that block when the GPU's queue is full. When
+  the work before render gets cheaper, more frames reach render while the GPU is still busy, so they block and the tail
+  rises even though the frame did less. PR #197 cut Firefox's sim by 64% and its ×4 whole-frame p99 read +26% to +53%;
+  a build that gave the saved sim time back with a busy-wait read −3.4%. So each frame's tail is judged on the phases
+  the game's CPU work decides: sim + input + HUD per frame, p99 per run, median over the runs. Whole-frame p99 and
+  render p99 stay in the table to read, without a verdict. The p50 rows are still judged on the whole frame, so a
+  render-side cost that shows in the typical frame still fails.
+- **p95 isn't judged** (#190). In Firefox and WebKit a run's whole-frame p95 lands in one of two modes about 40% apart
+  (WebKit ×4: ~6.8 or ~9.8 ms before padding), and which one varies by page load and even by run: identical code read
+  +19.5% and −19.6%. A change that only makes slow frames more frequent shows in the p95 row's change but gets no
+  verdict.
+
+The judged rows' floors come from two A/A runs with padding (#198): the largest changes were 2.6% (Chromium), 2.5%
+(Firefox) and 9.2% (WebKit). Chromium and Firefox use their p50 floors, 6% and 9%: a tail is no steadier than a median.
+WebKit's sim + input + HUD tail lands on one of two levels per page load, up to 15.5% apart (×4: ~0.90 or ~1.04 ms), so
+a side stuck on one level reads the whole gap; its floor is 17%. These are also the smallest tail changes the bench
+flags. `compare.test.mjs` checks that a render-only tail rise (PR #197's shape) stays neutral, that a sim + input + HUD
+rise just past each floor is a regression and just under it is neutral, and that a flip of the p95 mode mix stays
+neutral.
+
+What judging without render gives up: a change that adds a slow render frame now and then (a shader compile, a buffer
+re-upload) without moving p50 isn't flagged. Read the render p99 row for that; it's in every table.
 
 - **Regression:** worse by more than the threshold in any engine, in any judged row. A fix may not regress any engine.
 - **Neutral:** within the threshold.
@@ -117,8 +139,9 @@ one number, and a change the size of the gap looks just like a mode swap, so the
 After "one mode: rerun", run the `--base` bench again. If a side sticks again, compare two `--sim-only` runs with
 `compare.mjs before.json after.json` (unpaired, 5%).
 
-- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix. If one side is stuck in one
-  mode, a change past 10% in either comparison reads "one mode: rerun"; if both are, any change does.
+- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix, plus block noise: with ±3%
+  between blocks of one mode on both sides, a +15% change can read +8–10%. If one side is stuck in one mode, a change
+  past 10% in either comparison reads "one mode: rerun"; if both are, it always reads "one mode: rerun".
 - **Smallest change flagged, unpaired:** more than 5% (`simUnpaired`). A plain run loads the page once, right after
   launch, and lands in the same mode each time. For a sim-only fix, a `--sim-only` run on each commit compared with
   `compare.mjs before.json after.json` is the finer test in Firefox.
@@ -127,7 +150,7 @@ After "one mode: rerun", run the `--base` bench again. If a side sticks again, c
 disagreeing row is not judged, a side stuck slow or fast asks for a rerun from an A/A up to a +20% regression, and two
 stuck sides always ask for one.
 
-What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
+What the floors could see in #148, before padding and before the tail rows dropped render: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
 (+7% against 9%). Frame rows catch slowdowns of roughly a tenth of a frame or more; the sim row catches much smaller
 ones.

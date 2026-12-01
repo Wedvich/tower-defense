@@ -48,10 +48,15 @@ export function formatTable(result) {
     ['frame ×1 noise (p50 IQR/median)', (e) => pct(e.frames.x1.p50PerRun.noise)],
     ['frame ×4 p50 / p95 / p99 ms', (e) => `${ms(e.frames.x4.p50)} / ${ms(e.frames.x4.p95)} / ${ms(e.frames.x4.p99)}`],
     ['frame ×4 noise (p50 IQR/median)', (e) => pct(e.frames.x4.p50PerRun.noise)],
-    [
-      'frame ×1 phases sim / input / render / hud ms',
-      (e) => Object.values(e.frames.x1.phasesMsPerFrame).map((v) => ms(v)).join(' / '),
-    ],
+    ...['x1', 'x4'].flatMap((speed) => {
+      const label = `frame ×${speed.slice(1)}`;
+      const phases = (values) => ['sim', 'input', 'render', 'hud'].map((phase) => ms(values[phase])).join(' / ');
+      return [
+        [`${label} phases mean sim / input / render / hud ms`, (e) => phases(e.frames[speed].phasesMsPerFrame)],
+        [`${label} phases p99 sim / input / render / hud ms`, (e) => phases(e.frames[speed].phasesP99)],
+        [`${label} p99 sim + input + hud ms`, (e) => ms(e.frames[speed].phasesP99.nonRender)],
+      ];
+    }),
     ['WebGL draw calls / program switches per frame', (e) => `${Math.round(e.draws.perFrame.drawElements + e.draws.perFrame.drawArrays)} / ${Math.round(e.draws.perFrame.useProgram)}`],
     ['render scene sync ms/frame (no WebGL)', (e) => ms(e.sceneSyncMsPerFrame.median, 3)],
     ['alloc per tick (sim)', (e) => (e.chromium ? kb(e.chromium.sim.alloc.bytesPerUnit) : 'n/a')],

@@ -8,6 +8,9 @@ const FAST = 6.8;
 const SLOW = 9.8;
 const P50 = 4.6;
 const P99 = 11.1;
+// Phase tails per frame, shaped like Firefox ×4 before PR #197: sim + input + HUD and render (#198).
+const NON_RENDER_P99 = 2.4;
+const RENDER_P99 = 9.2;
 const SIM = 0.25;
 // Firefox's sim page-load modes (#186): every run in a block shares its page load's mode. The modes have been 11–17%
 // apart; 12.5% by default here, inside MODE_BAND's reach if it were 0.16, so a band that merges the modes fails.
@@ -21,25 +24,36 @@ function runs(blocks, value) {
   return blocks.flatMap((mode, block) => [0, 1].map((run) => value(mode) * (1 + ((block + run) % 3) * 0.002)));
 }
 
-function frames(blocks, scale) {
+/**
+ * `scale` multiplies every frame metric. `render` multiplies the render tail and, with it, the whole-frame tail, as
+ * GPU back-pressure did in PR #197; `nonRender` multiplies the sim + input + HUD tail alone.
+ */
+function frames(blocks, { scale, render, nonRender }) {
   const perRun = {
     p50PerRun: summarize(runs(blocks, () => P50 * scale)),
     p95PerRun: summarize(runs(blocks, (mode) => (mode === 'slow' ? SLOW : FAST) * scale)),
-    p99PerRun: summarize(runs(blocks, () => P99 * scale)),
+    p99PerRun: summarize(runs(blocks, () => P99 * scale * render)),
+    phasesP99PerRun: {
+      nonRender: summarize(runs(blocks, () => NON_RENDER_P99 * scale * nonRender)),
+      render: summarize(runs(blocks, () => RENDER_P99 * scale * render)),
+    },
   };
-  return { p50: perRun.p50PerRun.median, p95: perRun.p95PerRun.median, p99: perRun.p99PerRun.median, ...perRun };
+  const phasesP99 = { nonRender: perRun.phasesP99PerRun.nonRender.median, render: perRun.phasesP99PerRun.render.median };
+  return { p50: perRun.p50PerRun.median, p95: perRun.p95PerRun.median, p99: perRun.p99PerRun.median, phasesP99, ...perRun };
 }
 
 /**
- * A result file with every engine given the same synthetic data; `scale` multiplies frames, `sim` the sim time.
+ * A result file with every engine given the same synthetic data; `scale` multiplies frames (`render` and `nonRender`
+ * their tails only, see `frames`), `sim` the sim time.
  * `simModes` gives Firefox's sim a mode per block: 'slow', 'fast' (`gap` below slow), or a level in ms/tick for a block
  * in neither mode. `spread` multiplies each block's level, for blocks within a mode that differ, as real ones do.
  * Without `simModes`, Firefox's sim is flat like the others'.
  */
-function result(blocks, { scale = 1, sim = 1, simModes, gap = SIM_GAP, spread = [], config = {} } = {}) {
+function result(blocks, { scale = 1, render = 1, nonRender = 1, sim = 1, simModes, gap = SIM_GAP, spread = [], config = {} } = {}) {
+  const tails = { scale, render, nonRender };
   const engine = (simRuns) => ({
     sim: { msPerTick: summarize(simRuns) },
-    frames: { x1: frames(blocks, scale), x4: frames(blocks, scale) },
+    frames: { x1: frames(blocks, tails), x4: frames(blocks, tails) },
   });
   const flat = runs(blocks, () => SIM * sim);
   const level = (mode) => (mode === 'slow' ? SIM_SLOW : mode === 'fast' ? SIM_SLOW / (1 + gap) : mode);
@@ -76,23 +90,43 @@ describe('tail rows in a paired comparison', () => {
     // The medians differ by the full gap between the modes: what #190 saw as +19.5% and −19.6%.
     for (const row of p95) expect(row.verdict).toBe('not judged');
     expect(Math.abs(Number.parseFloat(p95[0].change))).toBeGreaterThan(30);
-    for (const row of rows(text).filter((row) => row.metric.includes('p99'))) expect(row.verdict).toBe('neutral');
+    for (const row of rows(text).filter((row) => row.metric.includes('p99 sim+input+hud'))) expect(row.verdict).toBe('neutral');
   });
 
-  // The smallest change each engine's p99 rows flag is their floor: just above it is a regression, just below neutral.
-  // Literal, not read from FLOORS: README and #191 state these numbers, so changing a floor must change this test too.
-  const P99_FLOORS = { chromium: 0.06, firefox: 0.17, webkit: 0.08 };
-  for (const [engine, p99] of Object.entries(P99_FLOORS)) {
-    it(`flag a change of more than ${p99 * 100}% in ${engine} when both modes move`, () => {
-      const blocks = ['slow', 'fast', 'fast', 'slow'];
-      const over = formatComparison(result(blocks), result(blocks, { scale: 1 + p99 + 0.01 }), { paired: true });
-      const under = formatComparison(result(blocks), result(blocks, { scale: 1 + p99 - 0.01 }), { paired: true });
-      const faster = formatComparison(result(blocks), result(blocks, { scale: 1 - p99 - 0.01 }), { paired: true });
+  // PR #197: Firefox's sim got 64% cheaper and its ×4 whole-frame p99 read +53%, all of it in render (#198).
+  it('stay neutral when only the render tail rises', () => {
+    const blocks = ['slow', 'fast', 'fast', 'slow'];
+    const { text, failing } = formatComparison(result(blocks, { simModes: usual }), result(blocks, { simModes: usual, render: 1.53, nonRender: 0.8 }), { paired: true });
 
+    expect(failing).toBe(0);
+    for (const engine of ['chromium', 'firefox', 'webkit']) {
       for (const speed of ['×1', '×4']) {
-        expect(verdict(over.text, engine, `frame ${speed} p99 ms`)).toBe('**regression**');
-        expect(verdict(under.text, engine, `frame ${speed} p99 ms`)).toBe('neutral');
-        expect(verdict(faster.text, engine, `frame ${speed} p99 ms`)).toBe('win');
+        expect(row(text, engine, `frame ${speed} p99 ms`)).toMatchObject({ change: '+53.0%', verdict: 'not judged' });
+        expect(row(text, engine, `frame ${speed} p99 render ms`)).toMatchObject({ change: '+53.0%', verdict: 'not judged' });
+        expect(verdict(text, engine, `frame ${speed} p99 sim+input+hud ms`)).toBe('win');
+      }
+    }
+  });
+
+  // The smallest change each engine's judged p99 rows flag is their floor: just above it is a regression, just below
+  // neutral. Literal, not read from FLOORS: README and #198 state these numbers, so changing a floor must change this
+  // test too.
+  const P99_FLOORS = { chromium: 0.06, firefox: 0.09, webkit: 0.17 };
+  for (const [engine, p99] of Object.entries(P99_FLOORS)) {
+    it(`flag a sim + input + HUD tail change of more than ${p99 * 100}% in ${engine}, with render unchanged`, () => {
+      const blocks = ['slow', 'fast', 'fast', 'slow'];
+      const judge = (nonRender) => formatComparison(result(blocks), result(blocks, { nonRender }), { paired: true });
+      const over = judge(1 + p99 + 0.01);
+      const under = judge(1 + p99 - 0.01);
+      const faster = judge(1 - p99 - 0.01);
+
+      expect(over.failing).toBeGreaterThan(0);
+      for (const speed of ['×1', '×4']) {
+        const judged = `frame ${speed} p99 sim+input+hud ms`;
+        expect(verdict(over.text, engine, judged)).toBe('**regression**');
+        expect(verdict(under.text, engine, judged)).toBe('neutral');
+        expect(verdict(faster.text, engine, judged)).toBe('win');
+        expect(verdict(over.text, engine, `frame ${speed} p99 ms`)).toBe('not judged');
         expect(verdict(over.text, engine, `frame ${speed} p95 ms`)).toBe('not judged');
       }
     });
