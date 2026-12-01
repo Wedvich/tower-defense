@@ -5,16 +5,20 @@ import { Commands } from './singletons.ts';
  * Player intents. The UI's only way to change the simulation. A command that acts on an entity names it.
  * No command means "the selected one", so a replay never depends on the selection. `select` with null deselects.
  * `placeTower` takes integer tile coordinates; the tower stands at the tile's centre. `cancelTower` removes a pending
- * tower (placed, landing not started) and gives the build back; it's ignored for any other entity.
+ * tower (placed, landing not started) and gives the build back; it's ignored for any other entity. `placeMine` builds a
+ * gold mine on a free gold deposit's integer tile at once; there is no pending mine to cancel.
  */
 export type Command =
   | { type: 'togglePause' }
   | { type: 'setSpeed'; speed: number }
   | { type: 'select'; entity: Entity | null }
   | { type: 'placeTower'; x: number; y: number }
+  | { type: 'placeMine'; x: number; y: number }
   | { type: 'cancelTower'; entity: Entity };
 
 /** Queues a command; `ApplyCommands` handles it in the next step, paused or not. */
 export function enqueueCommand(world: World, command: Command): void {
   world.singleton(Commands).queue.push(command);
 }
+
+export type PlaceMineCommand = Extract<Command, { type: 'placeMine' }>;

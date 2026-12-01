@@ -1,13 +1,22 @@
 import { Landing, Position, Tower } from '../components.ts';
 import { MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, type Point } from '../config.ts';
 import type { Entity, World, WorldReader } from '../ecs/world.ts';
-import { Build, Path } from '../singletons.ts';
+import { Build, Path, Time } from '../singletons.ts';
+import { addMineComponents, depositAt, GOLD_MINE, hasExtractor } from './mine.ts';
 import { pathTiles } from './path.ts';
 import { addTowerComponents, BASIC_TOWER, isPending } from './tower.ts';
 
+/** What the player can build. */
+export type BuildKind = 'tower' | 'mine';
+
+/** What building each kind makes: its model, its cost, and its range (0 for none). */
+export const BUILDS = { tower: BASIC_TOWER, mine: GOLD_MINE } as const satisfies {
+  readonly [K in BuildKind]: { readonly assetId: string; readonly cost: number; readonly range: number };
+};
+
 export type PlacementCheck =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'offMap' | 'path' | 'occupied' | 'gold' };
+  | { readonly ok: false; readonly reason: 'offMap' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
 
 /** The integer tile a ground point stands on. */
 export function tileOf(point: Point): Point {
@@ -18,7 +27,7 @@ function isOnMap({ x, y }: Point): boolean {
   return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT;
 }
 
-function isOccupied(world: WorldReader, tile: Point): boolean {
+function hasTower(world: WorldReader, tile: Point): boolean {
   for (const [, , position] of world.query(Tower, Position)) {
     const standing = tileOf(position);
     if (standing.x === tile.x && standing.y === tile.y) return true;
@@ -26,20 +35,32 @@ function isOccupied(world: WorldReader, tile: Point): boolean {
   return false;
 }
 
+function includesTile(tiles: readonly Point[], tile: Point): boolean {
+  return tiles.some(({ x, y }) => x === tile.x && y === tile.y);
+}
+
 /**
- * Whether a tower may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the
- * UI previews it through `selectPlacement`. `placedThisStep` holds tiles `placeTower` claimed earlier in this step,
- * whose towers haven't spawned yet; they count as occupied.
+ * Whether `kind` may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the UI
+ * previews it through `selectPlacement`. A tower needs grass: not path, not a deposit, not another tower. A mine needs
+ * a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings haven't
+ * spawned yet; they count as occupied.
  */
-export function checkPlacement(world: WorldReader, tile: Point, placedThisStep: readonly Point[] = []): PlacementCheck {
+export function checkPlacement(
+  world: WorldReader,
+  tile: Point,
+  kind: BuildKind = 'tower',
+  placedThisStep: readonly Point[] = [],
+): PlacementCheck {
   if (!isOnMap(tile)) return { ok: false, reason: 'offMap' };
-  if (pathTiles(world.singleton(Path).waypoints).some(({ x, y }) => x === tile.x && y === tile.y)) {
-    return { ok: false, reason: 'path' };
+  if (kind === 'tower') {
+    if (includesTile(pathTiles(world.singleton(Path).waypoints), tile)) return { ok: false, reason: 'path' };
+    if (depositAt(world, tile) !== undefined) return { ok: false, reason: 'deposit' };
+    if (hasTower(world, tile) || includesTile(placedThisStep, tile)) return { ok: false, reason: 'occupied' };
+  } else {
+    if (depositAt(world, tile)?.resource !== GOLD_MINE.resource) return { ok: false, reason: 'noDeposit' };
+    if (hasExtractor(world, tile) || includesTile(placedThisStep, tile)) return { ok: false, reason: 'occupied' };
   }
-  if (isOccupied(world, tile) || placedThisStep.some(({ x, y }) => x === tile.x && y === tile.y)) {
-    return { ok: false, reason: 'occupied' };
-  }
-  if (world.singleton(Build).gold < BASIC_TOWER.cost) return { ok: false, reason: 'gold' };
+  if (world.singleton(Build).gold < BUILDS[kind].cost) return { ok: false, reason: 'gold' };
   return { ok: true };
 }
 
@@ -50,7 +71,7 @@ export function checkPlacement(world: WorldReader, tile: Point, placedThisStep: 
  * when it lands.
  */
 export function placeTower(world: World, tile: Point, placedThisStep: Point[]): PlacementCheck {
-  const check = checkPlacement(world, tile, placedThisStep);
+  const check = checkPlacement(world, tile, 'tower', placedThisStep);
   if (!check.ok) return check;
   world.singleton(Build).gold -= BASIC_TOWER.cost;
   placedThisStep.push({ x: tile.x, y: tile.y });
@@ -58,6 +79,20 @@ export function placeTower(world: World, tile: Point, placedThisStep: Point[]): 
     addTowerComponents(add, { x: tile.x, y: tile.y });
     add(Landing, { elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
   });
+  return check;
+}
+
+/**
+ * Builds a gold mine on `tile` if `checkPlacement` allows it, the same way as `placeTower` but with no landing: it
+ * stands at the end of this step, and first pays one interval after this step's `Time.tick`.
+ */
+export function placeMine(world: World, tile: Point, placedThisStep: Point[]): PlacementCheck {
+  const check = checkPlacement(world, tile, 'mine', placedThisStep);
+  if (!check.ok) return check;
+  world.singleton(Build).gold -= GOLD_MINE.cost;
+  placedThisStep.push({ x: tile.x, y: tile.y });
+  const { tick } = world.singleton(Time);
+  world.deferred.spawn((_, add) => addMineComponents(add, { x: tile.x, y: tile.y }, tick));
   return check;
 }
 

@@ -1,3 +1,4 @@
+import type { ResourceType } from './config.ts';
 import type { Entity } from './ecs/world.ts';
 
 /**
@@ -35,4 +36,8 @@ export type GameEvent =
    */
   | { type: 'towerFired'; entity: Entity; x: number; y: number; angle: number; pitch: number; tick: number }
   /** `x, y`: the tower's Position. It is Selectable, and can target, from the next step. */
-  | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number };
+  | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number }
+  /** An extractor added `amount` of `resource` to the player's stock this tick. `x, y`: its Position. */
+  | { type: 'resourceProduced'; entity: Entity; resource: ResourceType; amount: number; x: number; y: number; tick: number };
+
+export type ResourceProducedEvent = Extract<GameEvent, { type: 'resourceProduced' }>;

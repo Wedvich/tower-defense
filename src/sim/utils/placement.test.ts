@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand } from '../commands.ts';
-import { Facing, Landing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
-import { MAP_HEIGHT, MAP_WIDTH, STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS, TOWER_TILE, type Point } from '../config.ts';
+import { Deposit, Extractor, Facing, Landing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
+import {
+  DEPOSITS,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  MINE_COST,
+  MINE_INTERVAL_TICKS,
+  MINE_YIELD,
+  STARTING_GOLD,
+  TOWER_COST,
+  TOWER_LANDING_TICKS,
+  TOWER_TILE,
+  type Point,
+} from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPath, selectPlacement } from '../selectors.ts';
@@ -28,9 +40,20 @@ function towers(world: World): Entity[] {
   return [...world.query(Tower)].map(([entity]) => entity);
 }
 
+const DEPOSIT_TILE: Point = DEPOSITS[0]?.tile ?? { x: -1, y: -1 };
+
+function placeMineAt(world: World, tile: Point): void {
+  enqueueCommand(world, { type: 'placeMine', x: tile.x, y: tile.y });
+  step(world);
+}
+
+function mines(world: World): Entity[] {
+  return [...world.query(Extractor)].map(([entity]) => entity);
+}
+
 describe('checkPlacement', () => {
   it('allows a free tile on the map', () => {
-    expect(checkPlacement(newGame(), FREE_TILE)).toEqual({ ok: true });
+    expect(checkPlacement(newGame(), FREE_TILE, 'tower')).toEqual({ ok: true });
   });
 
   it.each<[string, Point]>([
@@ -41,39 +64,142 @@ describe('checkPlacement', () => {
     ['between tiles', { x: 5.5, y: 3 }],
     ['not a number', { x: Number.NaN, y: 3 }],
   ])('rejects a tile %s as offMap', (_, tile) => {
-    expect(checkPlacement(newGame(), tile)).toEqual({ ok: false, reason: 'offMap' });
+    expect(checkPlacement(newGame(), tile, 'tower')).toEqual({ ok: false, reason: 'offMap' });
   });
 
   it('accepts the corner tiles of the map', () => {
     const world = newGame();
-    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: 0 })).toEqual({ ok: true });
-    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: MAP_HEIGHT - 1 })).toEqual({ ok: true });
+    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: 0 }, 'tower')).toEqual({ ok: true });
+    expect(checkPlacement(world, { x: MAP_WIDTH - 1, y: MAP_HEIGHT - 1 }, 'tower')).toEqual({ ok: true });
   });
 
   it('rejects every path tile as path', () => {
     const world = newGame();
     const { tiles } = selectPath(world);
     expect(tiles.length).toBeGreaterThan(0);
-    for (const tile of tiles) expect(checkPlacement(world, tile)).toEqual({ ok: false, reason: 'path' });
+    for (const tile of tiles) expect(checkPlacement(world, tile, 'tower')).toEqual({ ok: false, reason: 'path' });
   });
 
   it("rejects the starting tower's tile (6, 6) as occupied", () => {
-    expect(checkPlacement(newGame(), { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
+    expect(checkPlacement(newGame(), { x: 6, y: 6 }, 'tower')).toEqual({ ok: false, reason: 'occupied' });
   });
 
   it('rejects any tile as gold once gold is below the cost, but reports a worse reason first', () => {
     const world = newGame();
     world.singleton(Build).gold = TOWER_COST - 1;
 
-    expect(checkPlacement(world, { x: 8, y: 6 })).toEqual({ ok: false, reason: 'gold' });
-    expect(checkPlacement(world, { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
+    expect(checkPlacement(world, { x: 8, y: 6 }, 'tower')).toEqual({ ok: false, reason: 'gold' });
+    expect(checkPlacement(world, { x: 6, y: 6 }, 'tower')).toEqual({ ok: false, reason: 'occupied' });
   });
 
-  it('is what selectPlacement returns', () => {
+  it('is what selectPlacement returns, for either kind', () => {
     const world = newGame();
-    for (const tile of [FREE_TILE, { x: 0, y: 2 }, { x: 6, y: 6 }, { x: -1, y: 0 }]) {
-      expect(selectPlacement(world, tile)).toEqual(checkPlacement(world, tile));
+    for (const tile of [FREE_TILE, { x: 0, y: 2 }, { x: 6, y: 6 }, { x: -1, y: 0 }, DEPOSIT_TILE]) {
+      expect(selectPlacement(world, tile)).toEqual(checkPlacement(world, tile, 'tower'));
+      for (const kind of ['tower', 'mine'] as const) {
+        expect(selectPlacement(world, tile, kind)).toEqual(checkPlacement(world, tile, kind));
+      }
     }
+  });
+
+  it('rejects a tower on the gold deposit as deposit, even with no gold', () => {
+    const world = newGame();
+    expect(checkPlacement(world, DEPOSIT_TILE, 'tower')).toEqual({ ok: false, reason: 'deposit' });
+    world.singleton(Build).gold = 0;
+    expect(checkPlacement(world, DEPOSIT_TILE, 'tower')).toEqual({ ok: false, reason: 'deposit' });
+  });
+
+  it('allows a mine only on a free gold deposit', () => {
+    const world = newGame();
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine')).toEqual({ ok: true });
+    for (const tile of [FREE_TILE, { x: 0, y: 2 }, { x: 6, y: 6 }]) {
+      expect(checkPlacement(world, tile, 'mine')).toEqual({ ok: false, reason: 'noDeposit' });
+    }
+    expect(checkPlacement(world, { x: -1, y: 0 }, 'mine')).toEqual({ ok: false, reason: 'offMap' });
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine', [DEPOSIT_TILE])).toEqual({ ok: false, reason: 'occupied' });
+
+    placeMineAt(world, DEPOSIT_TILE);
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine')).toEqual({ ok: false, reason: 'occupied' });
+    expect(checkPlacement(world, DEPOSIT_TILE, 'tower')).toEqual({ ok: false, reason: 'deposit' });
+  });
+
+  it('rejects a mine as gold below MINE_COST, after the deposit reasons', () => {
+    const world = newGame();
+    world.singleton(Build).gold = MINE_COST - 1;
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine')).toEqual({ ok: false, reason: 'gold' });
+    expect(checkPlacement(world, FREE_TILE, 'mine')).toEqual({ ok: false, reason: 'noDeposit' });
+    world.singleton(Build).gold = MINE_COST;
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine')).toEqual({ ok: true });
+  });
+});
+
+describe('placeMine', () => {
+  it('builds a gold mine on the deposit at once for MINE_COST: no landing, no Selectable, first payout one interval on', () => {
+    const world = newGame();
+    const { tick } = selectClock(world);
+
+    placeMineAt(world, DEPOSIT_TILE);
+
+    expect(selectHud(world).gold).toBe(STARTING_GOLD - MINE_COST);
+    const [mine, ...more] = mines(world);
+    if (mine === undefined) throw new Error('no mine');
+    expect(more).toEqual([]);
+    expect(world.get(mine, Position)).toEqual({ x: DEPOSIT_TILE.x + 0.5, y: DEPOSIT_TILE.y + 0.5 });
+    expect(world.get(mine, Renderable)).toEqual({ assetId: 'mine.gold' });
+    expect(world.get(mine, Extractor)).toEqual({
+      resource: 'gold',
+      amount: MINE_YIELD,
+      intervalTicks: MINE_INTERVAL_TICKS,
+      nextPayoutTick: tick + MINE_INTERVAL_TICKS,
+    });
+    expect(world.has(mine, Landing)).toBe(false);
+    expect(world.has(mine, Selectable)).toBe(false);
+    expect(selectBuild(world).pending).toBeNull();
+  });
+
+  it.each<[string, Point, number]>([
+    ['on grass', FREE_TILE, STARTING_GOLD],
+    ['on the path', { x: 0, y: 2 }, STARTING_GOLD],
+    ['on the starting tower', { x: 6, y: 6 }, STARTING_GOLD],
+    ['off the map', { x: MAP_WIDTH, y: 0 }, STARTING_GOLD],
+    ['on the deposit one gold short', DEPOSIT_TILE, MINE_COST - 1],
+  ])('changes nothing %s', (_, tile, gold) => {
+    const world = newGame();
+    world.singleton(Build).gold = gold;
+    const before = newGame();
+    before.singleton(Build).gold = gold;
+    step(before);
+
+    placeMineAt(world, tile);
+
+    expect(serialize(world)).toBe(serialize(before));
+  });
+
+  it('builds one mine and charges once for two placeMine commands on the deposit, in one step or two', () => {
+    const sameStep = newGame();
+    enqueueCommand(sameStep, { type: 'placeMine', x: DEPOSIT_TILE.x, y: DEPOSIT_TILE.y });
+    enqueueCommand(sameStep, { type: 'placeMine', x: DEPOSIT_TILE.x, y: DEPOSIT_TILE.y });
+    step(sameStep);
+    expect(mines(sameStep)).toHaveLength(1);
+    expect(selectHud(sameStep).gold).toBe(STARTING_GOLD - MINE_COST);
+
+    const twoSteps = newGame();
+    placeMineAt(twoSteps, DEPOSIT_TILE);
+    placeMineAt(twoSteps, DEPOSIT_TILE);
+    expect(mines(twoSteps)).toHaveLength(1);
+    expect(selectHud(twoSteps).gold).toBe(STARTING_GOLD - MINE_COST);
+  });
+
+  it('applies in a paused step without advancing the tick', () => {
+    const world = newGame();
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    const { tick } = selectClock(world);
+
+    placeMineAt(world, DEPOSIT_TILE);
+
+    expect(selectClock(world)).toMatchObject({ paused: true, tick });
+    expect(mines(world)).toHaveLength(1);
   });
 });
 
@@ -220,10 +346,17 @@ describe('selectBuild', () => {
       towersLeft: 1,
       assetId: world.get(starting, Renderable)?.assetId,
       range: world.get(starting, Tower)?.range,
+      cost: TOWER_COST,
       pending: null,
     });
+    expect(selectBuild(world, 'tower')).toEqual(selectBuild(world));
     place(world, FREE_TILE);
     expect(selectBuild(world)).toMatchObject({ gold: 0, towersLeft: 0 });
+  });
+
+  it('describes the gold mine placeMine builds: its model and cost, no range, and the same gold view', () => {
+    const world = newGame();
+    expect(selectBuild(world, 'mine')).toEqual({ ...selectBuild(world), assetId: 'mine.gold', range: 0, cost: MINE_COST });
   });
 
   it('counts the towers gold affords, rounded down, in both views', () => {
@@ -250,5 +383,24 @@ describe('setupGame', () => {
     expect(world.has(starting, Landing)).toBe(false);
     expect(world.has(starting, Selectable)).toBe(true);
     expect(selectHud(world).gold).toBe(STARTING_GOLD);
+  });
+
+  it('puts one deposit per DEPOSITS row at its tile centre, drawn as deposit.<resource>, on grass apart from the tower', () => {
+    const world = newGame();
+    const deposits = [...world.query(Deposit, Position, Renderable)].map(([, deposit, position, renderable]) => ({
+      deposit,
+      position,
+      renderable,
+    }));
+    expect(deposits).toEqual(
+      DEPOSITS.map(({ resource, tile }) => ({
+        deposit: { resource },
+        position: { x: tile.x + 0.5, y: tile.y + 0.5 },
+        renderable: { assetId: `deposit.${resource}` },
+      })),
+    );
+    expect(DEPOSITS).toEqual([{ resource: 'gold', tile: DEPOSIT_TILE }]);
+    expect(DEPOSIT_TILE).not.toEqual(TOWER_TILE);
+    expect(selectPath(world).tiles).not.toContainEqual(DEPOSIT_TILE);
   });
 });

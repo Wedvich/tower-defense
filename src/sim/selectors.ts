@@ -4,7 +4,7 @@ import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
 import { pathTiles } from './utils/path.ts';
-import { checkPlacement, tileOf, type PlacementCheck } from './utils/placement.ts';
+import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
 
 export interface Clock {
@@ -44,15 +44,20 @@ function selectGold(world: WorldReader): GoldView {
 }
 
 export interface BuildView extends GoldView {
-  /** What placing builds: the ghost draws this asset, and the range preview uses `range`. */
+  /** What placing the selected kind builds: the ghost draws this asset, and the range preview uses `range`. */
   readonly assetId: string;
+  /** In tiles; 0 for a building with no range, which draws no range ring. */
   readonly range: number;
+  /** Gold building one of this kind costs. */
+  readonly cost: number;
   /** A placed tower whose landing hasn't started (placed while paused), and its tile; what `cancelTower` takes. */
   readonly pending: { readonly entity: Entity; readonly tile: Point } | null;
 }
 
-export function selectBuild(world: WorldReader): BuildView {
-  return { ...selectGold(world), assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: selectPending(world) };
+/** What building `kind` makes and costs, with the gold and any pending tower. */
+export function selectBuild(world: WorldReader, kind: BuildKind = 'tower'): BuildView {
+  const { assetId, range, cost } = BUILDS[kind];
+  return { ...selectGold(world), assetId, range, cost, pending: selectPending(world) };
 }
 
 function selectPending(world: WorldReader): BuildView['pending'] {
@@ -62,9 +67,12 @@ function selectPending(world: WorldReader): BuildView['pending'] {
   return null;
 }
 
-/** Whether a tower may be built on integer `tile`, by the same rule `placeTower` enforces. Cheap enough to call once per frame. */
-export function selectPlacement(world: WorldReader, tile: Point): PlacementCheck {
-  return checkPlacement(world, tile);
+/**
+ * Whether `kind` may be built on integer `tile`, by the same rule `placeTower` and `placeMine` enforce. Cheap enough
+ * to call once per frame.
+ */
+export function selectPlacement(world: WorldReader, tile: Point, kind: BuildKind = 'tower'): PlacementCheck {
+  return checkPlacement(world, tile, kind);
 }
 
 export interface PathView {
