@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEPOSITS, RESOURCE_TYPES } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -31,18 +32,26 @@ function positions(world: World): { x: number; y: number }[] {
   return [...world.query(Position, Renderable)].map(([, { x, y }]) => ({ x, y }));
 }
 
+/** The map's deposits as `renderables` lists them: one per `DEPOSITS` row, at its tile centre. */
+const DEPOSIT_RENDERABLES = DEPOSITS.map(({ resource, tile }) => ({
+  assetId: RESOURCE_TYPES[resource].depositAssetId,
+  x: tile.x + 0.5,
+  y: tile.y + 0.5,
+}));
+
 function renderables(world: World): { assetId: string; x: number; y: number }[] {
   return [...world.query(Position, Renderable)].map(([, { x, y }, { assetId }]) => ({ assetId, x, y }));
 }
 
 describe('walking skeleton', () => {
-  it('starts a new game with only the tower at tick 0, running at ×1, then spawns an enemy.grunt', () => {
+  it('starts a new game with only the tower and the deposits at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
     expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0, gold: 50, towerCost: 50, towersLeft: 1 });
-    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6.5 }]);
+    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6.5 }, ...DEPOSIT_RENDERABLES]);
     step(world);
     expect(renderables(world)).toEqual([
       { assetId: 'tower.basic', x: 6.5, y: 6.5 },
+      ...DEPOSIT_RENDERABLES,
       { assetId: 'enemy.grunt', x: 0, y: 2.5 },
     ]);
   });

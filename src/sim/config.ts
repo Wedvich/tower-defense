@@ -164,3 +164,25 @@ export function fallTicks(height: number): number {
 
 /** Gameplay ticks a placed tower takes to land (15, 0.25 s); it can't target or fire until then. */
 export const TOWER_LANDING_TICKS = fallTicks(TOWER_DROP_HEIGHT);
+
+/** Every resource the map can hold, with the model its deposit is drawn as. A new resource is a new row. */
+export const RESOURCE_TYPES = {
+  gold: { depositAssetId: 'deposit.gold' },
+} as const satisfies Readonly<Record<string, { readonly depositAssetId: string }>>;
+export type ResourceType = keyof typeof RESOURCE_TYPES;
+
+/** A resource deposit on the map: `setupGame` puts one at the centre of integer `tile`. */
+export type DepositSpec = { readonly resource: ResourceType; readonly tile: Point };
+
+/**
+ * The map's deposits; they never run out. The gold deposit is on grass beside the U's bottom leg, clear of the preset
+ * tower and of every tile the tests build on or click.
+ */
+export const DEPOSITS: readonly DepositSpec[] = [{ resource: 'gold', tile: { x: 3, y: 9 } }];
+
+/** Gold a gold mine costs. It builds at once: no drop, nothing to cancel. */
+export const MINE_COST = 25;
+/** Gold a mine adds per payout. */
+export const MINE_YIELD = 1;
+/** Gameplay ticks between a mine's payouts (5 s); the first comes one interval after it's built. */
+export const MINE_INTERVAL_TICKS = 5 * TICK_RATE;

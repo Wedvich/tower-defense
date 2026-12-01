@@ -1,4 +1,4 @@
-import type { EnemyTypeName } from './config.ts';
+import type { EnemyTypeName, ResourceType } from './config.ts';
 import { defineComponent, type Entity } from './ecs/world.ts';
 
 /** Ground position in tiles. +x east, +y south. */
@@ -108,3 +108,14 @@ export type ProjectileData = {
   launchTick: number;
 };
 export const Projectile = defineComponent<ProjectileData>('Projectile');
+
+/** A resource deposit on its tile. An extractor built on it produces `resource`; it never runs out. */
+export type DepositData = { resource: ResourceType };
+export const Deposit = defineComponent<DepositData>('Deposit');
+
+/**
+ * A building on a deposit that adds `amount` of `resource` every `intervalTicks` gameplay ticks. `nextPayoutTick` is
+ * the tick of its next payout; `Extraction` moves it on one interval per payout.
+ */
+export type ExtractorData = { resource: ResourceType; amount: number; intervalTicks: number; nextPayoutTick: number };
+export const Extractor = defineComponent<ExtractorData>('Extractor');

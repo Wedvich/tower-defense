@@ -32,12 +32,16 @@ class Footprint {
     this.parent = parent;
   }
 
-  /** Centred on integer `tile`; the circle has radius `range`. */
+  /** Centred on integer `tile`; the circle has radius `range`, and a range of 0 (a gold mine) draws none. */
   show(tile: Point, range: number, look: 'ghost' | 'blocked'): void {
     this.tile ??= createModel('indicator.tile');
-    this.range ??= createModel('indicator.range');
     const centre = toScene(tile.x + 0.5, tile.y + 0.5, 0, this.target);
     this.place(this.tile, centre, look);
+    if (range <= 0) {
+      this.range?.removeFromParent();
+      return;
+    }
+    this.range ??= createModel('indicator.range');
     this.place(this.range, centre, look);
     // Unit radius; scaled in the ground plane only, so its lift above the ground stays put.
     this.range.scale.set(range, 1, range);
