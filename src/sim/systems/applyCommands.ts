@@ -3,7 +3,7 @@ import { defineSystem, type Entity } from '../ecs/world.ts';
 import { Selectable } from '../components.ts';
 import { Commands, Selection, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
-import { cancelTower, placeTower } from '../utils/placement.ts';
+import { cancelTower, placeMine, placeTower } from '../utils/placement.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
   return GAME_SPEEDS.some((allowed) => allowed === speed);
@@ -15,7 +15,7 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
   const time = world.singleton(Time);
   // The destroy is deferred, so a repeated cancelTower in this step would still see the tower and refund it twice.
   const cancelled = new Set<Entity>();
-  // Likewise the spawn: a second placeTower on the same tile in this step wouldn't see the first tower.
+  // Likewise the spawn: a second placeTower or placeMine on the same tile in this step wouldn't see the first building.
   const placed: Point[] = [];
 
   for (const command of commands.queue) {
@@ -35,6 +35,9 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         break;
       case 'placeTower':
         placeTower(world, { x: command.x, y: command.y }, placed);
+        break;
+      case 'placeMine':
+        placeMine(world, { x: command.x, y: command.y }, placed);
         break;
       case 'cancelTower':
         if (cancelled.has(command.entity)) break;

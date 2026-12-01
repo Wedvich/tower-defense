@@ -28,13 +28,14 @@ export {
   type EnemyTypeName,
   type GameSpeed,
   type Point,
+  type ResourceType,
 } from './config.ts';
 export { Facing, Health, Landing, PathProgress, Pitch, Position, PreviousFacing, PreviousPitch, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
 export type { LandingData, PathProgressData, ProjectileData, SpeedData } from './components.ts';
 export { lerpAngle } from './utils/angle.ts';
 export { launchPitch } from './utils/launch.ts';
-export { enqueueCommand, type Command } from './commands.ts';
-export type { GameEvent } from './events.ts';
+export { enqueueCommand, type Command, type PlaceMineCommand } from './commands.ts';
+export type { GameEvent, ResourceProducedEvent } from './events.ts';
 export {
   selectBuild,
   selectClock,
@@ -52,4 +53,4 @@ export {
   type SelectionView,
   type TowerStatsView,
 } from './selectors.ts';
-export type { PlacementCheck } from './utils/placement.ts';
+export type { BuildKind, PlacementCheck } from './utils/placement.ts';

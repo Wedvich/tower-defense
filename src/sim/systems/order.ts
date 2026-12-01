@@ -8,6 +8,7 @@ import { ApplyCommands } from './applyCommands.ts';
 import { ApplyDamage } from './applyDamage.ts';
 import { ClearEvents } from './clearEvents.ts';
 import { Death } from './death.ts';
+import { Extraction } from './extraction.ts';
 import { Landing } from './landing.ts';
 import { Leak } from './leak.ts';
 import { PathMovement } from './pathMovement.ts';
@@ -30,6 +31,7 @@ export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   SnapshotFacings, // before Targeting turns towers, so PreviousFacing is last tick's Facing
   SnapshotPitches, // before Targeting tilts barrels, so PreviousPitch is last tick's Pitch
   Landing, // before Targeting; the removal is deferred, so a tower targets from the tick after it lands
+  Extraction, // after AdvanceTime, so a payout lands on its tick; independent of combat, so before it
   Spawn, // new enemies appear (end of tick) at the path start; they start moving next tick
   PathMovement, // movement after the snapshot, so render interpolates this tick's step
   Targeting, // after movement, so towers lead enemies from where they are this tick
