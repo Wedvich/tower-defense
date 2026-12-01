@@ -63,7 +63,9 @@ type Row = readonly [Entity, ...JsonObject[]];
 
 interface CachedQuery {
   readonly names: readonly string[];
-  readonly rows: readonly Row[];
+  rows: readonly Row[];
+  /** Set when a store the query reads changes; the next query rebuilds, reusing rows whose data is unchanged. */
+  stale: boolean;
 }
 
 type DeferredOp =
@@ -97,7 +99,7 @@ export class World implements WorldReader {
   private readonly defsByName = new Map<string, AnyComponentDef | SingletonDef<JsonObject>>();
   private readonly stores = new Map<string, Map<Entity, JsonObject>>();
   private readonly singletons = new Map<string, JsonObject>();
-  /** Rows per query key; an entry is dropped whenever a store it reads gains, replaces or loses data. */
+  /** Rows per query key; an entry goes stale whenever a store it reads gains, replaces or loses data. */
   private readonly queryCache = new Map<string, CachedQuery>();
   private readonly pending: DeferredOp[] = [];
   private runningSystems = false;
@@ -179,10 +181,16 @@ export class World implements WorldReader {
     for (const def of defs) this.bind(def);
     const key = defs.map((def) => def.name).join('|');
     const cached = this.queryCache.get(key);
-    if (cached !== undefined) return cached.rows;
-    const rows = this.buildRows(defs);
-    this.queryCache.set(key, { names: defs.map((def) => def.name), rows });
-    return rows;
+    if (cached === undefined) {
+      const rows = this.buildRows(defs, []);
+      this.queryCache.set(key, { names: defs.map((def) => def.name), rows, stale: false });
+      return rows;
+    }
+    if (cached.stale) {
+      cached.rows = this.buildRows(defs, cached.rows);
+      cached.stale = false;
+    }
+    return cached.rows;
   }
 
   /** The singleton's data, created from its `init` on first access. */
@@ -251,7 +259,12 @@ export class World implements WorldReader {
     };
   }
 
-  private buildRows(defs: readonly AnyComponentDef[]): readonly Row[] {
+  /**
+   * Reuses each `previous` row whose entity still matches with the same data objects. Without that, rows of the
+   * busiest queries live just long enough to be promoted and then die, which costs SpiderMonkey and JSC frame-time
+   * tails in major GCs (#149 bench).
+   */
+  private buildRows(defs: readonly AnyComponentDef[], previous: readonly Row[]): readonly Row[] {
     const stores: Map<Entity, JsonObject>[] = [];
     for (const def of defs) {
       const store = this.store(def);
@@ -261,7 +274,15 @@ export class World implements WorldReader {
     const [smallest, ...rest] = [...stores].sort((a, b) => a.size - b.size);
     if (smallest === undefined) return [];
     const entities = [...smallest.keys()].filter((entity) => rest.every((store) => store.has(entity)));
-    return entities.sort((a, b) => a - b).map((entity) => this.row(entity, stores));
+    let p = 0;
+    return entities
+      .sort((a, b) => a - b)
+      .map((entity) => {
+        // Both lists ascend, so one forward walk finds each entity's previous row.
+        while (p < previous.length && (previous[p]?.[0] ?? Infinity) < entity) p++;
+        const old = previous[p];
+        return old !== undefined && old[0] === entity && sameData(old, entity, stores) ? old : this.row(entity, stores);
+      });
   }
 
   private row(entity: Entity, stores: readonly Map<Entity, JsonObject>[]): Row {
@@ -274,10 +295,9 @@ export class World implements WorldReader {
     return [entity, ...data];
   }
 
-  /** Drops every cached query that reads the named store. */
   private invalidate(name: string): void {
-    for (const [key, cached] of this.queryCache) {
-      if (cached.names.includes(name)) this.queryCache.delete(key);
+    for (const cached of this.queryCache.values()) {
+      if (cached.names.includes(name)) cached.stale = true;
     }
   }
 
@@ -324,4 +344,11 @@ export class World implements WorldReader {
       throw new Error(`world.${operation} is immediate; inside a system use world.deferred (ECS rule 5)`);
     }
   }
+}
+
+function sameData(row: Row, entity: Entity, stores: readonly Map<Entity, JsonObject>[]): boolean {
+  for (let i = 0; i < stores.length; i++) {
+    if (stores[i]?.get(entity) !== row[i + 1]) return false;
+  }
+  return true;
 }
