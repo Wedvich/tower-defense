@@ -70,7 +70,7 @@ export function createStressWorld(seed = STRESS.seed) {
   for (const tile of STRESS.towerTiles) {
     const check = checkPlacement(world, tile);
     // `gold` is the build budget, which setup bypasses; anything else means the layout no longer fits the map.
-    if (!check.ok && check.reason !== 'limit') throw new Error(`stress tower at ${tile.x},${tile.y}: ${check.reason}`);
+    if (!check.ok && check.reason !== 'gold') throw new Error(`stress tower at ${tile.x},${tile.y}: ${check.reason}`);
     const tower = world.create();
     addTowerComponents((def, data) => world.add(tower, def, data), tile);
     world.add(tower, Selectable, {});

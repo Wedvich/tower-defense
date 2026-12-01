@@ -27,7 +27,8 @@ the same ticks. It imports sim internals the way `tests/sim/` does and changes n
 Enemies are grunts built with the sim's `addEnemyComponents`, so they carry every component `Spawn` gives one; a
 hand-built enemy without `LeakCost` silently stopped leaking after #182 (#218). As a guard, every timed sim run throws
 (and the bench fails) unless kills and leaks are each at least 10% of the enemies that left the field in it; the sim
-result's `kills` and `leaks` count the timed ticks only. `page/stress.test.mjs` runs the same check in CI.
+result's `kills` and `leaks` count the timed ticks only. `page/stress.test.mjs` runs the same check in CI. The guard
+needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies have left yet for both shares to show.
 
 | Metric | How |
 |---|---|
