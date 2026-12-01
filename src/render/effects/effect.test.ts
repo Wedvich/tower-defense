@@ -1,7 +1,10 @@
+import { Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createDeath, DEATH_SECONDS } from './death.ts';
-import { pop } from './effect.ts';
+import { pop, type Effect } from './effect.ts';
 import { createHit, HIT_SECONDS } from './hit.ts';
+import { createMiss } from './miss.ts';
+import { createTowerLand } from './towerLand.ts';
 
 // Flash geometry spans 1 tile at scale 1. A hit lands inside the grunt's 0.3-wide head, so less is hidden.
 const VISIBLE_SIZE = 0.3;
@@ -39,6 +42,55 @@ describe('effect.hit sparks', () => {
     const sparks = effect.object.children.filter((child) => child.name !== 'flash' && child.position.lengthSq() > 0);
     expect(sparks.length).toBeGreaterThan(0);
     for (const spark of sparks) expect(Math.hypot(spark.position.x, spark.position.z)).toBeGreaterThan(HEAD_HALF_WIDTH);
+  });
+});
+
+const FRAME = 1 / 60;
+
+/** A fresh effect, started; `effect.miss` dropped straight down (speed 0, so it lands on its origin) to its first puff frame. */
+function started(create: () => Effect): Effect {
+  const effect = create();
+  effect.start(2, 3, 7);
+  return effect;
+}
+
+function missAtPuff(): Effect {
+  const effect = createMiss();
+  effect.start(2, 3, 7);
+  effect.fly(0.7, 0);
+  const bolt = effect.object.getObjectByName('bolt');
+  while (bolt !== undefined && bolt.scale.x > 0) effect.update(FRAME);
+  return effect;
+}
+
+// Pooled effects reuse their meshes, so a part a loop skips keeps its last pose: a frozen spark or puff.
+describe.each([
+  { name: 'effect.hit', play: () => started(createHit) },
+  { name: 'effect.death', play: () => started(createDeath) },
+  { name: 'effect.towerLand', play: () => started(createTowerLand) },
+  { name: 'effect.miss', play: missAtPuff },
+])('$name', ({ play }) => {
+  it('animates every part: each is visible, moves, and sits out from the centre it spreads from', () => {
+    const effect = play();
+    // The flash (and the hit's core, drawn with the flash's geometry) stays on the centre by design.
+    const flash = effect.object.getObjectByName('flash');
+    const flashGeometry = flash instanceof Mesh ? flash.geometry : undefined;
+    const parts = effect.object.children.filter(
+      (child) => child.name !== 'bolt' && !(child instanceof Mesh && child.geometry === flashGeometry),
+    );
+    const starts = parts.map((part) => part.position.clone());
+
+    for (let frame = 0; frame < 6; frame++) expect(effect.update(FRAME)).toBe(true);
+
+    expect(parts.length).toBeGreaterThan(3);
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const start = starts[i];
+      if (part === undefined || start === undefined) throw new Error('parts differ');
+      expect(part.scale.x).toBeGreaterThan(0);
+      expect(part.position.distanceTo(start)).toBeGreaterThan(1e-3);
+      expect(Math.hypot(part.position.x, part.position.z)).toBeGreaterThan(0.02);
+    }
   });
 });
 
