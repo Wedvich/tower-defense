@@ -1,18 +1,9 @@
 import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Matrix4, Mesh, OctahedronGeometry, type BufferGeometry } from 'three';
+import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from '../../sim/index.ts';
 import { mergeParts } from './merge.ts';
 import { FINISHES, MATERIALS, PALETTE } from './palette.ts';
 
-/** Height of the barrel's axis above the ground; `projectile.bolt` flies at this height so it leaves the muzzle. */
-export const MUZZLE_HEIGHT = 0.95;
-
-/**
- * Tiles from the tower's vertical axis forward (head +x) to the `barrel` pivot: on the barrel's axis, at `MUZZLE_HEIGHT`,
- * where the barrel leaves the housing's front face.
- */
-export const BARREL_PIVOT_OFFSET = 0.17;
-
-/** Tiles from the `barrel` pivot along the barrel's axis to the muzzle tip. */
-export const BARREL_LENGTH = 0.325;
+// The barrel's shape is the sim's shot geometry (sim/config.ts): the sim fires along it, so the model draws the same numbers.
 
 /** Pivot of the `head` group; head parts are placed relative to it. */
 const HEAD_BASE = 0.8;

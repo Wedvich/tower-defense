@@ -1,6 +1,6 @@
 import { Box3, Mesh, Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { HIT_HEIGHT } from '../effects/hit.ts';
+import { HIT_HEIGHT } from '../../sim/index.ts';
 import { BRUTE_STRIDE, bruteWalkPose, setBruteWalkPhase } from './brute.ts';
 import { GRUNT_STRIDE } from './grunt.ts';
 import { createModel, setLook } from './index.ts';

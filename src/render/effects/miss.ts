@@ -1,11 +1,10 @@
 import { BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { HIT_HEIGHT, MUZZLE_HEIGHT } from '../../sim/index.ts';
 import { boltPose, launchPitch, muzzleTip } from '../arc.ts';
 import { toScene, toSceneYaw } from '../coords.ts';
 import { createBolt } from '../models/bolt.ts';
 import { PALETTE } from '../models/palette.ts';
-import { MUZZLE_HEIGHT } from '../models/tower.ts';
 import { pop, sequence, type Effect } from './effect.ts';
-import { HIT_HEIGHT } from './hit.ts';
 
 export const MISS_GRAVITY = 12;
 /** Bolt centre height at which its nose (0.13 ahead of centre, pitched ~35–60° down) touches the ground. */

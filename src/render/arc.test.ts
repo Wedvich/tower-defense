@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, HIT_HEIGHT, MUZZLE_HEIGHT } from '../sim/index.ts';
 import { boltPose, muzzleTip, type Pose } from './arc.ts';
-import * as hit from './effects/hit.ts';
-import * as towerModel from './models/tower.ts';
 
 const DEG = Math.PI / 180;
 const TOWER = { x: 2, y: 3 };
@@ -20,17 +18,6 @@ describe('muzzleTip', () => {
     expect(raised.y).toBeCloseTo(TOWER.y + BARREL_PIVOT_OFFSET + BARREL_LENGTH * Math.cos(20 * DEG), 12);
     expect(raised.height).toBeCloseTo(MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(20 * DEG), 12);
     expect(raised).toMatchObject({ yaw: Math.PI / 2, pitch: 20 * DEG });
-  });
-});
-
-// The shot geometry is the sim's (#166). The tower model and the hit effect keep their own copies until art re-points
-// them (#167); this fails if a copy drifts, which would launch bolts off the drawn barrel or end arcs off the head.
-describe('shot geometry copies', () => {
-  it("match the sim's", () => {
-    expect(towerModel.MUZZLE_HEIGHT).toBe(MUZZLE_HEIGHT);
-    expect(towerModel.BARREL_PIVOT_OFFSET).toBe(BARREL_PIVOT_OFFSET);
-    expect(towerModel.BARREL_LENGTH).toBe(BARREL_LENGTH);
-    expect(hit.HIT_HEIGHT).toBe(HIT_HEIGHT);
   });
 });
 
