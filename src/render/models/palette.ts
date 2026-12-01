@@ -34,6 +34,9 @@ export const PALETTE = {
   // Gold (#204): the kill bounty text and the HUD counter (#209) share it. Damage numbers stay white so yellow means gold.
   gold: 0xffc83d,
   goldDark: 0xb87a10,
+  // Deposits (#253): warm grey stone, muted like terrain, so the gold in it is what pops.
+  rock: 0x8c8478,
+  rockDark: 0x5f5a52,
 } as const;
 
 /** Surfaces: `flat` for stone and skin, `metal` for tower steel, `unlit` for glowing parts. */

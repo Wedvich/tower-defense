@@ -1,6 +1,7 @@
-import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D } from 'three';
+import { Box3, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel } from './index.ts';
+import { createModel, setLook } from './index.ts';
+import { FinishPartsMaterial } from './merge.ts';
 import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 
 describe('createModel', () => {
@@ -142,7 +143,7 @@ describe('registered models', () => {
   });
 
   it('shares geometry and materials between instances', () => {
-    for (const id of ['enemy.grunt', 'terrain.path', 'tower.basic', 'projectile.bolt']) {
+    for (const id of ['enemy.grunt', 'terrain.path', 'tower.basic', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
       const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
       expect(a).toHaveLength(b.length);
       for (let i = 0; i < a.length; i++) {
@@ -158,7 +159,72 @@ describe('registered models', () => {
     ['enemy.brute', 1],
     ['tower.basic', 3],
     ['indicator.healthbar', 2],
+    ['deposit.gold', 1],
+    ['mine.gold', 1],
   ] as const)('builds %s from %d mesh(es)', (id, count) => {
     expect(meshes(createModel(id))).toHaveLength(count);
+  });
+});
+
+/** Static single-mesh models: the resource deposit and the building on it (#253). */
+describe.each(['deposit.gold', 'mine.gold'])('%s', (id) => {
+  const TRIANGLE_BUDGET = 600;
+
+  function model(): Mesh {
+    const object = createModel(id);
+    if (!(object instanceof Mesh)) throw new Error(`${id} is not a single mesh`);
+    return object;
+  }
+
+  function materialsOf(mesh: Mesh): Material[] {
+    return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  }
+
+  function triangles(mesh: Mesh): number {
+    return (mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is registered as one merged, shadow-casting mesh within the triangle budget', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const mesh = model();
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(mesh.material).toBeInstanceOf(FinishPartsMaterial);
+    expect(mesh.geometry.hasAttribute('color')).toBe(true);
+    expect(mesh.castShadow).toBe(true);
+    expect(mesh.receiveShadow).toBe(true);
+    expect(triangles(mesh)).toBeLessThanOrEqual(TRIANGLE_BUDGET);
+  });
+
+  it('fits one tile, centred on the origin', () => {
+    const box = new Box3().setFromObject(model());
+    for (const extent of [box.min.x, box.max.x, box.min.z, box.max.z]) {
+      expect(Math.abs(extent)).toBeLessThanOrEqual(0.5);
+    }
+    const centre = box.getCenter(new Vector3());
+    expect(Math.abs(centre.x)).toBeLessThan(0.1);
+    expect(Math.abs(centre.z)).toBeLessThan(0.1);
+  });
+
+  it('takes every look and comes back from it unchanged', () => {
+    const mesh = model();
+    const original = mesh.material;
+
+    for (const look of ['ghost', 'blocked'] as const) {
+      setLook(mesh, look);
+      expect(mesh.castShadow).toBe(false);
+      expect(materialsOf(mesh).every((material) => material.transparent)).toBe(true);
+    }
+    setLook(mesh, 'selected');
+    expect(mesh.children.length).toBeGreaterThan(0);
+    setLook(mesh, 'none');
+
+    expect(mesh.material).toBe(original);
+    expect(mesh.castShadow).toBe(true);
+    expect(mesh.children).toHaveLength(0);
   });
 });
