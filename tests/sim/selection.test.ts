@@ -65,6 +65,8 @@ describe('selection', () => {
       range: 4.5,
       stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5 },
       enemy: null,
+      deposit: null,
+      mine: null,
     });
   });
 
@@ -96,6 +98,8 @@ describe('selection', () => {
       range: null,
       stats: null,
       enemy: { type: 'grunt', health: GRUNT.health, maxHealth: GRUNT.health, tilesPerSecond: GRUNT.tilesPerSecond },
+      deposit: null,
+      mine: null,
     });
   });
 
