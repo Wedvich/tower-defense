@@ -275,3 +275,41 @@ for (const width of [1280, 1023] as const) {
     });
   });
 }
+
+/** The tower panel's font size and box size: what the bar's narrow overrides must not change (#228). Position is right-anchored, so not compared. */
+const measureTowerPanel = (page: Page): Promise<{ fontSize: string; width: number; height: number }> =>
+  page.getByTestId('tower-panel').evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return { fontSize: getComputedStyle(element).fontSize, width, height };
+  });
+
+test('the tower panel keeps its size below 1024 wide: the narrow overrides apply only to the bar', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openPaused(page);
+  const { bar } = await measureBar(page);
+  // Tile (0, 0) below the bar, as in the click test above; it's grass.
+  const top = await screenOf(page, 0, 0);
+  const point = { clientX: top.clientX, clientY: Math.max(bar.y + bar.height, top.clientY) + CLICK_OFFSET_PX };
+
+  await page.getByTestId('hud-build').click();
+  await page.mouse.move(point.clientX, point.clientY);
+  await nextFrames(page);
+  await page.mouse.click(point.clientX, point.clientY);
+  await expect.poll(() => pendingTile(page)).toEqual({ x: 0, y: 0 });
+  await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
+  await nextFrames(page);
+  await page.mouse.click(point.clientX, point.clientY);
+  await expect.poll(() => selection(page)).toMatchObject({ x: 0.5, y: 0.5 });
+  await expect(page.getByTestId('tower-panel')).toBeVisible();
+  const wide = await measureTowerPanel(page);
+
+  await page.setViewportSize({ width: 1023, height: 720 });
+  await nextFrames(page);
+  await expect(page.getByTestId('tower-panel')).toBeVisible();
+  // The overrides do apply to the bar here, so this test would notice if the breakpoint stopped matching.
+  await expect(page.getByTestId('top-bar')).toHaveCSS('font-size', '14px');
+  expect(await measureTowerPanel(page), 'tower panel at 1023 against 1280').toEqual(wide);
+  await page.screenshot({ path: 'test-results/top-bar-tower-panel-1023.png' });
+  expect(errors).toEqual([]);
+});
