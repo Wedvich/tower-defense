@@ -3,15 +3,17 @@ import { PROJECTILE_SPEED, TOWER_AIM_TOLERANCE, TOWER_PITCH_TOLERANCE } from '..
 import { defineSystem } from '../ecs/world.ts';
 import { Time } from '../singletons.ts';
 import { angleDelta, headingTo } from '../utils/angle.ts';
+import { emitEvent } from '../utils/events.ts';
 import { launchPitch } from '../utils/launch.ts';
 import { isBuilt } from '../utils/tower.ts';
 
 /**
  * A tower with a target, its cooldown over, facing its aim (within TOWER_AIM_TOLERANCE) and with its barrel at the
  * launch pitch for the aim (within TOWER_PITCH_TOLERANCE) spawns a projectile at its own position, bound for the aim,
- * and restarts the cooldown. Gating on the tilt here, not in render, makes the bolt leave along the barrel at every
- * speed (#166). A tower still turning or tilting keeps its cooldown over and fires on the first tick it is on target.
- * A tower without `Pitch` has a fixed barrel and is gated on its heading alone. A tower still landing never fires.
+ * restarts the cooldown and emits `towerFired`. Gating on the tilt here, not in render, makes the bolt leave along the
+ * barrel at every speed (#166). A tower still turning or tilting keeps its cooldown over and fires on the first tick it
+ * is on target. A tower without `Pitch` has a fixed barrel and is gated on its heading alone. A tower still landing
+ * never fires.
  */
 export const TowerFire = defineSystem('TowerFire', (world) => {
   const { tick } = world.singleton(Time);
@@ -30,6 +32,7 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
     const { angle } = facing;
     const pitch = barrel?.angle ?? desiredPitch;
     const { x: landX, y: landY } = aim;
+    emitEvent(world, { type: 'towerFired', entity: source, x, y, angle, pitch, tick });
     world.deferred.spawn((_entity, add) => {
       add(Projectile, {
         source,
