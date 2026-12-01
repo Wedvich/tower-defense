@@ -1,11 +1,13 @@
-import { Box3, Matrix4, Mesh, Quaternion, Scene, Vector3, type Object3D } from 'three';
+import { Box3, Color, Matrix4, Mesh, Quaternion, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
 import { CAMERA_ROTATION } from '../camera.ts';
 import { PALETTE } from '../models/palette.ts';
-import { DAMAGE_TEXT_SECONDS, DIGITS } from './damageText.ts';
-import { COIN, createGoldText, GOLD_TEXT_HEIGHT, GOLD_TEXT_SECONDS, PLUS } from './goldText.ts';
+import { DAMAGE_TEXT_SECONDS } from './damageText.ts';
+import { createGoldText, GOLD_TEXT_HEIGHT, GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects } from './index.ts';
+import { labelMesh, labelText, readLabel } from './readLabel.ts';
+import { ATLAS, QUAD_PAD } from './worldText.ts';
 
 const killed = (entity: number, tick: number, bounty = 2, x = 4, y = 7): GameEvent => ({
   type: 'enemyKilled',
@@ -21,51 +23,35 @@ function named(scene: Scene, name: string): Object3D[] {
   return scene.children.filter((child) => child.name === name);
 }
 
-function fills(text: Object3D): Mesh[] {
-  const found: Mesh[] = [];
-  text.traverse((child) => {
-    if (child instanceof Mesh && child.name !== '' && child.visible) found.push(child);
-  });
-  return found.sort((a, b) => a.position.x - b.position.x);
-}
-
-/** What a gold text shows, left to right: '+', digits, '¢' for the coin. */
-function shown(text: Object3D): string {
-  return fills(text)
-    .map((mesh) => {
-      if (mesh.geometry === PLUS.fill) return '+';
-      if (mesh.geometry === COIN.fill) return '¢';
-      return String(DIGITS.findIndex((digit) => digit.fill === mesh.geometry));
-    })
-    .join('');
-}
+/** What a gold text shows, left to right, the coin as '●'. */
+const shown = labelText;
 
 const toView = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromEuler(CAMERA_ROTATION)).invert();
 
-/** Screen-space rectangle (camera x right, y up) of every visible mesh in `object`, outline included. */
+/** Screen-space rectangle (camera x right, y up) of every quad the label draws, to the outline's edge. */
 function screenRect(object: Object3D): Box3 {
   object.updateWorldMatrix(true, true);
+  const mesh = labelMesh(object);
+  const toScreen = new Matrix4().multiplyMatrices(toView, mesh.matrixWorld);
   const rect = new Box3();
-  object.traverseVisible((child) => {
-    if (!(child instanceof Mesh)) return;
-    child.geometry.computeBoundingBox();
-    const box = child.geometry.boundingBox?.clone().applyMatrix4(new Matrix4().multiplyMatrices(toView, child.matrixWorld));
-    if (box !== undefined) rect.union(box);
-  });
+  for (const quad of readLabel(mesh.geometry)) {
+    rect.expandByPoint(new Vector3(quad.x0 + QUAD_PAD, quad.y0 + QUAD_PAD, 0).applyMatrix4(toScreen));
+    rect.expandByPoint(new Vector3(quad.x1 - QUAD_PAD, quad.y1 - QUAD_PAD, 0).applyMatrix4(toScreen));
+  }
   rect.min.z = 0;
   rect.max.z = 0;
   return rect;
 }
 
 describe('effect.goldText', () => {
-  it('plays "+N" and a coin on an enemyKilled that paid a bounty, at the kill spot', () => {
+  it('plays a coin and N on an enemyKilled that paid a bounty, at the kill spot', () => {
     const scene = new Scene();
     createEffects(scene).handle([killed(1, 10, 8)]);
 
     const [text, ...rest] = named(scene, 'effect.goldText');
     if (text === undefined) throw new Error('expected a gold text');
     expect(rest).toHaveLength(0);
-    expect(shown(text)).toBe('+8¢');
+    expect(shown(text)).toBe('●8');
     expect(text.position.toArray()).toEqual([4, GOLD_TEXT_HEIGHT, 7]);
   });
 
@@ -81,37 +67,37 @@ describe('effect.goldText', () => {
     const text = createGoldText();
     text.start(0, 0, 1);
     text.show(127.4);
-    expect(shown(text.object)).toBe('+127¢');
+    expect(shown(text.object)).toBe('●127');
     text.show(123456);
-    expect(shown(text.object)).toBe('+9999¢');
+    expect(shown(text.object)).toBe('●9999');
     text.show(2);
-    expect(shown(text.object)).toBe('+2¢');
-    const row = new Box3();
-    for (const mesh of fills(text.object)) {
-      mesh.geometry.computeBoundingBox();
-      const box = mesh.geometry.boundingBox;
-      if (box !== null) row.union(box.clone().translate(mesh.position));
+    expect(shown(text.object)).toBe('●2');
+    for (const gold of [2, 15, 127, 9999]) {
+      text.show(gold);
+      const row = readLabel(labelMesh(text.object).geometry).filter((quad) => quad.layer === 'fill');
+      const first = row[0];
+      const last = row.at(-1);
+      const lastAdvance = ATLAS.glyphs.find((entry) => entry.id === last?.glyph)?.advance ?? NaN;
+      expect(first?.glyph).toBe('coin');
+      expect((first?.pen ?? NaN) + (last?.pen ?? NaN) + lastAdvance, String(gold)).toBeCloseTo(0, 6);
     }
-    expect(row.min.x + row.max.x).toBeCloseTo(0, 6);
   });
 
-  it('draws "+" as a cross and the coin as a disc with a dark stamp, in gold', () => {
-    const size = (geometry: Mesh['geometry']): number[] => {
-      geometry.computeBoundingBox();
-      return (geometry.boundingBox ?? new Box3()).getSize(new Vector3()).toArray().slice(0, 2);
-    };
-    // A glyph pixel is 0.067 tiles: the plus is 3 pixels square, the coin 5, as tall as a digit.
-    expect(size(PLUS.fill).map((v) => Number(v.toFixed(3)))).toEqual([0.201, 0.201]);
-    expect(size(COIN.fill).map((v) => Number(v.toFixed(3)))).toEqual([0.335, 0.335]);
-    expect(size(COIN.accent).map((v) => Number(v.toFixed(3)))).toEqual([0.067, 0.201]);
-    expect(PLUS.accent.getAttribute('position').count).toBe(0);
-
+  it('draws the digits in PALETTE.gold, in one mesh with the painted coin', () => {
     const text = createGoldText();
-    const colours = new Set<number>();
+    text.show(8);
+    const mesh = labelMesh(text.object);
+    const color = mesh.geometry.getAttribute('color');
+    const gold = new Color(PALETTE.gold);
+    // Quads: coin outline, 8 outline, coin fill, 8 fill.
+    expect([color.getX(12), color.getY(12), color.getZ(12)].map((c) => Math.fround(c))).toEqual(
+      [gold.r, gold.g, gold.b].map((c) => Math.fround(c)),
+    );
+    let meshes = 0;
     text.object.traverse((child) => {
-      if (child instanceof Mesh && 'color' in child.material) colours.add(child.material.color.getHex());
+      if (child instanceof Mesh) meshes++;
     });
-    expect(colours).toEqual(new Set([PALETTE.gold, PALETTE.goldDark, PALETTE.healthFrame]));
+    expect(meshes).toBe(1);
   });
 
   it("never overlaps the killing hit's damage number while that is on screen", () => {

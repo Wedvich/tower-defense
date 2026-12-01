@@ -1,19 +1,15 @@
-import { Box3, Mesh, Scene, Vector3, type Object3D } from 'three';
+import { Mesh, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
-import { createDamageText, DAMAGE_TEXT_HEIGHT, DAMAGE_TEXT_SECONDS, DAMAGE_TEXT_SIZE, DIGITS } from './damageText.ts';
+import { createDamageText, DAMAGE_TEXT_COLOR, DAMAGE_TEXT_HEIGHT, DAMAGE_TEXT_SECONDS } from './damageText.ts';
 import { createEffects } from './index.ts';
+import { labelMesh, labelText } from './readLabel.ts';
+import { TEXT_RENDER_ORDER } from './worldText.ts';
 
 const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, damage, tick });
 
 /** The digits a damage text shows, left to right. */
-function shown(text: Object3D): number[] {
-  const digits: Mesh[] = [];
-  text.traverse((child) => {
-    if (child instanceof Mesh && child.name === 'digit' && child.visible) digits.push(child);
-  });
-  return digits.sort((a, b) => a.position.x - b.position.x).map((digit) => DIGITS.findIndex((d) => d.fill === digit.geometry));
-}
+const shown = (text: Object3D): number[] => [...labelText(text)].map(Number);
 
 function texts(scene: Scene): Object3D[] {
   return scene.children.filter((child) => child.name === 'effect.damageText');
@@ -37,37 +33,21 @@ describe('effect.damageText', () => {
     expect(text.position.toArray()).toEqual([4, DAMAGE_TEXT_HEIGHT, 7]);
   });
 
-  it('draws a digit, outline included, at DAMAGE_TEXT_SIZE times #87\'s size', () => {
-    // #87's digit: 0.3 × 0.5 tiles of fill inside a 1/30-tile outline ring.
-    const expected = { fill: [0.3, 0.5], outline: [0.3 + 2 / 30, 0.5 + 2 / 30] } as const;
-    for (const part of ['fill', 'outline'] as const) {
-      const geometry = DIGITS[8]?.[part];
-      geometry?.computeBoundingBox();
-      const size = (geometry?.boundingBox ?? new Box3()).getSize(new Vector3());
-      const [width, height] = expected[part];
-      expect(size.x).toBeCloseTo(width * DAMAGE_TEXT_SIZE, 6);
-      expect(size.y).toBeCloseTo(height * DAMAGE_TEXT_SIZE, 6);
-    }
-  });
-
-  // The test above follows DAMAGE_TEXT_SIZE, so it can't catch the constant itself changing. Martin picked 67% (#114).
-  it('draws digits at the 67% Martin picked: 0.201 × 0.335 tiles of fill, 0.268 tiles apart', () => {
-    const fill = DIGITS[8]?.fill;
-    fill?.computeBoundingBox();
-    const size = (fill?.boundingBox ?? new Box3()).getSize(new Vector3());
-    expect(size.x).toBeCloseTo(0.201, 6);
-    expect(size.y).toBeCloseTo(0.335, 6);
-
+  it('draws one white label mesh over everything', () => {
     const text = createDamageText();
-    text.start(0, 0, 1);
     text.show(55);
-    const xs: number[] = [];
+    const mesh = labelMesh(text.object);
+    expect(mesh.material).toMatchObject({ depthTest: false, transparent: true });
+    expect(mesh.renderOrder).toBe(TEXT_RENDER_ORDER);
+    const color = mesh.geometry.getAttribute('color');
+    // Quads: two outlines, then two fills.
+    expect([color.getX(8), color.getY(8), color.getZ(8)]).toEqual([1, 1, 1]);
+    expect(DAMAGE_TEXT_COLOR).toBe(0xffffff);
+    let meshes = 0;
     text.object.traverse((child) => {
-      if (child instanceof Mesh && child.name === 'digit' && child.visible) xs.push(child.position.x);
+      if (child instanceof Mesh) meshes++;
     });
-    const [left, right] = xs.sort((a, b) => a - b);
-    expect(xs).toHaveLength(2);
-    expect((right ?? 0) - (left ?? 0)).toBeCloseTo(0.268, 6);
+    expect(meshes).toBe(1);
   });
 
   it('shows multi-digit damage, rounded and clamped', () => {

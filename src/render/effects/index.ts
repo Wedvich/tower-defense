@@ -5,7 +5,7 @@
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts).
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
- * - Instances are pooled per kind and reused; geometries and materials are module singletons.
+ * - Instances are pooled per kind and reused; geometries and materials are shared where possible.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
  *   past it the oldest one restarts, bounding cost under mass deaths at ×4 speed.
  */
