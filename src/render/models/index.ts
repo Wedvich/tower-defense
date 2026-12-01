@@ -17,6 +17,7 @@ import { createRangeIndicator, createTileIndicator } from './indicators.ts';
 import { createPathTile } from './path.ts';
 import { createTower } from './tower.ts';
 
+export { setSpawnFade } from './fade.ts';
 export { setLook, type Look } from './looks.ts';
 
 export type ModelFactory = () => Object3D;
