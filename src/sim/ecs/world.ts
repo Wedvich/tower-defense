@@ -260,9 +260,8 @@ export class World implements WorldReader {
   }
 
   /**
-   * Reuses each `previous` row whose entity still matches with the same data objects. Without that, rows of the
-   * busiest queries live just long enough to be promoted and then die, which costs SpiderMonkey and JSC frame-time
-   * tails in major GCs (#149 bench).
+   * Reuses each `previous` row whose entity still matches with the same data objects, so a rebuild after a spawn or
+   * death allocates only the new rows (enemy queries go stale nearly every tick).
    */
   private buildRows(defs: readonly AnyComponentDef[], previous: readonly Row[]): readonly Row[] {
     const stores: Map<Entity, JsonObject>[] = [];
