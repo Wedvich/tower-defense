@@ -266,25 +266,28 @@ body {
 }
 
 /*
- * Everything fits one line from 1280px (about 1265px wide at 15px). Below that the wave readout takes a second line, so the readout keeps its
- * place on the HUD line (#228): after the readout in flex order, it wraps to the left of line two.
+ * Wave readout makes the bar's first line about 1265px at 15px with macOS fonts and 1320px with CI's Linux fonts. The compact spacing below
+ * brings that to about 1155px and 1210px, so up to 1440px the bar uses it. From 1280px everything fits one line, which matters: at 1280 the
+ * map's top tile starts 27px down, so a two-line bar would hide it (#228). Tighter HUD spacing also keeps the HUD and Build menu on one line
+ * at the supported 768px (#133). Scoped to the bar so the tower panel keeps its size.
  */
-@media (1024px <= width < 1280px) {
-  .hud-waves {
-    order: 1;
-  }
-}
-
-/*
- * HUD and Build menu end near 805px at 15px, so below this width the readout gets no room beside them: it moves to the second line, at its
- * right end (#228), beside the wave readout, which also wraps there. Tighter HUD spacing keeps the HUD and Build menu on one line at the
- * supported 768px (#133); scoped to the bar so the tower panel keeps its size.
- */
-@media (width < 1024px) {
+@media (width < 1440px) {
   .top-bar {
     --hud-font-size: 14px;
     --hud-gap: 6px;
     --hud-button-padding-x: 4px;
+  }
+}
+
+/*
+ * Too narrow for one line: the wave readout takes a line of its own, after the readout in flex order, so the readout keeps its place at the
+ * right end of the HUD line (#228). Below 1024px no rule is needed: the HUD and Build menu fill line one, and the wave readout and the readout
+ * share line two, readout at the right end.
+ */
+@media (1024px <= width < 1280px) {
+  .hud-waves {
+    order: 1;
+    flex-basis: 100%;
   }
 }
 
