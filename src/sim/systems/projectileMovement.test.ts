@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, Position, Projectile, Speed } from '../components.ts';
-import { PATH_WAYPOINTS, PROJECTILE_HIT_RADIUS, PROJECTILE_SPEED, TICK_RATE } from '../config.ts';
+import { Body, Facing, Health, Position, Projectile, Speed } from '../components.ts';
+import { ENEMY_TYPES, PATH_WAYPOINTS, PROJECTILE_SPEED, TICK_RATE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectEvents } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Time } from '../singletons.ts';
+import { boltHeight } from '../utils/launch.ts';
 import { pathLength } from '../utils/path.ts';
 import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, serialize, step } from '../world.ts';
-import { addEnemy, addTower, projectiles } from './testing.ts';
+import { addEnemy, addTower, NO_SOURCE, projectiles } from './testing.ts';
 
 const ONE_SHOT = { nextFireTick: 0, fireIntervalTicks: Number.MAX_SAFE_INTEGER };
 
@@ -38,7 +39,7 @@ function ofType(events: readonly GameEvent[], type: GameEvent['type']): GameEven
 }
 
 describe('ProjectileMovement', () => {
-  it('lands where its moving target is due and hits it there, exactly once', () => {
+  it('flies at the point its moving target is due at and hits it, exactly once', () => {
     const world = createWorld({ seed: 1 });
     addTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
@@ -50,11 +51,6 @@ describe('ProjectileMovement', () => {
       step(world);
       flightTicks += 1;
       events.push(...selectEvents(world));
-      const position = world.get(enemy, Position);
-      // On the landing tick the enemy stands within the hit radius of the landing point.
-      if (!world.exists(projectile) && position !== undefined) {
-        expect(Math.hypot(position.x - land.x, position.y - land.y)).toBeLessThanOrEqual(PROJECTILE_HIT_RADIUS);
-      }
     }
     for (let i = 0; i < 60; i++) {
       step(world);
@@ -95,8 +91,8 @@ describe('ProjectileMovement', () => {
       expect(Math.atan2(position.y - previous.y, position.x - previous.x)).toBeCloseTo(heading, 9);
       previous = { ...position };
     }
-    // Its last step before landing (and being removed) left less than a step to go.
-    expect(Math.hypot(land.x - previous.x, land.y - previous.y)).toBeLessThanOrEqual(PROJECTILE_SPEED / TICK_RATE);
+    // It stopped on touching the grunt's body, within a step of its last position, short of the landing point.
+    expect(Math.hypot(land.x - previous.x, land.y - previous.y)).toBeLessThanOrEqual(PROJECTILE_SPEED / TICK_RATE + ENEMY_TYPES.grunt.hitRadius);
   });
 
   it('lands without a hit when its target is killed in flight', () => {
@@ -198,7 +194,7 @@ describe('ProjectileMovement', () => {
       expect(ofType(all, 'enemyHit')).toEqual([]);
     });
 
-    it('is emitted when the target is alive but out of the hit radius', () => {
+    it('is emitted when the target is alive but off the bolt\'s path', () => {
       const world = createWorld({ seed: 1 });
       addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
@@ -227,7 +223,7 @@ describe('ProjectileMovement', () => {
       const { tick, events, all } = landingStep(world, first);
       expect(world.exists(second)).toBe(false);
       expect(world.exists(enemy)).toBe(false);
-      const hit = { type: 'enemyHit', entity: enemy, x: expect.any(Number), y: expect.any(Number), damage: 10, tick };
+      const hit = { type: 'enemyHit', entity: enemy, x: expect.any(Number), y: expect.any(Number), height: expect.any(Number), damage: 10, tick };
       expect(events.filter(({ type }) => type !== 'projectileMissed')).toEqual([
         hit,
         hit,
@@ -268,6 +264,134 @@ describe('ProjectileMovement', () => {
       // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt.
       expect(landedTotal).toBeGreaterThan(50);
       expect(missedTotal).toBeGreaterThan(0);
+    });
+  });
+
+  describe('contact with the body', () => {
+    /** A bolt flying from `from` to `land` at `tilesPerSecond`, launched level, aimed at `target`. */
+    function addBolt(world: World, from: Point, land: Point, tilesPerSecond: number, target: Entity): Entity {
+      const entity = world.create();
+      world.add(entity, Projectile, {
+        source: NO_SOURCE,
+        target,
+        damage: 3,
+        tilesPerSecond,
+        launchX: from.x,
+        launchY: from.y,
+        landX: land.x,
+        landY: land.y,
+        launchAngle: Math.atan2(land.y - from.y, land.x - from.x),
+        launchPitch: 0,
+        launchTick: 0,
+      });
+      world.add(entity, Position, { ...from });
+      return entity;
+    }
+
+    /** A target standing still at `at` with a body of `radius`. */
+    function addTarget(world: World, at: Point, radius: number): Entity {
+      const entity = world.create();
+      world.add(entity, Position, { ...at });
+      world.add(entity, Health, { current: 10, max: 10 });
+      world.add(entity, Body, { radius });
+      return entity;
+    }
+
+    /** Steps until `projectile` is gone: the tick it ended on, that step's events and where it was last. */
+    function untilGone(world: World, projectile: Entity): { tick: number; events: GameEvent[]; last: Point } {
+      for (let i = 0; i < 600; i++) {
+        const position = world.get(projectile, Position);
+        if (position === undefined) throw new Error('no position');
+        const last = { ...position };
+        step(world);
+        if (!world.exists(projectile)) return { tick: world.singleton(Time).tick, events: [...selectEvents(world)], last };
+      }
+      throw new Error('projectile never ended');
+    }
+
+    it('hits a brute sooner than a grunt from the same shot, nearer the tower', () => {
+      const shoot = (radius: number): { tick: number; x: number } => {
+        const world = createWorld({ seed: 1 });
+        addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
+        const enemy = addEnemy(world, 5, 1.5);
+        world.add(enemy, Body, { radius });
+        const { projectile } = fire(world);
+        const { tick, events } = untilGone(world, projectile);
+        const [hit] = ofType(events, 'enemyHit');
+        if (hit?.type !== 'enemyHit') throw new Error('no hit');
+        return { tick, x: Math.hypot(hit.x - 6, hit.y - 4.5) };
+      };
+      const grunt = shoot(ENEMY_TYPES.grunt.hitRadius);
+      const brute = shoot(ENEMY_TYPES.brute.hitRadius);
+      expect(brute.tick).toBeLessThan(grunt.tick);
+      expect(brute.x).toBeLessThan(grunt.x);
+    });
+
+    it('stops on the body circle and on its path, and applies the damage in the tick of contact', () => {
+      const world = createWorld({ seed: 1 });
+      addTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
+      const enemy = addEnemy(world, 5, 1.5);
+      const { projectile, land } = fire(world);
+      const data = world.get(projectile, Projectile);
+      if (data === undefined) throw new Error('no projectile');
+      const launch = { x: data.launchX, y: data.launchY };
+
+      const { tick, events } = untilGone(world, projectile);
+      const [hit] = ofType(events, 'enemyHit');
+      if (hit?.type !== 'enemyHit') throw new Error('no hit');
+      const centre = world.get(enemy, Position);
+      if (centre === undefined) throw new Error('enemy gone');
+      expect(hit).toMatchObject({ entity: enemy, damage: 4, tick });
+      expect(world.get(enemy, Health)).toEqual({ current: 6, max: 10 });
+      // On the body circle around where the enemy is this tick, short of the landing point.
+      expect(Math.hypot(hit.x - centre.x, hit.y - centre.y)).toBeCloseTo(ENEMY_TYPES.grunt.hitRadius, 9);
+      const along = (hit.x - launch.x) * (land.x - launch.x) + (hit.y - launch.y) * (land.y - launch.y);
+      const cross = (hit.x - launch.x) * (land.y - launch.y) - (hit.y - launch.y) * (land.x - launch.x);
+      expect(cross).toBeCloseTo(0, 9);
+      expect(along).toBeGreaterThan(0);
+      expect(Math.hypot(hit.x - launch.x, hit.y - launch.y)).toBeLessThan(Math.hypot(land.x - launch.x, land.y - launch.y));
+      expect(hit.height).toBeCloseTo(boltHeight(data, hit), 12);
+      expect(hit.height).toBeGreaterThan(0);
+    });
+
+    it('hits with a bolt whose step is longer than the body, where the body is, not at a step end', () => {
+      const world = createWorld({ seed: 1 });
+      const target = addTarget(world, { x: 5, y: 5 }, 0.17);
+      // 4 tiles a tick: steps end at x = 4 and 8, both clear of the body.
+      const projectile = addBolt(world, { x: 0, y: 5 }, { x: 10, y: 5 }, 4 * TICK_RATE, target);
+      const { events } = untilGone(world, projectile);
+      expect(events).toEqual([{ type: 'enemyHit', entity: target, x: expect.closeTo(4.83, 12), y: 5, height: expect.any(Number), damage: 3, tick: 2 }]);
+      expect(world.get(target, Health)?.current).toBe(7);
+    });
+
+    it('misses a target standing off its path, at its landing point', () => {
+      const world = createWorld({ seed: 1 });
+      const target = addTarget(world, { x: 5, y: 5.2 }, 0.17);
+      const projectile = addBolt(world, { x: 0, y: 5 }, { x: 10, y: 5 }, PROJECTILE_SPEED, target);
+      const { events, last } = untilGone(world, projectile);
+      expect(events).toEqual([expect.objectContaining({ type: 'projectileMissed', entity: projectile, x: 10, y: 5 })]);
+      expect(last.x).toBeGreaterThan(9.8);
+      expect(world.get(target, Health)?.current).toBe(10);
+    });
+
+    it('hits a target killed earlier in the same tick, and misses one already removed', () => {
+      const world = createWorld({ seed: 1 });
+      const dying = addTarget(world, { x: 5, y: 5 }, 0.17);
+      const gone = addTarget(world, { x: 5, y: 6 }, 0.17);
+      const hitsDying = addBolt(world, { x: 4.75, y: 5 }, { x: 10, y: 5 }, PROJECTILE_SPEED, dying);
+      const missesGone = addBolt(world, { x: 4.5, y: 6 }, { x: 5.5, y: 6 }, PROJECTILE_SPEED, gone);
+      world.add(dying, Health, { current: 0, max: 10 });
+      world.destroy(gone);
+
+      const events: GameEvent[] = [];
+      for (let i = 0; i < 20; i++) {
+        step(world);
+        events.push(...selectEvents(world));
+      }
+      expect(world.exists(hitsDying)).toBe(false);
+      expect(world.exists(missesGone)).toBe(false);
+      expect(ofType(events, 'enemyHit')).toEqual([expect.objectContaining({ entity: dying, damage: 3 })]);
+      expect(ofType(events, 'projectileMissed')).toEqual([expect.objectContaining({ entity: missesGone, x: 5.5, y: 6 })]);
     });
   });
 

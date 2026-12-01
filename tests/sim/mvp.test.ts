@@ -174,7 +174,7 @@ describe('MVP loop (#12)', () => {
     if (killed === undefined) throw new Error('first grunt was never killed');
     expect(killed.tick).toBeLessThan(1 + WALK_TICKS);
     expect(hits.map(({ damage }) => damage)).toEqual([5, 5]);
-    // A homing bolt lands a little after the shot, so allow for the grunt walking on while it flies.
+    // A hit is where the bolt first touches the grunt's body, a little after the shot, so allow for the grunt walking on.
     for (const { x, y } of [...hits, killed]) expect(Math.hypot(x - TOWER.x, y - TOWER.y)).toBeLessThan(TOWER_RANGE + 1);
     expect(world.exists(grunt)).toBe(false);
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, lives: STARTING_LIVES });

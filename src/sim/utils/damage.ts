@@ -1,29 +1,22 @@
-import { Enemy, Health, Position, TowerStats } from '../components.ts';
+import { Enemy, Health, TowerStats } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { Time } from '../singletons.ts';
+import { Time, type PendingHit } from '../singletons.ts';
 import { emitEvent } from './events.ts';
 
 /**
- * Takes `amount` off the target's health, emits `enemyHit` and credits the `source` tower (see `creditHit`). Ignores a
- * target that is gone or has no health. A target that already died this tick is still in the world (its destruction is
- * deferred) and takes the hit, health going further below zero: a bolt that visibly strikes it is a hit. `Death` still
- * kills it, and emits `enemyKilled`, once.
+ * Takes the hit's damage off its target's health, emits `enemyHit` at the hit's contact point and credits its `source`
+ * tower (see `creditHit`). Ignores a target that is gone or has no health. A target that already died this tick is
+ * still in the world (its destruction is deferred) and takes the hit, health going further below zero: a bolt that
+ * visibly strikes it is a hit. `Death` still kills it, and emits `enemyKilled`, once.
  */
-export function applyDamage(world: World, source: Entity, target: Entity, amount: number): void {
+export function applyDamage(world: World, hit: PendingHit): void {
+  const { source, target, damage, x, y, height } = hit;
   const health = world.get(target, Health);
-  const position = world.get(target, Position);
-  if (health === undefined || position === undefined) return;
+  if (health === undefined) return;
   const before = health.current;
-  health.current -= amount;
-  creditHit(world, source, target, before, amount);
-  emitEvent(world, {
-    type: 'enemyHit',
-    entity: target,
-    x: position.x,
-    y: position.y,
-    damage: amount,
-    tick: world.singleton(Time).tick,
-  });
+  health.current -= damage;
+  creditHit(world, source, target, before, damage);
+  emitEvent(world, { type: 'enemyHit', entity: target, x, y, height, damage, tick: world.singleton(Time).tick });
 }
 
 /**

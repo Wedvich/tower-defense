@@ -6,7 +6,7 @@ import { createEffects } from './index.ts';
 import { labelMesh, labelText } from './readLabel.ts';
 import { TEXT_RENDER_ORDER } from './worldText.ts';
 
-const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, damage, tick });
+const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, height: 0.6, damage, tick });
 
 /** The digits a damage text shows, left to right. */
 const shown = (text: Object3D): number[] => [...labelText(text)].map(Number);
