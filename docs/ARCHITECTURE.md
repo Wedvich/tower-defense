@@ -103,7 +103,7 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 **Always** (`ALWAYS_SYSTEMS`, every step, even while paused):
 
 1. `ClearEvents`: drop the previous step's events. It comes first, so events emitted by commands survive their step.
-2. `ApplyCommands`: drain the command queue. It runs while paused so the player can unpause, select and place towers while paused.
+2. `ApplyCommands`: drain the command queue. It runs while paused so the player can unpause, select and build while paused.
 
 **Gameplay** (`GAMEPLAY_SYSTEMS`, only in steps that began unpaused):
 
@@ -112,14 +112,15 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 3. `SnapshotFacings`: copy `Facing` into `PreviousFacing` for render interpolation. It comes before `Targeting` turns towers, so `PreviousFacing` is last tick's `Facing`.
 4. `SnapshotPitches`: copy `Pitch` into `PreviousPitch` for render interpolation. It comes before `Targeting` tilts barrels, so `PreviousPitch` is last tick's `Pitch`.
 5. `Landing`: advance a placed tower's landing; when it finishes, remove `Landing`, add `Selectable` and emit `towerLanded`. It comes before `Targeting`, and the removal is deferred, so a tower targets from the tick after it lands.
-6. `Spawn`: spawn enemies from the spawner state
-7. `PathMovement`: move enemies along the path
-8. `Targeting`: towers choose targets, turn towards their aim at `Tower.turnRadiansPerSecond`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
-9. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
-10. `ProjectileMovement`: move projectiles, record hits
-11. `ApplyDamage`: apply recorded hits to `Health`
-12. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
-13. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
+6. `Extraction`: every extractor whose `nextPayoutTick` has come adds its resource to the stockpile, moves `nextPayoutTick` on one interval and emits `resourceProduced`. It comes after `AdvanceTime`, so a payout lands on its own tick, and it touches nothing in combat, so it runs before combat. Within a tick, its gold and its events come before any bounty or `enemyKilled`.
+7. `Spawn`: spawn enemies from the spawner state
+8. `PathMovement`: move enemies along the path
+9. `Targeting`: towers choose targets, turn towards their aim at `Tower.turnRadiansPerSecond`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
+10. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
+11. `ProjectileMovement`: move projectiles, record hits
+12. `ApplyDamage`: apply recorded hits to `Health`
+13. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
+14. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
 
 Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.
 
@@ -129,19 +130,19 @@ Deferred changes are applied after the last system that ran, paused or not. `pau
 
 This is the whole contract between the UI and the simulation.
 
-- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }` and `{ type: 'placeTower', x, y }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
+- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }`, `{ type: 'placeTower', x, y }` and `{ type: 'placeMine', x, y }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
 
   **A command that acts on an entity names it** (`{ type: 'cancelTower', entity }`, later `{ type: 'sellTower', entity }`). No command means "the selected one": the UI fills in the entity from `selectSelection`. *Why:* replaying the command stream never depends on what happened to be selected.
-- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame, and `main.ts` hands them to render (for effects and floating numbers). Today the UI doesn't receive events; the HUD reads selectors.
+- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`, `{ type: 'resourceProduced', entity, resource, amount, x, y, tick }`. An event that render or UI draws at a place carries that place's `x, y`, as `towerLanded` and `resourceProduced` do. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame, and `main.ts` hands them to render (for effects and floating numbers). Today the UI doesn't receive events; the HUD reads selectors.
 
   Every event carries `tick`. Gameplay events carry the tick their step advanced to. Events emitted by `ApplyCommands` carry `Time.tick` as it was when the command applied: the last completed tick, before that step's `AdvanceTime`. So in a step that ends on tick 1, `speedChanged` has `tick: 0` and a gameplay event has `tick: 1`. A command event in a paused step carries the paused tick. A `pauseChanged` event for a pause carries T, but that step still advances to T + 1, and the game freezes on T + 1. To find the tick the game froze on, read `selectClock`, not the event. Sort or group events by their order in the list, not by `tick`.
-- **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout.
+- **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout. A selector about building takes the kind (see "Placing buildings"): `selectBuild(world, kind)` returns that kind's `assetId`, `cost` and `range`, where a range of 0 means the building has no range ring.
 
 ## Input and selection
 
 **Selection is sim state; hover and placement mode are UI view state.**
 
-- **The mask is the `Selectable` tag component.** Only entities with it can be selected or hovered, and `pick` returns only them. Making another kind selectable means adding the tag to it, with no other change. A tower gets it in `setupGame`, or when it lands (see "Placing towers").
+- **The mask is the `Selectable` tag component.** Only entities with it can be selected or hovered, and `pick` returns only them. Making another kind selectable means adding the tag to it, with no other change. A tower gets it in `setupGame`, or when it lands (see "Placing buildings"). Deposits and mines don't have it: they can't be selected or hovered.
 - **The selection** is the `Selection` singleton (`{ entity: Entity | null }`), changed only by the `select` command (`null` deselects) and read through `selectSelection`. `ApplyCommands` ignores `select` for an entity without `Selectable`. `select` has no gameplay effect, so it doesn't affect determinism.
 - **A destroyed selection is checked when read, not cleaned up by a system:** `selectSelection` returns `null` for an entity that no longer has `Selectable`. Entity ids are never reused, so a stale id can't point at a new entity. A command that destroys a selectable entity (such as selling, later) also clears `Selection`.
 - **Hover, placement mode and the placement ghost** change on every mouse move and mean nothing to gameplay, so they stay out of the sim. The UI's input controller (`src/ui/input.ts`) holds them and passes them to render each frame as an `Overlay`, through `main.ts`.
@@ -160,14 +161,29 @@ This is the whole contract between the UI and the simulation.
 
 The UI keeps one pointer listener, so hover and click always agree on what's under the cursor. A pointer move only records the position; the controller re-picks once per frame after stepping, and again at a click's own coordinates.
 
-## Placing towers
+## Placing buildings
 
-- **One placement rule:** `checkPlacement(world, tile)` in `src/sim/utils/placement.ts` decides whether a tower can go on a tile. `ApplyCommands` uses it to reject a bad `placeTower`, and the UI reads it through `selectPlacement`. Render never calls it: it draws the `valid` flag the UI passes. Don't write a second copy.
-- **`placeTower` carries integer tile coordinates.** The sim puts the tower at the tile centre.
+The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The table `BUILDS` in `src/sim/utils/placement.ts` gives each kind's model, cost and range; a new kind is a new row there.
+
+- **One placement rule, by kind:** `checkPlacement(world, tile, kind)` in `src/sim/utils/placement.ts` decides whether a building of `kind` can go on a tile. `ApplyCommands` uses it to reject a bad `placeTower` or `placeMine`, and the UI reads it through `selectPlacement(world, tile, kind)`. Render never calls it: it draws the `valid` flag the UI passes. Don't write a second copy. When it says no, it gives a reason:
+  - for both kinds: `offMap`, and `gold` when the player can't afford it;
+  - a tower needs grass: `path`, `deposit` (a tower can't stand on a deposit) or `occupied` (another tower);
+  - a mine needs a free deposit of its resource: `noDeposit`, or `occupied` (a mine is already there).
+- **Tiles claimed earlier in the step count as occupied, for both kinds.** Gold is spent when the command applies but the building spawns deferred, so `ApplyCommands` passes the tiles it has already built on in this step to `checkPlacement`. Two placements on one tile in one step build once.
+- **`placeTower` and `placeMine` carry integer tile coordinates.** The sim puts the building at the tile centre.
 - **A placed tower lands, and landing is gameplay.** `placeTower` applies in any step, paused or not, and spawns the tower with a `Landing { elapsedTicks, durationTicks }` component and no `Selectable`. The `Landing` system is in `GAMEPLAY_SYSTEMS`, so it never advances while paused. When it finishes, it removes `Landing`, adds `Selectable` and emits `towerLanded`.
 - **Pending** means `Landing` with `elapsedTicks === 0`: placed, but its landing hasn't started. A tower placed while paused stays pending until unpause. `cancelTower { entity }` removes a pending tower and gives the build back; once the landing has started, it's ignored.
 - **A tower doesn't target or fire until it has landed.** Systems check that through one utility (`isBuilt`), not their own `Landing` test.
 - Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height (`TOWER_DROP_HEIGHT`) and its gravity (`TOWER_DROP_GRAVITY`) are sim config, because they set how long a landing takes (`TOWER_LANDING_TICKS`), and so when the tower can fire. The easing of the drop is a look, so it's render's.
+- **A mine builds at once.** `placeMine` applies in any step, paused or not, and spawns the mine at the end of that step: no `Landing`, no pending state, nothing to cancel. Its first payout is one interval after `Time.tick` when the command applies, so a mine built while paused pays a full interval of gameplay ticks after unpause, like one built at ×1.
+
+## Resources
+
+- **Deposits are map data.** `DEPOSITS` in `src/sim/config.ts` lists each deposit's resource and integer tile, and `setupGame` creates one entity per row, at the tile centre, with `Position`, `Deposit { resource }` and `Renderable`. Adding a deposit is adding a row.
+- **Resource types are a table.** `RESOURCE_TYPES` in `src/sim/config.ts` holds each resource with its deposit's asset id, and `ResourceType` is its keys. A new resource is a new row. Today there is only `gold`.
+- **An extractor is a building that produces from a deposit.** It has `Extractor { resource, amount, intervalTicks, nextPayoutTick }` and stands on its deposit's tile; the deposit entity stays. A gold mine is the only extractor today. `Extraction` pays it out every `intervalTicks` gameplay ticks, so it holds while paused and speeds up with the game.
+- **Deposits never run out** (for now). A deposit has no amount left to track.
+- **Produced resources go into the stockpile through one function, `stock`**, in `src/sim/systems/extraction.ts`. Gold in `Build.gold` is the only stockpile today; a new stockpiled resource adds a case there, not a second path for gold.
 
 ## Coordinates and units
 
@@ -189,7 +205,8 @@ The UI keeps one pointer listener, so hover and click always agree on what's und
 
 ## Assets
 
-- Asset ids are dotted strings: `tower.basic`, `enemy.grunt`, `projectile.bolt`, `terrain.path`, `effect.hit`.
+- Asset ids are dotted strings: `tower.basic`, `enemy.grunt`, `projectile.bolt`, `deposit.gold`, `mine.gold`, `terrain.path`, `effect.hit`.
+- A building on a deposit is drawn as its own model on top of the deposit's: both entities are on the tile, and the mine sits over the deposit with some ore still visible.
 - `src/render/models/index.ts` exports the model registry: `assetId → () => Object3D`. Models are built in code (procedural Three.js geometry) or loaded from glTF files in `assets/`.
 - An unknown asset id renders a magenta placeholder cube and logs one warning. Gameplay never waits for art: it ships with placeholders, and art replaces them by registering the id.
 - Model conventions: 1 unit = 1 tile, origin at the centre of the footprint on the ground, facing `+x`, sized to read clearly from the isometric camera.
