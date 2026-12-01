@@ -5,7 +5,6 @@ import {
   BRUTES_PER_BAG,
   ENEMY_TYPES,
   PATH_WAYPOINTS,
-  SPAWN_INTERVAL_TICKS,
   STARTING_LIVES,
   TICK_RATE,
   TOWER_DAMAGE,
@@ -25,6 +24,7 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
+import { firstSpawns, rampedHealth } from './waveSchedule.ts';
 
 // Brute scenarios from #183 (epic #180), seed 1. Every number comes from the enemy-type table and config, so tuning
 // the brute keeps these passing; what they pin down is how the sim uses the table.
@@ -135,15 +135,18 @@ describe('brutes (#182, #183)', () => {
       }
     }
 
-    // One enemy per spawn interval, each with the stats of the row its model comes from.
+    // Each enemy on its wave's schedule (#274), with the stats of the row its model comes from and its wave's health.
+    const schedule = firstSpawns(count);
     expect(spawned).toEqual(
       spawned.map(({ n, assetId }) => {
         const type = typeOf(assetId);
+        const { tick, wave } = schedule[n - 1] ?? { tick: -1, wave: -1 };
+        const health = rampedHealth(type.health, wave);
         return {
           n,
-          tick: 1 + (n - 1) * SPAWN_INTERVAL_TICKS,
+          tick,
           assetId: type.assetId,
-          health: { current: type.health, max: type.health },
+          health: { current: health, max: health },
           tilesPerSecond: type.tilesPerSecond,
           livesPerLeak: type.livesPerLeak,
         };
@@ -185,6 +188,7 @@ describe('brutes (#182, #183)', () => {
     }
     if (brute === undefined || killed === undefined) throw new Error('the first brute was never killed');
 
+    // The first brute spawns in wave 1, which has no health ramp (#274), so its row's health is its health.
     const bolts = Math.ceil(BRUTE.health / TOWER_DAMAGE);
     expect(hits).toHaveLength(bolts);
     // Alive with exactly the health left after each bolt but the last; gone on the tick of the last.
@@ -205,8 +209,8 @@ describe('brutes (#182, #183)', () => {
     let assets = enemyAssets(world);
     let lives = selectHud(world).lives;
     const leaked: { assetId: string; cost: number }[] = [];
-    // Long enough for 4 bags' worth to spawn and the last to walk the whole U, with a few ticks for float drift.
-    const ticks = 1 + (4 * size - 1) * SPAWN_INTERVAL_TICKS + Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
+    // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole U, with a few ticks for float drift.
+    const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
     for (let i = 0; i < ticks; i++) {
       step(world);
       const leaks = eventsOf(world, 'enemyLeaked');

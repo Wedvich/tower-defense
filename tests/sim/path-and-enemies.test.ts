@@ -16,11 +16,12 @@ import {
 import { Enemy } from '../../src/sim/components.ts';
 import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, PATH_WAYPOINTS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
+import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
-// Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: one spawn every 1.5 s,
-// 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
+// Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
-// Walking and leaking are tested without the tower (#7), which would kill the grunts first.
+// Walking and leaking are tested without the tower (#7), which would kill the grunts first. Since #274 enemies come in
+// waves: one spawn every 1.5 s within a wave, then a break; spawn counts come from the schedule in waveSchedule.ts.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 const WAYPOINTS = [
@@ -138,18 +139,22 @@ describe('path and enemies (#5)', () => {
     }
   });
 
-  it('spawns a grunt at the first waypoint on tick 1, then an enemy every 1.5 s', () => {
+  it('spawns a grunt at the first waypoint on tick 1, then an enemy every 1.5 s until the wave is out, then the next wave after a break', () => {
     const world = newGame();
     step(world);
     const [first] = grunts(world);
     if (first === undefined) throw new Error('no grunt after tick 1');
     expect(world.get(first, Position)).toEqual({ x: 0, y: 2.5 });
 
-    // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked.
-    for (let tick = 2; tick <= 1 + SPAWN_INTERVAL * 10; tick++) {
+    // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked. Ten spawns cross
+    // wave 1's break into wave 2.
+    const schedule = firstSpawns(10);
+    expect(schedule.at(-1)?.wave).toBe(2);
+    const lastTick = schedule.at(-1)?.tick ?? 0;
+    for (let tick = 2; tick <= lastTick; tick++) {
       step(world);
       const { kills, leaks } = selectHud(world);
-      expect(enemies(world).length + kills + leaks).toBe(1 + Math.floor((tick - 1) / SPAWN_INTERVAL));
+      expect(enemies(world).length + kills + leaks).toBe(spawnedBy(schedule, tick));
     }
     expect(selectHud(world).kills).toBeGreaterThan(0);
   });
@@ -222,7 +227,7 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 
-    // The next enemy is 90 ticks behind; nothing else leaks before then.
+    // The next enemy, in the same wave, is 90 ticks behind; nothing else leaks before then.
     for (let i = 0; i < SPAWN_INTERVAL - 1; i++) {
       step(world);
       expect(leakEvents(world)).toEqual([]);
@@ -230,7 +235,7 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1 });
   });
 
-  it('without the tower, keeps leaking one enemy every 1.5 s, forever, each costing its type’s lives, with lives going below zero', () => {
+  it('without the tower, keeps leaking every enemy of every wave, one at a time, each costing its type’s lives, with lives going below zero', () => {
     const world = newGameWithoutTower();
     let events = 0;
     let livesLost = 0;
@@ -247,13 +252,17 @@ describe('path and enemies (#5)', () => {
       assets = new Map([...world.query(Enemy, Renderable)].map(([entity, , { assetId }]) => [entity, assetId]));
       const { lives } = selectHud(world);
       expect(lives).toBe(STARTING_LIVES - livesLost);
-      // A steady stream: never more enemies alive than fit on the path.
+      // Spawns are never closer than 1.5 s, so never more enemies alive than fit on the path at that spacing.
       expect(enemies(world).length).toBeLessThanOrEqual(Math.ceil(WALK_TICKS / SPAWN_INTERVAL) + 1);
+      expect(leakEvents(world).length).toBeLessThanOrEqual(1);
     }
     const { leaks, lives } = selectHud(world);
     expect(events).toBe(leaks);
-    // Leaks start on tick 1 + WALK_TICKS, or one later from float drift, then one every 90 ticks.
-    expect(leaks).toBe(Math.floor((6_000 - 1 - WALK_TICKS) / SPAWN_INTERVAL) + 1);
+    // Each enemy leaks WALK_TICKS after its spawn, or one later from float drift; 6,000 ticks cross several waves.
+    const schedule = spawnSchedule(6_000);
+    expect(schedule.at(-1)?.wave).toBeGreaterThan(3);
+    expect(leaks).toBeGreaterThanOrEqual(spawnedBy(schedule, 6_000 - 1 - WALK_TICKS));
+    expect(leaks).toBeLessThanOrEqual(spawnedBy(schedule, 6_000 - WALK_TICKS));
     expect(lives).toBeLessThan(0);
   });
 });
