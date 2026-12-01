@@ -82,8 +82,9 @@ threshold raised to twice the larger run-to-run noise of the two files when that
 5% (rerun on a quieter machine). Alloc comes from one profiled run, so it is judged by the floor alone. It warns
 when the two files used different `runs`, `rounds`, `warmup`, `ticks` or `frames`, or when "before" had uncommitted
 changes in `src/`. Metrics missing from either file are skipped. Like `run.mjs`, it warns under the table when a file
-has fewer timed runs per block than the defaults (a `--quick` run, or a low `--runs`): the floors were measured at the
-defaults, so its verdicts don't count for a PR.
+has fewer timed runs per block than the defaults (a `--quick` run, or a low `--runs`), or a paired file fewer than 4
+rounds (fewer blocks to find Firefox's sim modes in): the floors were measured at the defaults, so its verdicts don't
+count for a PR.
 
 Only one bench may run on the machine at a time. Other agents' normal load is what the floors allow for, but a second
 bench running alongside moved interleaved frame rows by up to 40% in #148. `run.mjs` checks at startup and exits 1,
@@ -91,15 +92,28 @@ listing the other run, if one is going; wait for it and start again. `--force` s
 example before queueing a run), use `pgrep -fl '^[^ ]*node .*scripts/bench/run[.]mjs'`: it lists only processes whose
 command is node, so not a shell (or the `pgrep` itself) whose command line mentions the script.
 
-Firefox's sim has two floors. Its sim runs in one of two modes about 15% apart (~0.27 and ~0.23 ms/tick on the
-M4 Pro). The mode is set per page load and often sticks to one bundle across loads: in one interleaved run, every
-"before" block ran slow while the "after" blocks between them ran fast. An interleaved run loads each side four
-times, so the modes can split by side, and its sim floor stays at 14%. A longer warm-up doesn't fix this, because
-the mode doesn't change within a load (#186). A plain run loads the page once, right after launch, and lands in the
-same mode each time, so two separate files are judged against `simUnpaired` (5%). For a sim-only fix, a
-`--sim-only` run on each commit compared with `compare.mjs before.json after.json` is the finer test in Firefox.
-A Firefox sim row near ±15% with one side at about 0.23 ms/tick and the other at about 0.27 is that page-load mode,
-not the code: rerun.
+**Firefox sim: mode against mode** (#195). Firefox's sim runs in one of two modes about 15% apart (~0.27 and
+~0.23 ms/tick on the M4 Pro; the gap has reached 17%). The mode is set per page load: so far each side's first block
+has always run slow and most later blocks fast, but a side can stick in the slow mode for every block. An interleaved
+run loads each side four times, so the sides' medians can land a whole mode gap apart on identical code (−13.1% in one
+run). A longer warm-up doesn't help, because the mode doesn't change within a load (#186).
+
+So a paired Firefox sim row sorts each side's blocks into its fast mode (blocks within 8% of its fastest) and its slow
+mode (within 8% of its slowest), compares fast with fast and slow with slow, and judges the smaller of the two changes
+against a 10% floor. The metric names the mode it used. A real change moves both modes, so both comparisons see it; a
+different mode mix between the sides moves at most one. When the two changes disagree in sign, the row reads
+"modes disagree", shows both changes and the plain medians, and is neutral. In 19 A/A runs (#148, #190, #191, #195)
+this moved by at most 4.1%, where the medians moved by up to 13.1%.
+
+- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix, as long as each side has
+  blocks in both modes or "before" isn't stuck slow. When "before" ran slow in every block, an "after" regression
+  smaller than the mode gap reads "modes disagree" (likewise a win when "after" is stuck slow): one side's level can't
+  be told from a change then. Rerun if that matters. #148's 300 µs spin reads +96% and +112%.
+- **Smallest change flagged, unpaired:** more than 5% (`simUnpaired`). A plain run loads the page once, right after
+  launch, and lands in the same mode each time. For a sim-only fix, a `--sim-only` run on each commit compared with
+  `compare.mjs before.json after.json` is the finer test in Firefox.
+
+`compare.test.mjs` checks both: a flipped mode mix stays neutral, and moving both modes by just over 10% is flagged.
 
 What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor

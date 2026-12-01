@@ -9,6 +9,9 @@ const SLOW = 9.8;
 const P50 = 4.6;
 const P99 = 11.1;
 const SIM = 0.25;
+// Firefox's sim page-load modes (#186): every run in a block shares its page load's mode.
+const SIM_SLOW = 0.27;
+const SIM_FAST = 0.23;
 
 /** Per-run values for blocks given as their p95 modes, e.g. ['slow', 'fast', …]; a little jitter, same on each side. */
 function runs(blocks, value) {
@@ -24,29 +27,36 @@ function frames(blocks, scale) {
   return { p50: perRun.p50PerRun.median, p95: perRun.p95PerRun.median, p99: perRun.p99PerRun.median, ...perRun };
 }
 
-/** A result file with every engine given the same synthetic data; `scale` multiplies frames, `sim` the sim time. */
-function result(blocks, { scale = 1, sim = 1, config = {} } = {}) {
-  const engine = {
-    sim: { msPerTick: summarize(runs(blocks, () => SIM * sim)) },
+/**
+ * A result file with every engine given the same synthetic data; `scale` multiplies frames, `sim` the sim time.
+ * `simModes` gives Firefox's sim a mode per block, e.g. ['slow', 'fast', …]; without it, its sim is flat like the others'.
+ */
+function result(blocks, { scale = 1, sim = 1, simModes, config = {} } = {}) {
+  const engine = (simRuns) => ({
+    sim: { msPerTick: summarize(simRuns) },
     frames: { x1: frames(blocks, scale), x4: frames(blocks, scale) },
-  };
+  });
+  const flat = runs(blocks, () => SIM * sim);
+  const firefox = simModes ? runs(simModes, (mode) => (mode === 'slow' ? SIM_SLOW : SIM_FAST) * sim) : flat;
   return {
     git: { sha: 'abc1234', dirty: false },
     config: { runs: 8, rounds: 4, warmup: 1, ticks: 1200, frames: 300, ...config },
-    engines: { chromium: engine, firefox: engine, webkit: engine },
+    engines: { chromium: engine(flat), firefox: engine(firefox), webkit: engine(flat) },
   };
 }
 
-/** Parsed table rows as { engine, metric, change, verdict }. */
+/** Parsed table rows as { engine, metric, before, after, change, threshold, verdict }. */
 function rows(text) {
   return text
     .split('\n')
     .filter((line) => /^\| (chromium|firefox|webkit) \|/.test(line))
     .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
-    .map(([engine, metric, , , change, , verdict]) => ({ engine, metric, change, verdict }));
+    .map(([engine, metric, before, after, change, threshold, verdict]) => ({ engine, metric, before, after, change, threshold, verdict }));
 }
 
-const verdict = (text, engine, metric) => rows(text).find((row) => row.engine === engine && row.metric === metric)?.verdict;
+/** The row whose metric starts with `metric`: Firefox's paired sim row names the mode it compared after the metric. */
+const row = (text, engine, metric) => rows(text).find((r) => r.engine === engine && r.metric.startsWith(metric));
+const verdict = (text, engine, metric) => row(text, engine, metric)?.verdict;
 
 describe('tail rows in a paired comparison', () => {
   it('stay neutral when only the p95 mode mix flips between sides', () => {
@@ -84,27 +94,85 @@ describe('tail rows in a paired comparison', () => {
 });
 
 describe('sim floors', () => {
-  it('judge the same +10% Firefox sim change neutral when paired and a regression when unpaired', () => {
+  // The smallest sim change each floor flags. Literal, like P99_FLOORS: README states these numbers.
+  it('flag Firefox above 10% paired and 5% unpaired, and Chromium above 7% in both', () => {
     const blocks = ['fast', 'fast', 'fast', 'fast'];
-    const before = result(blocks);
-    const after = result(blocks, { sim: 1.1 });
+    const judge = (sim, paired) => formatComparison(result(blocks), result(blocks, { sim }), { paired }).text;
 
-    const paired = formatComparison(before, after, { paired: true });
-    const unpaired = formatComparison(before, after, { paired: false });
+    expect(verdict(judge(1.09, true), 'firefox', 'sim ms/tick')).toBe('neutral');
+    expect(verdict(judge(1.11, true), 'firefox', 'sim ms/tick')).toBe('**regression**');
+    expect(verdict(judge(0.89, true), 'firefox', 'sim ms/tick')).toBe('win');
+    expect(row(judge(1.11, true), 'firefox', 'sim ms/tick').threshold).toBe('±10.0%');
+    expect(verdict(judge(1.04, false), 'firefox', 'sim ms/tick')).toBe('neutral');
+    expect(verdict(judge(1.06, false), 'firefox', 'sim ms/tick')).toBe('**regression**');
+    expect(row(judge(1.06, false), 'firefox', 'sim ms/tick').threshold).toBe('±5.0%');
+    // Engines without their own unpaired floor use the paired one in both cases. +8% sits between Chromium's 7% and
+    // the 10% fallback, so a lost floor fails here.
+    for (const paired of [true, false]) {
+      expect(verdict(judge(1.08, paired), 'chromium', 'sim ms/tick')).toBe('**regression**');
+      expect(verdict(judge(1.06, paired), 'chromium', 'sim ms/tick')).toBe('neutral');
+      expect(row(judge(1.08, paired), 'chromium', 'sim ms/tick').threshold).toBe('±7.0%');
+    }
+  });
+});
 
-    expect(verdict(paired.text, 'firefox', 'sim ms/tick')).toBe('neutral');
-    expect(verdict(unpaired.text, 'firefox', 'sim ms/tick')).toBe('**regression**');
-    // Engines without their own unpaired floor use the paired one in both cases.
-    expect(verdict(unpaired.text, 'chromium', 'sim ms/tick')).toBe('**regression**');
-    const small = formatComparison(before, result(blocks, { sim: 1.05 }), { paired: false });
-    expect(verdict(small.text, 'chromium', 'sim ms/tick')).toBe('neutral');
+describe('Firefox sim in a paired comparison', () => {
+  const frameBlocks = ['fast', 'fast', 'fast', 'fast'];
+  const judge = (beforeModes, afterModes, sim = 1) =>
+    formatComparison(result(frameBlocks, { simModes: beforeModes }), result(frameBlocks, { simModes: afterModes, sim }), { paired: true });
+
+  // Shapes seen in A/A runs: each side's first block slow, later blocks mostly fast, but a side can stick slow.
+  const flips = [
+    [['slow', 'slow', 'slow', 'fast'], ['slow', 'fast', 'fast', 'fast']], // PR #194: −13.1% on the medians
+    [['slow', 'slow', 'slow', 'slow'], ['slow', 'fast', 'fast', 'fast']], // #186: "before" stuck slow
+    [['slow', 'fast', 'fast', 'fast'], ['slow', 'slow', 'slow', 'fast']],
+  ];
+
+  it('stays neutral when only the mode mix differs between sides', () => {
+    for (const [before, after] of flips) {
+      const { text, failing } = judge(before, after);
+      expect(failing).toBe(0);
+      expect(verdict(text, 'firefox', 'sim ms/tick')).toBe('neutral');
+    }
+    // The plain medians are a whole mode gap apart, past the old 14% floor.
+    const first = row(judge(...flips[0]).text, 'firefox', 'sim ms/tick');
+    expect(Number(first.after) / Number(first.before) - 1).toBeLessThan(-0.14);
+  });
+
+  it('flags a move of both modes by more than 10%, whatever the mode mix', () => {
+    const mixes = [
+      [['slow', 'fast', 'fast', 'fast'], ['slow', 'fast', 'fast', 'fast']],
+      [['slow', 'fast', 'fast', 'fast'], ['slow', 'slow', 'fast', 'fast']],
+      [['slow', 'slow', 'slow', 'fast'], ['slow', 'fast', 'fast', 'fast']],
+    ];
+    for (const [before, after] of mixes) {
+      expect(verdict(judge(before, after, 1.11).text, 'firefox', 'sim ms/tick')).toBe('**regression**');
+      expect(verdict(judge(before, after, 1.09).text, 'firefox', 'sim ms/tick')).toBe('neutral');
+      expect(verdict(judge(before, after, 0.89).text, 'firefox', 'sim ms/tick')).toBe('win');
+    }
+    // #148's 300 µs spin roughly doubled Firefox's sim time, and the slowed side ran in one mode throughout.
+    const spin = formatComparison(
+      result(frameBlocks, { simModes: ['slow', 'fast', 'fast', 'fast'] }),
+      result(frameBlocks, { simModes: ['slow', 'slow', 'slow', 'slow'], sim: 2 }),
+      { paired: true },
+    );
+    expect(verdict(spin.text, 'firefox', 'sim ms/tick')).toBe('**regression**');
+  });
+
+  it('cannot see a change smaller than the mode gap while one side is stuck in one mode', () => {
+    // "before" stuck slow: +11% on "after" reads +11% against the slow mode and −5.4% against "before"'s only level in
+    // the fast comparison. Within the mode gap, a stuck side can't be told from a change, so there is no verdict.
+    const { text } = judge(['slow', 'slow', 'slow', 'slow'], ['slow', 'fast', 'fast', 'fast'], 1.11);
+    expect(row(text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: 'sim ms/tick (modes disagree)', verdict: 'neutral' });
   });
 });
 
 describe('fewRunsWarning', () => {
-  it('warns below the default runs per block and not at it', () => {
+  it('warns below the default runs per block or rounds, and not at them', () => {
     expect(fewRunsWarning({ runs: DEFAULT_RUNS.paired, rounds: DEFAULT_ROUNDS }, { paired: true })).toBeUndefined();
-    expect(fewRunsWarning({ runs: 2, rounds: 2 }, { paired: true })).toMatch(/2 runs, 1 per block \(default 2 per block\)/);
+    expect(fewRunsWarning({ runs: 2, rounds: 2 }, { paired: true })).toMatch(/2 runs in 2 rounds, 1 per block \(default 4 rounds, 2 per block\)/);
+    // Enough runs per block, but fewer blocks for the Firefox sim modes.
+    expect(fewRunsWarning({ runs: 4, rounds: 2 }, { paired: true })).toMatch(/4 runs in 2 rounds, 2 per block/);
     expect(fewRunsWarning({ runs: DEFAULT_RUNS.single, rounds: 1 }, { paired: false })).toBeUndefined();
     expect(fewRunsWarning({ runs: 3, rounds: 1 }, { paired: false })).toMatch(/3 runs \(default 9\)/);
   });
