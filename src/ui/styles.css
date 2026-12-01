@@ -12,6 +12,7 @@
   --ui-radius: 8px;
   --ui-fg-muted: rgb(242 239 232 / 0.65);
   --ui-danger: #ff6b5e;
+  --ui-divider: rgb(242 239 232 / 0.2);
   /* Same hex as render's PALETTE.gold (the world "+N" text, #208), so gold reads as one colour; UI may not import render. */
   --ui-gold: #ffc83d;
   --ui-label-size: 0.75em;
@@ -58,26 +59,32 @@ body {
   pointer-events: auto;
 }
 
-/* One row at its natural width in any window: below the supported 768px it overflows right rather than shrinking or wrapping. */
-.hud {
+/*
+ * One bar across the top: HUD group on the left, FPS/UPS readout pushed to the right end. The whole bar is `.ui-interactive`, so its empty middle
+ * swallows clicks instead of placing a tower half-hidden under it.
+ */
+.top-bar {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  width: max-content;
-  white-space: nowrap;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--hud-gap);
-  padding: 8px 10px;
-  border-radius: var(--ui-radius);
+  gap: 4px 16px;
+  padding: 8px 12px;
   background: var(--ui-bg);
   font-size: var(--hud-font-size);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* Room for 999:59, so the HUD never shifts as the minutes grow. */
-.hud-time .hud-stat-value {
-  min-width: 6ch;
+/* Natural width, never shrunk: below the supported 768px it overflows right rather than squeezing or wrapping. */
+.hud {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--hud-gap);
 }
 
 .hud-stat {
@@ -96,8 +103,38 @@ body {
 }
 
 .hud-stat-value {
-  min-width: 3ch;
   font-weight: 600;
+}
+
+/*
+ * Each value reserves its own realistic range (tabular digits), so nothing after it shifts as it grows: Time 999:59, Lives 20, Leaks 999,
+ * Kills and Gold 9999. Right-aligned, so the unused part of that range sits between label and value rather than between stats: the gaps
+ * between stats stay even at any value (QA on #223), and the dividers keep each value with its label.
+ */
+.hud .hud-stat-value {
+  text-align: right;
+}
+
+.hud .hud-stat + .hud-stat {
+  padding-left: var(--hud-gap);
+  border-left: 1px solid var(--ui-divider);
+}
+
+.hud-time .hud-stat-value {
+  min-width: 6ch;
+}
+
+.hud-lives .hud-stat-value {
+  min-width: 2ch;
+}
+
+.hud-leaks .hud-stat-value {
+  min-width: 3ch;
+}
+
+.hud-kills .hud-stat-value,
+.hud-gold .hud-stat-value {
+  min-width: 4ch;
 }
 
 .hud-gold .hud-stat-value {
@@ -171,41 +208,36 @@ body {
   color: #101218;
 }
 
-/* FPS/UPS readout. Values reserve 3ch with tabular digits, so changing numbers never resize it. */
+/* FPS/UPS readout. Values reserve 3ch, so changing numbers never resize it. */
 .perf {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: max-content;
-  white-space: nowrap;
+  margin-left: auto;
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 8px 12px;
-  border-radius: var(--ui-radius);
-  background: var(--ui-bg);
-  font-variant-numeric: tabular-nums;
+}
+
+.perf .hud-stat-value {
+  min-width: 3ch;
 }
 
 /*
- * HUD row with Build and Gold ends near 706px locally (781px above this width) and about 5% further with CI's wider fonts, so below this width the
- * corner has no room beside it: drop the readout under the HUD row instead. Offset is the HUD's bottom (12px top, 16px panel padding, 10px button padding and border,
- * one line of text at up to 1.25em) plus an 8px gap.
+ * HUD row with Build and Gold ends near 781px at 15px, so below this width the readout has no room beside it: it takes its own line inside the bar,
+ * still at the right end. Tighter HUD spacing keeps the row on one line at the supported 768px (#133); scoped to the bar so the tower panel keeps its size.
  */
 @media (width < 1024px) {
-  /* Gold (#209) pushed the row past 768px; a tighter HUD here keeps it on one row without changing wider windows. */
-  :root {
+  .top-bar {
     --hud-font-size: 14px;
     --hud-gap: 6px;
     --hud-button-padding-x: 4px;
   }
 
   .perf {
-    top: calc(46px + 1.25em);
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 }
 
-/* Selected tower's stats. Lower right is clear of the HUD and the FPS readout at every supported size. */
+/* Selected tower's stats. Lower right is clear of the top bar at every supported size. */
 .tower-panel {
   position: absolute;
   right: 12px;
