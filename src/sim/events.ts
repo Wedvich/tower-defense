@@ -28,5 +28,11 @@ export type GameEvent =
       speed: number;
       tick: number;
     }
+  /**
+   * A tower fired a projectile this tick. `x, y`: the tower's Position; `angle`, `pitch`: the launch yaw and barrel
+   * pitch, the projectile's `launchAngle` and `launchPitch`. Render recoils the barrel from `tick`; the muzzle puff
+   * plays on it. One per projectile spawned.
+   */
+  | { type: 'towerFired'; entity: Entity; x: number; y: number; angle: number; pitch: number; tick: number }
   /** `x, y`: the tower's Position. It is Selectable, and can target, from the next step. */
   | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number };

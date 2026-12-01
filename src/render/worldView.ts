@@ -37,6 +37,7 @@ export class WorldView {
 
   update(world: WorldReader, frame: RenderFrame): void {
     if (world !== this.world) this.bind(world);
+    this.sync.handle(frame.events);
     this.sync.update(world, frame.alpha);
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.effects.handle(frame.events);

@@ -19,6 +19,7 @@ import {
   lerpAngle,
   selectClock,
   type Entity,
+  type GameEvent,
   type LandingData,
   type PathProgressData,
   type Point,
@@ -32,6 +33,7 @@ import { toScene, toSceneYaw } from './coords.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
 import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
 import { createModel } from './models/index.ts';
+import { recoilOffset } from './recoil.ts';
 
 /**
  * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
@@ -70,6 +72,8 @@ interface Synced {
   readonly assetId: string;
   /** The model's `barrel` node, if it has one, found once when the model is built. */
   readonly barrel: Object3D | undefined;
+  /** The barrel's position as built: its pivot at rest, which recoil slides it back from. */
+  readonly barrelRest: Vector3 | undefined;
 }
 
 /** An enemy's health bar: a sibling of its model, so it never turns with the model's yaw. */
@@ -104,6 +108,8 @@ export class EntitySync {
   private readonly launches = new Map<Entity, Launch>();
   /** Each tower's muzzle as drawn this frame, for bolts it fired to leave from. */
   private readonly muzzles = new Map<Entity, Muzzle>();
+  /** Each tower's last `towerFired` tick, which its barrel recoils from. */
+  private readonly fired = new Map<Entity, number>();
   private readonly bars = new Map<Entity, HealthBar>();
   /** Models with no `healthBarAnchor`, so the search for one runs once per model, not every frame. */
   private readonly unanchored = new WeakSet<Object3D>();
@@ -123,6 +129,13 @@ export class EntitySync {
     return this.objects.get(entity)?.object;
   }
 
+  /** Takes this frame's events, before `update`: each `towerFired` restarts its tower's recoil from the shot's tick. */
+  handle(events: readonly GameEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'towerFired') this.fired.set(event.entity, event.tick);
+    }
+  }
+
   /** `alpha` in [0, 1]: how far real time is between the previous tick and the current one. */
   update(world: WorldReader, alpha: number): void {
     this.seen.clear();
@@ -133,9 +146,10 @@ export class EntitySync {
       const drawn = interpolatedPosition(world, entity, alpha);
       const yaw = drawnYaw(world, entity, alpha);
       if (drawn === undefined || yaw === undefined) continue;
-      const { barrel } = this.synced(entity, renderable.assetId, false);
+      const synced = this.synced(entity, renderable.assetId, false);
       const pitch = drawnPitch(world, entity, alpha);
-      if (barrel !== undefined) barrel.rotation.z = pitch;
+      this.syncBarrel(synced, pitch, tick + alpha - (this.fired.get(entity) ?? Number.NEGATIVE_INFINITY));
+      // The bolt leaves from the muzzle tip at rest, not the recoiled one, so the shot's arc is the sim's.
       this.muzzles.set(entity, { tower: drawn, pose: muzzleTip(drawn, yaw, pitch) });
     }
 
@@ -172,6 +186,7 @@ export class EntitySync {
       this.parent.remove(object);
       this.objects.delete(entity);
       this.launches.delete(entity);
+      this.fired.delete(entity);
       this.removeBar(entity);
     }
   }
@@ -181,6 +196,7 @@ export class EntitySync {
     for (const { object } of this.objects.values()) this.parent.remove(object);
     this.objects.clear();
     this.launches.clear();
+    this.fired.clear();
     for (const { bar } of this.bars.values()) this.parent.remove(bar);
     this.bars.clear();
   }
@@ -188,6 +204,18 @@ export class EntitySync {
   /** The entity's health bar, if it has one. */
   healthBarFor(entity: Entity): Object3D | undefined {
     return this.bars.get(entity)?.bar;
+  }
+
+  /**
+   * Pitches the barrel about its pivot and slides it back along its pitched axis by the recoil `sinceShot` ticks of
+   * game time after the tower's last shot. Game time, so it holds while paused and a shot from an earlier tick of a
+   * ×2/×4 frame is already partway back.
+   */
+  private syncBarrel({ barrel, barrelRest }: Synced, pitch: number, sinceShot: number): void {
+    if (barrel === undefined || barrelRest === undefined) return;
+    barrel.rotation.z = pitch;
+    const kick = recoilOffset(sinceShot);
+    barrel.position.set(barrelRest.x - kick * Math.cos(pitch), barrelRest.y - kick * Math.sin(pitch), barrelRest.z);
   }
 
   /** Puts the entity's bar at its anchor height over `drawn`, facing the camera, and refills it when health changed. */
@@ -287,7 +315,8 @@ export class EntitySync {
     if (existing !== undefined) this.parent.remove(existing.object);
     const object = projectile ? centredPivot(createModel(assetId)) : createModel(assetId);
     this.parent.add(object);
-    const entry: Synced = { object, assetId, barrel: object.getObjectByName('barrel') };
+    const barrel = object.getObjectByName('barrel');
+    const entry: Synced = { object, assetId, barrel, barrelRest: barrel?.position.clone() };
     this.objects.set(entity, entry);
     return entry;
   }
