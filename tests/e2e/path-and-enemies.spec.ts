@@ -47,21 +47,43 @@ test('enemies walk the U and leak at the west exit, raising leaks and lowering l
   expect(errors).toEqual([]);
 });
 
-// Kills rather than leaks: at ×4 the poll's 5 s is ~1,200 ticks, about 13 grunts, of which only ~19% leak.
+/** Ticks the game must advance by itself to count as running: 2 s at ×1, 0.5 s at ×4. */
+const RUNNING_TICKS = 120;
+/** Generous: proves the clock moves, not how fast. Under load UPS fell to ~50 at ×1 (#243). */
+const RUNNING_TIMEOUT = 20_000;
+/** About 13 grunts reach the tower in this many ticks, of which only ~19% leak: kills rise by well over 2. */
+const KILL_TICKS = 1_200;
+
+async function expectRunning(page: Page): Promise<void> {
+  const from = (await hud(page)).tick;
+  await expect
+    .poll(async () => (await hud(page)).tick, { timeout: RUNNING_TIMEOUT })
+    .toBeGreaterThan(from + RUNNING_TICKS);
+}
+
+// Real time only proves the clock moves; kills are counted over a fixed step count, so nothing
+// depends on how many ticks the machine manages per second (#243).
 test('keeps running at ×4 and after a resize, with kills still rising', async ({ page }) => {
+  test.setTimeout(60_000);
   const errors = collectErrors(page);
   await startPaused(page);
   await page.evaluate(() => window.__game?.step(1_400));
-  const before = (await hud(page)).kills;
 
   await page.evaluate(() => {
     window.__game?.setSpeed(4);
     window.__game?.resume();
   });
-  await page.setViewportSize({ width: 600, height: 800 });
-  await expect.poll(async () => (await hud(page)).kills).toBeGreaterThan(before + 2);
+  await expectRunning(page);
   expect((await hud(page)).speed).toBe(4);
+
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expectRunning(page);
+  expect((await hud(page)).speed).toBe(4);
+
   await page.evaluate(() => window.__game?.pause());
+  const before = (await hud(page)).kills;
+  await page.evaluate((n) => window.__game?.step(n), KILL_TICKS);
+  expect((await hud(page)).kills).toBeGreaterThan(before + 2);
   await page.screenshot({ path: 'test-results/path-and-enemies-resized.png' });
   expect(errors).toEqual([]);
 });
