@@ -10,6 +10,7 @@
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
+import { createBrute } from './brute.ts';
 import { createGrunt } from './grunt.ts';
 import { createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
@@ -21,6 +22,7 @@ export { setLook, type Look } from './looks.ts';
 export type ModelFactory = () => Object3D;
 
 const registry = new Map<string, ModelFactory>([
+  ['enemy.brute', createBrute],
   ['enemy.grunt', createGrunt],
   ['indicator.healthbar', createHealthBar],
   ['indicator.range', createRangeIndicator],
