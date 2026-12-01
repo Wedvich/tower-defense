@@ -76,6 +76,20 @@ function mountGame() {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
+/**
+ * Each timed frame busy-waits, untimed, until this long after it started (#198). With lighter frames the main thread
+ * idles more of each 16.7 ms rAF interval, and macOS lowers its clock or moves it to an efficiency core: PR #199's
+ * lighter ×1 frames read Chromium ×1 p99 +44%, with its unchanged sim phase ~20% slower. Padding keeps the duty cycle
+ * the same on both sides, whatever the code costs. Above every engine's padded p99 frame (≤ ~5 ms) and well under the
+ * frame budget. Recorded in `info()`, so a result file says whether its frames were padded.
+ */
+const FRAME_PAD_MS = 10;
+
+function padFrame(t0) {
+  const until = t0 + FRAME_PAD_MS;
+  while (now() < until);
+}
+
 /** One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns phase stamps. */
 function runFrame(world, driver, { renderer, input, hud }) {
   const t0 = now();
@@ -102,6 +116,7 @@ window.__bench = {
       userAgent: navigator.userAgent,
       crossOriginIsolated: window.crossOriginIsolated,
       timerResolutionMs: timerResolution(),
+      framePadMs: FRAME_PAD_MS,
       webgl: webglRenderer(),
       devicePixelRatio: window.devicePixelRatio,
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -173,6 +188,8 @@ window.__bench = {
    * Full frames (sim, render, UI) as `src/main.ts` runs them, one per animation frame, each fed exactly 1/60 s of real
    * time so the number of steps per frame is deterministic (1 at ×1, 4 at ×4). Times the CPU side of each frame; the
    * GPU shows up only when it makes WebGL calls block. The pointer sits over the field, so input picks every frame.
+   * `phases` holds each frame's time per phase (sim, input, render, hud), so tails can be judged without render, and
+   * every frame is padded to FRAME_PAD_MS so the CPU's duty cycle doesn't depend on the code (#198).
    */
   async frames({ frames, warmup = 30 }) {
     const parts = mountGame();
@@ -181,22 +198,28 @@ window.__bench = {
     const driver = createFixedStepDriver(world);
     const times = new Float64Array(frames);
     const intervals = new Float64Array(frames);
-    const phases = { sim: 0, input: 0, render: 0, hud: 0 };
+    const phases = { sim: new Float64Array(frames), input: new Float64Array(frames), render: new Float64Array(frames), hud: new Float64Array(frames) };
     let last = await nextFrame();
     for (let i = -warmup; i < frames; i++) {
       const stamp = await nextFrame();
       const [t0, t1, t2, t3, t4] = runFrame(world, driver, parts);
+      padFrame(t0);
       if (i >= 0) {
         times[i] = t4 - t0;
         intervals[i] = stamp - last;
-        phases.sim += t1 - t0;
-        phases.input += t2 - t1;
-        phases.render += t3 - t2;
-        phases.hud += t4 - t3;
+        phases.sim[i] = t1 - t0;
+        phases.input[i] = t2 - t1;
+        phases.render[i] = t3 - t2;
+        phases.hud[i] = t4 - t3;
       }
       last = stamp;
     }
-    return { times: Array.from(times), intervals: Array.from(intervals), phases, enemies: count(world, Enemy) };
+    return {
+      times: Array.from(times),
+      intervals: Array.from(intervals),
+      phases: Object.fromEntries(Object.entries(phases).map(([phase, ms]) => [phase, Array.from(ms)])),
+      enemies: count(world, Enemy),
+    };
   },
 
   /**
