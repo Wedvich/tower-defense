@@ -2,7 +2,7 @@
 
 A browser tower defense game with RPG elements, and later a tech tree and construction. It's Martin's hobby project, built by a team of Claude agents coordinated through GitHub issues. Everything runs client-side: no server, no anti-cheat.
 
-**Current milestone: MVP.** One U-turn path, one tower, enemies spawning forever, damage and death, and a penalty when an enemy reaches the end. No persistence, no end state; restart to play again.
+**Current milestone: Waves and the big map (#261).** Enemies come in waves instead of a steady stream, on one hand-designed map of square regions with a panning, zooming camera, terrain and a minimap. The map has several lanes, and you unlock regions out of fog of war.
 
 ## Read before you work
 
