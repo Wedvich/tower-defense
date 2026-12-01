@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy, Facing, Health, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
-import { ENEMY_HEALTH, ENEMY_SPEED, SPAWN_INTERVAL_TICKS } from '../config.ts';
+import { Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
+import { ENEMY_HEALTH, ENEMY_SPEED, LIVES_PER_LEAK, SPAWN_INTERVAL_TICKS } from '../config.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
+import type { Entity } from '../ecs/world.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
 import { stepN } from './testing.ts';
@@ -67,6 +68,42 @@ describe('Spawn', () => {
     expect(enemyCount(world)).toBe(2);
     stepN(world, SPAWN_INTERVAL_TICKS * 5);
     expect(spawnedCount(world)).toBe(7);
+  });
+
+  it('makes every 8th spawn a brute (the 8th, 16th, 24th), with the brute’s stats, and the rest grunts', () => {
+    // No tower, so nothing dies; each spawn is inspected on its spawn tick, before any can leak.
+    const world = createWorld({ seed: 1 });
+    world.singleton(Spawner).nextSpawnTick = 1;
+    const spawned: { entity: Entity; assetId: string; stats: unknown }[] = [];
+    for (let n = 1; n <= 24; n++) {
+      stepN(world, n === 1 ? 1 : SPAWN_INTERVAL_TICKS);
+      const newest = [...world.query(Enemy, Renderable)].at(-1);
+      if (newest === undefined) throw new Error(`spawn ${n} missing`);
+      const [entity, , { assetId }] = newest;
+      const stats = { health: world.get(entity, Health), speed: world.get(entity, Speed), leak: world.get(entity, LeakCost) };
+      spawned.push({ entity, assetId, stats });
+    }
+    expect(new Set(spawned.map(({ entity }) => entity)).size).toBe(24);
+    expect(spawned.flatMap(({ assetId }, i) => (assetId === 'enemy.brute' ? [i + 1] : []))).toEqual([8, 16, 24]);
+    expect(spawned.filter(({ assetId }) => assetId !== 'enemy.brute' && assetId !== 'enemy.grunt')).toEqual([]);
+
+    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 } };
+    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK } };
+    for (const { assetId, stats } of spawned) expect(stats).toEqual(assetId === 'enemy.brute' ? brute : grunt);
+  });
+
+  it('starts counting again in a new world, so a restarted game’s first brute is again its 8th spawn', () => {
+    function firstBrute(): number {
+      const world = createWorld({ seed: 1 });
+      world.singleton(Spawner).nextSpawnTick = 1;
+      for (let n = 1; ; n++) {
+        stepN(world, n === 1 ? 1 : SPAWN_INTERVAL_TICKS);
+        const newest = [...world.query(Enemy, Renderable)].at(-1);
+        if (newest?.[2].assetId === 'enemy.brute') return n;
+      }
+    }
+    expect(firstBrute()).toBe(8);
+    expect(firstBrute()).toBe(8);
   });
 
   it('never spawns in a world without setupGame', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy } from '../components.ts';
+import { Enemy, LeakCost } from '../components.ts';
+import type { Entity } from '../ecs/world.ts';
 import { LIVES_PER_LEAK, PATH_WAYPOINTS, SPAWN_INTERVAL_TICKS, STARTING_LIVES } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
@@ -27,6 +28,16 @@ describe('Leak', () => {
     expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - LIVES_PER_LEAK, leaks: 1 });
   });
 
+  it('costs each enemy its own LeakCost: 2 lives for a brute, 1 for a grunt', () => {
+    const world = createWorld({ seed: 1 });
+    addEnemy(world, LENGTH, 1.5, 2);
+    step(world);
+    expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - 2, leaks: 1 });
+    addEnemy(world, LENGTH, 1.5, 1);
+    step(world);
+    expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - 3, leaks: 2 });
+  });
+
   it('lets lives go below zero', () => {
     const world = createWorld({ seed: 1 });
     world.singleton(GameState).lives = 0;
@@ -48,14 +59,27 @@ describe('Leak', () => {
     expect(selectEvents(world).map(({ type }) => type)).toEqual(['enemyHit', 'enemyKilled']);
   });
 
-  it('in a real game, every spawned enemy is counted once: killed, leaked or still on the path', () => {
+  it('in a real game, every spawned enemy is counted once (killed, leaked or still on the path), and costs its own lives', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    stepN(world, 10_000);
+    const costs = new Map<Entity, number>();
+    const leakedBy = new Map<string, number>();
+    for (let i = 0; i < 10_000; i++) {
+      for (const [entity, cost] of world.query(LeakCost)) costs.set(entity, cost.lives);
+      step(world);
+      for (const event of selectEvents(world)) {
+        if (event.type !== 'enemyLeaked') continue;
+        const lives = costs.get(event.entity) ?? Number.NaN;
+        leakedBy.set(`${lives}`, (leakedBy.get(`${lives}`) ?? 0) + 1);
+      }
+    }
     const { kills, leaks, lives } = selectHud(world);
     const alive = [...world.query(Enemy)].length;
     expect(kills + leaks + alive).toBe(Math.floor((10_000 - 1) / SPAWN_INTERVAL_TICKS) + 1);
-    expect(leaks).toBeGreaterThan(0);
-    expect(lives).toBe(STARTING_LIVES - leaks * LIVES_PER_LEAK);
+    const grunts = leakedBy.get(`${LIVES_PER_LEAK}`) ?? 0;
+    const brutes = leakedBy.get('2') ?? 0;
+    expect(grunts).toBeGreaterThan(0);
+    expect(grunts + brutes).toBe(leaks);
+    expect(lives).toBe(STARTING_LIVES - grunts * LIVES_PER_LEAK - brutes * 2);
   });
 });

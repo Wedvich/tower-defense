@@ -13,11 +13,13 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
-import { ENEMY_SPEED, PATH_CORNER_RADIUS, PATH_WAYPOINTS, TICK_RATE, type Point } from '../../src/sim/config.ts';
+import { Enemy } from '../../src/sim/components.ts';
+import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, PATH_WAYPOINTS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 
 // Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: one spawn every 1.5 s,
-// 20 lives, 1 life per leak.
+// 20 lives, 1 life per grunt's leak. Since #182 every 8th enemy is a brute (brutes.test.ts), so checks on every
+// enemy count `Enemy`, and grunt-specific ones watch the first enemy, always a grunt.
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
@@ -70,8 +72,13 @@ function grunts(world: World): Entity[] {
     .map(([entity]) => entity);
 }
 
-function leakEvents(world: World): GameEvent[] {
-  return selectEvents(world).filter((event) => event.type === 'enemyLeaked');
+/** Every live enemy, grunt or brute. */
+function enemies(world: World): Entity[] {
+  return [...world.query(Enemy)].map(([entity]) => entity);
+}
+
+function leakEvents(world: World): Extract<GameEvent, { type: 'enemyLeaked' }>[] {
+  return selectEvents(world).filter((event): event is Extract<GameEvent, { type: 'enemyLeaked' }> => event.type === 'enemyLeaked');
 }
 
 interface Nearest {
@@ -131,18 +138,18 @@ describe('path and enemies (#5)', () => {
     }
   });
 
-  it('spawns a grunt at the first waypoint on tick 1, then one every 1.5 s', () => {
+  it('spawns a grunt at the first waypoint on tick 1, then an enemy every 1.5 s', () => {
     const world = newGame();
     step(world);
     const [first] = grunts(world);
     if (first === undefined) throw new Error('no grunt after tick 1');
     expect(world.get(first, Position)).toEqual({ x: 0, y: 2.5 });
 
-    // The tower kills some along the way, so count every grunt spawned: alive, killed or leaked.
+    // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked.
     for (let tick = 2; tick <= 1 + SPAWN_INTERVAL * 10; tick++) {
       step(world);
       const { kills, leaks } = selectHud(world);
-      expect(grunts(world).length + kills + leaks).toBe(1 + Math.floor((tick - 1) / SPAWN_INTERVAL));
+      expect(enemies(world).length + kills + leaks).toBe(1 + Math.floor((tick - 1) / SPAWN_INTERVAL));
     }
     expect(selectHud(world).kills).toBeGreaterThan(0);
   });
@@ -223,16 +230,25 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1 });
   });
 
-  it('without the tower, keeps leaking one grunt every 1.5 s, forever, with lives going below zero', () => {
+  it('without the tower, keeps leaking one enemy every 1.5 s, forever, each costing its type’s lives, with lives going below zero', () => {
     const world = newGameWithoutTower();
     let events = 0;
+    let livesLost = 0;
+    // Each enemy's type, kept from the tick before: a leaked enemy is gone by the time its event is read.
+    let assets = new Map<Entity, string>();
     for (let i = 0; i < 6_000; i++) {
       step(world);
-      events += leakEvents(world).length;
-      const { lives, leaks } = selectHud(world);
-      expect(lives).toBe(20 - leaks);
-      // A steady stream: never more grunts alive than fit on the path.
-      expect(grunts(world).length).toBeLessThanOrEqual(Math.ceil(WALK_TICKS / SPAWN_INTERVAL) + 1);
+      for (const { entity } of leakEvents(world)) {
+        events += 1;
+        const type = Object.values(ENEMY_TYPES).find(({ assetId }) => assetId === assets.get(entity));
+        if (type === undefined) throw new Error('leaked an enemy of no known type');
+        livesLost += type.livesPerLeak;
+      }
+      assets = new Map([...world.query(Enemy, Renderable)].map(([entity, , { assetId }]) => [entity, assetId]));
+      const { lives } = selectHud(world);
+      expect(lives).toBe(STARTING_LIVES - livesLost);
+      // A steady stream: never more enemies alive than fit on the path.
+      expect(enemies(world).length).toBeLessThanOrEqual(Math.ceil(WALK_TICKS / SPAWN_INTERVAL) + 1);
     }
     const { leaks, lives } = selectHud(world);
     expect(events).toBe(leaks);

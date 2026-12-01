@@ -31,6 +31,7 @@ import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
+import { BRUTE_STRIDE, setBruteWalkPhase } from './models/brute.ts';
 import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
 import { createModel } from './models/index.ts';
 import { recoilOffset } from './recoil.ts';
@@ -178,7 +179,8 @@ export class EntitySync {
       object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
       const yaw = drawnYaw(world, entity, alpha);
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
-      if (renderable.assetId === 'enemy.grunt') syncWalk(world, entity, object, alpha);
+      const walker = WALKERS.get(renderable.assetId);
+      if (walker !== undefined) syncWalk(world, entity, object, walker, alpha);
       this.syncHealthBar(world, entity, object, drawn);
     }
     for (const [entity, { object }] of this.objects) {
@@ -322,11 +324,23 @@ export class EntitySync {
   }
 }
 
-/** Steps the grunt's feet by the distance it has walked, so they keep pace with its speed and hold while paused. */
-function syncWalk(world: WorldReader, entity: Entity, grunt: Object3D, alpha: number): void {
+/** A model that walks: its pose setter, and the tiles one walk cycle covers. */
+interface Walker {
+  readonly setWalkPhase: (model: Object3D, phase: number) => void;
+  readonly stride: number;
+}
+
+/** Walking models by asset id. A new walker is a new row. */
+const WALKERS: ReadonlyMap<string, Walker> = new Map([
+  ['enemy.grunt', { setWalkPhase, stride: GRUNT_STRIDE }],
+  ['enemy.brute', { setWalkPhase: setBruteWalkPhase, stride: BRUTE_STRIDE }],
+]);
+
+/** Steps a walker's feet by the distance it has walked, so they keep pace with its speed and hold while paused. */
+function syncWalk(world: WorldReader, entity: Entity, model: Object3D, walker: Walker, alpha: number): void {
   const progress = world.get(entity, PathProgress);
   if (progress === undefined) return;
-  setWalkPhase(grunt, drawnDistance(progress, world.get(entity, Speed), alpha) / GRUNT_STRIDE);
+  walker.setWalkPhase(model, drawnDistance(progress, world.get(entity, Speed), alpha) / walker.stride);
 }
 
 function drawnYaw(world: WorldReader, entity: Entity, alpha: number): number | undefined {

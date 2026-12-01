@@ -40,15 +40,40 @@ export const PATH_CORNER_RADIUS = 0.25;
 
 /** Ticks between enemy spawns (1.5 s). */
 export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
-/** Health a new enemy starts with. */
-export const ENEMY_HEALTH = 10;
-/** Enemy walking speed in tiles per second. */
-export const ENEMY_SPEED = 1.5;
+
+/**
+ * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, the lives its leak costs,
+ * and the model it is drawn as. `Spawn` copies them onto the entity, so systems read components, never this table.
+ */
+export type EnemyType = {
+  readonly health: number;
+  readonly tilesPerSecond: number;
+  readonly livesPerLeak: number;
+  readonly assetId: string;
+};
+
+const GRUNT = { health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, assetId: 'enemy.grunt' } as const satisfies EnemyType;
+
+/** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
+export const ENEMY_TYPES = {
+  grunt: GRUNT,
+  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives. */
+  brute: { health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, assetId: 'enemy.brute' },
+} as const satisfies Record<string, EnemyType>;
+export type EnemyTypeName = keyof typeof ENEMY_TYPES;
+
+/** Every this-many-th spawn (the 8th, 16th, …) is a brute; the rest are grunts. */
+export const BRUTE_SPAWN_EVERY = 8;
+
+/** Health a new grunt starts with. */
+export const ENEMY_HEALTH = ENEMY_TYPES.grunt.health;
+/** Grunt walking speed in tiles per second. */
+export const ENEMY_SPEED = ENEMY_TYPES.grunt.tilesPerSecond;
 
 /** Lives at the start of a game. */
 export const STARTING_LIVES = 20;
-/** Lives lost when an enemy reaches the end of the path. */
-export const LIVES_PER_LEAK = 1;
+/** Lives lost when a grunt reaches the end of the path. */
+export const LIVES_PER_LEAK = ENEMY_TYPES.grunt.livesPerLeak;
 
 /** The tile the one pre-placed tower stands on (at its centre): inside the U, between its two long legs. */
 export const TOWER_TILE: Point = { x: 6, y: 6 };
@@ -81,6 +106,8 @@ export const PROJECTILE_HIT_RADIUS = 0.1;
  * Towers fire only once they face their aim and their barrel is at its launch pitch, so a retarget can delay a shot.
  * Seed 1 over 10 minutes, one tower: 86 of 400 grunts leak (21.5%), first leak at tick 5363; at 720°/s it was 74
  * (18.5%), first at 8063. The pitch gate alone changes neither count. With a second tower at (9, 6) nothing leaks.
+ * With every 8th spawn a brute (#182), one tower leaks 136 of 400 (34%: 48 of 50 brutes, 88 grunts), first leak at
+ * tick 1943, the first brute; a second tower at (9, 6) still leaks nothing.
  */
 export const TOWER_TURN_RATE = (240 * Math.PI) / 180;
 /** How far off its target's heading a tower may still fire, in radians (1°). */

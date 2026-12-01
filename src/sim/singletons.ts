@@ -28,9 +28,12 @@ export const GameState = defineSingleton<GameStateData>('GameState', () => ({
 export type PathData = PathGeometry;
 export const Path = defineSingleton<PathData>('Path', () => buildPath(PATH_WAYPOINTS.map(({ x, y }) => ({ x, y }))));
 
-/** `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. */
-export type SpawnerData = { nextSpawnTick: number | null };
-export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null }));
+/**
+ * `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. `spawned`
+ * counts enemies spawned so far, which picks each one's type; a new world starts it from 0.
+ */
+export type SpawnerData = { nextSpawnTick: number | null; spawned: number };
+export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null, spawned: 0 }));
 
 /**
  * Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. `source` is the tower credited

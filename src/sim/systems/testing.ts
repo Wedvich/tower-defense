@@ -1,5 +1,5 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Enemy, Facing, Health, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
+import { Enemy, Facing, Health, LeakCost, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { step } from '../world.ts';
 
@@ -11,7 +11,7 @@ export function stepN(world: World, ticks: number): void {
 }
 
 /** An enemy placed `distance` tiles along the path with the immediate API, bypassing the spawner. */
-export function addEnemy(world: World, distance: number, tilesPerSecond: number): Entity {
+export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1): Entity {
   const entity = world.create();
   world.add(entity, Enemy, {});
   world.add(entity, Position, { x: 0, y: 0 });
@@ -20,6 +20,7 @@ export function addEnemy(world: World, distance: number, tilesPerSecond: number)
   world.add(entity, Health, { current: 10, max: 10 });
   world.add(entity, PathProgress, { distance });
   world.add(entity, Speed, { tilesPerSecond });
+  world.add(entity, LeakCost, { lives: leakLives });
   return entity;
 }
 

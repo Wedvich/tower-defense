@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { ENEMY_TYPES } from '../../src/sim/config.ts';
+
+/** The most lives one leak can cost (#182: a brute's 2). */
+const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak));
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -100,8 +104,12 @@ test('the HUD marks lives at 0 and below, and its Restart button works by mouse 
   await expect(leaks).toHaveText('0');
   await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
 
-  expect((await stepUntilLives(page, 1)).lives).toBe(1);
-  await expect(lives).toHaveText('1');
+  // A leak costs up to MAX_LEAK_COST lives (a brute's, #182), so lives can skip 1; stopping at MAX_LEAK_COST or below
+  // still lands on a low but positive count.
+  const low = await stepUntilLives(page, MAX_LEAK_COST);
+  expect(low.lives).toBeGreaterThan(0);
+  expect(low.lives).toBeLessThanOrEqual(MAX_LEAK_COST);
+  await expect(lives).toHaveText(String(low.lives));
   await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
 
   const zero = await stepUntilLives(page, 0);
