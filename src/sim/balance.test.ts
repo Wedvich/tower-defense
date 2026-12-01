@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Position, Renderable, Tower } from './components.ts';
-import { TOWER_TILE } from './config.ts';
 import { addTowerComponents } from './utils/tower.ts';
 import type { Entity, World } from './ecs/world.ts';
 import { selectEvents, selectHud } from './selectors.ts';
 import { setupGame } from './setup.ts';
+import { field, START_TOWER_TILE } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
 
 type FirstLeak = { tick: number; wave: number; spawnedInWave: number; assetId: string };
@@ -34,7 +34,7 @@ describe('default game', () => {
     const towers = [...world.query(Tower, Position, Renderable)];
     expect(towers).toHaveLength(1);
     const [[, , position, renderable] = []] = towers;
-    expect(position).toEqual({ x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5 });
+    expect(position).toEqual({ x: START_TOWER_TILE.x + 0.5, y: START_TOWER_TILE.y + 0.5 });
     expect(renderable).toEqual({ assetId: 'tower.basic' });
   });
 
@@ -54,7 +54,7 @@ describe('default game', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const second = world.create();
-    addTowerComponents((def, data) => world.add(second, def, data), { x: 9, y: 6 });
+    addTowerComponents((def, data) => world.add(second, def, data), field(9, 6));
     expect(firstLeak(world, 36_000)).toEqual({ tick: 10823, wave: 8, spawnedInWave: 8, assetId: 'enemy.brute' });
   });
 });

@@ -16,8 +16,6 @@ export {
   DT,
   GAME_SPEEDS,
   HIT_HEIGHT,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   MUZZLE_HEIGHT,
   TICK_RATE,
   TOWER_AIM_TOLERANCE,
@@ -42,7 +40,7 @@ export {
   selectClock,
   selectEvents,
   selectHud,
-  selectPath,
+  selectMap,
   selectPlacement,
   selectSelection,
   type BuildView,
@@ -52,9 +50,14 @@ export {
   type GoldView,
   type Hud,
   type MineView,
-  type PathView,
+  type LaneView,
+  type MapView,
+  type RegionView,
   type SelectionView,
   type TowerStatsView,
   type WaveView,
 } from './selectors.ts';
 export type { BuildKind, PlacementCheck } from './utils/placement.ts';
+export type { MapRegion } from './map/build.ts';
+export type { TerrainKind } from './map/types.ts';
+export { extractorAt } from './utils/mine.ts';

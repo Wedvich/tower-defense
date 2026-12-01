@@ -1,0 +1,43 @@
+import { REGION_CORE, type Point } from '../config.ts';
+import type { GameMapData, MapRegion } from './build.ts';
+import { TERRAIN, TERRAIN_KINDS } from './terrain.ts';
+import type { TerrainKind } from './types.ts';
+
+type MapShape = Pick<GameMapData, 'width' | 'height'>;
+
+/** Row-major index of integer `tile` in the map's per-tile arrays, or -1 off the map or for a non-integer tile. */
+export function tileIndex(map: MapShape, { x, y }: Point): number {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return -1;
+  return y * map.width + x;
+}
+
+/** Terrain of integer `tile`, or undefined off the map. */
+export function terrainAt(map: Pick<GameMapData, 'width' | 'height' | 'terrain'>, tile: Point): TerrainKind | undefined {
+  const index = tileIndex(map, tile);
+  return index === -1 ? undefined : TERRAIN_KINDS[map.terrain[index] ?? 0];
+}
+
+/** Whether integer `tile` is on the map and its terrain can be built on. */
+export function isBuildable(map: Pick<GameMapData, 'width' | 'height' | 'terrain'>, tile: Point): boolean {
+  const kind = terrainAt(map, tile);
+  return kind !== undefined && TERRAIN[kind].buildable;
+}
+
+/** Index of the region integer `tile` is in, or undefined off the map. */
+export function regionOf(map: Pick<GameMapData, 'width' | 'height' | 'regions'>, tile: Point): number | undefined {
+  if (tileIndex(map, tile) === -1) return undefined;
+  const index = map.regions.findIndex(({ x, y, size }) => tile.x >= x && tile.x < x + size && tile.y >= y && tile.y < y + size);
+  return index === -1 ? undefined : index;
+}
+
+/** Whether any lane covers integer `tile`. */
+export function isLaneTile(map: Pick<GameMapData, 'width' | 'height' | 'laneTile'>, tile: Point): boolean {
+  const index = tileIndex(map, tile);
+  return index !== -1 && map.laneTile[index] === true;
+}
+
+/** A region's lane core: `REGION_CORE` tiles square, centred in the region. `x, y` is its north-west tile. */
+export function regionCore({ x, y, size }: MapRegion): MapRegion {
+  const ring = (size - REGION_CORE) / 2;
+  return { x: x + ring, y: y + ring, size: REGION_CORE };
+}

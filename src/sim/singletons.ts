@@ -1,8 +1,9 @@
 import type { Command } from './commands.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
-import { PATH_WAYPOINTS, STARTING_GOLD, STARTING_LIVES, type GameSpeed } from './config.ts';
+import { STARTING_GOLD, STARTING_LIVES, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
-import { buildPath, type PathGeometry } from './utils/path.ts';
+import { buildMap, type GameMapData } from './map/build.ts';
+import { FIRST_MAP } from './map/first.ts';
 import type { RngState } from './utils/random.ts';
 
 export type TimeData = { tick: number; speed: GameSpeed; paused: boolean };
@@ -24,9 +25,11 @@ export const GameState = defineSingleton<GameStateData>('GameState', () => ({
   leaks: 0,
 }));
 
-/** The enemy path with its geometry, built once per world. Query it with the functions in utils/path.ts. */
-export type PathData = PathGeometry;
-export const Path = defineSingleton<PathData>('Path', () => buildPath(PATH_WAYPOINTS.map(({ x, y }) => ({ x, y }))));
+/**
+ * The static map: size, terrain, regions, lanes and deposits in world tiles, built once per world and never changed.
+ * Query it with the helpers in map/query.ts, and walk its lanes through utils/lane.ts.
+ */
+export const GameMap = defineSingleton<GameMapData>('GameMap', () => buildMap(FIRST_MAP));
 
 /**
  * The spawner and its waves (#274). `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame`

@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, LeakCost } from '../components.ts';
 import type { Entity } from '../ecs/world.ts';
-import { LIVES_PER_LEAK, PATH_WAYPOINTS, STARTING_LIVES } from '../config.ts';
+import { LIVES_PER_LEAK, STARTING_LIVES } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { GameState, PendingHits, Spawner } from '../singletons.ts';
-import { pathLength } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, NO_SOURCE, pendingHit, stepN } from './testing.ts';
+import { addEnemy, NO_SOURCE, pendingHit, START_LANE, stepN } from './testing.ts';
 
-const LENGTH = pathLength(PATH_WAYPOINTS);
+const LENGTH = START_LANE.length;
 
 describe('Leak', () => {
   it('costs lives, counts one leak, emits one event and destroys the enemy, exactly once', () => {

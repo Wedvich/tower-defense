@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { Body, Facing, Health, Position, Projectile, Speed } from '../components.ts';
-import { ENEMY_TYPES, PATH_WAYPOINTS, PROJECTILE_SPEED, TICK_RATE, type Point } from '../config.ts';
+import { ENEMY_TYPES, PROJECTILE_SPEED, TICK_RATE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectEvents } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Time } from '../singletons.ts';
 import { boltHeight } from '../utils/launch.ts';
-import { pathLength } from '../utils/path.ts';
 import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, serialize, step } from '../world.ts';
-import { addEnemy, addTower, NO_SOURCE, projectiles } from './testing.ts';
+import { addEnemy, addTower, FIELD, field, NO_SOURCE, projectiles, START_LANE } from './testing.ts';
+
+/** A test tower at point `(x, y)` of the old 16×13 field, which the start lane crosses as before. */
+function addFieldTower(world: World, x: number, y: number, stats: Parameters<typeof addTower>[3]): Entity {
+  return addTower(world, FIELD.x + x, FIELD.y + y, stats);
+}
 
 const ONE_SHOT = { nextFireTick: 0, fireIntervalTicks: Number.MAX_SAFE_INTEGER };
 
@@ -41,7 +45,7 @@ function ofType(events: readonly GameEvent[], type: GameEvent['type']): GameEven
 describe('ProjectileMovement', () => {
   it('flies at the point its moving target is due at and hits it, exactly once', () => {
     const world = createWorld({ seed: 1 });
-    addTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
+    addFieldTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const { projectile, land } = fire(world);
 
@@ -63,14 +67,14 @@ describe('ProjectileMovement', () => {
     expect(world.get(enemy, Health)).toEqual({ current: 6, max: 10 });
     expect(ofType(events, 'enemyHit')).toEqual([expect.objectContaining({ entity: enemy, damage: 4 })]);
     // It led the enemy: the landing point is on the top leg, east of where the enemy was at the fire tick.
-    expect(land.y).toBe(2.5);
-    expect(land.x).toBeGreaterThan(5.1);
+    expect(land.y).toBe(FIELD.y + 2.5);
+    expect(land.x).toBeGreaterThan(FIELD.x + 5.1);
   });
 
   it('flies one straight line at constant speed, its Facing fixed along it', () => {
     const world = createWorld({ seed: 1 });
     // The enemy runs east past the tower, so a homing shot would turn to follow it.
-    addTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
+    addFieldTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
     addEnemy(world, 4, 3);
     const { projectile, land } = fire(world);
     const start = world.get(projectile, Position);
@@ -97,7 +101,7 @@ describe('ProjectileMovement', () => {
 
   it('lands without a hit when its target is killed in flight', () => {
     const world = createWorld({ seed: 1 });
-    addTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
+    addFieldTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const bystander = addEnemy(world, 5, 1.5);
     const { projectile } = fire(world);
@@ -113,11 +117,11 @@ describe('ProjectileMovement', () => {
   it('lands without a hit when its target leaks in flight', () => {
     const world = createWorld({ seed: 1 });
     // Near the exit at (0, 10.5); the enemy is a few ticks from it, the shot a couple of tiles out.
-    addTower(world, 2, 8.5, { range: 3, ...ONE_SHOT });
-    const enemy = addEnemy(world, pathLength(PATH_WAYPOINTS) - 0.1, 1.5);
+    addFieldTower(world, 2, 8.5, { range: 3, ...ONE_SHOT });
+    const enemy = addEnemy(world, START_LANE.length - 0.1, 1.5);
     const { projectile, land } = fire(world);
-    expect(land.x).toBeCloseTo(0, 12);
-    expect(land.y).toBeCloseTo(10.5, 12);
+    expect(land.x).toBeCloseTo(FIELD.x, 12);
+    expect(land.y).toBeCloseTo(FIELD.y + 10.5, 12);
 
     const events = flyOut(world, projectile);
     expect(ofType(events, 'enemyLeaked')).toEqual([expect.objectContaining({ entity: enemy })]);
@@ -126,7 +130,7 @@ describe('ProjectileMovement', () => {
 
   it('misses a target that changes speed in flight', () => {
     const world = createWorld({ seed: 1 });
-    addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
+    addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const { projectile } = fire(world);
     world.add(enemy, Speed, { tilesPerSecond: 3 });
@@ -156,7 +160,7 @@ describe('ProjectileMovement', () => {
 
     it('is not emitted for a hit', () => {
       const world = createWorld({ seed: 1 });
-      addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
+      addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
       addEnemy(world, 5, 1.5);
       const { projectile } = fire(world);
       const { all } = landingStep(world, projectile);
@@ -167,8 +171,8 @@ describe('ProjectileMovement', () => {
     it('is emitted once at the landing point when a second tower overkills', () => {
       const world = createWorld({ seed: 1 });
       // Both fire on the first step; the near tower's bolt lands first and kills the grunt.
-      addTower(world, 6, 3.5, { range: 3, damage: 10, ...ONE_SHOT });
-      addTower(world, 6, 5.5, { range: 4, damage: 10, ...ONE_SHOT });
+      addFieldTower(world, 6, 3.5, { range: 3, damage: 10, ...ONE_SHOT });
+      addFieldTower(world, 6, 5.5, { range: 4, damage: 10, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       step(world);
       const shots = projectiles(world);
@@ -196,7 +200,7 @@ describe('ProjectileMovement', () => {
 
     it('is emitted when the target is alive but off the bolt\'s path', () => {
       const world = createWorld({ seed: 1 });
-      addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
+      addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       const { projectile } = fire(world);
       const expected = landingOf(world, projectile);
@@ -213,8 +217,8 @@ describe('ProjectileMovement', () => {
 
     it('is not emitted when two lethal bolts land on the same tick: both hit, one kill', () => {
       const world = createWorld({ seed: 1 });
-      addTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
-      addTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
+      addFieldTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
+      addFieldTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       step(world);
       const [first, second] = projectiles(world);
@@ -238,7 +242,7 @@ describe('ProjectileMovement', () => {
       setupGame(world);
       const tower = world.create();
       // A tile where the two towers' bolts often land on the same grunt on the same tick.
-      addTowerComponents((def, data) => world.add(tower, def, data), { x: 3, y: 6 });
+      addTowerComponents((def, data) => world.add(tower, def, data), field(3, 6));
       let flying = new Set<Entity>();
       let landedTotal = 0;
       let missedTotal = 0;
@@ -312,14 +316,14 @@ describe('ProjectileMovement', () => {
     it('hits a brute sooner than a grunt from the same shot, nearer the tower', () => {
       const shoot = (radius: number): { tick: number; x: number } => {
         const world = createWorld({ seed: 1 });
-        addTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
+        addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
         const enemy = addEnemy(world, 5, 1.5);
         world.add(enemy, Body, { radius });
         const { projectile } = fire(world);
         const { tick, events } = untilGone(world, projectile);
         const [hit] = ofType(events, 'enemyHit');
         if (hit?.type !== 'enemyHit') throw new Error('no hit');
-        return { tick, x: Math.hypot(hit.x - 6, hit.y - 4.5) };
+        return { tick, x: Math.hypot(hit.x - (FIELD.x + 6), hit.y - (FIELD.y + 4.5)) };
       };
       const grunt = shoot(ENEMY_TYPES.grunt.hitRadius);
       const brute = shoot(ENEMY_TYPES.brute.hitRadius);
@@ -329,7 +333,7 @@ describe('ProjectileMovement', () => {
 
     it('stops on the body circle and on its path, and applies the damage in the tick of contact', () => {
       const world = createWorld({ seed: 1 });
-      addTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
+      addFieldTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       const { projectile, land } = fire(world);
       const data = world.get(projectile, Projectile);

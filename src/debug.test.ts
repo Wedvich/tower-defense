@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installDebugApi } from './debug.ts';
 import { createGameSession } from './session.ts';
-import { Selectable, enqueueCommand, selectClock, step } from './sim/index.ts';
+import { Selectable, enqueueCommand, selectClock, selectMap, step, type MapRegion, type WorldReader } from './sim/index.ts';
 
 const options = { project: (x: number, y: number) => ({ clientX: x * 10, clientY: y * 100 }) };
+
+/** The start region's core: the old 16×13 field's place on the map since #285. */
+function startCore(world: WorldReader): MapRegion {
+  const { regions, start } = selectMap(world);
+  const core = regions[start]?.core;
+  if (core === undefined) throw new Error('no start region');
+  return core;
+}
 
 describe('installDebugApi', () => {
   afterEach(() => {
@@ -53,7 +61,8 @@ describe('installDebugApi', () => {
     if (tower === undefined) throw new Error('no Selectable tower');
     enqueueCommand(api.world, { type: 'select', entity: tower });
     api.step(1);
-    expect(api.selection()).toMatchObject({ entity: tower, x: 6.5, y: 6.5 });
+    const core = startCore(api.world);
+    expect(api.selection()).toMatchObject({ entity: tower, x: core.x + 6.5, y: core.y + 6.5 });
 
     api.restart();
     expect(api.selection()).toBeNull();
@@ -65,9 +74,11 @@ describe('installDebugApi', () => {
     expect(api.build()).toMatchObject({ towersLeft: 1, assetId: 'tower.basic', pending: null });
 
     api.pause();
-    enqueueCommand(api.world, { type: 'placeTower', x: 5, y: 3 });
+    const core = startCore(api.world);
+    const tile = { x: core.x + 5, y: core.y + 3 };
+    enqueueCommand(api.world, { type: 'placeTower', ...tile });
     step(api.world);
-    expect(api.build()).toMatchObject({ towersLeft: 0, pending: { tile: { x: 5, y: 3 } } });
+    expect(api.build()).toMatchObject({ towersLeft: 0, pending: { tile } });
 
     api.restart();
     expect(api.build()).toMatchObject({ towersLeft: 1, pending: null });

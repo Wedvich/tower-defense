@@ -12,24 +12,16 @@ export const DT = 1 / TICK_RATE;
 export const GAME_SPEEDS = [1, 2, 4] as const;
 export type GameSpeed = (typeof GAME_SPEEDS)[number];
 
-/** Playing field size in tiles. Spans x in [0, MAP_WIDTH], y in [0, MAP_HEIGHT]. */
-export const MAP_WIDTH = 16;
-export const MAP_HEIGHT = 13;
+/**
+ * Side of a square map region, in tiles. Lanes stay in its `REGION_CORE` × `REGION_CORE` core, centred, with a ring of
+ * buildable land around it. The map's size comes from its `MapDef`, never from a constant.
+ */
+export const REGION_SIZE = 20;
+/** Side of a region's lane core, in tiles; the default camera fits the start region's core. */
+export const REGION_CORE = 16;
 
 /** A point on the ground, in tiles. */
 export type Point = { readonly x: number; readonly y: number };
-
-/**
- * Enemy path, in walking order: a U opening to the west. Enters at the west
- * edge, runs east, turns south, runs west and exits at the west edge.
- * Waypoints on tile centres (n + 0.5) keep the path on whole tiles.
- */
-export const PATH_WAYPOINTS: readonly Point[] = [
-  { x: 0, y: 2.5 },
-  { x: 12.5, y: 2.5 },
-  { x: 12.5, y: 10.5 },
-  { x: 0, y: 10.5 },
-];
 
 /**
  * Radius of the arc enemies walk at each path corner, in tiles: larger turns more gently. Keep it
@@ -127,8 +119,11 @@ export const STARTING_LIVES = 20;
 /** Lives lost when a grunt reaches the end of the path. */
 export const LIVES_PER_LEAK = ENEMY_TYPES.grunt.livesPerLeak;
 
-/** The tile the one pre-placed tower stands on (at its centre): inside the U, between its two long legs. */
-export const TOWER_TILE: Point = { x: 6, y: 6 };
+/**
+ * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the
+ * start lane's U, between its two long legs.
+ */
+export const START_TOWER_TILE: Point = { x: 8, y: 8 };
 /**
  * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
  * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is
@@ -213,15 +208,6 @@ export const RESOURCE_TYPES = {
   gold: { depositAssetId: 'deposit.gold' },
 } as const satisfies Readonly<Record<string, { readonly depositAssetId: string }>>;
 export type ResourceType = keyof typeof RESOURCE_TYPES;
-
-/** A resource deposit on the map: `setupGame` puts one at the centre of integer `tile`. */
-export type DepositSpec = { readonly resource: ResourceType; readonly tile: Point };
-
-/**
- * The map's deposits; they never run out. The gold deposit is on grass beside the U's bottom leg, clear of the preset
- * tower and of every tile the tests build on or click.
- */
-export const DEPOSITS: readonly DepositSpec[] = [{ resource: 'gold', tile: { x: 3, y: 9 } }];
 
 /** Gold a gold mine costs. It builds at once: no drop, nothing to cancel. */
 export const MINE_COST = 25;

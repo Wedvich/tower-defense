@@ -1,7 +1,7 @@
 import { PathProgress, Position, Speed } from '../components.ts';
 import { DT, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { Path } from '../singletons.ts';
+import { enemyLane } from './lane.ts';
 import { samplePath, type PathGeometry } from './path.ts';
 
 /**
@@ -16,7 +16,7 @@ export function leadPoint(world: World, from: Point, target: Entity, shotTilesPe
   const speed = world.get(target, Speed);
   if (progress === undefined || speed === undefined) return { x: position.x, y: position.y };
   return interceptOnPath(
-    world.singleton(Path),
+    enemyLane(world, target),
     from,
     progress.distance,
     speed.tilesPerSecond * DT,

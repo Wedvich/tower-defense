@@ -1,31 +1,12 @@
-import {
-  AmbientLight,
-  BufferGeometry,
-  Color,
-  DirectionalLight,
-  Float32BufferAttribute,
-  LineBasicMaterial,
-  LineSegments,
-  Mesh,
-  type Object3D,
-  MeshStandardMaterial,
-  PCFShadowMap,
-  PlaneGeometry,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three';
-import { MAP_HEIGHT, MAP_WIDTH, type Entity, type WorldReader } from '../sim/index.ts';
-import { createIsoCamera } from './camera.ts';
+import { AmbientLight, Color, DirectionalLight, type Object3D, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { selectMap, type Entity, type WorldReader } from '../sim/index.ts';
+import { createIsoCamera, type GroundRect } from './camera.ts';
 import { toScene } from './coords.ts';
 import { pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 const BACKGROUND = 0x101218;
-const GROUND_COLOR = 0x5d7a46;
 const MAX_PIXEL_RATIO = 2;
-/** Keeps grid lines above the ground plane to avoid z-fighting. */
-const GRID_LIFT = 0.002;
 
 export interface Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -51,10 +32,12 @@ export function createRenderer(container: HTMLElement): Renderer {
 
   const scene = new Scene();
   scene.background = new Color(BACKGROUND);
-  addGround(scene);
-  addLights(scene);
+  scene.add(new AmbientLight(0xffffff, 1.2));
+  const sun = createSun();
+  scene.add(sun, sun.target);
 
-  const iso = createIsoCamera(MAP_WIDTH, MAP_HEIGHT);
+  // Placeholder until the first world: each world reframes on the start region's core.
+  const iso = createIsoCamera(1, 1);
   const view = new WorldView(scene);
 
   const resize = (): void => {
@@ -72,6 +55,15 @@ export function createRenderer(container: HTMLElement): Renderer {
   return {
     canvas: renderer.domElement,
     render(world, frame) {
+      if (world !== drawn) {
+        const { regions, start } = selectMap(world);
+        const core = regions[start]?.core;
+        if (core !== undefined) {
+          const area = { x: core.x, y: core.y, width: core.size, height: core.size };
+          iso.frame(area);
+          aimSun(sun, area);
+        }
+      }
       view.update(world, frame);
       renderer.render(scene, iso.camera);
       drawn = world;
@@ -91,43 +83,27 @@ export function createRenderer(container: HTMLElement): Renderer {
   };
 }
 
-function addGround(scene: Scene): void {
-  const ground = new Mesh(
-    new PlaneGeometry(MAP_WIDTH, MAP_HEIGHT).rotateX(-Math.PI / 2),
-    new MeshStandardMaterial({ color: GROUND_COLOR }),
-  );
-  toScene(MAP_WIDTH / 2, MAP_HEIGHT / 2, 0, ground.position);
-  ground.receiveShadow = true;
-  scene.add(ground);
+/** Sun position from the centre of the area it lights, in tiles: high, from the north-west. */
+const SUN_OFFSET = { x: -6, y: -4, height: 14 } as const;
+/** Half the side of the sun's shadow box, in tiles: covers a region's core with room to spare. */
+const SHADOW_REACH = 16;
 
-  // One line per tile edge; GridHelper is square-only.
-  const points: number[] = [];
-  const edge = new Vector3();
-  const pushLine = (x1: number, y1: number, x2: number, y2: number): void => {
-    points.push(...toScene(x1, y1, GRID_LIFT, edge).toArray(), ...toScene(x2, y2, GRID_LIFT, edge).toArray());
-  };
-  for (let x = 0; x <= MAP_WIDTH; x++) pushLine(x, 0, x, MAP_HEIGHT);
-  for (let y = 0; y <= MAP_HEIGHT; y++) pushLine(0, y, MAP_WIDTH, y);
-  const grid = new LineSegments(
-    new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3)),
-    new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.15 }),
-  );
-  scene.add(grid);
-}
-
-function addLights(scene: Scene): void {
-  scene.add(new AmbientLight(0xffffff, 1.2));
-
+function createSun(): DirectionalLight {
   const sun = new DirectionalLight(0xffffff, 2.2);
-  toScene(MAP_WIDTH / 2 - 6, MAP_HEIGHT / 2 - 4, 14, sun.position);
-  toScene(MAP_WIDTH / 2, MAP_HEIGHT / 2, 0, sun.target.position);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  const reach = Math.max(MAP_WIDTH, MAP_HEIGHT);
-  sun.shadow.camera.left = -reach;
-  sun.shadow.camera.right = reach;
-  sun.shadow.camera.top = reach;
-  sun.shadow.camera.bottom = -reach;
+  sun.shadow.camera.left = -SHADOW_REACH;
+  sun.shadow.camera.right = SHADOW_REACH;
+  sun.shadow.camera.top = SHADOW_REACH;
+  sun.shadow.camera.bottom = -SHADOW_REACH;
   sun.shadow.camera.far = 50;
-  scene.add(sun, sun.target);
+  return sun;
+}
+
+/** Points the sun, and so its shadow box, at the centre of `area`. The camera task makes it follow the view instead. */
+function aimSun(sun: DirectionalLight, { x, y, width, height }: GroundRect): void {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  toScene(cx + SUN_OFFSET.x, cy + SUN_OFFSET.y, SUN_OFFSET.height, sun.position);
+  toScene(cx, cy, 0, sun.target.position);
 }

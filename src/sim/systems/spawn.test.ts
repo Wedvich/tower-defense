@@ -21,7 +21,7 @@ import { setupGame } from '../setup.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { spawnType } from './spawn.ts';
-import { stepN } from './testing.ts';
+import { field, stepN } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
   return [...world.query(Enemy)].length;
@@ -37,8 +37,8 @@ describe('Spawn', () => {
 
     const [entity] = [...world.query(Enemy)].map(([e]) => e);
     if (entity === undefined) throw new Error('no enemy spawned');
-    expect(world.get(entity, Position)).toEqual({ x: 0, y: 2.5 });
-    expect(world.get(entity, PreviousPosition)).toEqual({ x: 0, y: 2.5 });
+    expect(world.get(entity, Position)).toEqual(field(0, 2.5));
+    expect(world.get(entity, PreviousPosition)).toEqual(field(0, 2.5));
     expect(world.get(entity, Facing)).toEqual({ angle: 0 });
     expect(world.get(entity, PreviousFacing)).toEqual({ angle: 0 });
     expect(world.get(entity, Health)).toEqual({ current: ENEMY_HEALTH, max: ENEMY_HEALTH });

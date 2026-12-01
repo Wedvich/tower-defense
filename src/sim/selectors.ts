@@ -2,7 +2,11 @@ import { TICK_RATE, type EnemyTypeName, type Point, type ResourceType } from './
 import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
-import { Build, Events, GameState, Path, Selection, Spawner, Time } from './singletons.ts';
+import type { GameMapData, MapRegion } from './map/build.ts';
+import { regionCore } from './map/query.ts';
+import { TERRAIN_KINDS } from './map/terrain.ts';
+import type { TerrainKind } from './map/types.ts';
+import { Build, Events, GameMap, GameState, Selection, Spawner, Time } from './singletons.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
@@ -101,17 +105,54 @@ export function selectPlacement(world: WorldReader, tile: Point, kind: BuildKind
   return checkPlacement(world, tile, kind);
 }
 
-export interface PathView {
-  /** In walking order. */
+export interface LaneView {
+  /** Index of the region whose unlock makes the lane live. The lane may run outside it. */
+  readonly region: number;
+  /** In walking order, in world tiles: the first is the spawn, the last the exit. */
   readonly waypoints: readonly Point[];
-  /** Integer tile coordinates the path covers; tile `(x, y)` spans `[x, x+1) × [y, y+1)`. */
+  /** Integer tiles the lane covers, on the map or not; tile `(x, y)` spans `[x, x+1) × [y, y+1)`. */
   readonly tiles: readonly Point[];
 }
 
-/** Computes tiles on every call; read it when the path changes, not every frame. */
-export function selectPath(world: WorldReader): PathView {
-  const waypoints = world.singleton(Path).waypoints.map(({ x, y }) => ({ x, y }));
-  return { waypoints, tiles: pathTiles(waypoints) };
+export interface RegionView extends MapRegion {
+  /** The region's lane core, centred in it; the default camera fits the start region's. */
+  readonly core: MapRegion;
+}
+
+export interface MapView {
+  /** In tiles: the map spans x in [0, width], y in [0, height]. */
+  readonly width: number;
+  readonly height: number;
+  /** Each tile's terrain, row-major: tile `(x, y)` is at `y * width + x`. */
+  readonly terrain: readonly TerrainKind[];
+  /** Row-major over the region grid, so an index is stable. */
+  readonly regions: readonly RegionView[];
+  /** The start region's index into `regions`. */
+  readonly start: number;
+  readonly lanes: readonly LaneView[];
+}
+
+/** One view per map; the map never changes after it's built. */
+const mapViews = new WeakMap<GameMapData, MapView>();
+
+/** The static map. Built on the first call for a world and shared after that, so it's cheap to call every frame. */
+export function selectMap(world: WorldReader): MapView {
+  const map = world.singleton(GameMap);
+  const cached = mapViews.get(map);
+  if (cached !== undefined) return cached;
+  const view: MapView = {
+    width: map.width,
+    height: map.height,
+    terrain: map.terrain.map((index) => TERRAIN_KINDS[index] ?? 'grass'),
+    regions: map.regions.map((region) => ({ ...region, core: regionCore(region) })),
+    start: map.start,
+    lanes: map.lanes.map(({ region, geometry }) => {
+      const waypoints = geometry.waypoints.map(({ x, y }) => ({ x, y }));
+      return { region, waypoints, tiles: pathTiles(waypoints) };
+    }),
+  };
+  mapViews.set(map, view);
+  return view;
 }
 
 /** Events from the most recent step. Read after every step; the next step clears them. */

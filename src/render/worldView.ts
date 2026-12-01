@@ -1,6 +1,7 @@
-import type { Object3D, Scene } from 'three';
-import { DT, selectClock, selectPath, type GameEvent, type WorldReader } from '../sim/index.ts';
+import type { Group, Object3D, Scene } from 'three';
+import { DT, selectClock, selectMap, type GameEvent, type WorldReader } from '../sim/index.ts';
 import { createEffects, type Effects } from './effects/index.ts';
+import { createGround, disposeGround } from './ground.ts';
 import { OverlayView, type Overlay } from './overlay.ts';
 import { createPathTiles } from './path.ts';
 import { EntitySync } from './sync.ts';
@@ -15,7 +16,7 @@ export interface RenderFrame {
 }
 
 /**
- * Everything in the scene that belongs to one world: entity objects, overlay, path tiles and effects.
+ * Everything in the scene that belongs to one world: ground, lane tiles, entity objects, overlay and effects.
  * A different world (restart) drops all of it first, since entity ids start over in a new world.
  */
 export class WorldView {
@@ -24,6 +25,7 @@ export class WorldView {
   private readonly scene: Scene;
   private readonly effects: Effects;
   private world: WorldReader | undefined;
+  private ground: Group | undefined;
   private path: Object3D | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
@@ -59,10 +61,16 @@ export class WorldView {
     this.sync.clear();
     this.overlay.clear();
     this.effects.clear();
+    if (this.ground !== undefined) {
+      this.scene.remove(this.ground);
+      disposeGround(this.ground);
+    }
     if (this.path !== undefined) this.scene.remove(this.path);
     // Fixed for the lifetime of a world, so built once per world.
-    this.path = createPathTiles(selectPath(world).tiles);
-    this.scene.add(this.path);
+    const map = selectMap(world);
+    this.ground = createGround(map);
+    this.path = createPathTiles(map.lanes.flatMap(({ tiles }) => tiles));
+    this.scene.add(this.ground, this.path);
     this.world = world;
     this.lastGameTicks = undefined;
   }
