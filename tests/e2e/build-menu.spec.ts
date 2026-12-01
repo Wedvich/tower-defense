@@ -306,6 +306,7 @@ test('a click on the open menu never reaches the canvas under it', async ({ page
 });
 
 const centreY = (box: Box): number => box.y + box.height / 2;
+const rightOf = (box: Box): number => box.x + box.width;
 
 for (const width of [1280, 1024] as const) {
   test.describe(`top bar with the Build menu at ${width} wide`, () => {
@@ -326,36 +327,49 @@ for (const width of [1280, 1024] as const) {
             return { x, y, width: w, height: h };
           };
           return {
-            bar: box('[data-testid="top-bar"]'),
-            hud: box('.top-bar > .hud'),
-            restart: box('[data-testid="hud-restart"]'),
-            trigger: box('[data-testid="hud-build-menu"]'),
+            fixed: {
+              bar: box('[data-testid="top-bar"]'),
+              hud: box('.top-bar > .hud'),
+              restart: box('[data-testid="hud-restart"]'),
+              trigger: box('[data-testid="hud-build-menu"]'),
+            },
             perf: box('[data-testid="perf"]'),
           };
         });
 
       const closed = await measure();
+      const { fixed: closedBar, perf: closedPerf } = closed;
+      // Readout's proportional digits shift its width by a fraction of a pixel when FPS ticks over, even paused (#304):
+      // hold it only to its line and right edge.
+      const expectBarUnchanged = async (when: string): Promise<void> => {
+        const now = await measure();
+        expect(now.fixed, `bar unchanged ${when}`).toEqual(closedBar);
+        const label = `readout ${JSON.stringify(now.perf)} vs ${JSON.stringify(closedPerf)} ${when}`;
+        expect(Math.abs(centreY(now.perf) - centreY(closedPerf)), `${label}: same line`).toBeLessThanOrEqual(1);
+        expect(Math.abs(rightOf(now.perf) - rightOf(closedPerf)), `${label}: right edge`).toBeLessThanOrEqual(1);
+      };
+
       const label = JSON.stringify(closed);
-      expect(Math.abs(centreY(closed.trigger) - centreY(closed.hud)), `trigger on the HUD line: ${label}`).toBeLessThanOrEqual(1);
-      expect(Math.abs(centreY(closed.perf) - centreY(closed.hud)), `readout on the HUD line: ${label}`).toBeLessThanOrEqual(1);
-      expect(closed.trigger.x, 'trigger after Restart').toBeGreaterThan(closed.restart.x + closed.restart.width);
-      expect(closed.perf.x, 'readout after the trigger').toBeGreaterThan(closed.trigger.x + closed.trigger.width);
-      expect(closed.perf.x + closed.perf.width, 'readout inside the window').toBeLessThanOrEqual(width);
+      expect(Math.abs(centreY(closedBar.trigger) - centreY(closedBar.hud)), `trigger on the HUD line: ${label}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(centreY(closedPerf) - centreY(closedBar.hud)), `readout on the HUD line: ${label}`).toBeLessThanOrEqual(1);
+      expect(closedBar.trigger.x, 'trigger after Restart').toBeGreaterThan(closedBar.restart.x + closedBar.restart.width);
+      expect(closedPerf.x, 'readout after the trigger').toBeGreaterThan(closedBar.trigger.x + closedBar.trigger.width);
+      expect(rightOf(closedPerf), 'readout inside the window').toBeLessThanOrEqual(width);
       await page.mouse.move(0, 400);
       await page.screenshot({ path: `test-results/build-menu-closed-${width}.png` });
 
       await openBuildMenu(page);
-      expect(await measure(), 'bar unchanged with the menu open').toEqual(closed);
+      await expectBarUnchanged('with the menu open');
       const menu = await buildMenuItems(page).boundingBox();
       if (menu === null) throw new Error('open menu has no box');
-      expect(menu.y, 'menu below the trigger').toBeGreaterThanOrEqual(closed.trigger.y + closed.trigger.height);
+      expect(menu.y, 'menu below the trigger').toBeGreaterThanOrEqual(closedBar.trigger.y + closedBar.trigger.height);
       expect(menu.x).toBeGreaterThanOrEqual(0);
       expect(menu.x + menu.width).toBeLessThanOrEqual(width);
       await page.screenshot({ path: `test-results/build-menu-open-${width}.png` });
 
       await page.keyboard.press('Escape');
       await pickBuild(page, 'mine');
-      expect(await measure(), 'bar unchanged while placing').toEqual(closed);
+      await expectBarUnchanged('while placing');
       expect(errors).toEqual([]);
     });
   });
