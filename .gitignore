@@ -9,3 +9,6 @@ blob-report/
 .claude/settings.local.json
 .claude/worktrees/
 .env*
+
+# Cross-engine bench output (scripts/bench)
+bench-results/
