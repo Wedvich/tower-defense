@@ -7,4 +7,4 @@
  */
 export { createHud, type HudOptions, type HudView } from './hud.ts';
 export { createInput, type InputController, type InputOptions, type InputView, type PickResult } from './input.ts';
-export { createTowerPanel, type TowerPanelView } from './tower-panel.ts';
+export { createSelectionPanel, type SelectionPanelView } from './selection-panel.ts';
