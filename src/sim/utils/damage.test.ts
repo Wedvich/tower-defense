@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand } from '../commands.ts';
-import { Health, Tower, TowerStats } from '../components.ts';
+import { Health, Position, Tower, TowerStats } from '../components.ts';
 import { ENEMY_HEALTH } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { selectHud } from '../selectors.ts';
@@ -52,6 +52,42 @@ describe('tower stats', () => {
     expect(stats(world, tower)).toEqual({ kills: 1, damageDealt: 10 });
   });
 
+  it('splits one tick between two towers in the order the hits land: the second, lethal hit takes the kill', () => {
+    function tick(order: 'firstThenSecond' | 'secondThenFirst'): { first: unknown; second: unknown } {
+      const world = createWorld({ seed: 1 });
+      const first = addTower(world, 1.5, 1.5);
+      const second = addTower(world, 3.5, 1.5);
+      const enemy = addEnemy(world, 3, 0);
+      if (order === 'firstThenSecond') {
+        hit(world, first, enemy, 4);
+        hit(world, second, enemy, 8);
+      } else {
+        hit(world, second, enemy, 8);
+        hit(world, first, enemy, 4);
+      }
+      step(world);
+      expect(selectHud(world).kills).toBe(1);
+      return { first: stats(world, first), second: stats(world, second) };
+    }
+
+    expect(tick('firstThenSecond')).toEqual({ first: { kills: 0, damageDealt: 4 }, second: { kills: 1, damageDealt: 6 } });
+    expect(tick('secondThenFirst')).toEqual({ first: { kills: 1, damageDealt: 2 }, second: { kills: 0, damageDealt: 8 } });
+  });
+
+  it('credits damage but no kill for taking a non-enemy to zero', () => {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, 1.5, 1.5);
+    const prop = world.create();
+    world.add(prop, Position, { x: 1, y: 1 });
+    world.add(prop, Health, { current: 3, max: 3 });
+
+    hit(world, tower, prop, 5);
+    step(world);
+
+    expect(stats(world, tower)).toEqual({ kills: 0, damageDealt: 3 });
+    expect(selectHud(world).kills).toBe(0);
+  });
+
   it('credits nothing for overkill, or for a bolt landing on an enemy that died earlier the same tick', () => {
     const world = createWorld({ seed: 1 });
     const killer = addTower(world, 1.5, 1.5);
@@ -100,18 +136,21 @@ describe('tower stats', () => {
     ]);
   });
 
-  it('in a real game, the towers kill everything GameState counts, the same way for the same seed', () => {
+  it('in a real game with two towers, they kill everything GameState counts, the same way for the same seed', () => {
     function play(): { kills: number; perTower: ({ kills: number; damageDealt: number } | undefined)[] } {
       const world = createWorld({ seed: 7 });
       setupGame(world);
+      enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
       stepN(world, 10_000);
       return { kills: selectHud(world).kills, perTower: towers(world).map((tower) => structuredClone(stats(world, tower))) };
     }
 
     const run = play();
     expect(run.kills).toBeGreaterThan(0);
+    expect(run.perTower).toHaveLength(2);
+    expect(run.perTower.every((tower) => (tower?.kills ?? 0) > 0)).toBe(true);
     expect(run.perTower.reduce((sum, tower) => sum + (tower?.kills ?? 0), 0)).toBe(run.kills);
-    expect(run.perTower[0]?.damageDealt).toBeGreaterThanOrEqual(run.kills * ENEMY_HEALTH);
+    expect(run.perTower.reduce((sum, tower) => sum + (tower?.damageDealt ?? 0), 0)).toBeGreaterThanOrEqual(run.kills * ENEMY_HEALTH);
     expect(play()).toEqual(run);
   });
 });

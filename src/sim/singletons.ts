@@ -32,8 +32,10 @@ export const Path = defineSingleton<PathData>('Path', () => buildPath(PATH_WAYPO
 export type SpawnerData = { nextSpawnTick: number | null };
 export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null }));
 
-/** Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. */
-/** `source` is the tower credited with the hit (`Projectile.source`); it may be gone. */
+/**
+ * Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. `source` is the tower credited
+ * with the hit (`Projectile.source`); it may be gone.
+ */
 export type PendingHitsData = { list: { source: Entity; target: Entity; damage: number }[] };
 export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () => ({ list: [] }));
 

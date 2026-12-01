@@ -3,7 +3,7 @@ import { Enemy, Facing, Health, PathProgress, Pitch, Position, PreviousPosition,
 import type { Entity, World } from '../ecs/world.ts';
 import { step } from '../world.ts';
 
-/** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 0. */
+/** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
 export const NO_SOURCE: Entity = -1;
 
 export function stepN(world: World, ticks: number): void {
