@@ -33,8 +33,14 @@ const backingGeometry = mergeParts([
 // The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
 
+interface Fill {
+  readonly mesh: Mesh;
+  /** The bar's own fill material, kept here: a look or spawn fade swaps `mesh.material` for a while. */
+  readonly material: MeshBasicMaterial;
+}
+
 // Each bar's fill, so setHealthBarFraction needs no scene search per call. Weak: dropped bars are collected.
-const fills = new WeakMap<Object3D, Mesh<PlaneGeometry, MeshBasicMaterial>>();
+const fills = new WeakMap<Object3D, Fill>();
 
 /**
  * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 2 draw calls: the
@@ -49,14 +55,15 @@ export function createHealthBar(): Group {
   bar.name = 'indicator.healthbar';
 
   const backing = new Mesh(backingGeometry, MATERIALS.healthBacking);
-  const fill = new Mesh(fillGeometry, new MeshBasicMaterial());
+  const material = new MeshBasicMaterial();
+  const fill = new Mesh(fillGeometry, material);
   fill.name = 'fill';
   fill.position.set(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
   // Layers are only LAYER_GAP apart; draw order settles them if depth ever ties.
   fill.renderOrder = 1;
 
   bar.add(backing, fill);
-  fills.set(bar, fill);
+  fills.set(bar, { mesh: fill, material });
   setHealthBarFraction(bar, 1);
   return bar;
 }
@@ -79,7 +86,7 @@ export function setHealthBarFraction(bar: Object3D, fraction: number): void {
   }
   const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);
   // Hidden at 0 so the renderer skips a zero-width mesh.
-  fill.visible = clamped > 0;
-  fill.scale.x = clamped * HEALTH_BAR_WIDTH;
+  fill.mesh.visible = clamped > 0;
+  fill.mesh.scale.x = clamped * HEALTH_BAR_WIDTH;
   rampColor(clamped, fill.material.color);
 }

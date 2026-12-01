@@ -12,6 +12,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import { markFadeOverlay, withoutSpawnFade } from './fade.ts';
 import { PartsMaterial } from './merge.ts';
 import { PALETTE } from './palette.ts';
 import { PATH_ELEVATION } from './path.ts';
@@ -72,9 +73,14 @@ const blockedTint = new Color(PALETTE.lookBlocked);
 export function setLook(object: Object3D, look: Look): void {
   const current = applied.get(object);
   if ((current?.look ?? 'none') === look) return;
-  if (current !== undefined) restore(object, current);
-  if (look === 'none') return;
+  // A spawn fade (fade.ts) comes off first, so the look sees the model's own materials, then goes back on over the look.
+  withoutSpawnFade(object, () => {
+    if (current !== undefined) restore(object, current);
+    if (look !== 'none') applyLook(object, look);
+  });
+}
 
+function applyLook(object: Object3D, look: Exclude<Look, 'none'>): void {
   const originals = collect(object);
   const added: Mesh[] = [];
   for (const original of originals) {
@@ -194,6 +200,8 @@ const outlineMaterial = new ShaderMaterial({
     width: { value: OUTLINE_WIDTH },
     viewport: { value: new Vector2(1, 1) },
     floorHeight: { value: OUTLINE_FLOOR },
+    // Below 1 only on a spawn fade's copy (fade.ts).
+    opacity: { value: 1 },
   },
   // Morph chunks: the hull follows a model's morph targets (a grunt's feet). No-ops on meshes without them.
   vertexShader: /* glsl */ `
@@ -220,8 +228,9 @@ const outlineMaterial = new ShaderMaterial({
   `,
   fragmentShader: /* glsl */ `
     uniform vec3 color;
+    uniform float opacity;
     void main() {
-      gl_FragColor = vec4(color, 1.0);
+      gl_FragColor = vec4(color, opacity);
       #include <colorspace_fragment>
     }
   `,
@@ -241,6 +250,7 @@ function hullFor(mesh: Mesh): Mesh {
   hull.receiveShadow = false;
   // Picking must see the model, not its outline.
   hull.raycast = () => {};
+  markFadeOverlay(hull);
   hull.onBeforeRender = (renderer) => {
     const viewport = outlineMaterial.uniforms.viewport;
     if (viewport === undefined) return;
