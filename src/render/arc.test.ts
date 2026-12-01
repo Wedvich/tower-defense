@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BARREL_PITCH_MAX,
-  BARREL_PITCH_MIN,
-  BARREL_PITCH_RATE,
-  BOLT_ARC_APEX_RATIO,
-  boltPose,
-  easePitch,
-  launchPitch,
-  muzzleTip,
-  type Pose,
-} from './arc.ts';
-import { HIT_HEIGHT } from './effects/hit.ts';
-import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from './models/tower.ts';
+import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, HIT_HEIGHT, MUZZLE_HEIGHT } from '../sim/index.ts';
+import { boltPose, muzzleTip, type Pose } from './arc.ts';
+import * as hit from './effects/hit.ts';
+import * as towerModel from './models/tower.ts';
 
 const DEG = Math.PI / 180;
 const TOWER = { x: 2, y: 3 };
@@ -32,34 +23,14 @@ describe('muzzleTip', () => {
   });
 });
 
-describe('launchPitch', () => {
-  it("is the launch angle of the standard arc from the pitched barrel's own muzzle tip", () => {
-    for (const range of [2, 3.5, 4]) {
-      const pitch = launchPitch(TOWER, { x: TOWER.x + range, y: TOWER.y });
-      const tip = muzzleTip(TOWER, 0, pitch);
-      const distance = TOWER.x + range - tip.x;
-      expect(Math.tan(pitch)).toBeCloseTo((HIT_HEIGHT - tip.height) / distance + 4 * BOLT_ARC_APEX_RATIO, 9);
-    }
-  });
-
-  it('points nose up at tower range, flattening as the target gets closer, within the barrel limits', () => {
-    const far = launchPitch(TOWER, { x: TOWER.x, y: TOWER.y + 4 });
-    const near = launchPitch(TOWER, { x: TOWER.x, y: TOWER.y + 2 });
-    expect(far).toBeGreaterThan(15 * DEG);
-    expect(far).toBeLessThan(25 * DEG);
-    expect(near).toBeLessThan(far);
-    expect(launchPitch(TOWER, { x: TOWER.x + 0.3, y: TOWER.y })).toBe(BARREL_PITCH_MIN);
-    expect(launchPitch(TOWER, { x: TOWER.x + 100, y: TOWER.y })).toBeLessThanOrEqual(BARREL_PITCH_MAX);
-  });
-});
-
-describe('easePitch', () => {
-  it('moves at most BARREL_PITCH_RATE per second towards the target, landing on it, and holds over no time', () => {
-    expect(easePitch(0, 1, 0.01)).toBeCloseTo(BARREL_PITCH_RATE * 0.01, 12);
-    expect(easePitch(1, 0, 0.01)).toBeCloseTo(1 - BARREL_PITCH_RATE * 0.01, 12);
-    expect(easePitch(0.1, 0.2, 1)).toBe(0.2);
-    expect(easePitch(0.1, 0.2, 0)).toBe(0.1);
-    expect(easePitch(0.1, 0.2, -1)).toBe(0.1);
+// The shot geometry is the sim's (#166). The tower model and the hit effect keep their own copies until art re-points
+// them (#167); this fails if a copy drifts, which would launch bolts off the drawn barrel or end arcs off the head.
+describe('shot geometry copies', () => {
+  it("match the sim's", () => {
+    expect(towerModel.MUZZLE_HEIGHT).toBe(MUZZLE_HEIGHT);
+    expect(towerModel.BARREL_PIVOT_OFFSET).toBe(BARREL_PIVOT_OFFSET);
+    expect(towerModel.BARREL_LENGTH).toBe(BARREL_LENGTH);
+    expect(hit.HIT_HEIGHT).toBe(HIT_HEIGHT);
   });
 });
 
