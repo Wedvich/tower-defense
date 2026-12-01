@@ -1,25 +1,22 @@
-import { Mesh } from 'three';
+import { Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { CAMERA_ROTATION } from '../camera.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import { pop, type Effect } from './effect.ts';
 import { createHit, HIT_SECONDS } from './hit.ts';
 import { createMiss } from './miss.ts';
 import { createTowerLand } from './towerLand.ts';
 
-// Flash geometry spans 1 tile at scale 1. A hit lands inside the grunt's 0.3-wide head, so less is hidden.
-const VISIBLE_SIZE = 0.3;
-const HEAD_HALF_WIDTH = 0.15;
-
 describe.each([
-  { name: 'effect.hit', create: createHit, seconds: HIT_SECONDS },
-  { name: 'effect.death', create: createDeath, seconds: DEATH_SECONDS },
-])('$name', ({ create, seconds }) => {
+  { name: 'effect.hit', create: createHit, seconds: HIT_SECONDS, visibleSize: 0.23 },
+  { name: 'effect.death', create: createDeath, seconds: DEATH_SECONDS, visibleSize: 0.3 },
+])('$name', ({ create, seconds, visibleSize }) => {
   it('draws its flash at a clearly visible size on the frame it starts', () => {
     const effect = create();
     effect.start(2, 3, 7);
 
     const flash = effect.object.getObjectByName('flash');
-    expect(flash?.scale.x).toBeGreaterThanOrEqual(VISIBLE_SIZE);
+    expect(flash?.scale.x).toBeGreaterThanOrEqual(visibleSize);
   });
 
   it('still pops: flash grows after the first frame, then is gone when the effect ends', () => {
@@ -35,13 +32,24 @@ describe.each([
 });
 
 describe('effect.hit sparks', () => {
-  it('start outside the grunt head the hit lands in, so they show on the first frame', () => {
+  it('start close to contact and fan upward and toward the camera', () => {
     const effect = createHit();
     effect.start(2, 3, 7);
 
-    const sparks = effect.object.children.filter((child) => child.name !== 'flash' && child.position.lengthSq() > 0);
+    const sparks = effect.object.children
+      .filter((child) => child.name === 'spark')
+      .map((spark) => ({ spark, origin: spark.position.clone() }));
     expect(sparks.length).toBeGreaterThan(0);
-    for (const spark of sparks) expect(Math.hypot(spark.position.x, spark.position.z)).toBeGreaterThan(HEAD_HALF_WIDTH);
+    effect.update(1 / 60);
+
+    const up = new Vector3(0, 1, 0).applyEuler(CAMERA_ROTATION);
+    const towardCamera = new Vector3(0, 0, 1).applyEuler(CAMERA_ROTATION);
+    for (const { spark, origin } of sparks) {
+      expect(origin.length()).toBeLessThan(0.1);
+      const motion = spark.position.clone().sub(origin);
+      expect(motion.dot(up)).toBeGreaterThan(0);
+      expect(motion.dot(towardCamera)).toBeGreaterThan(0);
+    }
   });
 });
 

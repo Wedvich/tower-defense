@@ -4,7 +4,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects } from './index.ts';
 
-const hit = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyHit', entity: id, x, y, height: 0.6, damage: 1, tick: 10 });
+const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({ type: 'enemyHit', entity: id, x, y, height, damage: 1, tick: 10 });
 const killed = (id: number, x = 2, y = 3, bounty = 2): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, bounty, tick: 10 });
 
 function sceneWithContent(): Scene {
@@ -44,17 +44,28 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([hit(1, 4, 7), killed(2, 5, 1)]);
+    effects.handle([hit(1, 4.25, 7.5, 0.84), killed(2, 5, 1)]);
     const hitEffect = scene.getObjectByName('effect.hit');
     const deathEffect = scene.getObjectByName('effect.death');
     if (hitEffect === undefined || deathEffect === undefined) throw new Error('expected two effects');
 
-    expect(hitEffect.position.x).toBe(4);
-    expect(hitEffect.position.z).toBe(7);
+    expect(hitEffect.position.toArray()).toEqual([4.25, 0.84, 7.5]);
     expect(deathEffect.position.x).toBe(5);
     expect(deathEffect.position.z).toBe(1);
     const materials = (object: Object3D): Set<unknown> => new Set(meshes(object).map((mesh) => mesh.material));
     expect(materials(hitEffect)).not.toEqual(materials(deathEffect));
+  });
+
+  it('uses the new contact position and height when a hit is recycled', () => {
+    const scene = new Scene();
+    const effects = createEffects(scene);
+    effects.handle([hit(1)]);
+    const first = scene.getObjectByName('effect.hit');
+    effects.update(1);
+
+    effects.handle([hit(2, 4, 5, 0.73)]);
+    expect(scene.getObjectByName('effect.hit')).toBe(first);
+    expect(first?.position.toArray()).toEqual([4, 0.73, 5]);
   });
 
   it('keeps short effects running for part of their life, then ends them', () => {

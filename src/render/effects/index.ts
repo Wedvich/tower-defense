@@ -54,7 +54,7 @@ interface Pool<E extends Effect = Effect> {
 }
 
 export function createEffects(scene: Scene): Effects {
-  const hits: Pool = { build: createHit, cap: HIT_CAP, free: [], active: [] };
+  const hits: Pool<ReturnType<typeof createHit>> = { build: createHit, cap: HIT_CAP, free: [], active: [] };
   const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [] };
   const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
   const golds: Pool<GoldText> = { build: createGoldText, cap: GOLD_TEXT_CAP, free: [], active: [] };
@@ -78,7 +78,7 @@ export function createEffects(scene: Scene): Effects {
       for (const event of events) {
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
-          play(hits, event.x, event.y, seed);
+          play(hits, event.x, event.y, seed).lift(event.height);
           play(texts, event.x, event.y, seed).show(event.damage);
         } else if (event.type === 'enemyKilled') {
           const seed = event.entity * 31 + event.tick;
