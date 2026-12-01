@@ -25,8 +25,9 @@ function hudButtons(page: Page): ReadonlyMap<string, Locator> {
     ['×1', page.getByRole('button', { name: 'Speed 1', exact: true })],
     ['×2', page.getByRole('button', { name: 'Speed 2', exact: true })],
     ['×4', page.getByRole('button', { name: 'Speed 4', exact: true })],
-    ['Build', page.getByTestId('hud-build')],
     ['Restart', page.getByTestId('hud-restart')],
+    // Build menu trigger comes after Restart in the bar since #254. Its items use roving focus, so Tab skips them.
+    ['Build', page.getByTestId('hud-build-menu')],
   ]);
 }
 
@@ -190,7 +191,11 @@ for (const { name, size } of VIEWPORTS) {
         if (viewport === null) throw new Error('no viewport size');
 
         // One round trip for all elements, for the same reason as snapshot().
-        const measured = await page.locator('.top-bar, .top-bar > *, .hud > *, .hud button, .perf > *').evaluateAll((elements) =>
+        // The closed Build menu is hidden and has no box; build-menu.spec.ts measures it open.
+        const measured = await page
+          .locator('.top-bar, .top-bar > *, .hud > *, .hud button, .perf > *')
+          .filter({ visible: true })
+          .evaluateAll((elements) =>
           elements.map((el) => {
             const { x, y, width, height } = el.getBoundingClientRect();
             return {

@@ -1,28 +1,31 @@
-import { GAME_SPEEDS, TICK_RATE, type Command, type Hud } from '../sim/index.ts';
+import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
+import { createBuildMenu, type BuildControls } from './build-menu.ts';
 import { createRateMeter } from './rate-meter.ts';
+
+export type { BuildControls } from './build-menu.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
 
 export interface HudView {
   /**
    * Call once per frame; touches the DOM only when something changed.
-   * `placing` is `InputController.placing`; it defaults to false so callers without a Build button need not pass it.
+   * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
    */
-  update(hud: Hud, placing?: boolean): void;
+  update(hud: Hud, build?: BuildControls): void;
 }
 
 export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
-  /** Enters placement mode. Without it the HUD has no Build button. */
-  readonly build?: () => void;
+  /** Enters placement mode for `kind`. Without it the HUD has no build menu. */
+  readonly build?: (kind: BuildKind) => void;
   /** Real milliseconds for the FPS/UPS readout; Time is game time from `Hud.tick`. Defaults to `performance.now`. */
   readonly now?: () => number;
 }
 
 /**
- * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed, build and restart buttons on the left;
+ * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the Build menu;
  * FPS/UPS readout on the right. Never touches the world.
  */
 export function createHud(
@@ -67,15 +70,9 @@ export function createHud(
   restartButton.textContent = 'Restart';
   restartButton.setAttribute('data-testid', 'hud-restart');
 
-  const buildButton = build ? createButton(build) : null;
-  if (buildButton) {
-    buildButton.setAttribute('data-testid', 'hud-build');
-    buildButton.setAttribute('aria-pressed', 'false');
-  }
+  const buildMenu = build ? createBuildMenu(build) : null;
 
-  panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup);
-  if (buildButton) panel.append(buildButton);
-  panel.append(restartButton);
+  panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup, restartButton);
   // Separate group from the panel: the bar's flex layout pushes it to the right end.
   const perf = document.createElement('div');
   perf.className = 'perf';
@@ -87,14 +84,14 @@ export function createHud(
   perf.append(fps.element, ups.element);
   const meter = createRateMeter();
 
-  bar.append(panel, perf);
+  bar.append(panel);
+  if (buildMenu) bar.append(buildMenu.element);
+  bar.append(perf);
   root.append(bar);
 
   let shown: Hud | undefined;
-  let shownPlacing: boolean | undefined;
-  let shownAffordable: boolean | undefined;
   return {
-    update(hud, placing = false) {
+    update(hud, controls) {
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
       if (hud.lives !== shown?.lives) {
         lives.value.textContent = String(hud.lives);
@@ -107,15 +104,10 @@ export function createHud(
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
       if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
-      if (buildButton && hud.towerCost !== shown?.towerCost) buildButton.textContent = `Build · ${hud.towerCost}`;
-      const affordable = hud.gold >= hud.towerCost;
-      if (buildButton && (affordable !== shownAffordable || placing !== shownPlacing)) {
-        buildButton.disabled = placing || !affordable;
-        buildButton.setAttribute('aria-pressed', String(placing));
-      }
+      // Tick running backwards is a restart, from the button or the debug hook: a menu left open would offer the old game.
+      if (shown !== undefined && hud.tick < shown.tick) buildMenu?.close();
+      if (controls) buildMenu?.update(hud.gold, controls);
       shown = hud;
-      shownPlacing = placing;
-      shownAffordable = affordable;
 
       const rates = meter.sample(now(), hud.tick);
       if (!rates) return;

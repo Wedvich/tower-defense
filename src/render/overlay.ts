@@ -3,6 +3,7 @@ import {
   selectBuild,
   selectSelection,
   Tower,
+  type BuildKind,
   type BuildView,
   type Entity,
   type Point,
@@ -18,7 +19,8 @@ import { createModel, setLook, type Look } from './models/index.ts';
  */
 export interface Overlay {
   readonly hovered: Entity | null;
-  readonly ghost: { readonly tile: Point; readonly valid: boolean } | null;
+  /** `kind` picks what the ghost draws; tower when absent. */
+  readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind?: BuildKind } | null;
 }
 
 /** `indicator.tile` and `indicator.range` around a tower-to-be: the ghost under the cursor, or a pending tower. */
@@ -84,7 +86,7 @@ export class OverlayView {
 
   /** `objectFor` answers with the objects synced this frame, so call this after `EntitySync.update`. */
   update(world: WorldReader, overlay: Overlay, objectFor: (entity: Entity) => Object3D | undefined): void {
-    const build = selectBuild(world);
+    const build = selectBuild(world, overlay.ghost?.kind);
     const placing = overlay.ghost !== null;
     const selection = placing ? null : selectSelection(world);
     const next = new Map<Object3D, Look>();

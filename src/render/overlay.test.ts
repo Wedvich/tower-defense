@@ -210,6 +210,32 @@ describe('OverlayView placement', () => {
     }
   });
 
+  it('draws the build kind: the tower with its range circle, the gold mine over the deposit with none', () => {
+    const { world, scene, draw } = fixture();
+    const deposit: Point = { x: 3, y: 9 };
+    expect(selectPlacement(world, deposit, 'mine').ok).toBe(true);
+    const tower = selectBuild(world, 'tower');
+    expect(selectBuild(world, 'mine')).toMatchObject({ assetId: 'mine.gold', range: 0 });
+
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower' } });
+    let parts = ghostParts(scene);
+    expect(parts.tower.map((object) => object.name)).toEqual([tower.assetId]);
+    expect(parts.tile).toHaveLength(1);
+    expect(parts.range.map((circle) => circle.scale.toArray())).toEqual([[tower.range, 1, tower.range]]);
+
+    draw({ ghost: { tile: deposit, valid: true, kind: 'mine' } });
+    parts = ghostParts(scene);
+    expect(parts.tower.map((object) => object.name)).toEqual(['mine.gold']);
+    expect([...parts.tower, ...parts.tile].map(lookOf)).toEqual(['ghost', 'ghost']);
+    expect([...parts.tower, ...parts.tile].map(groundOf)).toEqual(Array(2).fill([deposit.x + 0.5, deposit.y + 0.5]));
+    expect(parts.range).toHaveLength(0);
+
+    draw({ ghost: { tile: FREE_TILE, valid: false, kind: 'tower' } });
+    parts = ghostParts(scene);
+    expect(parts.tower.map((object) => object.name)).toEqual([tower.assetId]);
+    expect(parts.range.map(lookOf)).toEqual(['blocked']);
+  });
+
   it('draws nothing for a ghost off the map, and removes the ghost once placing ends', () => {
     const { scene, draw } = fixture();
     draw();
