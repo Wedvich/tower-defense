@@ -1,7 +1,17 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWorld, GAME_SPEEDS, selectHud, setupGame, TICK_RATE, type Command, type Hud } from '../sim/index.ts';
-import { createHud, type HudView } from './hud.ts';
+import {
+  createWorld,
+  GAME_SPEEDS,
+  selectBuild,
+  selectHud,
+  setupGame,
+  TICK_RATE,
+  type BuildKind,
+  type Command,
+  type Hud,
+} from '../sim/index.ts';
+import { createHud, type BuildControls, type HudView } from './hud.ts';
 
 const base: Hud = { tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0, gold: 50, towerCost: 50, towersLeft: 1 };
 
@@ -88,12 +98,15 @@ describe('createHud', () => {
     expect(bar.parentElement).toBe(root);
     expect(bar.classList.contains('ui-interactive')).toBe(true);
 
-    const [hud, perf, ...rest] = bar.children;
+    const [hud, builds, perf, ...rest] = bar.children;
     expect(rest).toHaveLength(0);
     expect(perf).toBe(byTestId(root, 'perf'));
     expect(hud?.classList.contains('hud')).toBe(true);
-    const order = [...(hud?.querySelectorAll('[data-testid]') ?? [])].map((el) => el.getAttribute('data-testid'));
-    expect(order).toEqual(['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks', 'hud-gold', 'hud-pause', 'hud-build', 'hud-restart']);
+    const testIds = (element: Element | undefined): (string | null)[] =>
+      [...(element?.querySelectorAll('[data-testid]') ?? [])].map((el) => el.getAttribute('data-testid'));
+    expect(testIds(hud)).toEqual(['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks', 'hud-gold', 'hud-pause', 'hud-restart']);
+    // Own bar item, so on a narrow window it wraps to the second line instead of pushing Restart off the edge.
+    expect(testIds(builds)).toEqual(['hud-build-menu', 'hud-build', 'hud-build-mine']);
     expect(perf?.querySelector('[data-testid="perf-fps"]')).not.toBeNull();
     expect(perf?.querySelector('[data-testid="perf-ups"]')).not.toBeNull();
   });
@@ -141,9 +154,10 @@ describe('createHud', () => {
   });
 });
 
-describe('Build button', () => {
+describe('Build menu', () => {
   let root: HTMLElement;
-  const build = vi.fn<() => void>();
+  const build = vi.fn<(kind: BuildKind) => void>();
+  const idle: BuildControls = { placing: null, costs: { tower: 50, mine: 25 } };
 
   beforeEach(() => {
     document.body.replaceChildren();
@@ -152,80 +166,226 @@ describe('Build button', () => {
     build.mockClear();
   });
 
-  function mount(): { view: HudView; button: HTMLButtonElement } {
-    const view = createHud(root, { send: () => undefined, restart: () => undefined, build });
-    view.update(base);
-    const button = byTestId(root, 'hud-build');
-    if (!(button instanceof HTMLButtonElement)) throw new Error('hud-build is not a button');
-    return { view, button };
+  function button(testId: string): HTMLButtonElement {
+    const element = byTestId(root, testId);
+    if (!(element instanceof HTMLButtonElement)) throw new Error(`${testId} is not a button`);
+    return element;
   }
 
-  it('calls build from a keyboard-reachable, interactive button', () => {
-    const { button } = mount();
+  interface Mounted {
+    readonly view: HudView;
+    readonly trigger: HTMLButtonElement;
+    readonly menu: HTMLElement;
+    readonly tower: HTMLButtonElement;
+    readonly mine: HTMLButtonElement;
+  }
 
-    expect(button.tabIndex).toBe(0);
-    expect(button.closest('.ui-interactive')).not.toBeNull();
-    expect(button.disabled).toBe(false);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
+  function mount(): Mounted {
+    const view = createHud(root, { send: () => undefined, restart: () => undefined, build });
+    view.update(base, idle);
+    const tower = button('hud-build');
+    const menu = tower.parentElement;
+    if (!menu) throw new Error('item without menu');
+    return { view, trigger: button('hud-build-menu'), menu, tower, mine: button('hud-build-mine') };
+  }
 
-    button.click();
+  const key = (target: HTMLElement, name: string): boolean =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  const isOpen = ({ trigger, menu }: Mounted): boolean => {
+    expect(trigger.getAttribute('aria-expanded')).toBe(String(!menu.hidden));
+    return !menu.hidden;
+  };
+
+  it('is one menu button over a closed menu of a tower and a gold mine, each with its cost from selectBuild', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const costs = { tower: selectBuild(world, 'tower').cost, mine: selectBuild(world, 'mine').cost };
+    const mounted = mount();
+    const { view, trigger, menu, tower, mine } = mounted;
+    view.update(selectHud(world), { placing: null, costs });
+
+    expect(trigger.textContent).toBe('Build ▾');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+    expect(trigger.closest('.ui-interactive')).not.toBeNull();
+    expect(isOpen(mounted)).toBe(false);
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(mine.parentElement).toBe(menu);
+    for (const item of [tower, mine]) expect(item.getAttribute('role')).toBe('menuitem');
+    expect(tower.textContent).toBe(`Tower · ${costs.tower}`);
+    expect(mine.textContent).toBe(`Gold mine · ${costs.mine}`);
+
+    view.update(base, { placing: null, costs: { tower: 75, mine: 30 } });
+    expect(tower.textContent).toBe('Tower · 75');
+    expect(mine.textContent).toBe('Gold mine · 30');
+  });
+
+  it('opens on click, starts placement of the picked kind and closes', () => {
+    const mounted = mount();
+    const { trigger, tower, mine } = mounted;
+
+    trigger.click();
+    expect(isOpen(mounted)).toBe(true);
+    expect(document.activeElement).toBe(tower);
+    mine.click();
+    expect(build.mock.calls).toEqual([['mine']]);
+    expect(isOpen(mounted)).toBe(false);
+
+    trigger.click();
+    trigger.click();
+    expect(isOpen(mounted)).toBe(false);
     expect(build).toHaveBeenCalledOnce();
   });
 
-  it('is disabled and pressed while placing, and enabled again after', () => {
-    const { view, button } = mount();
+  it('opens from the keyboard on the first enabled item, moves with the arrows, and Escape returns focus without cancelling placement', () => {
+    const mounted = mount();
+    const { view, trigger, tower, mine } = mounted;
+    view.update({ ...base, gold: 30 }, idle);
 
-    view.update(base, true);
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    button.click();
-    expect(build).not.toHaveBeenCalled();
+    for (const name of ['Enter', ' ', 'ArrowDown']) {
+      trigger.focus();
+      expect(key(trigger, name)).toBe(false);
+      expect(isOpen(mounted)).toBe(true);
+      // Tower costs 50: skipped.
+      expect(document.activeElement).toBe(mine);
 
-    view.update(base, false);
-    expect(button.disabled).toBe(false);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
+      const escapes = vi.fn<() => void>();
+      window.addEventListener('keydown', escapes, { once: true });
+      key(mine, 'Escape');
+      window.removeEventListener('keydown', escapes);
+      expect(escapes).not.toHaveBeenCalled();
+      expect(isOpen(mounted)).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    }
+
+    view.update(base, idle);
+    key(trigger, 'ArrowDown');
+    expect(document.activeElement).toBe(tower);
+    key(tower, 'ArrowDown');
+    expect(document.activeElement).toBe(mine);
+    key(mine, 'ArrowDown');
+    expect(document.activeElement).toBe(tower);
+    key(tower, 'ArrowUp');
+    expect(document.activeElement).toBe(mine);
+    mine.click();
+    expect(build.mock.calls).toEqual([['mine']]);
   });
 
-  it('shows the tower cost', () => {
-    const { view, button } = mount();
-    expect(button.textContent).toBe('Build · 50');
+  it('closes on Tab and Shift+Tab without stopping focus from moving', () => {
+    const mounted = mount();
+    const { trigger, tower, mine } = mounted;
+    const tab = (target: HTMLElement, shiftKey: boolean): boolean =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
 
-    view.update({ ...base, towerCost: 75 });
-    expect(button.textContent).toBe('Build · 75');
+    for (const [from, shiftKey] of [
+      [tower, false],
+      [mine, false],
+      [tower, true],
+      [trigger, false],
+    ] as const) {
+      trigger.click();
+      from.focus();
+      expect(isOpen(mounted)).toBe(true);
+      expect(tab(from, shiftKey)).toBe(true);
+      expect(isOpen(mounted)).toBe(false);
+    }
   });
 
-  it('is disabled while gold is below the cost, and enables the frame gold reaches it', () => {
-    const { view, button } = mount();
+  it('stays open when focus moves inside it or leaves with no relatedTarget, as a click on an item does in Safari', () => {
+    const mounted = mount();
+    const { trigger, tower, mine } = mounted;
+    const focusout = (from: HTMLElement, to: HTMLElement | null): boolean =>
+      from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
 
-    view.update({ ...base, gold: 49 });
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.textContent).toBe('Build · 50');
-
-    view.update({ ...base, gold: 50 });
-    expect(button.disabled).toBe(false);
-
-    view.update({ ...base, gold: 0 });
-    view.update({ ...base, gold: 120 });
-    expect(button.disabled).toBe(false);
+    trigger.click();
+    focusout(tower, mine);
+    focusout(mine, trigger);
+    focusout(trigger, null);
+    expect(isOpen(mounted)).toBe(true);
+    focusout(tower, document.body);
+    expect(isOpen(mounted)).toBe(false);
   });
 
-  it('touches the button only when affordability or placing changes, not on every gold change', () => {
-    const { view } = mount();
-    const button = byTestId(root, 'hud-build');
+  it('leaves Escape to the ghost while closed', () => {
+    const { trigger } = mount();
+    const escapes = vi.fn<() => void>();
+    window.addEventListener('keydown', escapes, { once: true });
+    key(trigger, 'Escape');
+    expect(escapes).toHaveBeenCalledOnce();
+  });
+
+  it('closes on a pointer down outside it, and on restart', () => {
+    const mounted = mount();
+    const { view, trigger, tower } = mounted;
+
+    trigger.click();
+    tower.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(isOpen(mounted)).toBe(true);
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(isOpen(mounted)).toBe(false);
+
+    view.update({ ...base, tick: 600 }, idle);
+    trigger.click();
+    view.update({ ...base, tick: 0 }, idle);
+    expect(isOpen(mounted)).toBe(false);
+  });
+
+  it('marks the trigger and the item while a kind is being placed, and clears both after', () => {
+    const { view, trigger, tower, mine } = mount();
+    expect(trigger.hasAttribute('data-placing')).toBe(false);
+
+    view.update(base, { ...idle, placing: 'mine' });
+    expect(trigger.getAttribute('data-placing')).toBe('mine');
+    expect(trigger.disabled).toBe(false);
+    expect(mine.classList.contains('hud-build-item-placing')).toBe(true);
+    expect(tower.classList.contains('hud-build-item-placing')).toBe(false);
+
+    view.update(base, { ...idle, placing: 'tower' });
+    expect(trigger.getAttribute('data-placing')).toBe('tower');
+
+    view.update(base, idle);
+    expect(trigger.hasAttribute('data-placing')).toBe(false);
+    expect(tower.classList.contains('hud-build-item-placing')).toBe(false);
+  });
+
+  it('disables each item while gold is below its own cost, never the trigger', () => {
+    const { view, trigger, tower, mine } = mount();
+
+    view.update({ ...base, gold: 24 }, idle);
+    expect([trigger.disabled, tower.disabled, mine.disabled]).toEqual([false, true, true]);
+
+    view.update({ ...base, gold: 25 }, idle);
+    expect([tower.disabled, mine.disabled]).toEqual([true, false]);
+
+    view.update({ ...base, gold: 50 }, idle);
+    expect([tower.disabled, mine.disabled]).toEqual([false, false]);
+  });
+
+  it('touches the menu only when affordability or placing changes, not on every gold change', () => {
+    const { view, trigger, menu } = mount();
     const observer = new MutationObserver(() => undefined);
-    observer.observe(button, { subtree: true, childList: true, characterData: true, attributes: true });
+    for (const element of [trigger, menu]) {
+      observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
+    }
 
-    view.update({ ...base, gold: 90 }, false);
+    view.update({ ...base, gold: 90 }, idle);
+    view.update({ ...base, gold: 95 }, { ...idle, costs: { ...idle.costs } });
     expect(observer.takeRecords()).toHaveLength(0);
 
-    view.update({ ...base, gold: 90 }, true);
+    view.update({ ...base, gold: 95 }, { ...idle, placing: 'tower' });
     expect(observer.takeRecords().length).toBeGreaterThan(0);
     observer.disconnect();
   });
 
+  it('starts with every item disabled until the first build state arrives', () => {
+    createHud(root, { send: () => undefined, restart: () => undefined, build }).update(base);
+    expect(button('hud-build').disabled).toBe(true);
+    expect(button('hud-build-mine').disabled).toBe(true);
+  });
+
   it('is left out when no build callback is given', () => {
-    createHud(root, { send: () => undefined, restart: () => undefined }).update(base);
+    createHud(root, { send: () => undefined, restart: () => undefined }).update(base, idle);
+    expect(root.querySelector('[data-testid="hud-build-menu"]')).toBeNull();
     expect(root.querySelector('[data-testid="hud-build"]')).toBeNull();
   });
 });

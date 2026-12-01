@@ -194,15 +194,45 @@ body {
   opacity: 0.45;
 }
 
-/* The pressed Build button is disabled too, but must still read as on. */
-.hud button:disabled[aria-pressed='true'] {
-  opacity: 1;
-}
-
-.hud button[aria-pressed='true'] {
+/* Trigger shows a held ghost the way the pressed build buttons before it did. */
+.hud button[aria-pressed='true'],
+.hud-build-trigger[data-placing] {
   background: var(--ui-accent);
   border-color: var(--ui-accent);
   color: #101218;
+}
+
+/* Anchor for the dropdown. */
+.hud-builds {
+  position: relative;
+}
+
+/* Opens below the trigger, over the canvas. Right-aligned to it: at 768px the trigger ends about 45px from the window's right edge. */
+.hud-build-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: calc(var(--ui-radius) / 2);
+  /* Opaque: below 1024px it opens over the readout line, which would show through. */
+  background: #101218;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+.hud-build-menu[hidden] {
+  display: none;
+}
+
+.hud .hud-build-menu button {
+  text-align: left;
+}
+
+.hud .hud-build-menu button.hud-build-item-placing {
+  border-color: var(--ui-accent);
 }
 
 /* FPS/UPS readout. Values reserve 3ch, so changing numbers never resize it. */
@@ -218,8 +248,9 @@ body {
 }
 
 /*
- * HUD row with Build and Gold ends near 781px at 15px, so below this width the readout has no room beside it: it takes its own line inside the bar,
- * still at the right end. Tighter HUD spacing keeps the row on one line at the supported 768px (#133); scoped to the bar so the tower panel keeps its size.
+ * HUD and Build menu end near 805px at 15px, so below this width the readout gets no room beside them: it takes its own line inside the bar,
+ * still at the right end (#228). Tighter HUD spacing keeps the HUD and Build menu on one line at the supported 768px (#133); scoped to the bar
+ * so the tower panel keeps its size.
  */
 @media (width < 1024px) {
   .top-bar {

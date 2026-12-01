@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { expectPlacing, pickBuild } from './buildMenu.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -245,8 +246,7 @@ for (const width of [1280, 1023] as const) {
       const below = { clientX: top.clientX, clientY: Math.max(barBottom, top.clientY) + CLICK_OFFSET_PX };
       expect(below.clientY, 'click point inside tile (0, 0)').toBeLessThan(bottom.clientY - CLICK_OFFSET_PX);
 
-      await page.getByTestId('hud-build').click();
-      await expect(page.getByTestId('hud-build')).toHaveAttribute('aria-pressed', 'true');
+      await pickBuild(page, 'tower');
 
       if (top.clientY < barBottom - CLICK_OFFSET_PX) {
         // The bar's empty space and items block clicks (#228), so a tile half-hidden under it can't be built on.
@@ -256,7 +256,7 @@ for (const width of [1280, 1023] as const) {
         await page.mouse.click(under.clientX, under.clientY);
         await nextFrames(page);
         expect(await pendingTile(page), 'click on the bar over tile (0, 0)').toBeNull();
-        await expect(page.getByTestId('hud-build')).toHaveAttribute('aria-pressed', 'true');
+        await expectPlacing(page, 'tower');
       }
 
       await page.mouse.move(below.clientX, below.clientY);
@@ -292,7 +292,7 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   const top = await screenOf(page, 0, 0);
   const point = { clientX: top.clientX, clientY: Math.max(bar.y + bar.height, top.clientY) + CLICK_OFFSET_PX };
 
-  await page.getByTestId('hud-build').click();
+  await pickBuild(page, 'tower');
   await page.mouse.move(point.clientX, point.clientY);
   await nextFrames(page);
   await page.mouse.click(point.clientX, point.clientY);

@@ -1,0 +1,362 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from '../../src/debug.ts';
+import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
+import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
+
+// The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A free grass tile inside the U (placement.spec.ts builds a tower there). */
+const GRASS = { x: 9.5, y: 6.5 } as const;
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+
+async function openPaused(page: Page): Promise<void> {
+  await page.goto('/?debug=1&seed=1');
+  await expect(page.locator('#game canvas')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    game.restart();
+    game.pause();
+    game.step(120);
+  });
+  await nextFrames(page);
+}
+
+const buildState = (page: Page) =>
+  page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    const { gold, pending } = game.build();
+    return { gold, pending: pending === null ? null : pending.tile };
+  });
+
+const screenOf = (page: Page, { x, y }: { readonly x: number; readonly y: number }) =>
+  page.evaluate(([px, py]) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    return game.screenOf(px, py);
+  }, [x, y] as const);
+
+async function expectClosed(page: Page): Promise<void> {
+  await expect(buildMenuItems(page)).toBeHidden();
+  await expect(buildTrigger(page)).toHaveAttribute('aria-expanded', 'false');
+}
+
+test('the trigger is a menu button that opens and closes the dropdown', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const trigger = buildTrigger(page);
+  await expect(trigger).toHaveText('Build ▾');
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(trigger).toHaveAttribute('aria-controls', 'hud-build-menu-items');
+  await expect(trigger).toBeEnabled();
+  await expectClosed(page);
+
+  await trigger.click();
+  await expect(buildMenuItems(page)).toBeVisible();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('menu', { name: 'Build' })).toBeVisible();
+  await expect(page.getByRole('menuitem')).toHaveText([`Tower · ${TOWER_COST}`, `Gold mine · ${MINE_COST}`]);
+  await expect(towerItem(page)).toBeFocused();
+
+  // A second click on the trigger closes it again.
+  await trigger.click();
+  await expectClosed(page);
+  expect(errors).toEqual([]);
+});
+
+test('Escape closes the menu and puts focus back on the trigger', async ({ page }) => {
+  await openPaused(page);
+  await openBuildMenu(page);
+  await expect(towerItem(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expectClosed(page);
+  await expect(buildTrigger(page)).toBeFocused();
+  await expectPlacing(page, null);
+});
+
+test('with a ghost held, the first Escape closes only the menu and the second drops the ghost', async ({ page }) => {
+  await openPaused(page);
+  await pickBuild(page, 'tower');
+  await openBuildMenu(page);
+
+  await page.keyboard.press('Escape');
+  await expectClosed(page);
+  await expect(buildTrigger(page)).toBeFocused();
+  await expectPlacing(page, 'tower');
+
+  await page.keyboard.press('Escape');
+  await expectPlacing(page, null);
+});
+
+test('a click outside the menu closes it: on the canvas, on the bar, and Restart', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+
+  await openBuildMenu(page);
+  const grass = await screenOf(page, GRASS);
+  await page.mouse.click(grass.clientX, grass.clientY);
+  await expectClosed(page);
+  // Not placing, so the canvas click builds nothing.
+  expect(await buildState(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+
+  await openBuildMenu(page);
+  await page.getByTestId('hud-gold').click();
+  await expectClosed(page);
+
+  await openBuildMenu(page);
+  await page.getByTestId('hud-restart').click();
+  await expectClosed(page);
+
+  // The debug hook's restart closes it too: the tick runs backwards.
+  await openBuildMenu(page);
+  await page.evaluate(() => window.__game?.restart());
+  await expectClosed(page);
+  expect(errors).toEqual([]);
+});
+
+test('picking an item closes the menu and starts placement of that kind; picking the other switches kind', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+
+  await pickBuild(page, 'tower');
+  await expect(towerItem(page)).toHaveClass(/hud-build-item-placing/);
+  await expect(mineItem(page)).not.toHaveClass(/hud-build-item-placing/);
+  const grass = await screenOf(page, GRASS);
+  await page.mouse.move(grass.clientX, grass.clientY);
+  await nextFrames(page);
+  await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'crosshair');
+
+  await pickBuild(page, 'mine');
+  await expect(mineItem(page)).toHaveClass(/hud-build-item-placing/);
+  await expect(towerItem(page)).not.toHaveClass(/hud-build-item-placing/);
+  // A mine is only valid on the deposit.
+  await page.mouse.move(grass.clientX, grass.clientY);
+  await nextFrames(page);
+  await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'not-allowed');
+
+  // Picking the held kind again keeps placing it.
+  await pickBuild(page, 'mine');
+  expect(await buildState(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+  expect(errors).toEqual([]);
+});
+
+test('an item is disabled while gold is below its cost, and keyboard focus skips it', async ({ page }) => {
+  await openPaused(page);
+  await expect(towerItem(page)).toBeEnabled();
+  await expect(mineItem(page)).toBeEnabled();
+
+  // A tower spends all the starting gold: both items are out of reach, the trigger still opens.
+  await pickBuild(page, 'tower');
+  const grass = await screenOf(page, GRASS);
+  await page.mouse.click(grass.clientX, grass.clientY);
+  await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD - TOWER_COST));
+  expect(STARTING_GOLD - TOWER_COST).toBeLessThan(MINE_COST);
+  await expect(buildTrigger(page)).toBeEnabled();
+  await openBuildMenu(page);
+  await expect(towerItem(page)).toBeDisabled();
+  await expect(mineItem(page)).toBeDisabled();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: 'test-results/build-menu-unaffordable.png' });
+  await page.keyboard.press('Escape');
+  await expectClosed(page);
+
+  // Gold between the costs: only the mine is enabled, and opening by keyboard focuses it.
+  await page.evaluate(
+    ([target, maxTicks]) => {
+      const game = window.__game;
+      if (game === undefined) throw new Error('no __game');
+      for (let i = 0; i < maxTicks && game.hud().gold < target; i++) game.step(1);
+    },
+    [MINE_COST, 60 * 60 * 10] as const,
+  );
+  const { gold } = await buildState(page);
+  expect(gold).toBeGreaterThanOrEqual(MINE_COST);
+  expect(gold).toBeLessThan(TOWER_COST);
+  await expect(mineItem(page)).toBeEnabled();
+  await expect(towerItem(page)).toBeDisabled();
+  await buildTrigger(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(mineItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(mineItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(mineItem(page)).toBeFocused();
+});
+
+test('the keyboard opens the menu, arrows move and wrap, Enter picks, Tab leaves', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const trigger = buildTrigger(page);
+
+  // Restart is the trigger's previous tab stop.
+  await page.getByTestId('hud-restart').focus();
+  await page.keyboard.press('Tab');
+  await expect(trigger).toBeFocused();
+
+  for (const key of ['Enter', 'Space', 'ArrowDown'] as const) {
+    await trigger.focus();
+    await page.keyboard.press(key);
+    await expect(buildMenuItems(page), `${key} opens`).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(towerItem(page), `${key} focuses the first item`).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expectClosed(page);
+  }
+
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(mineItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(towerItem(page), 'ArrowDown wraps to the first item').toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(mineItem(page), 'ArrowUp wraps to the last item').toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(towerItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expectClosed(page);
+  await expectPlacing(page, 'mine');
+  await page.keyboard.press('Escape');
+  await expectPlacing(page, null);
+
+  expect(errors).toEqual([]);
+});
+
+test('Tab out of the open menu closes it', async ({ page }) => {
+  await openPaused(page);
+  await buildTrigger(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(towerItem(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expectClosed(page);
+});
+
+test('Shift+Tab from an item closes the menu with focus on the trigger', async ({ page }) => {
+  await openPaused(page);
+  await buildTrigger(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(towerItem(page)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expectClosed(page);
+  await expect(buildTrigger(page)).toBeFocused();
+});
+
+test('a click on the open menu never reaches the canvas under it', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  await pickBuild(page, 'tower');
+  await openBuildMenu(page);
+
+  // Canvas input only hears events the canvas is the target of, so every point of the menu must hit the menu.
+  const misses = await buildMenuItems(page).evaluate((menu) => {
+    const { left, top, right, bottom } = menu.getBoundingClientRect();
+    const out: string[] = [];
+    for (let x = left + 1; x < right; x += 4)
+      for (let y = top + 1; y < bottom; y += 4) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit === null || !menu.contains(hit)) out.push(`(${x}, ${y}) → ${hit?.tagName ?? 'nothing'}`);
+      }
+    return out;
+  });
+  expect(misses, 'points of the open menu that hit something else').toEqual([]);
+
+  const menu = await buildMenuItems(page).boundingBox();
+  const item = await mineItem(page).boundingBox();
+  if (menu === null || item === null) throw new Error('open menu has no box');
+  // Bottom padding, below the last item.
+  const pad = { x: item.x + item.width / 2, y: (item.y + item.height + menu.y + menu.height) / 2 };
+  await page.mouse.click(pad.x, pad.y);
+  await nextFrames(page);
+  await expect(buildMenuItems(page), 'a click inside keeps it open').toBeVisible();
+  // A right-click on the canvas cancels the ghost; on the menu it must not.
+  await page.mouse.click(pad.x, pad.y, { button: 'right' });
+  await nextFrames(page);
+  await expectPlacing(page, 'tower');
+  expect(await buildState(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+
+  await mineItem(page).click();
+  await nextFrames(page);
+  await expectClosed(page);
+  expect(await buildState(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+  await expectPlacing(page, 'mine');
+  expect(errors).toEqual([]);
+});
+
+const centreY = (box: Box): number => box.y + box.height / 2;
+
+for (const width of [1280, 1024] as const) {
+  test.describe(`top bar with the Build menu at ${width} wide`, () => {
+    test.use({ viewport: { width, height: 720 } });
+
+    test('HUD, Build trigger and readout share one line; the open menu stays inside the window and leaves the bar alone', async ({
+      page,
+    }) => {
+      const errors = collectErrors(page);
+      await openPaused(page);
+      await expect(page.getByTestId('perf-fps')).toHaveText(/^\d+$/);
+      const measure = () =>
+        page.evaluate(() => {
+          const box = (selector: string): Box => {
+            const element = document.querySelector(selector);
+            if (element === null) throw new Error(`${selector} missing`);
+            const { x, y, width: w, height: h } = element.getBoundingClientRect();
+            return { x, y, width: w, height: h };
+          };
+          return {
+            bar: box('[data-testid="top-bar"]'),
+            hud: box('.top-bar > .hud'),
+            restart: box('[data-testid="hud-restart"]'),
+            trigger: box('[data-testid="hud-build-menu"]'),
+            perf: box('[data-testid="perf"]'),
+          };
+        });
+
+      const closed = await measure();
+      const label = JSON.stringify(closed);
+      expect(Math.abs(centreY(closed.trigger) - centreY(closed.hud)), `trigger on the HUD line: ${label}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(centreY(closed.perf) - centreY(closed.hud)), `readout on the HUD line: ${label}`).toBeLessThanOrEqual(1);
+      expect(closed.trigger.x, 'trigger after Restart').toBeGreaterThan(closed.restart.x + closed.restart.width);
+      expect(closed.perf.x, 'readout after the trigger').toBeGreaterThan(closed.trigger.x + closed.trigger.width);
+      expect(closed.perf.x + closed.perf.width, 'readout inside the window').toBeLessThanOrEqual(width);
+      await page.mouse.move(0, 400);
+      await page.screenshot({ path: `test-results/build-menu-closed-${width}.png` });
+
+      await openBuildMenu(page);
+      expect(await measure(), 'bar unchanged with the menu open').toEqual(closed);
+      const menu = await buildMenuItems(page).boundingBox();
+      if (menu === null) throw new Error('open menu has no box');
+      expect(menu.y, 'menu below the trigger').toBeGreaterThanOrEqual(closed.trigger.y + closed.trigger.height);
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: `test-results/build-menu-open-${width}.png` });
+
+      await page.keyboard.press('Escape');
+      await pickBuild(page, 'mine');
+      expect(await measure(), 'bar unchanged while placing').toEqual(closed);
+      expect(errors).toEqual([]);
+    });
+  });
+}
