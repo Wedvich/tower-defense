@@ -18,8 +18,8 @@ import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, PATH_WAYPOINTS, STARTING_
 import { pathLength } from '../../src/sim/utils/path.ts';
 
 // Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: one spawn every 1.5 s,
-// 20 lives, 1 life per grunt's leak. Since #182 every 8th enemy is a brute (brutes.test.ts), so checks on every
-// enemy count `Enemy`, and grunt-specific ones watch the first enemy, always a grunt.
+// 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
+// enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
@@ -222,7 +222,7 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 
-    // The next grunt is 90 ticks behind; nothing else leaks before then.
+    // The next enemy is 90 ticks behind; nothing else leaks before then.
     for (let i = 0; i < SPAWN_INTERVAL - 1; i++) {
       step(world);
       expect(leakEvents(world)).toEqual([]);

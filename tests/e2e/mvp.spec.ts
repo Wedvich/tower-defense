@@ -31,7 +31,8 @@ async function expectHudShows(page: Page, hud: { lives: number; kills: number; l
   await expect(page.getByTestId('hud-leaks')).toHaveText(String(hud.leaks));
 }
 
-// With seed 1 the first leak comes at about tick 1,940 (the first brute, #182), so 9,000 ticks has both kills and leaks.
+// With seed 1 the first leak comes at about tick 1,490 (the first brute, seed 1's 3rd spawn, #258), so 9,000 ticks
+// has both kills and leaks.
 // Lives per leaked enemy type are checked exactly in tests/sim; here the HUD only has to stay within their range.
 test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart starts over', async ({ page }) => {
   const errors = collectErrors(page);

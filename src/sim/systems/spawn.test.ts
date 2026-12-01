@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
-import { ENEMY_HEALTH, ENEMY_SPEED, LIVES_PER_LEAK, SPAWN_INTERVAL_TICKS } from '../config.ts';
+import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_HEALTH, ENEMY_SPEED, LIVES_PER_LEAK, SPAWN_INTERVAL_TICKS, type EnemyTypeName } from '../config.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import type { Entity } from '../ecs/world.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
+import { spawnType } from './spawn.ts';
 import { stepN } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
@@ -70,7 +71,7 @@ describe('Spawn', () => {
     expect(spawnedCount(world)).toBe(7);
   });
 
-  it('makes every 8th spawn a brute (the 8th, 16th, 24th), with the brute’s stats and 8-gold bounty, and the rest 2-gold grunts', () => {
+  it('gives each spawn its type’s stats: 4-gold brutes and 1-gold grunts', () => {
     // No tower, so nothing dies; each spawn is inspected on its spawn tick, before any can leak.
     const world = createWorld({ seed: 1 });
     world.singleton(Spawner).nextSpawnTick = 1;
@@ -84,31 +85,87 @@ describe('Spawn', () => {
       spawned.push({ entity, assetId, stats });
     }
     expect(new Set(spawned.map(({ entity }) => entity)).size).toBe(24);
-    expect(spawned.flatMap(({ assetId }, i) => (assetId === 'enemy.brute' ? [i + 1] : []))).toEqual([8, 16, 24]);
-    expect(spawned.filter(({ assetId }) => assetId !== 'enemy.brute' && assetId !== 'enemy.grunt')).toEqual([]);
+    const expected = Array.from({ length: 24 }, (_, i) => `enemy.${spawnType(1, i + 1)}`);
+    expect(spawned.map(({ assetId }) => assetId)).toEqual(expected);
+    expect(expected.filter((assetId) => assetId === 'enemy.brute')).toHaveLength(3);
 
-    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 }, bounty: { gold: 8 } };
-    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK }, bounty: { gold: 2 } };
+    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 }, bounty: { gold: 4 } };
+    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK }, bounty: { gold: 1 } };
     for (const { assetId, stats } of spawned) expect(stats).toEqual(assetId === 'enemy.brute' ? brute : grunt);
   });
 
-  it('starts counting again in a new world, so a restarted game’s first brute is again its 8th spawn', () => {
-    function firstBrute(): number {
-      const world = createWorld({ seed: 1 });
+  it('starts again in a new world with the same seed, so a restarted game spawns the same sequence', () => {
+    function firstTypes(): string[] {
+      const world = createWorld({ seed: 7 });
       world.singleton(Spawner).nextSpawnTick = 1;
-      for (let n = 1; ; n++) {
+      const types: string[] = [];
+      for (let n = 1; n <= 16; n++) {
         stepN(world, n === 1 ? 1 : SPAWN_INTERVAL_TICKS);
         const newest = [...world.query(Enemy, Renderable)].at(-1);
-        if (newest?.[2].assetId === 'enemy.brute') return n;
+        if (newest === undefined) throw new Error(`spawn ${n} missing`);
+        types.push(newest[2].assetId);
       }
+      return types;
     }
-    expect(firstBrute()).toBe(8);
-    expect(firstBrute()).toBe(8);
+    expect(firstTypes()).toEqual(firstTypes());
+    expect(firstTypes()).toEqual(Array.from({ length: 16 }, (_, i) => `enemy.${spawnType(7, i + 1)}`));
   });
 
   it('never spawns in a world without setupGame', () => {
     const empty = createWorld({ seed: 1 });
     stepN(empty, SPAWN_INTERVAL_TICKS * 3);
     expect(enemyCount(empty)).toBe(0);
+  });
+});
+
+describe('spawnType', () => {
+  const SEEDS = [0, 1, 2, 42, 1234, 0xffffffff];
+  const types = (seed: number, count: number): EnemyTypeName[] => Array.from({ length: count }, (_, i) => spawnType(seed, i + 1));
+
+  it('puts exactly BRUTES_PER_BAG brutes in every bag of BRUTE_BAG_SIZE spawns', () => {
+    for (const seed of SEEDS) {
+      const sequence = types(seed, BRUTE_BAG_SIZE * 500);
+      for (let bag = 0; bag < 500; bag++) {
+        const brutes = sequence.slice(bag * BRUTE_BAG_SIZE, (bag + 1) * BRUTE_BAG_SIZE).filter((type) => type === 'brute');
+        expect(brutes).toHaveLength(BRUTES_PER_BAG);
+      }
+    }
+  });
+
+  it('never spawns more than 2 brutes in a row or 14 spawns without one, and uses every slot of the bag', () => {
+    for (const seed of SEEDS) {
+      let run = 0;
+      let gap = 0;
+      let longestRun = 0;
+      let longestGap = 0;
+      const slots = new Set<number>();
+      for (let n = 1; n <= 20_000; n++) {
+        if (spawnType(seed, n) === 'brute') {
+          run++;
+          gap = 0;
+          slots.add((n - 1) % BRUTE_BAG_SIZE);
+        } else {
+          gap++;
+          run = 0;
+        }
+        longestRun = Math.max(longestRun, run);
+        longestGap = Math.max(longestGap, gap);
+      }
+      expect(longestRun).toBeLessThanOrEqual(2);
+      expect(longestGap).toBeLessThanOrEqual(14);
+      expect(slots.size).toBe(BRUTE_BAG_SIZE);
+    }
+  });
+
+  it('gives the same sequence for the same seed, in any order it is asked', () => {
+    const forwards = types(42, 64);
+    const backwards = Array.from({ length: 64 }, (_, i) => spawnType(42, 64 - i)).reverse();
+    expect(backwards).toEqual(forwards);
+    expect(types(42, 64)).toEqual(forwards);
+  });
+
+  it('gives different sequences for different seeds', () => {
+    const sequences = new Set(SEEDS.map((seed) => types(seed, 64).join()));
+    expect(sequences.size).toBe(SEEDS.length);
   });
 });

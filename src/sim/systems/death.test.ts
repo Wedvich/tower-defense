@@ -22,10 +22,10 @@ describe('ApplyDamage and Death', () => {
     hits.push({ source: NO_SOURCE, target: enemy, damage: 6 });
     step(world);
     expect(world.exists(enemy)).toBe(false);
-    expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, gold: STARTING_GOLD + 2 });
+    expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, gold: STARTING_GOLD + ENEMY_TYPES.grunt.bounty });
     expect(selectEvents(world)).toEqual([
       { type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 6, tick: 2 },
-      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: 2, tick: 2 },
+      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: ENEMY_TYPES.grunt.bounty, tick: 2 },
     ]);
 
     stepN(world, 10);
@@ -41,10 +41,10 @@ describe('ApplyDamage and Death', () => {
     expect(selectEvents(world)).toEqual([
       { type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 10, tick: 1 },
       { type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 10, tick: 1 },
-      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: 2, tick: 1 },
+      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: ENEMY_TYPES.grunt.bounty, tick: 1 },
     ]);
     stepN(world, 10);
-    expect(selectHud(world)).toMatchObject({ kills: 1, gold: STARTING_GOLD + 2 });
+    expect(selectHud(world)).toMatchObject({ kills: 1, gold: STARTING_GOLD + ENEMY_TYPES.grunt.bounty });
   });
 
   it('ignores hits on entities that are gone or have no health, and never kills non-enemies', () => {
@@ -60,7 +60,7 @@ describe('ApplyDamage and Death', () => {
     expect(world.singleton(PendingHits).list).toEqual([]);
   });
 
-  it("pays each enemy's own Bounty into gold: 8 for a brute, 2 for a grunt", () => {
+  it("pays each enemy's own Bounty into gold: 4 for a brute, 1 for a grunt", () => {
     const world = createWorld({ seed: 1 });
     const brute = world.create();
     addEnemyComponents((def, data) => world.add(brute, def, data), world.singleton(Path), ENEMY_TYPES.brute, 3);
@@ -68,11 +68,11 @@ describe('ApplyDamage and Death', () => {
     world.singleton(PendingHits).list.push({ source: NO_SOURCE, target: brute, damage: 40 }, { source: NO_SOURCE, target: grunt, damage: 10 });
     step(world);
 
-    expect(selectHud(world)).toMatchObject({ kills: 2, gold: STARTING_GOLD + 10 });
+    expect(selectHud(world)).toMatchObject({ kills: 2, gold: STARTING_GOLD + 5 });
     const killed = selectEvents(world).flatMap((event) => (event.type === 'enemyKilled' ? [[event.entity, event.bounty]] : []));
     expect(killed).toEqual([
-      [brute, 8],
-      [grunt, 2],
+      [brute, 4],
+      [grunt, 1],
     ]);
   });
 
