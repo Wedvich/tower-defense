@@ -51,11 +51,32 @@ describe('selection', () => {
     expect(selectSelection(newGame())).toBeNull();
   });
 
-  it('selects the starting tower, with its position and range 4.5', () => {
+  it('selects the starting tower, with its position, range 4.5 and fresh stats', () => {
     const world = newGame();
     const tower = onlyTower(world);
     select(world, tower);
-    expect(selectSelection(world)).toMatchObject({ entity: tower, x: 6.5, y: 6.5, range: 4.5 });
+    expect(selectSelection(world)).toEqual({
+      entity: tower,
+      x: 6.5,
+      y: 6.5,
+      range: 4.5,
+      stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5 },
+    });
+  });
+
+  it("grows the selected tower's kills and damage dealt as it kills, the same way for the same seed", () => {
+    function play(): { hudKills: number; selection: ReturnType<typeof selectSelection> } {
+      const world = newGame();
+      select(world, onlyTower(world));
+      for (let i = 0; i < 3000; i++) step(world);
+      return { hudKills: selectHud(world).kills, selection: selectSelection(world) };
+    }
+
+    const run = play();
+    expect(run.hudKills).toBeGreaterThan(0);
+    expect(run.selection?.stats?.kills).toBe(run.hudKills);
+    expect(run.selection?.stats?.damageDealt).toBeGreaterThan(run.hudKills);
+    expect(play()).toEqual(run);
   });
 
   it('ignores selecting an enemy, keeping what was selected', () => {
