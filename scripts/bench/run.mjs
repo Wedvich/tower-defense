@@ -334,12 +334,12 @@ function topSelf(profile, n, sourceMaps) {
   const byId = new Map(profile.nodes.map((node) => [node.id, node]));
   const self = new Map();
   let total = 0;
-  profile.samples.forEach((id, i) => {
+  for (let i = 0; i < profile.samples.length; i++) {
     const dt = profile.timeDeltas[i] ?? 0;
     total += dt;
-    const key = locate(byId.get(id).callFrame, sourceMaps);
+    const key = locate(byId.get(profile.samples[i]).callFrame, sourceMaps);
     self.set(key, (self.get(key) ?? 0) + dt);
-  });
+  }
   return [...self.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, n)
