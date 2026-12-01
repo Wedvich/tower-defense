@@ -118,7 +118,9 @@ function toPieces(waypoints: readonly Point[], radius: number): Piece[] {
   });
 
   const pieces: Piece[] = [];
-  for (const [i, segment] of segments.entries()) {
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+    if (segment === undefined) continue;
     const before = corners[i - 1]?.offset ?? 0;
     const corner = corners[i];
     const after = corner?.offset ?? 0;

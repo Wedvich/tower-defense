@@ -175,6 +175,7 @@ export class World implements WorldReader {
    * Rows are cached until a store they read changes, so a query allocates nothing in steady state.
    * The result is a snapshot taken at the call: an immediate `add`/`remove`/`destroy` during the
    * loop is not seen until the next query (systems use `deferred`, so only setup and tests notice).
+   * A row removed or destroyed mid-loop is still yielded, with its last data.
    */
   query<const Ds extends readonly AnyComponentDef[]>(...defs: Ds): Iterable<QueryRow<Ds>>;
   query(...defs: readonly AnyComponentDef[]): Iterable<Row> {
