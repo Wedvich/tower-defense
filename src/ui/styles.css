@@ -235,6 +235,24 @@ body {
   border-color: var(--ui-accent);
 }
 
+/* Wave readout: wave reserves 999; the status reserves its widest text through a sizer, like the pause button. */
+.hud-wave .hud-stat-value {
+  min-width: 3ch;
+}
+
+.hud-wave-status {
+  display: inline-grid;
+  flex-shrink: 0;
+  color: var(--ui-fg-muted);
+}
+
+.hud-wave-status::before {
+  content: attr(data-sizer-a) / '';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 /* FPS/UPS readout. Values reserve 3ch, so changing numbers never resize it. */
 .perf {
   margin-left: auto;
@@ -248,20 +266,25 @@ body {
 }
 
 /*
- * HUD and Build menu end near 805px at 15px, so below this width the readout gets no room beside them: it takes its own line inside the bar,
- * still at the right end (#228). Tighter HUD spacing keeps the HUD and Build menu on one line at the supported 768px (#133); scoped to the bar
- * so the tower panel keeps its size.
+ * Everything fits one line from 1280px (about 1265px wide at 15px). Below that the wave readout takes a second line, so the readout keeps its
+ * place on the HUD line (#228): after the readout in flex order, it wraps to the left of line two.
+ */
+@media (1024px <= width < 1280px) {
+  .hud-waves {
+    order: 1;
+  }
+}
+
+/*
+ * HUD and Build menu end near 805px at 15px, so below this width the readout gets no room beside them: it moves to the second line, at its
+ * right end (#228), beside the wave readout, which also wraps there. Tighter HUD spacing keeps the HUD and Build menu on one line at the
+ * supported 768px (#133); scoped to the bar so the tower panel keeps its size.
  */
 @media (width < 1024px) {
   .top-bar {
     --hud-font-size: 14px;
     --hud-gap: 6px;
     --hud-button-padding-x: 4px;
-  }
-
-  .perf {
-    flex-basis: 100%;
-    justify-content: flex-end;
   }
 }
 
