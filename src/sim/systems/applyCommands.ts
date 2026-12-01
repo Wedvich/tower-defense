@@ -1,9 +1,10 @@
 import { GAME_SPEEDS, type GameSpeed, type Point } from '../config.ts';
 import { defineSystem, type Entity } from '../ecs/world.ts';
 import { Selectable } from '../components.ts';
-import { Commands, Selection, Time } from '../singletons.ts';
+import { Commands, Selection, Spawner, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
 import { cancelTower, placeMine, placeTower } from '../utils/placement.ts';
+import { callWave } from '../utils/wave.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
   return GAME_SPEEDS.some((allowed) => allowed === speed);
@@ -42,6 +43,9 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
       case 'cancelTower':
         if (cancelled.has(command.entity)) break;
         if (cancelTower(world, command.entity)) cancelled.add(command.entity);
+        break;
+      case 'callWave':
+        callWave(world.singleton(Spawner), time.tick);
         break;
     }
   }

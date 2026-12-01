@@ -41,6 +41,10 @@ export type GameEvent =
   /** `x, y`: the tower's Position. It is Selectable, and can target, from the next step. */
   | { type: 'towerLanded'; entity: Entity; x: number; y: number; tick: number }
   /** An extractor added `amount` of `resource` to the player's stock this tick. `x, y`: its Position. */
-  | { type: 'resourceProduced'; entity: Entity; resource: ResourceType; amount: number; x: number; y: number; tick: number };
+  | { type: 'resourceProduced'; entity: Entity; resource: ResourceType; amount: number; x: number; y: number; tick: number }
+  /** Wave `wave` started this tick, with its first spawn; `size`: how many enemies it spawns in all. */
+  | { type: 'waveStarted'; wave: number; size: number; tick: number };
 
 export type ResourceProducedEvent = Extract<GameEvent, { type: 'resourceProduced' }>;
+
+export type WaveStartedEvent = Extract<GameEvent, { type: 'waveStarted' }>;

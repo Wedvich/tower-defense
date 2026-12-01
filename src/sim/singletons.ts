@@ -29,11 +29,14 @@ export type PathData = PathGeometry;
 export const Path = defineSingleton<PathData>('Path', () => buildPath(PATH_WAYPOINTS.map(({ x, y }) => ({ x, y }))));
 
 /**
- * `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame` starts the spawner. `spawned`
- * counts enemies spawned so far, which picks each one's type; a new world starts it from 0.
+ * The spawner and its waves (#274). `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame`
+ * starts the spawner. Otherwise it is the tick of the next spawn: within a wave, or after a break, the next wave's
+ * first. `spawned` counts enemies spawned so far across all waves, which picks each one's type; a new world starts it
+ * from 0. `wave` is the current wave's number, 0 before the first spawn; `leftInWave` is how many of its enemies are
+ * still to spawn, so 0 means a break.
  */
-export type SpawnerData = { nextSpawnTick: number | null; spawned: number };
-export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null, spawned: 0 }));
+export type SpawnerData = { nextSpawnTick: number | null; spawned: number; wave: number; leftInWave: number };
+export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null, spawned: 0, wave: 0, leftInWave: 0 }));
 
 /**
  * A hit `ProjectileMovement` recorded. `source` is the tower credited with it (`Projectile.source`); it may be gone.

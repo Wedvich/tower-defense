@@ -195,7 +195,7 @@ for (const width of [1280, 768] as const) {
   test.describe(`Lives below zero at ${width} wide`, () => {
     test.use({ viewport: { width, height: 720 } });
 
-    test('nothing in the bar moves as Lives goes from 20 to -9 to -10', async ({ page }) => {
+    test('nothing in the bar moves as Lives goes from 20 to -9 to two digits below zero', async ({ page }) => {
       const errors = collectErrors(page);
       await openPaused(page);
       const lives = page.getByTestId('hud-lives');
@@ -205,13 +205,15 @@ for (const width of [1280, 768] as const) {
       await expect(lives).toHaveText('-9');
       const atMinus9 = await measureItems(page);
 
-      expect(await stepUntilLives(page, -10), 'seed 1 reaches Lives -10 exactly').toBe(-10);
-      await expect(lives).toHaveText('-10');
-      const atMinus10 = await measureItems(page);
-      await page.screenshot({ path: `test-results/top-bar-lives-minus-10-${width}.png` });
+      // A brute costs 2 lives, so with waves seed 1 goes from -9 to -11: any two-digit negative tests the same width.
+      const twoDigits = await stepUntilLives(page, -10);
+      expect(twoDigits, 'seed 1 reaches a two-digit negative Lives').toBeGreaterThan(-100);
+      await expect(lives).toHaveText(String(twoDigits));
+      const atTwoDigits = await measureItems(page);
+      await page.screenshot({ path: `test-results/top-bar-lives-two-digits-${width}.png` });
 
-      expect(atMinus10, 'boxes at Lives -10 against -9').toEqual(atMinus9);
-      expect(atMinus10, 'boxes at Lives -10 against the start').toEqual(start);
+      expect(atTwoDigits, 'boxes at two-digit Lives against -9').toEqual(atMinus9);
+      expect(atTwoDigits, 'boxes at two-digit Lives against the start').toEqual(start);
       expect(errors).toEqual([]);
     });
   });

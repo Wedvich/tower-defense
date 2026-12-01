@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEPOSITS, RESOURCE_TYPES } from '../../src/sim/config.ts';
+import { DEPOSITS, RESOURCE_TYPES, WAVE_FIRST_SIZE } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -46,7 +46,22 @@ function renderables(world: World): { assetId: string; x: number; y: number }[] 
 describe('walking skeleton', () => {
   it('starts a new game with only the tower and the deposits at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
-    expect(selectHud(world)).toEqual({ tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0, gold: 50, towerCost: 50, towersLeft: 1 });
+    // Before wave 1's first spawn the HUD reads wave 0, spawning, with nothing to call (#274).
+    expect(selectHud(world)).toEqual({
+      tick: 0,
+      paused: false,
+      speed: 1,
+      lives: 20,
+      kills: 0,
+      leaks: 0,
+      gold: 50,
+      towerCost: 50,
+      towersLeft: 1,
+      wave: 0,
+      wavePhase: 'spawning',
+      breakSecondsLeft: 0,
+      canCallWave: false,
+    });
     expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6.5 }, ...DEPOSIT_RENDERABLES]);
     step(world);
     expect(renderables(world)).toEqual([
@@ -100,7 +115,10 @@ describe('walking skeleton', () => {
       enqueueCommand(world, { type: 'setSpeed', speed });
       step(world);
       expect(selectHud(world).speed).toBe(speed);
-      expect(selectEvents(world)).toEqual([{ type: 'speedChanged', speed, tick: selectHud(world).tick - 1 }]);
+      const { tick } = selectHud(world);
+      // Tick 1 also starts wave 1 (#274); no other event comes from a speed change.
+      const waveStarted = tick === 1 ? [{ type: 'waveStarted', wave: 1, size: WAVE_FIRST_SIZE, tick }] : [];
+      expect(selectEvents(world)).toEqual([{ type: 'speedChanged', speed, tick: tick - 1 }, ...waveStarted]);
     }
     // Speed is how many ticks the driver runs per frame; the sim advances one tick per step at any speed.
     const reference = newGame();
