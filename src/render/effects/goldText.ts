@@ -23,11 +23,13 @@ const PUNCH_SECONDS = 0.12;
 export interface GoldText extends Effect {
   /** Shows a coin and `gold`, rounded and clamped to 0..9999. Allocates nothing. */
   show(gold: number): void;
+  /** Moves the label's centre to `elevation` tiles above the ground, e.g. above a building taller than an enemy. */
+  lift(elevation: number): void;
 }
 
 /**
- * `effect.goldText`: the gold a kill paid, as "● N" (#225: coin first, no "+") in gold yellow (`PALETTE.gold`), that
- * pops, rises and fades from where the enemy died. Same font, outline and billboarding as `effect.damageText`, drawn
+ * `effect.goldText`: the gold a kill or a mine's payout paid, as "● N" (#225: coin first, no "+") in gold yellow (`PALETTE.gold`), that
+ * pops, rises and fades from where the enemy died, or from above the mine. Same font, outline and billboarding as `effect.damageText`, drawn
  * over everything like it. Named parts: `label` (the billboard group), `text` (its one mesh).
  */
 export function createGoldText(): GoldText {
@@ -65,5 +67,8 @@ export function createGoldText(): GoldText {
       update(0);
     },
     show: text.show,
+    lift(elevation) {
+      object.position.y = elevation;
+    },
   };
 }

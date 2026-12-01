@@ -2,7 +2,8 @@
  * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts) and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
- *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
+ *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
+ *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts).
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are shared where possible.
@@ -33,7 +34,10 @@ const HIT_CAP = 48;
 const DEATH_CAP = 32;
 const DAMAGE_TEXT_CAP = 32;
 // One per paying kill, living 1.2 s against the death puff's 0.5 s: half again the death cap.
+// Mine payouts share it: a few mines paying every few seconds barely move it.
 const GOLD_TEXT_CAP = 48;
+/** Label centre for a mine's payout: its bottom clears `mine.gold`'s crystal on screen, punch included; 1.4 overlaps. */
+export const MINE_GOLD_TEXT_HEIGHT = 1.5;
 // Misses come from overkill, at most one per extra tower per kill; a few dozen covers mass kills at ×4.
 const MISS_CAP = 24;
 // Towers land one at a time; a few covers fast clicks at ×4.
@@ -80,6 +84,11 @@ export function createEffects(scene: Scene): Effects {
           const seed = event.entity * 31 + event.tick;
           play(deaths, event.x, event.y, seed);
           if (event.bounty > 0) play(golds, event.x, event.y, seed).show(event.bounty);
+        } else if (event.type === 'resourceProduced') {
+          if (event.resource !== 'gold' || event.amount <= 0) continue;
+          const gold = play(golds, event.x, event.y, event.entity * 31 + event.tick);
+          gold.lift(MINE_GOLD_TEXT_HEIGHT);
+          gold.show(event.amount);
         } else if (event.type === 'projectileMissed') {
           play(misses, event.x, event.y, event.entity * 31 + event.tick).fly(event.heading, event.speed);
         } else if (event.type === 'towerLanded') play(landings, event.x, event.y, event.entity * 31 + event.tick);
