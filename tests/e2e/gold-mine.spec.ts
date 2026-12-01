@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { DEPOSITS, MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
+import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 
-// Acceptance criteria from #257, seed 1: building a gold mine through the Build group's Gold mine button, and its payouts.
+// Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
 interface ClientPoint {
   readonly clientX: number;
@@ -75,13 +76,11 @@ async function click(page: Page, tile: Tile): Promise<void> {
 }
 
 const canvas = (page: Page): Locator => page.locator('#game canvas');
-const mineButton = (page: Page): Locator => page.getByTestId('hud-build-mine');
-const towerButton = (page: Page): Locator => page.getByTestId('hud-build');
 const goldShown = async (page: Page): Promise<number> => Number(await page.getByTestId('hud-gold').textContent());
 
-/** The mine's cost as its button shows it: `Gold mine · 25`. */
+/** The mine's cost as its menu item shows it: `Gold mine · 25`. */
 async function mineCostShown(page: Page): Promise<number> {
-  const text = (await mineButton(page).textContent()) ?? '';
+  const text = (await mineItem(page).textContent()) ?? '';
   const match = /^Gold mine · (\d+)$/.exec(text);
   if (match?.[1] === undefined) throw new Error(`unexpected mine label "${text}"`);
   return Number(match[1]);
@@ -107,10 +106,9 @@ const payoutsOver = (page: Page, ticks: number): Promise<{ tick: number; gold: n
   }, ticks);
 
 async function placeMine(page: Page): Promise<number> {
-  await mineButton(page).click();
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await pickBuild(page, 'mine');
   await click(page, DEPOSIT);
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
   return (await hud(page)).tick;
 }
 
@@ -118,14 +116,13 @@ test('Gold mine shows a valid ghost only over the deposit, and a blocked one on 
   const errors = collectErrors(page);
   await openPaused(page);
   expect(await mineCostShown(page)).toBe(MINE_COST);
-  await expect(mineButton(page)).toBeEnabled();
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(mineItem(page)).toBeEnabled();
+  await expectPlacing(page, null);
 
-  await mineButton(page).click();
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(mineButton(page)).toBeDisabled();
-  // The other kind stays enabled, to switch to it.
-  await expect(towerButton(page)).toBeEnabled();
+  await pickBuild(page, 'mine');
+  // Both kinds stay enabled while one is held: to switch, or to restart placement.
+  await expect(mineItem(page)).toBeEnabled();
+  await expect(towerItem(page)).toBeEnabled();
 
   await hover(page, GRASS);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
@@ -138,7 +135,7 @@ test('Gold mine shows a valid ghost only over the deposit, and a blocked one on 
   // A click on grass builds nothing and stays in placement mode.
   await click(page, GRASS);
   expect((await hud(page)).gold).toBe(STARTING_GOLD);
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await expectPlacing(page, 'mine');
   expect(errors).toEqual([]);
 });
 
@@ -176,20 +173,21 @@ test('a tower cannot be placed on the deposit', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
 
-  await towerButton(page).click();
+  await pickBuild(page, 'tower');
   await hover(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await page.screenshot({ path: 'test-results/gold-mine-tower-on-deposit.png' });
   await click(page, DEPOSIT);
   expect(await page.evaluate(() => window.__game?.build().pending ?? null)).toBeNull();
   expect((await hud(page)).gold).toBe(STARTING_GOLD);
-  await expect(towerButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await expectPlacing(page, 'tower');
   await page.keyboard.press('Escape');
+  await expectPlacing(page, null);
 
   // With the mine built, gold is below a tower's cost, so a tower can't be chosen at all.
   await placeMine(page);
   expect((await hud(page)).gold).toBeLessThan(TOWER_COST);
-  await expect(towerButton(page)).toBeDisabled();
+  await expect(towerItem(page)).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -199,13 +197,13 @@ test('the mine control is disabled while gold is below its cost', async ({ page 
   const cost = await mineCostShown(page);
 
   // A tower spends all the starting gold.
-  await towerButton(page).click();
+  await pickBuild(page, 'tower');
   await click(page, GRASS);
   const { gold } = await hud(page);
   expect(gold).toBeLessThan(cost);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(gold));
-  await expect(mineButton(page)).toBeDisabled();
-  await expect(mineButton(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(mineItem(page)).toBeDisabled();
+  await expectPlacing(page, null);
 
   // Tick by tick until bounties reach the cost: the control enables on that tick.
   const reached = await page.evaluate(
@@ -225,7 +223,7 @@ test('the mine control is disabled while gold is below its cost', async ({ page 
   expect(reached.before).toBeLessThan(cost);
   await nextFrames(page);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(reached.after));
-  await expect(mineButton(page)).toBeEnabled();
+  await expect(mineItem(page)).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
@@ -248,14 +246,16 @@ test('Restart removes the mine and leaves the deposit', async ({ page }) => {
   expect(await payoutsOver(page, 2 * MINE_INTERVAL_TICKS + 10)).toEqual([]);
 
   // The deposit is still there: a mine is valid on it again, a tower is not.
-  await mineButton(page).click();
+  await pickBuild(page, 'mine');
   await hover(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
   await page.screenshot({ path: 'test-results/gold-mine-after-restart.png' });
-  await towerButton(page).click();
+  // Switching kind mid-placement, through the menu.
+  await pickBuild(page, 'tower');
   await hover(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await page.keyboard.press('Escape');
+  await expectPlacing(page, null);
 
   const built = await placeMine(page);
   expect(await payoutsOver(page, MINE_INTERVAL_TICKS)).toEqual([{ tick: built + MINE_INTERVAL_TICKS, gold: MINE_YIELD }]);

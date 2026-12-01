@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 
-// Acceptance criteria from #103 and #211, seed 1: building a tower through the Build button and the canvas, paid in gold.
+// Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
 interface ClientPoint {
   readonly clientX: number;
@@ -90,13 +91,13 @@ function canvas(page: Page): Locator {
 test('Build enters placement mode; a path tile is blocked, a free tile builds a tower that lands', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
-  const button = page.getByTestId('hud-build');
+  const button = towerItem(page);
   await expect(button).toHaveText(BUILD_LABEL);
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
 
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-  await expect(button).toBeDisabled();
+  await pickBuild(page, 'tower');
+  // Item stays enabled while held: picking it again just restarts placement.
+  await expect(button).toBeEnabled();
 
   await hover(page, FREE);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
@@ -111,7 +112,7 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   await click(page, PATH);
   await nextFrames(page);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expectPlacing(page, 'tower');
 
   // Build while running: the tower spends the build, drops and lands.
   await page.evaluate(() => window.__game?.resume());
@@ -119,7 +120,7 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   // Kills may pay a bounty right after the spend, so gold is only known to be below the cost.
   await expect.poll(async () => (await build(page)).gold).toBeLessThan(TOWER_COST);
   await expect(button).toHaveText(BUILD_LABEL);
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
   await expect(button).toBeDisabled();
 
   await page.evaluate(() => window.__game?.pause());
@@ -131,14 +132,14 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
 test('right-click leaves placement mode, and the next left-click places nothing', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
-  const button = page.getByTestId('hud-build');
+  const button = towerItem(page);
 
-  await button.click();
+  await pickBuild(page, 'tower');
   await hover(page, FREE);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
 
   await click(page, FREE, 'right');
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
   await expect(button).toBeEnabled();
   await expect(canvas(page)).not.toHaveCSS('cursor', 'crosshair');
 
@@ -151,12 +152,12 @@ test('right-click leaves placement mode, and the next left-click places nothing'
 test('while paused, a placement waits as pending and Escape cancels it', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
-  const button = page.getByTestId('hud-build');
+  const button = towerItem(page);
 
-  await button.click();
+  await pickBuild(page, 'tower');
   await click(page, FREE);
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
 
   // Many frames later it is still pending: a paused game never starts the drop.
   for (let i = 0; i < 10; i++) await nextFrames(page);
@@ -176,7 +177,7 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
 
-  await page.getByTestId('hud-build').click();
+  await pickBuild(page, 'tower');
   await click(page, FREE);
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
 
@@ -191,12 +192,12 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Restart enables Build again after the tower is spent', async ({ page }) => {
+test('Restart enables the Tower item again after the tower is spent', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
-  const button = page.getByTestId('hud-build');
+  const button = towerItem(page);
 
-  await button.click();
+  await pickBuild(page, 'tower');
   await click(page, FREE);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD - TOWER_COST));
   await expect(button).toBeDisabled();
@@ -205,25 +206,25 @@ test('Restart enables Build again after the tower is spent', async ({ page }) =>
   await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD));
   await expect(button).toHaveText(BUILD_LABEL);
   await expect(button).toBeEnabled();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   expect(errors).toEqual([]);
 });
 
-test('gold starts at 50, the first tower spends it all, and Build enables again once kills pay the cost', async ({ page }) => {
+test('gold starts at 50, the first tower spends it all, and the Tower item enables again once kills pay the cost', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
   const gold = page.getByTestId('hud-gold');
-  const button = page.getByTestId('hud-build');
+  const button = towerItem(page);
   await expect(gold).toHaveText(String(STARTING_GOLD));
   await expect(button).toHaveText(BUILD_LABEL);
   await expect(button).toBeEnabled();
 
-  await button.click();
+  await pickBuild(page, 'tower');
   await click(page, FREE);
   await expect(gold).toHaveText(String(STARTING_GOLD - TOWER_COST));
   await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expectPlacing(page, null);
 
   // Paused, tick by tick, so the check below sees the first tick gold reaches the cost (seed 1).
   const reached = await page.evaluate(
