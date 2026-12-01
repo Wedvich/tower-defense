@@ -38,7 +38,6 @@ export interface WalkPose {
  * The pose at `phase` cycles; only the fractional part matters. Each foot spends half a cycle planted, sliding back
  * relative to the body at one stride per cycle (so with `phase = distance / gait.stride` it stays put on the ground),
  * and half a cycle swinging forward through the air. A foot swings ±stride/4 around its rest spot. The right foot runs
- * half a cycle swinging forward through the air. A foot swings ±stride/4 around its rest spot. The right foot runs
  * half a cycle behind the left. Phase 0 is mid-stride with both feet down: left forward, right back. The body sways
  * over whichever foot is planted: toward the left (-z) for the first half of the cycle, the right for the second.
  */
@@ -149,13 +148,14 @@ function addSway(geometry: BufferGeometry, gait: Gait, bodyStart: number, sway: 
   const lean = radians(gait.waddle);
   const vertex = new Vector3();
   const delta = new Vector3();
+  const leaned = new Vector3();
   for (let i = bodyStart; i < position.count; i++) {
     vertex.fromBufferAttribute(position, i);
     delta.set(0, -vertex.z, vertex.y - gait.hipHeight);
     sway[i * 3 + Y] = delta.y;
     sway[i * 3 + Z] = delta.z;
-    bounds.expandByPoint(vertex.clone().addScaledVector(delta, lean));
-    bounds.expandByPoint(vertex.clone().addScaledVector(delta, -lean));
+    bounds.expandByPoint(leaned.copy(vertex).addScaledVector(delta, lean));
+    bounds.expandByPoint(leaned.copy(vertex).addScaledVector(delta, -lean));
   }
 }
 
