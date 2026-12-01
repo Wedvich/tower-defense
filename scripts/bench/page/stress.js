@@ -5,10 +5,11 @@
  * Imports sim internals the way QA's scenario tests do; it's tooling, not game code, and changes nothing in `src/`.
  * It only uses APIs that #136 (path geometry) leaves alone, so the same bench runs on both.
  */
-import { Enemy, Facing, Health, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed } from '../../../src/sim/components.ts';
-import { ENEMY_SPEED, PATH_WAYPOINTS } from '../../../src/sim/config.ts';
+import { Selectable } from '../../../src/sim/components.ts';
+import { ENEMY_TYPES } from '../../../src/sim/config.ts';
 import { createWorld, enqueueCommand, selectEvents, setupGame, step } from '../../../src/sim/index.ts';
-import { pathLength } from '../../../src/sim/utils/path.ts';
+import { Path } from '../../../src/sim/singletons.ts';
+import { addEnemyComponents } from '../../../src/sim/utils/enemy.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
 
@@ -28,21 +29,35 @@ export const STRESS = {
   ],
 };
 
-/** Adds an enemy `distance` tiles along the path, with the components `Spawn` gives one. */
+/** Grunts only (the mix before #182), with the stress health. */
+const STRESS_ENEMY = { ...ENEMY_TYPES.grunt, health: STRESS.enemyHealth };
+
+/**
+ * Adds an enemy `distance` tiles along the path with the sim's own builder, so it gets every component `Spawn` gives
+ * one (#218: a hand-built enemy without `LeakCost` never leaked).
+ */
 function addEnemy(world, distance) {
-  const start = PATH_WAYPOINTS[0];
   const entity = world.create();
-  world.add(entity, Enemy, {});
-  // PathMovement places it on the path in its first tick; until then it stands at the path start.
-  world.add(entity, Position, { x: start.x, y: start.y });
-  world.add(entity, PreviousPosition, { x: start.x, y: start.y });
-  world.add(entity, Facing, { angle: 0 });
-  world.add(entity, PreviousFacing, { angle: 0 });
-  world.add(entity, Health, { current: STRESS.enemyHealth, max: STRESS.enemyHealth });
-  world.add(entity, PathProgress, { distance });
-  world.add(entity, Speed, { tilesPerSecond: ENEMY_SPEED });
-  world.add(entity, Renderable, { assetId: 'enemy.grunt' });
+  addEnemyComponents((def, data) => world.add(entity, def, data), world.singleton(Path), STRESS_ENEMY, distance);
   return entity;
+}
+
+/**
+ * Smallest share of the enemies leaving the field that each way out (kill, leak) must take. The scene runs ~70/30;
+ * with the leak path broken (#218) it read 165 kills to 1 leak, the one from an enemy `Spawn` built itself, so a plain
+ * "above zero" check would have passed it.
+ */
+const MIN_SHARE = 0.1;
+
+/**
+ * Throws unless both ways an enemy leaves the field ran during a timed span. If either stops (an enemy built without a
+ * component its system needs, #218), enemies pile up, `topUp` stops replacing them and the bench times a different
+ * scene without any other sign.
+ */
+export function assertStressFlow({ kills, leaks }) {
+  const floor = MIN_SHARE * (kills + leaks);
+  if (kills > 0 && leaks > 0 && kills >= floor && leaks >= floor) return;
+  throw new Error(`stress scene broken: ${kills} kills and ${leaks} leaks in the timed ticks; each must be at least ${MIN_SHARE * 100}% of both (#218)`);
 }
 
 /**
@@ -54,13 +69,13 @@ export function createStressWorld(seed = STRESS.seed) {
   setupGame(world);
   for (const tile of STRESS.towerTiles) {
     const check = checkPlacement(world, tile);
-    // `limit` is the build budget, which setup bypasses; anything else means the layout no longer fits the map.
-    if (!check.ok && check.reason !== 'limit') throw new Error(`stress tower at ${tile.x},${tile.y}: ${check.reason}`);
+    // `gold` is the build budget, which setup bypasses; anything else means the layout no longer fits the map.
+    if (!check.ok && check.reason !== 'gold') throw new Error(`stress tower at ${tile.x},${tile.y}: ${check.reason}`);
     const tower = world.create();
     addTowerComponents((def, data) => world.add(tower, def, data), tile);
     world.add(tower, Selectable, {});
   }
-  const length = pathLength(PATH_WAYPOINTS);
+  const { length } = world.singleton(Path);
   for (let i = 0; i < STRESS.enemies; i++) addEnemy(world, (length * i) / STRESS.enemies);
   const [first] = world.query(Selectable);
   if (first !== undefined) enqueueCommand(world, { type: 'select', entity: first[0] });
