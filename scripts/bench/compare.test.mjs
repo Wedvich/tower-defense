@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROUNDS, DEFAULT_RUNS, FLOORS, fewRunsWarning, formatComparison } from './compare.mjs';
+import { DEFAULT_ROUNDS, DEFAULT_RUNS, fewRunsWarning, formatComparison } from './compare.mjs';
 import { summarize } from './stats.mjs';
 
 // Shaped like #190's WebKit ×4 frames: each run's p95 lands in a fast (~6.8 ms) or a slow (~9.8 ms) mode, while p50 and
@@ -64,7 +64,9 @@ describe('tail rows in a paired comparison', () => {
   });
 
   // The smallest change each engine's p99 rows flag is their floor: just above it is a regression, just below neutral.
-  for (const [engine, { p99 }] of Object.entries(FLOORS)) {
+  // Literal, not read from FLOORS: README and #191 state these numbers, so changing a floor must change this test too.
+  const P99_FLOORS = { chromium: 0.06, firefox: 0.17, webkit: 0.08 };
+  for (const [engine, p99] of Object.entries(P99_FLOORS)) {
     it(`flag a change of more than ${p99 * 100}% in ${engine} when both modes move`, () => {
       const blocks = ['slow', 'fast', 'fast', 'slow'];
       const over = formatComparison(result(blocks), result(blocks, { scale: 1 + p99 + 0.01 }), { paired: true });
