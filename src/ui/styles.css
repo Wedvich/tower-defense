@@ -93,9 +93,9 @@ body {
   gap: 4px;
 }
 
-/* One label look for the HUD and the tower panel. */
+/* One label look for the HUD and the selection panel. */
 .hud-stat-label,
-.tower-panel-stats dt {
+.selection-panel-stats dt {
   font-size: var(--ui-label-size);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -235,7 +235,7 @@ body {
 }
 
 /* Selected tower's stats. Lower right is clear of the top bar at every supported size. */
-.tower-panel {
+.selection-panel {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -247,18 +247,19 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.tower-panel[hidden] {
+.selection-panel[hidden],
+.selection-panel-stats[hidden] {
   display: none;
 }
 
-.tower-panel-title {
+.selection-panel-title {
   margin: 0 0 6px;
   font-size: 1em;
   font-weight: 600;
   color: var(--ui-accent);
 }
 
-.tower-panel-stats {
+.selection-panel-stats {
   display: grid;
   grid-template-columns: auto auto;
   gap: 4px 16px;
@@ -266,7 +267,7 @@ body {
   margin: 0;
 }
 
-.tower-panel-stats dd {
+.selection-panel-stats dd {
   margin: 0;
   text-align: right;
   font-weight: 600;
