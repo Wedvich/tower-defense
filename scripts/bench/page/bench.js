@@ -13,7 +13,7 @@ import { Enemy, Projectile } from '../../../src/sim/components.ts';
 import { DT, enqueueCommand, selectEvents, selectHud, serialize } from '../../../src/sim/index.ts';
 import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from '../../../src/sim/systems/order.ts';
 import { createHud, createInput } from '../../../src/ui/index.ts';
-import { STRESS, createStressWorld, stressStep, topUp } from './stress.js';
+import { STRESS, assertStressFlow, createStressWorld, stressStep, topUp } from './stress.js';
 
 const now = () => performance.now();
 
@@ -139,16 +139,18 @@ window.__bench = {
   /** Times `ticks` stress steps (step + top-up). */
   sim({ ticks }) {
     const world = take();
+    const before = selectHud(world);
     const t0 = now();
     for (let i = 0; i < ticks; i++) stressStep(world);
     const ms = now() - t0;
     const hud = selectHud(world);
+    const timed = { kills: hud.kills - before.kills, leaks: hud.leaks - before.leaks };
+    assertStressFlow(timed);
     return {
       ms,
       enemies: count(world, Enemy),
       projectiles: count(world, Projectile),
-      kills: hud.kills,
-      leaks: hud.leaks,
+      ...timed,
       hash: hash(serialize(world)),
     };
   },
