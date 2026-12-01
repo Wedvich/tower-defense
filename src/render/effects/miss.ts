@@ -92,7 +92,6 @@ export function createMiss(): Miss {
       bolt.position.set(dirX * distance, HIT_HEIGHT - fallSpeed * age - 0.5 * MISS_GRAVITY * age * age, dirZ * distance);
       bolt.rotation.z = Math.atan2(-fallSpeed - MISS_GRAVITY * age, speed);
       bolt.scale.setScalar(1);
-      hidePuff();
       return true;
     }
     const t = (age - dropSeconds) / MISS_PUFF_SECONDS;
@@ -114,20 +113,22 @@ export function createMiss(): Miss {
     const groundX = dirX * landing;
     const groundZ = dirZ * landing;
     const spread = 1 + 0.6 * Math.sqrt(t);
-    puffs.forEach((puff, i) => {
+    for (let i = 0; i < puffs.length; i++) {
+      const puff = puffs[i];
       const offset = puffOffsets[i];
-      if (offset === undefined) return;
+      if (puff === undefined || offset === undefined) continue;
       puff.position.set(groundX + offset.x * spread, 0.03 + 0.06 * t, groundZ + offset.z * spread);
       puff.scale.set(size, size * 0.6, size);
-    });
+    }
     const emberScale = Math.min(1, (1 - t) * 2.5);
-    embers.forEach((ember, i) => {
+    for (let i = 0; i < embers.length; i++) {
+      const ember = embers[i];
       const velocity = emberVelocities[i];
-      if (velocity === undefined) return;
+      if (ember === undefined || velocity === undefined) continue;
       const height = Math.max(EMBER_SIZE / 2, velocity.y * seconds - 0.5 * EMBER_GRAVITY * seconds * seconds);
       ember.position.set(groundX + velocity.x * seconds, height, groundZ + velocity.z * seconds);
       ember.scale.setScalar(emberScale);
-    });
+    }
   }
 
   function fly(heading: number, tilesPerSecond: number): void {
@@ -140,6 +141,8 @@ export function createMiss(): Miss {
     const drop = HIT_HEIGHT - MISS_CONTACT_HEIGHT;
     dropSeconds = (Math.sqrt(fallSpeed * fallSpeed + 2 * MISS_GRAVITY * drop) - fallSpeed) / MISS_GRAVITY;
     bolt.rotation.set(0, toSceneYaw(heading), END_PITCH);
+    // Nothing shows the puff again until the drop ends, so hiding it once per flight is enough.
+    hidePuff();
     update(0);
   }
 
@@ -151,16 +154,20 @@ export function createMiss(): Miss {
       toScene(x, y, 0, object.position);
       const random = sequence(seed);
       const offset = random() * Math.PI * 2;
-      puffOffsets.forEach((puffOffset, i) => {
+      for (let i = 0; i < puffOffsets.length; i++) {
+        const puffOffset = puffOffsets[i];
+        if (puffOffset === undefined) continue;
         const angle = offset + (i / PUFFS) * Math.PI * 2;
         const radius = 0.05 + random() * 0.03;
         puffOffset.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-      });
-      emberVelocities.forEach((velocity, i) => {
+      }
+      for (let i = 0; i < emberVelocities.length; i++) {
+        const velocity = emberVelocities[i];
+        if (velocity === undefined) continue;
         const angle = offset + ((i + 0.5) / EMBERS) * Math.PI * 2;
         const outward = 0.5 + random() * 0.5;
         velocity.set(Math.cos(angle) * outward, 1 + random() * 0.8, Math.sin(angle) * outward);
-      });
+      }
       fly(0, 0);
     },
   };

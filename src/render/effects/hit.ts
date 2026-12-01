@@ -44,13 +44,14 @@ export function createHit(): Effect {
     if (t >= 1) return false;
     flash.scale.setScalar(0.38 * pop(t, 0.25, FIRST_FRAME));
     core.scale.setScalar(0.22 * pop(t, 0.15, FIRST_FRAME));
-    sparks.forEach((spark, i) => {
+    for (let i = 0; i < sparks.length; i++) {
+      const spark = sparks[i];
       const velocity = velocities[i];
-      if (velocity === undefined) return;
+      if (spark === undefined || velocity === undefined) continue;
       velocity.y -= GRAVITY * gameSeconds;
       spark.position.addScaledVector(velocity, gameSeconds);
       spark.scale.setScalar(1 - t);
-    });
+    }
     return true;
   }
 
@@ -63,12 +64,14 @@ export function createHit(): Effect {
       const random = sequence(seed);
       const offset = random() * Math.PI * 2;
       flash.rotation.y = offset;
-      sparks.forEach((spark, i) => {
+      for (let i = 0; i < sparks.length; i++) {
+        const spark = sparks[i];
+        if (spark === undefined) continue;
         const angle = offset + (i / SPARKS) * Math.PI * 2;
         const speed = SPARK_SPEED * (0.7 + random() * 0.6);
         velocities[i]?.set(Math.cos(angle) * speed, 0.8 + random() * 1.4, Math.sin(angle) * speed);
         spark.position.set(Math.cos(angle) * SPARK_START_RADIUS, 0.06, Math.sin(angle) * SPARK_START_RADIUS);
-      });
+      }
       update(0);
     },
   };

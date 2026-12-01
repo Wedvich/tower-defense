@@ -127,7 +127,7 @@ describe('indicator.healthbar', () => {
   it('shares geometry between bars', () => {
     const [a, b] = [meshes(createHealthBar()), meshes(createHealthBar())];
     expect(a).toHaveLength(b.length);
-    a.forEach((mesh, i) => expect(mesh.geometry).toBe(b[i]?.geometry));
+    for (let i = 0; i < a.length; i++) expect(a[i]?.geometry).toBe(b[i]?.geometry);
   });
 
   it('rejects an object that is not a health bar', () => {
