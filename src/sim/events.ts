@@ -12,8 +12,8 @@ export type GameEvent =
   | { type: 'enemyLeaked'; entity: Entity; tick: number }
   /** `x, y`: where the enemy was when hit. */
   | { type: 'enemyHit'; entity: Entity; x: number; y: number; damage: number; tick: number }
-  /** `x, y`: where the enemy died; it is gone by the time consumers see this. */
-  | { type: 'enemyKilled'; entity: Entity; x: number; y: number; tick: number }
+  /** `x, y`: where the enemy died; it is gone by the time consumers see this. `bounty`: the gold the kill paid, 0 for none. */
+  | { type: 'enemyKilled'; entity: Entity; x: number; y: number; bounty: number; tick: number }
   /**
    * A projectile landed without hitting: its target was destroyed on an earlier tick or is out of
    * `PROJECTILE_HIT_RADIUS`. A bolt that lands on a target killed earlier in the same tick is an `enemyHit`, not this.

@@ -18,21 +18,32 @@ export function selectClock(world: WorldReader): Clock {
   return { tick, paused, speed };
 }
 
-export interface Hud extends Clock {
+export interface GoldView {
+  readonly gold: number;
+  /** Gold one tower costs. */
+  readonly towerCost: number;
+  /** Towers the player can afford now: `floor(gold / towerCost)`. */
+  readonly towersLeft: number;
+}
+
+export interface Hud extends Clock, GoldView {
   readonly lives: number;
   readonly kills: number;
   readonly leaks: number;
-  readonly towersLeft: number;
 }
 
 export function selectHud(world: WorldReader): Hud {
   const { lives, kills, leaks } = world.singleton(GameState);
-  const { towersLeft } = world.singleton(Build);
-  return { ...selectClock(world), lives, kills, leaks, towersLeft };
+  return { ...selectClock(world), lives, kills, leaks, ...selectGold(world) };
 }
 
-export interface BuildView {
-  readonly towersLeft: number;
+function selectGold(world: WorldReader): GoldView {
+  const { gold } = world.singleton(Build);
+  const towerCost = BASIC_TOWER.cost;
+  return { gold, towerCost, towersLeft: Math.floor(gold / towerCost) };
+}
+
+export interface BuildView extends GoldView {
   /** What placing builds: the ghost draws this asset, and the range preview uses `range`. */
   readonly assetId: string;
   readonly range: number;
@@ -41,8 +52,7 @@ export interface BuildView {
 }
 
 export function selectBuild(world: WorldReader): BuildView {
-  const { towersLeft } = world.singleton(Build);
-  return { towersLeft, assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: selectPending(world) };
+  return { ...selectGold(world), assetId: BASIC_TOWER.assetId, range: BASIC_TOWER.range, pending: selectPending(world) };
 }
 
 function selectPending(world: WorldReader): BuildView['pending'] {

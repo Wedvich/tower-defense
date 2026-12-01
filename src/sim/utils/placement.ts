@@ -3,11 +3,11 @@ import { MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, type Point } from '../confi
 import type { Entity, World, WorldReader } from '../ecs/world.ts';
 import { Build, Path } from '../singletons.ts';
 import { pathTiles } from './path.ts';
-import { addTowerComponents, isPending } from './tower.ts';
+import { addTowerComponents, BASIC_TOWER, isPending } from './tower.ts';
 
 export type PlacementCheck =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'offMap' | 'path' | 'occupied' | 'limit' };
+  | { readonly ok: false; readonly reason: 'offMap' | 'path' | 'occupied' | 'gold' };
 
 /** The integer tile a ground point stands on. */
 export function tileOf(point: Point): Point {
@@ -28,28 +28,32 @@ function isOccupied(world: WorldReader, tile: Point): boolean {
 
 /**
  * Whether a tower may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the
- * UI previews it through `selectPlacement`. Sees only towers already spawned, so with a limit above 1, two
- * `placeTower`s in one step could share a tile. `limit` covers that while the limit is 1.
+ * UI previews it through `selectPlacement`. `placedThisStep` holds tiles `placeTower` claimed earlier in this step,
+ * whose towers haven't spawned yet; they count as occupied.
  */
-export function checkPlacement(world: WorldReader, tile: Point): PlacementCheck {
+export function checkPlacement(world: WorldReader, tile: Point, placedThisStep: readonly Point[] = []): PlacementCheck {
   if (!isOnMap(tile)) return { ok: false, reason: 'offMap' };
   if (pathTiles(world.singleton(Path).waypoints).some(({ x, y }) => x === tile.x && y === tile.y)) {
     return { ok: false, reason: 'path' };
   }
-  if (isOccupied(world, tile)) return { ok: false, reason: 'occupied' };
-  if (world.singleton(Build).towersLeft <= 0) return { ok: false, reason: 'limit' };
+  if (isOccupied(world, tile) || placedThisStep.some(({ x, y }) => x === tile.x && y === tile.y)) {
+    return { ok: false, reason: 'occupied' };
+  }
+  if (world.singleton(Build).gold < BASIC_TOWER.cost) return { ok: false, reason: 'gold' };
   return { ok: true };
 }
 
 /**
- * Builds a tower on `tile` if `checkPlacement` allows it. The count drops at once and the spawn is deferred,
- * so a second `placeTower` in the same step sees the new count. The tower spawns pending, with `Landing` and
- * without `Selectable`, which it gets when it lands.
+ * Builds a tower on `tile` if `checkPlacement` allows it, and records the tile in `placedThisStep`. The gold goes at
+ * once and the spawn is deferred, so a second `placeTower` in the same step sees the new gold, and through
+ * `placedThisStep` the claimed tile. The tower spawns pending, with `Landing` and without `Selectable`, which it gets
+ * when it lands.
  */
-export function placeTower(world: World, tile: Point): PlacementCheck {
-  const check = checkPlacement(world, tile);
+export function placeTower(world: World, tile: Point, placedThisStep: Point[]): PlacementCheck {
+  const check = checkPlacement(world, tile, placedThisStep);
   if (!check.ok) return check;
-  world.singleton(Build).towersLeft -= 1;
+  world.singleton(Build).gold -= BASIC_TOWER.cost;
+  placedThisStep.push({ x: tile.x, y: tile.y });
   world.deferred.spawn((_, add) => {
     addTowerComponents(add, { x: tile.x, y: tile.y });
     add(Landing, { elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
@@ -58,13 +62,13 @@ export function placeTower(world: World, tile: Point): PlacementCheck {
 }
 
 /**
- * Removes a pending tower and gives its build back; returns whether it did. Leaves anything else alone: a tower whose
+ * Removes a pending tower and refunds its full cost; returns whether it did. Leaves anything else alone: a tower whose
  * landing has started, a landed or starting tower, an entity that isn't a tower. The destroy is deferred, so the
  * caller must not cancel the same entity twice in one step.
  */
 export function cancelTower(world: World, entity: Entity): boolean {
   if (!isPending(world, entity)) return false;
-  world.singleton(Build).towersLeft += 1;
+  world.singleton(Build).gold += BASIC_TOWER.cost;
   world.deferred.destroy(entity);
   return true;
 }

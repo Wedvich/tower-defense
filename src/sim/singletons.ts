@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
-import { EXTRA_TOWERS, PATH_WAYPOINTS, STARTING_LIVES, type GameSpeed } from './config.ts';
+import { PATH_WAYPOINTS, STARTING_GOLD, STARTING_LIVES, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
 import { buildPath, type PathGeometry } from './utils/path.ts';
 import type { RngState } from './utils/random.ts';
@@ -49,6 +49,6 @@ export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () =>
 export type SelectionData = { entity: Entity | null };
 export const Selection = defineSingleton<SelectionData>('Selection', () => ({ entity: null }));
 
-/** Towers the player may still build. A new world starts with `EXTRA_TOWERS`, so restart resets it. */
-export type BuildData = { towersLeft: number };
-export const Build = defineSingleton<BuildData>('Build', () => ({ towersLeft: EXTRA_TOWERS }));
+/** The player's gold: placing a tower spends it, kills pay it. A new world starts with `STARTING_GOLD`, so restart resets it. */
+export type BuildData = { gold: number };
+export const Build = defineSingleton<BuildData>('Build', () => ({ gold: STARTING_GOLD }));

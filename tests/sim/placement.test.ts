@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -24,6 +24,8 @@ import {
 // itself, cancelling at each stage and the same-step pause; this suite covers what placing accepts and rejects, the
 // whole paused build from placement to first shot, moving a pending tower, and a new world.
 const SEED = 1;
+/** Gold left once the starting budget has bought a tower. */
+const SPENT = STARTING_GOLD - TOWER_COST;
 /** Beside the path's first tile, so grunts walk into range right after the tower lands. */
 const BY_THE_SPAWN: Point = { x: 1, y: 3 };
 /** Another free tile, inside the U. */
@@ -86,14 +88,14 @@ describe('placeTower rejections (#103)', () => {
       send(placed, { type: 'placeTower', ...tile });
       step(control);
       expect(serialize(placed)).toBe(serialize(control));
-      expect(selectBuild(placed)).toMatchObject({ towersLeft: 1, pending: null });
+      expect(selectBuild(placed)).toMatchObject({ gold: STARTING_GOLD, pending: null });
     }
   });
 
-  it('changes nothing past the limit, whether the first tower is pending or landed', () => {
+  it('changes nothing without the gold for another tower, whether the first tower is pending or landed', () => {
     const world = pausedGame();
     send(world, { type: 'placeTower', ...BY_THE_SPAWN });
-    expect(selectPlacement(world, INSIDE_THE_U)).toEqual({ ok: false, reason: 'limit' });
+    expect(selectPlacement(world, INSIDE_THE_U)).toEqual({ ok: false, reason: 'gold' });
 
     const before = serialize(world);
     send(world, { type: 'placeTower', ...INSIDE_THE_U });
@@ -102,19 +104,19 @@ describe('placeTower rejections (#103)', () => {
 
     send(world, { type: 'togglePause' });
     steps(world, TOWER_LANDING_TICKS + 1);
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 0, pending: null });
+    expect(selectBuild(world)).toMatchObject({ gold: SPENT, pending: null });
 
     const towers = (): number => [...world.query(Landing)].length;
     send(world, { type: 'placeTower', ...INSIDE_THE_U });
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 0, pending: null });
+    expect(selectBuild(world)).toMatchObject({ gold: SPENT, pending: null });
     expect(towers()).toBe(0);
-    expect(selectPlacement(world, INSIDE_THE_U)).toEqual({ ok: false, reason: 'limit' });
+    expect(selectPlacement(world, INSIDE_THE_U)).toEqual({ ok: false, reason: 'gold' });
   });
 
   it('builds only the first of two placements sent in one step', () => {
     const world = pausedGame();
     send(world, { type: 'placeTower', ...BY_THE_SPAWN }, { type: 'placeTower', ...INSIDE_THE_U });
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 0, pending: { tile: BY_THE_SPAWN } });
+    expect(selectBuild(world)).toMatchObject({ gold: SPENT, pending: { tile: BY_THE_SPAWN } });
     expect([...world.query(Landing)]).toHaveLength(1);
   });
 });
@@ -128,7 +130,7 @@ describe('building a tower while paused (#103)', () => {
 
     steps(world, 3_000);
     expect(selectBuild(world).pending).toEqual({ entity: tower, tile: BY_THE_SPAWN });
-    expect(selectHud(world)).toMatchObject({ tick, towersLeft: 0 });
+    expect(selectHud(world)).toMatchObject({ tick, gold: SPENT });
 
     send(world, { type: 'togglePause' });
     let landedAt: number | null = null;
@@ -156,7 +158,7 @@ describe('moving a pending tower (#103, PR #125)', () => {
 
     send(world, { type: 'cancelTower', entity: first }, { type: 'placeTower', ...INSIDE_THE_U });
     expect(world.exists(first)).toBe(false);
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 0, pending: { tile: INSIDE_THE_U } });
+    expect(selectBuild(world)).toMatchObject({ gold: SPENT, pending: { tile: INSIDE_THE_U } });
     expect([...world.query(Landing)]).toHaveLength(1);
   });
 
@@ -168,10 +170,10 @@ describe('moving a pending tower (#103, PR #125)', () => {
     // The destroy is deferred, so the placement in the same step still sees the tile occupied.
     send(world, { type: 'cancelTower', entity: first }, { type: 'placeTower', ...BY_THE_SPAWN });
     expect(world.exists(first)).toBe(false);
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 1, pending: null });
+    expect(selectBuild(world)).toMatchObject({ gold: STARTING_GOLD, pending: null });
 
     send(world, { type: 'placeTower', ...BY_THE_SPAWN });
-    expect(selectBuild(world)).toMatchObject({ towersLeft: 0, pending: { tile: BY_THE_SPAWN } });
+    expect(selectBuild(world)).toMatchObject({ gold: SPENT, pending: { tile: BY_THE_SPAWN } });
   });
 });
 
@@ -182,13 +184,13 @@ describe('a new world (#103)', () => {
     const running = newGame();
     send(running, { type: 'placeTower', ...BY_THE_SPAWN });
     steps(running, TOWER_LANDING_TICKS + 1);
-    expect(selectBuild(paused).towersLeft).toBe(0);
-    expect(selectBuild(running).towersLeft).toBe(0);
+    expect(selectBuild(paused).gold).toBe(SPENT);
+    expect(selectBuild(running).gold).toBe(SPENT);
 
     const fresh = newGame();
-    expect(selectBuild(fresh)).toMatchObject({ towersLeft: 1, pending: null });
+    expect(selectBuild(fresh)).toMatchObject({ gold: STARTING_GOLD, pending: null });
     expect(selectPlacement(fresh, BY_THE_SPAWN)).toEqual({ ok: true });
     send(fresh, { type: 'placeTower', ...BY_THE_SPAWN });
-    expect(selectBuild(fresh).towersLeft).toBe(0);
+    expect(selectBuild(fresh).gold).toBe(SPENT);
   });
 });
