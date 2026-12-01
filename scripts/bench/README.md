@@ -52,7 +52,21 @@ and p99 rather than percentiles pooled over all runs, so one stalled run (a GC p
 p99 by itself. The threshold is that engine's noise floor for the metric kind (`FLOORS` in `compare.mjs`): the largest
 change seen between identical interleaved runs on a Mac with other agents running, with margin.
 
-- **Regression:** worse by more than the threshold in any engine. A fix may not regress any engine.
+**Tail rows: p99 is judged, p95 is shown but "not judged"** (#190). In Firefox and WebKit a run's p95 lands in one of
+two modes about 40% apart (WebKit ×4: ~6.8 or ~9.8 ms), and which one varies by page load and even by run. Their
+frames have a cluster of slow frames at roughly the p95 mark, and p95 falls on whichever side of it the run's share of
+slow frames puts it. Identical code read +19.5% and −19.6%. More blocks don't help: when about half the runs land in
+each mode, as in WebKit ×4, each side's median is a coin toss between the modes however many blocks there are. Judging
+on the lower mode doesn't either: in one run every "before" run of Firefox ×1 was in the slow mode. p99 sits inside the slow
+cluster and p50 below it, so neither depends on the mode, and both move when the code makes frames slower: in
+identical runs p99 moved by at most 3.8% in Chromium, 11.2% in Firefox and 4.1% in WebKit, under its floors of 6%,
+17% and 8%. Those floors are also the smallest tail change the bench flags: a slowdown that raises every run's p99 by
+more than the floor is a regression, and a speed-up by more than the floor is a win (`compare.test.mjs` checks both,
+and that a flip of the p95 mode mix stays neutral). A change that only makes slow frames more frequent, without making
+them slower, shows in the p95 row's change but gets no verdict: it can't be told apart from the page-load mode.
+Chromium's p95 is stable, but its p99 flags the same slowdowns, so one rule covers every engine.
+
+- **Regression:** worse by more than the threshold in any engine, in any judged row. A fix may not regress any engine.
 - **Neutral:** within the threshold.
 - **Win:** better by more than the threshold. A big win in one engine is worth taking when the others are neutral.
 
@@ -67,7 +81,9 @@ can't be trusted for frames. Sim and alloc rows get verdicts, against `simUnpair
 threshold raised to twice the larger run-to-run noise of the two files when that is above the floor, and "noisy: rerun" when a file's own sim noise is above
 5% (rerun on a quieter machine). Alloc comes from one profiled run, so it is judged by the floor alone. It warns
 when the two files used different `runs`, `rounds`, `warmup`, `ticks` or `frames`, or when "before" had uncommitted
-changes in `src/`. Metrics missing from either file are skipped.
+changes in `src/`. Metrics missing from either file are skipped. Like `run.mjs`, it warns under the table when a file
+has fewer timed runs per block than the defaults (a `--quick` run, or a low `--runs`): the floors were measured at the
+defaults, so its verdicts don't count for a PR.
 
 Only one bench may run on the machine at a time. Other agents' normal load is what the floors allow for, but a second
 bench running alongside moved interleaved frame rows by up to 40% in #148. `run.mjs` checks at startup and exits 1,
@@ -82,6 +98,8 @@ times, so the modes can split by side, and its sim floor stays at 14%. A longer 
 the mode doesn't change within a load (#186). A plain run loads the page once, right after launch, and lands in the
 same mode each time, so two separate files are judged against `simUnpaired` (5%). For a sim-only fix, a
 `--sim-only` run on each commit compared with `compare.mjs before.json after.json` is the finer test in Firefox.
+A Firefox sim row near ±15% with one side at about 0.23 ms/tick and the other at about 0.27 is that page-load mode,
+not the code: rerun.
 
 What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
