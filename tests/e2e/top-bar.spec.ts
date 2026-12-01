@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
+import { field } from './startMap.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -23,6 +24,13 @@ const ONE_LINE_MIN_WIDTH = 1024;
 const WIDTHS = [1280, 1024, 1023, 768] as const;
 /** How far past the bar's bottom edge the click test aims: clearly on the map, not on the bar's border. */
 const CLICK_OFFSET_PX = 3;
+/**
+ * The top corner of what the default camera frames: the start core's north-west tile, grass. `CORNER_FAR` is that tile's
+ * bottom corner, straight below on screen, and `CORNER_CENTRE` its centre.
+ */
+const CORNER = field({ x: 0, y: 0 });
+const CORNER_FAR = field({ x: 1, y: 1 });
+const CORNER_CENTRE = field({ x: 0.5, y: 0.5 });
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -229,7 +237,7 @@ const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
 const pendingTile = (page: Page) => page.evaluate(() => window.__game?.build().pending?.tile ?? null);
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
 
-// 1280 is where the bar covers the map's top corner (#228); 1023 has the two-line bar.
+// 1280 is where the bar covers the framed core's top corner (#228); 1023 has the two-line bar.
 for (const width of [1280, 1023] as const) {
   test.describe(`clicks around the top bar at ${width} wide`, () => {
     test.use({ viewport: { width, height: 720 } });
@@ -241,12 +249,11 @@ for (const width of [1280, 1023] as const) {
       await openPaused(page);
       const { bar } = await measureBar(page);
       const barBottom = bar.y + bar.height;
-      // Tile (0, 0) is the map's top corner and grass; (1, 1) is its bottom corner, straight below on screen.
-      const top = await screenOf(page, 0, 0);
-      const bottom = await screenOf(page, 1, 1);
-      expect(Math.abs(bottom.clientX - top.clientX), 'tile (0, 0) corners on one vertical line').toBeLessThan(1);
+      const top = await screenOf(page, CORNER.x, CORNER.y);
+      const bottom = await screenOf(page, CORNER_FAR.x, CORNER_FAR.y);
+      expect(Math.abs(bottom.clientX - top.clientX), 'corner tile corners on one vertical line').toBeLessThan(1);
       const below = { clientX: top.clientX, clientY: Math.max(barBottom, top.clientY) + CLICK_OFFSET_PX };
-      expect(below.clientY, 'click point inside tile (0, 0)').toBeLessThan(bottom.clientY - CLICK_OFFSET_PX);
+      expect(below.clientY, 'click point inside the corner tile').toBeLessThan(bottom.clientY - CLICK_OFFSET_PX);
 
       await pickBuild(page, 'tower');
 
@@ -257,7 +264,7 @@ for (const width of [1280, 1023] as const) {
         await nextFrames(page);
         await page.mouse.click(under.clientX, under.clientY);
         await nextFrames(page);
-        expect(await pendingTile(page), 'click on the bar over tile (0, 0)').toBeNull();
+        expect(await pendingTile(page), 'click on the bar over the corner tile').toBeNull();
         await expectPlacing(page, 'tower');
       }
 
@@ -265,13 +272,13 @@ for (const width of [1280, 1023] as const) {
       await nextFrames(page);
       await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'crosshair');
       await page.mouse.click(below.clientX, below.clientY);
-      await expect.poll(() => pendingTile(page)).toEqual({ x: 0, y: 0 });
+      await expect.poll(() => pendingTile(page)).toEqual(CORNER);
 
       // Only a landed tower is selectable.
       await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
       await nextFrames(page);
       await page.mouse.click(below.clientX, below.clientY);
-      await expect.poll(() => selection(page)).toMatchObject({ x: 0.5, y: 0.5 });
+      await expect.poll(() => selection(page)).toMatchObject(CORNER_CENTRE);
       await page.screenshot({ path: `test-results/top-bar-click-${width}.png` });
       expect(errors).toEqual([]);
     });
@@ -290,19 +297,19 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   await page.setViewportSize({ width: 1280, height: 720 });
   await openPaused(page);
   const { bar } = await measureBar(page);
-  // Tile (0, 0) below the bar, as in the click test above; it's grass.
-  const top = await screenOf(page, 0, 0);
+  // The corner tile below the bar, as in the click test above.
+  const top = await screenOf(page, CORNER.x, CORNER.y);
   const point = { clientX: top.clientX, clientY: Math.max(bar.y + bar.height, top.clientY) + CLICK_OFFSET_PX };
 
   await pickBuild(page, 'tower');
   await page.mouse.move(point.clientX, point.clientY);
   await nextFrames(page);
   await page.mouse.click(point.clientX, point.clientY);
-  await expect.poll(() => pendingTile(page)).toEqual({ x: 0, y: 0 });
+  await expect.poll(() => pendingTile(page)).toEqual(CORNER);
   await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
   await nextFrames(page);
   await page.mouse.click(point.clientX, point.clientY);
-  await expect.poll(() => selection(page)).toMatchObject({ x: 0.5, y: 0.5 });
+  await expect.poll(() => selection(page)).toMatchObject(CORNER_CENTRE);
   await expect(page.getByTestId('selection-panel')).toBeVisible();
   const wide = await measureTowerPanel(page);
 

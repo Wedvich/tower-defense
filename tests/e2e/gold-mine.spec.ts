@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { DEPOSITS, MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
+import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
+import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
@@ -15,11 +16,9 @@ interface Tile {
   readonly y: number;
 }
 
-const [GOLD_DEPOSIT] = DEPOSITS.filter(({ resource }) => resource === 'gold');
-if (GOLD_DEPOSIT === undefined) throw new Error('the map has no gold deposit');
 /** Tile centres: the gold deposit, and a free grass tile inside the U (placement.spec.ts builds a tower there). */
-const DEPOSIT: Tile = { x: GOLD_DEPOSIT.tile.x + 0.5, y: GOLD_DEPOSIT.tile.y + 0.5 };
-const GRASS: Tile = { x: 9.5, y: 6.5 };
+const DEPOSIT: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0.5 };
+const GRASS: Tile = field({ x: 9.5, y: 6.5 });
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];

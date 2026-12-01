@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { DEPOSITS, RESOURCE_TYPES, WAVE_FIRST_SIZE } from '../../src/sim/config.ts';
+import { RESOURCE_TYPES, WAVE_FIRST_SIZE } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   Position,
   Renderable,
   selectEvents,
   selectHud,
+  selectMap,
   serialize,
   setupGame,
   step,
   type World,
 } from '../../src/sim/index.ts';
+import { field, mapDeposits } from './startMap.ts';
 
 const SEED = 1;
 
@@ -32,12 +32,14 @@ function positions(world: World): { x: number; y: number }[] {
   return [...world.query(Position, Renderable)].map(([, { x, y }]) => ({ x, y }));
 }
 
-/** The map's deposits as `renderables` lists them: one per `DEPOSITS` row, at its tile centre. */
-const DEPOSIT_RENDERABLES = DEPOSITS.map(({ resource, tile }) => ({
-  assetId: RESOURCE_TYPES[resource].depositAssetId,
-  x: tile.x + 0.5,
-  y: tile.y + 0.5,
-}));
+/** The map's deposits as `renderables` lists them: one per deposit on the map, at its tile centre. */
+function depositRenderables(world: World): { assetId: string; x: number; y: number }[] {
+  return mapDeposits(world).map(({ resource, tile }) => ({
+    assetId: RESOURCE_TYPES[resource].depositAssetId,
+    x: tile.x + 0.5,
+    y: tile.y + 0.5,
+  }));
+}
 
 function renderables(world: World): { assetId: string; x: number; y: number }[] {
   return [...world.query(Position, Renderable)].map(([, { x, y }, { assetId }]) => ({ assetId, x, y }));
@@ -62,24 +64,26 @@ describe('walking skeleton', () => {
       breakSecondsLeft: 0,
       canCallWave: false,
     });
-    expect(renderables(world)).toEqual([{ assetId: 'tower.basic', x: 6.5, y: 6.5 }, ...DEPOSIT_RENDERABLES]);
+    const tower = { assetId: 'tower.basic', ...field(world, { x: 6.5, y: 6.5 }) };
+    expect(renderables(world)).toEqual([tower, ...depositRenderables(world)]);
     step(world);
     expect(renderables(world)).toEqual([
-      { assetId: 'tower.basic', x: 6.5, y: 6.5 },
-      ...DEPOSIT_RENDERABLES,
-      { assetId: 'enemy.grunt', x: 0, y: 2.5 },
+      tower,
+      ...depositRenderables(world),
+      { assetId: 'enemy.grunt', ...field(world, { x: 0, y: 2.5 }) },
     ]);
   });
 
   it('keeps every enemy inside the map over a 10,000-tick run', () => {
     const world = newGame();
+    const { width, height } = selectMap(world);
     // Plain comparisons, one `expect` at the end: four `expect` calls per entity per tick cost more than stepping (#129).
     const outside: string[] = [];
     for (let i = 0; i < 10_000; i++) {
       step(world);
       for (const { x, y } of positions(world)) {
         // Negated in-bounds check, so NaN counts as outside.
-        if (!(x >= 0 && x <= MAP_WIDTH && y >= 0 && y <= MAP_HEIGHT)) outside.push(`tick ${selectHud(world).tick}: (${x}, ${y})`);
+        if (!(x >= 0 && x <= width && y >= 0 && y <= height)) outside.push(`tick ${selectHud(world).tick}: (${x}, ${y})`);
       }
     }
     expect(outside).toEqual([]);

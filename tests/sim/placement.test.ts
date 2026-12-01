@@ -4,12 +4,11 @@ import {
   createWorld,
   enqueueCommand,
   Landing,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   Projectile,
   selectBuild,
   selectEvents,
   selectHud,
+  selectMap,
   selectPlacement,
   serialize,
   setupGame,
@@ -19,6 +18,7 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #103, seed 1 and the default map. `tower-landing.test.ts` (#99) already covers the drop
 // itself, cancelling at each stage and the same-step pause; this suite covers what placing accepts and rejects, the
@@ -26,11 +26,14 @@ import {
 const SEED = 1;
 /** Gold left once the starting budget has bought a tower. */
 const SPENT = STARTING_GOLD - TOWER_COST;
+/** Every new world has the same map; tiles below are read from this one's, offset from the start core. */
+const MAP_WORLD = createWorld({ seed: SEED });
+const MAP = selectMap(MAP_WORLD);
 /** Beside the path's first tile, so grunts walk into range right after the tower lands. */
-const BY_THE_SPAWN: Point = { x: 1, y: 3 };
+const BY_THE_SPAWN: Point = field(MAP_WORLD, { x: 1, y: 3 });
 /** Another free tile, inside the U. */
-const INSIDE_THE_U: Point = { x: 9, y: 6 };
-const STARTING_TOWER: Point = { x: 6, y: 6 };
+const INSIDE_THE_U: Point = field(MAP_WORLD, { x: 9, y: 6 });
+const STARTING_TOWER: Point = field(MAP_WORLD, { x: 6, y: 6 });
 
 function newGame(): World {
   const world = createWorld({ seed: SEED });
@@ -67,15 +70,15 @@ function shotsFrom(world: World, tower: Entity): number {
 
 describe('placeTower rejections (#103)', () => {
   const rejected: readonly [string, Point, string][] = [
-    ['west of the map', { x: -1, y: 6 }, 'offMap'],
-    ['east of the map', { x: MAP_WIDTH, y: 6 }, 'offMap'],
-    ['north of the map', { x: 6, y: -1 }, 'offMap'],
-    ['south of the map', { x: 6, y: MAP_HEIGHT }, 'offMap'],
-    ['between tiles', { x: 6.5, y: 7 }, 'offMap'],
-    ['on the path entrance', { x: 0, y: 2 }, 'path'],
-    ['on the path corner', { x: 12, y: 2 }, 'path'],
-    ['on the path east leg', { x: 12, y: 6 }, 'path'],
-    ['on the path exit', { x: 0, y: 10 }, 'path'],
+    ['west of the map', { x: -1, y: STARTING_TOWER.y }, 'offMap'],
+    ['east of the map', { x: MAP.width, y: STARTING_TOWER.y }, 'offMap'],
+    ['north of the map', { x: STARTING_TOWER.x, y: -1 }, 'offMap'],
+    ['south of the map', { x: STARTING_TOWER.x, y: MAP.height }, 'offMap'],
+    ['between tiles', field(MAP_WORLD, { x: 6.5, y: 7 }), 'offMap'],
+    ['on the path entrance', field(MAP_WORLD, { x: 0, y: 2 }), 'path'],
+    ['on the path corner', field(MAP_WORLD, { x: 12, y: 2 }), 'path'],
+    ['on the path east leg', field(MAP_WORLD, { x: 12, y: 6 }), 'path'],
+    ['on the path exit', field(MAP_WORLD, { x: 0, y: 10 }), 'path'],
     ["on the starting tower's tile", STARTING_TOWER, 'occupied'],
   ];
 

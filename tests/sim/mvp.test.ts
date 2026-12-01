@@ -14,20 +14,22 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { Enemy } from '../../src/sim/components.ts';
-import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_SPEED, ENEMY_TYPES, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
+import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_SPEED, ENEMY_TYPES, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
+import { field, startLane } from './startMap.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
 // Defaults from #5 and #7: 20 lives, 1 life per grunt's leak; since #258 each bag of
 // BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak costs its own row's lives. Tower at the centre of
-// tile (6, 6) since #65; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
+// tile (6, 6) of the old field since #65; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
 // apart within a wave with a break between waves, so spawn counts come from the schedule in waveSchedule.ts.
 const SEED = 1;
 // Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
 // which the leak loop's +10 slack covers.
-const WALK_TICKS = Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / ENEMY_SPEED);
+const WALK_TICKS = Math.ceil((pathLength(startLane(createWorld({ seed: SEED })).waypoints) * TICK_RATE) / ENEMY_SPEED);
 const STARTING_LIVES = 20;
+/** On the old field. */
 const TOWER = { x: 6.5, y: 6.5 };
 const TEN_MINUTES = 36_000;
 
@@ -178,7 +180,8 @@ describe('MVP loop (#12)', () => {
     expect(killed.tick).toBeLessThan(1 + WALK_TICKS);
     expect(hits.map(({ damage }) => damage)).toEqual([5, 5]);
     // A hit is where the bolt first touches the grunt's body, a little after the shot, so allow for the grunt walking on.
-    for (const { x, y } of [...hits, killed]) expect(Math.hypot(x - TOWER.x, y - TOWER.y)).toBeLessThan(TOWER_RANGE + 1);
+    const tower = field(world, TOWER);
+    for (const { x, y } of [...hits, killed]) expect(Math.hypot(x - tower.x, y - tower.y)).toBeLessThan(TOWER_RANGE + 1);
     expect(world.exists(grunt)).toBe(false);
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, lives: STARTING_LIVES });
   });

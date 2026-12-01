@@ -15,6 +15,7 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), seed 1.
 const SEED = 1;
@@ -60,8 +61,7 @@ describe('selection', () => {
     select(world, tower);
     expect(selectSelection(world)).toEqual({
       entity: tower,
-      x: 6.5,
-      y: 6.5,
+      ...field(world, { x: 6.5, y: 6.5 }),
       range: 4.5,
       stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5 },
       enemy: null,

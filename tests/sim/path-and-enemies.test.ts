@@ -6,7 +6,6 @@ import {
   Renderable,
   selectEvents,
   selectHud,
-  selectPath,
   setupGame,
   step,
   type Entity,
@@ -14,17 +13,20 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { Enemy } from '../../src/sim/components.ts';
-import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, PATH_WAYPOINTS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
+import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
+import { field, startCore, startLane } from './startMap.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
 // Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first. Since #274 enemies come in
 // waves: one spawn every 1.5 s within a wave, then a break; spawn counts come from the schedule in waveSchedule.ts.
+// The U below is written in tiles of the old 16×13 field, which now sits at the start core's north-west corner (#285);
+// `local` moves a world point onto it.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
-const WAYPOINTS = [
+const WAYPOINTS: readonly Point[] = [
   { x: 0, y: 2.5 },
   { x: 12.5, y: 2.5 },
   { x: 12.5, y: 10.5 },
@@ -47,10 +49,16 @@ const PIECES: readonly Piece[] = [
   line({ x: 12.5 - R, y: 10.5 }, { x: 0, y: 10.5 }),
 ];
 const HAND_PATH_LENGTH = PIECES.reduce((sum, { length }) => sum + length, 0);
-const PATH_LENGTH = pathLength(PATH_WAYPOINTS);
+const PATH_LENGTH = pathLength(startLane(createWorld({ seed: SEED })).waypoints);
 const TILES_PER_TICK = ENEMY_SPEED / TICK_RATE;
 // Moves needed to cover the whole U; float drift in the sim may cost one more, so leak checks allow +1.
 const WALK_TICKS = Math.ceil((PATH_LENGTH * TICK_RATE) / ENEMY_SPEED);
+
+/** World point `p` in old-field tiles. */
+function local(world: World, p: Point): Point {
+  const core = startCore(world);
+  return { x: p.x - core.x, y: p.y - core.y };
+}
 
 function newGame(): World {
   const world = createWorld({ seed: SEED });
@@ -129,13 +137,14 @@ function distanceToRoadCentreline(p: Point): number {
 
 describe('path and enemies (#5)', () => {
   it('exposes the west-opening U and its 33 tiles without duplicates', () => {
-    const { waypoints, tiles } = selectPath(newGame());
-    expect(waypoints).toEqual(WAYPOINTS);
+    const world = newGame();
+    const { waypoints, tiles } = startLane(world);
+    expect(waypoints).toEqual(WAYPOINTS.map((point) => field(world, point)));
     expect(tiles).toHaveLength(33);
     expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(tiles.length);
     for (const { x, y } of tiles) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
-      expect(distanceToRoadCentreline({ x: x + 0.5, y: y + 0.5 })).toBeLessThan(1e-9);
+      expect(distanceToRoadCentreline(local(world, { x: x + 0.5, y: y + 0.5 }))).toBeLessThan(1e-9);
     }
   });
 
@@ -144,7 +153,7 @@ describe('path and enemies (#5)', () => {
     step(world);
     const [first] = grunts(world);
     if (first === undefined) throw new Error('no grunt after tick 1');
-    expect(world.get(first, Position)).toEqual({ x: 0, y: 2.5 });
+    expect(world.get(first, Position)).toEqual(field(world, { x: 0, y: 2.5 }));
 
     // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked. Ten spawns cross
     // wave 1's break into wave 2.
@@ -171,7 +180,7 @@ describe('path and enemies (#5)', () => {
     step(world);
     const [grunt] = grunts(world);
     if (grunt === undefined) throw new Error('no grunt after tick 1');
-    const roadTiles = new Set(selectPath(world).tiles.map(({ x, y }) => `${x},${y}`));
+    const roadTiles = new Set(startLane(world).tiles.map(({ x, y }) => `${x},${y}`));
 
     const headings: number[] = [];
     let lastAlong = 0;
@@ -180,7 +189,7 @@ describe('path and enemies (#5)', () => {
       const position = world.get(grunt, Position);
       const facing = world.get(grunt, Facing);
       if (position === undefined || facing === undefined) throw new Error(`grunt gone after ${i + 2} ticks`);
-      const { distance, along, heading } = nearestOnPath(position);
+      const { distance, along, heading } = nearestOnPath(local(world, position));
       expect(distance).toBeLessThan(1e-9);
       expect(roadTiles.has(`${Math.floor(position.x)},${Math.floor(position.y)}`)).toBe(true);
       // Measured along the path, so a step that enters or leaves an arc must carry its leftover distance onto the next piece.

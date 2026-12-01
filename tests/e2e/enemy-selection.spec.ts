@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #236 (UI: #234, wiring: #235, epic #230), production build, seed 1, paused.
 
@@ -25,8 +26,8 @@ interface EnemyState {
   readonly health: number;
 }
 
-const TOWER = { x: 6.5, y: 6.5 } as const;
-const GRASS = { x: 14.5, y: 11.5 } as const;
+const TOWER = field({ x: 6.5, y: 6.5 });
+const GRASS = field({ x: 14.5, y: 11.5 });
 /**
  * Seed 1: at tick 200 the first enemy, a grunt, walks the top row a tile and a half short of the tower's range, the
  * next grunt over two tiles behind it and the first brute just spawned. Seed 1's first brute is its 3rd spawn (tick

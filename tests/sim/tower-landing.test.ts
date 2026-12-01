@@ -19,14 +19,15 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #99, seed 1 and the default map. The spec for the same-step pause case is PR #125's,
 // which the tech lead adopted over #99's last criterion.
 const SEED = 1;
 /** Gold left once the starting budget has bought a tower. */
 const SPENT = STARTING_GOLD - TOWER_COST;
-/** Beside the path's first tile, so the first grunt (tick 1) is in range for the whole drop. */
-const BY_THE_SPAWN: Point = { x: 1, y: 3 };
+/** Beside the path's first tile, so the first grunt (tick 1) is in range for the whole drop; every new world has this map. */
+const BY_THE_SPAWN: Point = field(createWorld({ seed: SEED }), { x: 1, y: 3 });
 /** Running steps from the first one that advances the drop to the one that lands it. */
 const DROP_STEPS = TOWER_LANDING_TICKS + 1;
 

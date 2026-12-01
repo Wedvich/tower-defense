@@ -4,7 +4,6 @@ import {
   BRUTE_BAG_SIZE,
   BRUTES_PER_BAG,
   ENEMY_TYPES,
-  PATH_WAYPOINTS,
   STARTING_LIVES,
   TICK_RATE,
   TOWER_DAMAGE,
@@ -24,6 +23,7 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
+import { field, startLane } from './startMap.ts';
 import { firstSpawns, rampedHealth } from './waveSchedule.ts';
 
 // Brute scenarios from #183 (epic #180), seed 1. Every number comes from the enemy-type table and config, so tuning
@@ -31,7 +31,10 @@ import { firstSpawns, rampedHealth } from './waveSchedule.ts';
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
-/** Where the PR measured a second tower stopping every leak (#182); it keeps the first brute in range until it dies. */
+/**
+ * Where the PR measured a second tower stopping every leak (#182), on the old field; it keeps the first brute in range
+ * until it dies.
+ */
 const SECOND_TOWER = { x: 9, y: 6 };
 
 /**
@@ -171,7 +174,7 @@ describe('brutes (#182, #183)', () => {
 
   it('kills the first brute on exactly the bolt that takes its health to 0, and not one bolt sooner', () => {
     const world = newGame();
-    enqueueCommand(world, { type: 'placeTower', ...SECOND_TOWER });
+    enqueueCommand(world, { type: 'placeTower', ...field(world, SECOND_TOWER) });
     let brute: Entity | undefined;
     const hits: { tick: number; damage: number; healthAfter: number | undefined }[] = [];
     let killed: Extract<GameEvent, { type: 'enemyKilled' }> | undefined;
@@ -210,7 +213,7 @@ describe('brutes (#182, #183)', () => {
     let lives = selectHud(world).lives;
     const leaked: { assetId: string; cost: number }[] = [];
     // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole U, with a few ticks for float drift.
-    const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
+    const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(startLane(world).waypoints) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
     for (let i = 0; i < ticks; i++) {
       step(world);
       const leaks = eventsOf(world, 'enemyLeaked');
