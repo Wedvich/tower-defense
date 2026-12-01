@@ -7,7 +7,7 @@ import { setupGame } from '../setup.ts';
 import { GameState, PendingHits } from '../singletons.ts';
 import { pathLength } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, NO_SOURCE, stepN } from './testing.ts';
+import { addEnemy, NO_SOURCE, pendingHit, stepN } from './testing.ts';
 
 const LENGTH = pathLength(PATH_WAYPOINTS);
 
@@ -50,7 +50,7 @@ describe('Leak', () => {
   it('does not count an enemy that died this tick, even at the end of the path: it is a kill', () => {
     const world = createWorld({ seed: 1 });
     const enemy = addEnemy(world, LENGTH - 0.01, 1.5);
-    world.singleton(PendingHits).list.push({ source: NO_SOURCE, target: enemy, damage: 10 });
+    world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, enemy, 10));
 
     step(world);
 

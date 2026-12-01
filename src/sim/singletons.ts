@@ -36,10 +36,13 @@ export type SpawnerData = { nextSpawnTick: number | null; spawned: number };
 export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpawnTick: null, spawned: 0 }));
 
 /**
- * Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. `source` is the tower credited
- * with the hit (`Projectile.source`); it may be gone.
+ * A hit `ProjectileMovement` recorded. `source` is the tower credited with it (`Projectile.source`); it may be gone.
+ * `x, y`: where the bolt first touched the target's body; `height`: the bolt's height there.
  */
-export type PendingHitsData = { list: { source: Entity; target: Entity; damage: number }[] };
+export type PendingHit = { source: Entity; target: Entity; damage: number; x: number; y: number; height: number };
+
+/** Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. */
+export type PendingHitsData = { list: PendingHit[] };
 export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () => ({ list: [] }));
 
 /**

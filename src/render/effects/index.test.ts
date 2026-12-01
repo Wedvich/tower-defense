@@ -4,7 +4,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects } from './index.ts';
 
-const hit = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyHit', entity: id, x, y, damage: 1, tick: 10 });
+const hit = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyHit', entity: id, x, y, height: 0.6, damage: 1, tick: 10 });
 const killed = (id: number, x = 2, y = 3, bounty = 2): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, bounty, tick: 10 });
 
 function sceneWithContent(): Scene {

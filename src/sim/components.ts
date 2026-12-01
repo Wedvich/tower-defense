@@ -26,6 +26,13 @@ export const Landing = defineComponent<LandingData>('Landing');
 export type LeakCostData = { lives: number };
 export const LeakCost = defineComponent<LeakCostData>('LeakCost');
 
+/**
+ * The enemy's body seen from above: a circle of `radius` tiles around its Position, copied from its type's `hitRadius`.
+ * A bolt hits its target where it first touches this circle; a target without it is a point.
+ */
+export type BodyData = { radius: number };
+export const Body = defineComponent<BodyData>('Body');
+
 /** Gold an enemy's kill pays. An enemy without it still dies and pays nothing. */
 export type BountyData = { gold: number };
 export const Bounty = defineComponent<BountyData>('Bounty');
@@ -88,8 +95,9 @@ export type TowerStatsData = { kills: number; damageDealt: number };
 export const TowerStats = defineComponent<TowerStatsData>('TowerStats');
 
 /**
- * A ballistic shot. It flies straight to `landX`/`landY`, where its target was due to be when it arrives, and never
- * changes course; it hits `target` only if that is still within PROJECTILE_HIT_RADIUS of the landing point then.
+ * A ballistic shot. It flies straight from `launchX`/`launchY` (its tower's Position) to `landX`/`landY`, where its
+ * target was due to be when it arrives, and never changes course. It hits `target` where it first touches the target's
+ * `Body` and stops there; one that reaches its landing point without touching it misses.
  * `source` is the tower that fired it; the renderer launches it from that tower's muzzle. It may be gone.
  * `launchAngle` is the tower's Facing and `launchTick` the tick it fired on: the tower may turn to a new target from the
  * next tick, so the renderer needs them to launch a bolt it first draws ticks later (at ×2 and ×4) along the heading
@@ -101,6 +109,8 @@ export type ProjectileData = {
   target: Entity;
   damage: number;
   tilesPerSecond: number;
+  launchX: number;
+  launchY: number;
   landX: number;
   landY: number;
   launchAngle: number;

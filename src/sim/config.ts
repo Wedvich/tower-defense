@@ -46,7 +46,7 @@ export type EnemyTypeName = 'grunt' | 'brute';
 
 /**
  * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, the lives its leak costs,
- * the gold its kill pays, and the model it is drawn as. `Spawn` copies them onto the entity, so systems read components, never this table.
+ * the gold its kill pays, the model it is drawn as, and its body's radius in tiles seen from above, where bolts hit it. `Spawn` copies them onto the entity, so systems read components, never this table.
  */
 export type EnemyType = {
   /** Its key in `ENEMY_TYPES`; `addEnemyComponents` records it on the entity, since a row can be a modified copy. */
@@ -56,15 +56,38 @@ export type EnemyType = {
   readonly livesPerLeak: number;
   readonly bounty: number;
   readonly assetId: string;
+  /**
+   * Radius in tiles of the circle, seen from above and around its Position, that a bolt hits on first touching (#267).
+   * Measured from the part of its model a bolt arrives at: around HIT_HEIGHT and the brute's belly.
+   */
+  readonly hitRadius: number;
 };
 
-const GRUNT = { name: 'grunt', health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 1, assetId: 'enemy.grunt' } as const satisfies EnemyType;
+const GRUNT = {
+  name: 'grunt',
+  health: 10,
+  tilesPerSecond: 1.5,
+  livesPerLeak: 1,
+  bounty: 1,
+  assetId: 'enemy.grunt',
+  // Its head, a 0.3 × 0.3 box at HIT_HEIGHT: 0.15 to its sides, 0.21 to its corners; 0.17 matches its area.
+  hitRadius: 0.17,
+} as const satisfies EnemyType;
 
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
   /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 4 gold. */
-  brute: { name: 'brute', health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 4, assetId: 'enemy.brute' },
+  brute: {
+    name: 'brute',
+    health: 40,
+    tilesPerSecond: GRUNT.tilesPerSecond,
+    livesPerLeak: 2,
+    bounty: 4,
+    assetId: 'enemy.brute',
+    // Its belly, a 0.36 sphere scaled 1.08 × 1.06 across: 0.39 by 0.38 at its widest, 0.37 at HIT_HEIGHT.
+    hitRadius: 0.38,
+  },
 } as const satisfies { readonly [K in EnemyTypeName]: EnemyType & { readonly name: K } };
 
 /**
@@ -106,12 +129,6 @@ export const TOWER_DAMAGE = 5;
 export const TOWER_FIRE_INTERVAL_TICKS = Math.round(0.85 * TICK_RATE);
 /** Projectile speed in tiles per second; above ENEMY_SPEED, or a shot lands only once its target stops at the path end. */
 export const PROJECTILE_SPEED = 8;
-/**
- * How close to a shot's landing point its target must be for it to hit, in tiles. The lead is exact to the tick, but a
- * shot can land a tick early or late (ENEMY_SPEED / TICK_RATE = 0.025 tiles off), so this clears that with margin; an
- * enemy that changes speed in flight misses.
- */
-export const PROJECTILE_HIT_RADIUS = 0.1;
 /**
  * How fast a tower turns, in radians per second (240°/s: a 45° retarget in 11 ticks, so it reads as a swing, #166).
  * Towers fire only once they face their aim and their barrel is at its launch pitch, so a retarget can delay a shot.

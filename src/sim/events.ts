@@ -11,14 +11,17 @@ export type GameEvent =
   | { type: 'pauseChanged'; paused: boolean; tick: number }
   | { type: 'speedChanged'; speed: number; tick: number }
   | { type: 'enemyLeaked'; entity: Entity; tick: number }
-  /** `x, y`: where the enemy was when hit. */
-  | { type: 'enemyHit'; entity: Entity; x: number; y: number; damage: number; tick: number }
+  /**
+   * A bolt hit the enemy. `x, y`: where the bolt first touched its body (`Body`), on the body's edge seen from above,
+   * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`).
+   */
+  | { type: 'enemyHit'; entity: Entity; x: number; y: number; height: number; damage: number; tick: number }
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. `bounty`: the gold the kill paid, 0 for none. */
   | { type: 'enemyKilled'; entity: Entity; x: number; y: number; bounty: number; tick: number }
   /**
-   * A projectile landed without hitting: its target was destroyed on an earlier tick or is out of
-   * `PROJECTILE_HIT_RADIUS`. A bolt that lands on a target killed earlier in the same tick is an `enemyHit`, not this.
-   * Every landed projectile emits exactly one of the two. `x, y`: its landing point; `heading`: its `launchAngle`; `speed`: its `tilesPerSecond`. It is gone by the time consumers see this.
+   * A projectile reached its landing point without touching its target's body: the target was destroyed on an earlier
+   * tick or wasn't on its path. A bolt that touches a target killed earlier in the same tick is an `enemyHit`, not
+   * this. Every projectile that ends emits exactly one of the two. `x, y`: its landing point; `heading`: its `launchAngle`; `speed`: its `tilesPerSecond`. It is gone by the time consumers see this.
    */
   | {
       type: 'projectileMissed';

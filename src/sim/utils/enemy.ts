@@ -1,4 +1,4 @@
-import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed } from '../components.ts';
+import { Body, Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed } from '../components.ts';
 import type { EnemyType } from '../config.ts';
 import type { AddComponent } from '../ecs/world.ts';
 import type { PathGeometry } from './path.ts';
@@ -20,6 +20,7 @@ export function addEnemyComponents(add: AddComponent, path: PathGeometry, type: 
   add(Speed, { tilesPerSecond: type.tilesPerSecond });
   add(LeakCost, { lives: type.livesPerLeak });
   add(Bounty, { gold: type.bounty });
+  add(Body, { radius: type.hitRadius });
   add(Renderable, { assetId: type.assetId });
   add(Selectable, {});
 }

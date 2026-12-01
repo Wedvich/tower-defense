@@ -178,7 +178,7 @@ describe('EntitySync barrel and bolts', () => {
     }
   });
 
-  it('launches each bolt from the drawn muzzle tip at the barrel pitch, straight at its landing point, and lands it at HIT_HEIGHT', () => {
+  it('launches each bolt from the drawn muzzle tip at the barrel pitch, straight at its landing point, and ends it near HIT_HEIGHT', () => {
     const { world, tower, scene, sync } = game();
     const seen = new Set<Entity>();
     const tip = new Vector3();
@@ -196,8 +196,9 @@ describe('EntitySync barrel and bolts', () => {
 
       for (const [bolt, object] of previous) {
         if (sync.objectFor(bolt) !== undefined) continue;
-        // Gone: its last drawn frame was just short of the landing point at head height.
-        expect(object.position.y).toBeLessThan(HIT_HEIGHT + 0.15);
+        // Gone: its last drawn frame was up to a tick short of where it touched a body or landed, near head height.
+        // Descending at the end of its arc, that tick (plus the brute's body radius) can put it up to ~0.3 higher.
+        expect(object.position.y).toBeLessThan(HIT_HEIGHT + 0.35);
         landed++;
       }
       previous = new Map();
@@ -384,6 +385,8 @@ describe('EntitySync barrel and bolts', () => {
       target: bolt + 1,
       damage: 1,
       tilesPerSecond: 8,
+      launchX: 0,
+      launchY: 0,
       landX: 4,
       landY: 0,
       launchAngle: Math.PI / 4,
@@ -419,6 +422,8 @@ describe('EntitySync barrel and bolts', () => {
       target: bolt,
       damage: 1,
       tilesPerSecond: 8,
+      launchX: 0,
+      launchY: 0,
       landX: 4,
       landY: 0,
       launchAngle: 0,
