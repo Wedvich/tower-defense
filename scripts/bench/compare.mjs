@@ -14,15 +14,17 @@
  *   change < -threshold  → win
  *   otherwise            → neutral
  * Frame p95 rows are shown without a verdict (see P95 below).
+ * A paired Firefox sim row compares its page-load modes separately and takes the smaller change, or reads "one mode:
+ * rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that exits 1 too.
  * Unpaired sim rows also use twice the larger of the two files' own run-to-run noise when that is above the floor, and
  * read "noisy: rerun" when that noise is above NOISY. Paired rows don't: each side's spread includes the drift between
  * blocks, which interleaving cancels.
  * Metrics missing from either file (a --sim-only run, Firefox/WebKit alloc) are skipped.
- * Lower is better for every metric here. Exits 1 if any metric is a regression or noisy: both need action.
+ * Lower is better for every metric here. Exits 1 if any metric is a regression, noisy or a rerun: all need action.
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { markdownTable } from './stats.mjs';
+import { markdownTable, summarize } from './stats.mjs';
 
 /**
  * Noise floors per engine and metric kind (sim median, frame p50, frame p99, Chromium bytes allocated): the largest
@@ -30,15 +32,16 @@ import { markdownTable } from './stats.mjs';
  * (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
  * Largest seen: Chromium sim 2.5%, p50 3.7%; Firefox 9.1%, 5.5%; WebKit 2.9%, 5.6% (#148, six runs). p99 over seven
  * runs (#148, #190, #191): Chromium 3.8%, Firefox 11.2%, WebKit 4.1%.
- * `simUnpaired` is the sim floor for two separate files, where it differs from `sim`. Firefox needs its own: its sim
- * runs in one of two modes about 15% apart, set per page load and often sticking to one bundle across loads (#186),
- * and an interleaved run loads each side four times, so the modes can split by side. A plain run loads the page once,
- * right after launch, and lands in the same mode every time.
+ * `simUnpaired` is the sim floor for two separate files, where it differs from `sim`. Firefox's sim runs in one of two
+ * modes about 15% apart, set per page load (#186). A plain run loads the page once and lands in the same mode every
+ * time, so separate files use 5%. Paired, its blocks are compared mode by mode (modalSimChange): over 19 A/A runs
+ * (#148, #190, #191, #195) that moved by at most 4.1%, where the plain medians moved by up to 13.1% against the old 14%
+ * floor. The 10% floor is more than 1.5× that: the rule is new, and it is still well under the 11–17% mode gap.
  * Re-measure if the machine, the scenario or the run counts change.
  */
 export const FLOORS = {
   chromium: { sim: 0.07, p50: 0.06, p99: 0.06, alloc: 0.02 },
-  firefox: { sim: 0.14, simUnpaired: 0.05, p50: 0.09, p99: 0.17, alloc: 0.02 },
+  firefox: { sim: 0.1, simUnpaired: 0.05, p50: 0.09, p99: 0.17, alloc: 0.02 },
   webkit: { sim: 0.06, p50: 0.09, p99: 0.08, alloc: 0.02 },
 };
 
@@ -50,6 +53,74 @@ export const FLOORS = {
  * Chromium's p95 is stable, but its p99 flags the same slowdowns, so one rule covers every engine. See the README.
  */
 const P95 = 'p95';
+
+const percent = (change) => `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`;
+
+/** Engines whose sim runs in one of two modes per page load, so a paired sim row compares mode with mode (#195). */
+const MODAL_SIM = new Set(['firefox']);
+
+/** Blocks within this of a side's fastest (slowest) block are in its fast (slow) mode. The modes are 11–17% apart. */
+const MODE_BAND = 0.08;
+
+/**
+ * A side is in one mode unless its slow level is at least this far above its fast level: under the smallest gap seen
+ * (11%), and over MODE_BAND, so one block a little more than the band off a stuck side doesn't pass for a second mode.
+ */
+const MIN_MODE_GAP = 0.1;
+
+/**
+ * The paired sim row for an engine with page-load modes: each side's fast mode against the other's, and slow against
+ * slow. In default runs most sides mix the modes, but a side can stick in one mode, slow or fast, for every block, so
+ * comparing medians compared slow with fast: identical code read −13.1% (#190). A real change moves both modes, so
+ * both comparisons see it; a flipped mode mix moves at most one.
+ * - Both sides show both modes: judge the smaller change, or nothing if the two disagree in sign.
+ * - One side shows one mode (MIN_MODE_GAP): its mode can't be placed, so one comparison may be off by the whole mode
+ *   gap. Judge the smaller change only if both pass `floor` the same way; otherwise, if either passes it, ask for a
+ *   rerun (a regression of up to about 28% can hide here); else nothing.
+ * - Both sides show one mode: a change the size of the gap looks just like a mode swap, so always ask for a rerun.
+ * `before` and `after` are { runs, rounds }, runs in block order. Returns the change to judge and the values compared,
+ * the mode label, `rerun`, and `changeText` with both changes when there is no single change to show.
+ */
+export function modalSimChange(before, after, floor) {
+  const modes = ({ runs, rounds }) => {
+    const perBlock = runs.length / rounds;
+    const blocks = Array.from({ length: rounds }, (_, i) => runs.slice(i * perBlock, (i + 1) * perBlock));
+    const levels = blocks.map((block) => summarize(block).median);
+    const fastest = Math.min(...levels);
+    const slowest = Math.max(...levels);
+    const level = (keep) => summarize(blocks.filter((_, i) => keep(levels[i])).flat()).median;
+    const fast = level((v) => v <= fastest * (1 + MODE_BAND));
+    const slow = level((v) => v >= slowest / (1 + MODE_BAND));
+    return {
+      fast,
+      slow,
+      oneMode: slow < fast * (1 + MIN_MODE_GAP),
+    };
+  };
+  const b = modes(before);
+  const a = modes(after);
+  const fast = a.fast / b.fast - 1;
+  const slow = a.slow / b.slow - 1;
+  const agree = Math.sign(fast) === Math.sign(slow);
+  const smaller = Math.abs(fast) <= Math.abs(slow)
+    ? { change: fast, mode: 'fast mode', before: b.fast, after: a.fast }
+    : { change: slow, mode: 'slow mode', before: b.slow, after: a.slow };
+  const unjudged = (mode, rerun = false) => ({
+    change: 0,
+    mode,
+    rerun,
+    before: summarize(before.runs).median,
+    after: summarize(after.runs).median,
+    changeText: `fast ${percent(fast)}, slow ${percent(slow)}`,
+  });
+  if (b.oneMode && a.oneMode) return unjudged('one mode: rerun', true);
+  if (b.oneMode || a.oneMode) {
+    if (agree && Math.abs(smaller.change) > floor) return { ...smaller, mode: 'one mode' };
+    if (Math.max(Math.abs(fast), Math.abs(slow)) > floor) return unjudged('one mode: rerun', true);
+    return unjudged('one mode');
+  }
+  return agree ? smaller : unjudged('modes disagree');
+}
 
 /** A file whose own run-to-run noise is above this for a metric was taken on a busy machine: rerun it. */
 const NOISY = 0.05;
@@ -78,15 +149,19 @@ export const DEFAULT_RUNS = { single: 9, paired: 8 };
 export const DEFAULT_ROUNDS = 4;
 
 /**
- * A warning when a result has fewer timed runs per block than `run.mjs` takes by default (`--quick` or a low `--runs`):
+ * A warning when a result has fewer timed runs per block, or a paired one fewer rounds, than `run.mjs` takes by default
+ * (`--quick`, a low `--runs` or `--rounds`):
  * the floors were measured at the defaults, so its verdicts don't count for a PR. Undefined at or above the defaults.
  */
 export function fewRunsWarning(config, { paired }) {
   const perBlock = config.runs / config.rounds;
   const defaultPerBlock = paired ? DEFAULT_RUNS.paired / DEFAULT_ROUNDS : DEFAULT_RUNS.single;
-  if (perBlock >= defaultPerBlock) return undefined;
-  const runs = paired ? `${config.runs} runs, ${perBlock} per block` : `${config.runs} runs`;
-  return `warning: ${runs} (default ${defaultPerBlock}${paired ? ' per block' : ''}): a smoke check, not for PR verdicts`;
+  // Fewer rounds give the modal sim comparison fewer blocks to find each side's modes in.
+  const fewRounds = paired && config.rounds < DEFAULT_ROUNDS;
+  if (perBlock >= defaultPerBlock && !fewRounds) return undefined;
+  const runs = paired ? `${config.runs} runs in ${config.rounds} rounds, ${perBlock} per block` : `${config.runs} runs`;
+  const defaults = paired ? `default ${DEFAULT_ROUNDS} rounds, ${defaultPerBlock} per block` : `default ${defaultPerBlock}`;
+  return `warning: ${runs} (${defaults}): a smoke check, not for PR verdicts`;
 }
 
 /**
@@ -103,18 +178,34 @@ export function formatComparison(before, after, { paired }) {
     const a = after.engines[engine];
     if (!b) continue;
     for (const [label, kind, value, noise] of METRICS) {
-      const vb = value(b, paired);
-      const va = value(a, paired);
+      let vb = value(b, paired);
+      let va = value(a, paired);
       if (!Number.isFinite(vb) || !Number.isFinite(va)) continue;
-      const change = va / vb - 1;
-      const changeText = `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`;
+      let change = va / vb - 1;
+      let rowLabel = label;
+      let changeText = percent(change);
+      if (kind === 'sim' && paired && MODAL_SIM.has(engine)) {
+        const modal = modalSimChange(
+          { runs: b.sim.msPerTick.runs, rounds: before.config.rounds },
+          { runs: a.sim.msPerTick.runs, rounds: after.config.rounds },
+          FLOORS[engine].sim,
+        );
+        ({ change, before: vb, after: va } = modal);
+        rowLabel = `${label} (${modal.mode})`;
+        changeText = modal.changeText ?? percent(change);
+        if (modal.rerun) {
+          failing++;
+          rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, `±${(FLOORS[engine].sim * 100).toFixed(1)}%`, 'one mode: rerun']);
+          continue;
+        }
+      }
       if (kind === P95) {
-        rows.push([engine, label, vb.toFixed(3), va.toFixed(3), changeText, '–', 'not judged']);
+        rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, '–', 'not judged']);
         continue;
       }
       if (!paired && PAIRED_ONLY.has(kind)) {
         unpaired++;
-        rows.push([engine, label, vb.toFixed(3), va.toFixed(3), changeText, '–', 'unpaired']);
+        rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, '–', 'unpaired']);
         continue;
       }
       // Interleaving cancels drift between blocks, which each side's run-to-run noise includes, so a paired comparison
@@ -126,7 +217,7 @@ export function formatComparison(before, after, { paired }) {
       const noisy = ownNoise > NOISY;
       const verdict = noisy ? 'noisy: rerun' : change > threshold ? '**regression**' : change < -threshold ? 'win' : 'neutral';
       if (noisy || change > threshold) failing++;
-      rows.push([engine, label, vb.toFixed(3), va.toFixed(3), changeText, `±${(threshold * 100).toFixed(1)}%`, verdict]);
+      rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, `±${(threshold * 100).toFixed(1)}%`, verdict]);
     }
   }
 
