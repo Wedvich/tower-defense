@@ -1,6 +1,6 @@
 import {
   BoxGeometry,
-  type Color,
+  Color,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -13,6 +13,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createModel, setLook, type Look } from './index.ts';
 import { OUTLINE_FLOOR } from './looks.ts';
+import { PartsMaterial } from './merge.ts';
 import { MATERIALS } from './palette.ts';
 import { PATH_ELEVATION } from './path.ts';
 
@@ -68,6 +69,44 @@ function paletteState(): unknown[] {
 function standIn(): Mesh<PlaneGeometry, MeshBasicMaterial> {
   // A flat, unlit indicator-like mesh: a 1×1 tile on the ground.
   return new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x88ccff }));
+}
+
+interface DrawnVertex {
+  /** The vertex colour from the merged geometry: the part's palette colour. */
+  readonly source: Color;
+  /** What the shader draws before lighting: `PartsMaterial` lerps the vertex colour toward `color` by `colorMix`. */
+  readonly color: Color;
+}
+
+/** Every vertex's base colour as drawn with `look` applied. */
+function drawn(object: Object3D, look: Look): DrawnVertex[] {
+  setLook(object, look);
+  return parts(object).flatMap((mesh) => {
+    const material = only(mesh.material);
+    if (!(material instanceof PartsMaterial)) {
+      throw new Error(`expected a PartsMaterial on ${mesh.name}, got ${material.type}`);
+    }
+    const colors = mesh.geometry.getAttribute('color');
+    return Array.from({ length: colors.count }, (_, i) => {
+      const source = new Color().fromBufferAttribute(colors, i);
+      return { source, color: source.clone().lerp(material.color, material.colorMix) };
+    });
+  });
+}
+
+/** The colour `look` gave a part when it had its own material of colour `source`: what merging must keep. */
+function oldPartColor(source: Color, look: Look): Color {
+  const material = new MeshStandardMaterial();
+  material.color.copy(source);
+  const mesh = new Mesh(new BoxGeometry(), material);
+  setLook(mesh, look);
+  return colorOf(only(mesh.material));
+}
+
+function expectSameColor(actual: Color, expected: Color): void {
+  expect(actual.r).toBeCloseTo(expected.r, 5);
+  expect(actual.g).toBeCloseTo(expected.g, 5);
+  expect(actual.b).toBeCloseTo(expected.b, 5);
 }
 
 describe('setLook', () => {
@@ -251,6 +290,23 @@ describe('setLook', () => {
         expect(red.r).toBeGreaterThan(red.g);
         expect(red.r).toBeGreaterThan(red.b);
         expect(red.r - red.g).toBeGreaterThan(ghostColor.r - ghostColor.g);
+      });
+    });
+
+    it('tints merged parts as drawn: red dominates blocked, and each vertex matches its old per-part material', () => {
+      const ghost = drawn(createModel('tower.basic'), 'ghost');
+      const blocked = drawn(createModel('tower.basic'), 'blocked');
+      expect(blocked).toHaveLength(ghost.length);
+      expect(blocked.length).toBeGreaterThan(0);
+
+      blocked.forEach(({ source, color: red }, i) => {
+        const pale = ghost[i];
+        if (pale === undefined) throw new Error('vertices differ');
+        expect(red.r).toBeGreaterThan(red.g);
+        expect(red.r).toBeGreaterThan(red.b);
+        expect(red.r - red.g).toBeGreaterThan(pale.color.r - pale.color.g);
+        expectSameColor(red, oldPartColor(source, 'blocked'));
+        expectSameColor(pale.color, oldPartColor(source, 'ghost'));
       });
     });
   });
