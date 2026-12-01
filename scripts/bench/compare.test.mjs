@@ -9,9 +9,10 @@ const SLOW = 9.8;
 const P50 = 4.6;
 const P99 = 11.1;
 const SIM = 0.25;
-// Firefox's sim page-load modes (#186): every run in a block shares its page load's mode.
+// Firefox's sim page-load modes (#186): every run in a block shares its page load's mode. The modes have been 11–17%
+// apart; 12.5% by default here, inside MODE_BAND's reach if it were 0.16, so a band that merges the modes fails.
 const SIM_SLOW = 0.27;
-const SIM_FAST = 0.23;
+const SIM_GAP = 0.125;
 
 /** Per-run values for blocks given as their p95 modes, e.g. ['slow', 'fast', …]; a little jitter, same on each side. */
 function runs(blocks, value) {
@@ -29,15 +30,18 @@ function frames(blocks, scale) {
 
 /**
  * A result file with every engine given the same synthetic data; `scale` multiplies frames, `sim` the sim time.
- * `simModes` gives Firefox's sim a mode per block, e.g. ['slow', 'fast', …]; without it, its sim is flat like the others'.
+ * `simModes` gives Firefox's sim a mode per block: 'slow', 'fast' (`gap` below slow), or a level in ms/tick for a block
+ * in neither mode. `spread` multiplies each block's level, for blocks within a mode that differ, as real ones do.
+ * Without `simModes`, Firefox's sim is flat like the others'.
  */
-function result(blocks, { scale = 1, sim = 1, simModes, config = {} } = {}) {
+function result(blocks, { scale = 1, sim = 1, simModes, gap = SIM_GAP, spread = [], config = {} } = {}) {
   const engine = (simRuns) => ({
     sim: { msPerTick: summarize(simRuns) },
     frames: { x1: frames(blocks, scale), x4: frames(blocks, scale) },
   });
   const flat = runs(blocks, () => SIM * sim);
-  const firefox = simModes ? runs(simModes, (mode) => (mode === 'slow' ? SIM_SLOW : SIM_FAST) * sim) : flat;
+  const level = (mode) => (mode === 'slow' ? SIM_SLOW : mode === 'fast' ? SIM_SLOW / (1 + gap) : mode);
+  const firefox = simModes ? runs(simModes.map((mode, block) => level(mode) * (spread[block] ?? 1)), (value) => value * sim) : flat;
   return {
     git: { sha: 'abc1234', dirty: false },
     config: { runs: 8, rounds: 4, warmup: 1, ticks: 1200, frames: 300, ...config },
@@ -118,32 +122,38 @@ describe('sim floors', () => {
 
 describe('Firefox sim in a paired comparison', () => {
   const frameBlocks = ['fast', 'fast', 'fast', 'fast'];
-  const judge = (beforeModes, afterModes, sim = 1) =>
-    formatComparison(result(frameBlocks, { simModes: beforeModes }), result(frameBlocks, { simModes: afterModes, sim }), { paired: true });
-
-  // Shapes seen in A/A runs: each side's first block slow, later blocks mostly fast, but a side can stick slow.
-  const flips = [
-    [['slow', 'slow', 'slow', 'fast'], ['slow', 'fast', 'fast', 'fast']], // PR #194: −13.1% on the medians
-    [['slow', 'slow', 'slow', 'slow'], ['slow', 'fast', 'fast', 'fast']], // #186: "before" stuck slow
-    [['slow', 'fast', 'fast', 'fast'], ['slow', 'slow', 'slow', 'fast']],
-  ];
+  const judge = (beforeModes, afterModes, sim = 1, options = {}) =>
+    formatComparison(
+      result(frameBlocks, { simModes: beforeModes, ...options }),
+      result(frameBlocks, { simModes: afterModes, sim, ...options }),
+      { paired: true },
+    );
+  const usual = ['slow', 'fast', 'fast', 'fast'];
 
   it('stays neutral when only the mode mix differs between sides', () => {
+    // Shapes seen in A/A runs: each side's first block slow, later blocks mostly fast.
+    const flips = [
+      [['slow', 'slow', 'slow', 'fast'], usual], // PR #194: −13.1% on the medians
+      [usual, ['slow', 'slow', 'slow', 'fast']],
+      [['slow', 'fast', 'slow', 'fast'], ['slow', 'slow', 'fast', 'fast']],
+    ];
     for (const [before, after] of flips) {
       const { text, failing } = judge(before, after);
       expect(failing).toBe(0);
       expect(verdict(text, 'firefox', 'sim ms/tick')).toBe('neutral');
     }
-    // The plain medians are a whole mode gap apart, past the old 14% floor.
-    const first = row(judge(...flips[0]).text, 'firefox', 'sim ms/tick');
-    expect(Number(first.after) / Number(first.before) - 1).toBeLessThan(-0.14);
+    // The plain medians are a whole mode gap apart, past the floor.
+    const { text } = formatComparison(result(frameBlocks, { simModes: flips[0][0] }), result(frameBlocks, { simModes: usual }), { paired: true });
+    const medians = (file) => file.engines.firefox.sim.msPerTick.median;
+    expect(medians(result(frameBlocks, { simModes: usual })) / medians(result(frameBlocks, { simModes: flips[0][0] })) - 1).toBeLessThan(-0.1);
+    expect(row(text, 'firefox', 'sim ms/tick').metric).not.toContain('one mode');
   });
 
   it('flags a move of both modes by more than 10%, whatever the mode mix', () => {
     const mixes = [
-      [['slow', 'fast', 'fast', 'fast'], ['slow', 'fast', 'fast', 'fast']],
-      [['slow', 'fast', 'fast', 'fast'], ['slow', 'slow', 'fast', 'fast']],
-      [['slow', 'slow', 'slow', 'fast'], ['slow', 'fast', 'fast', 'fast']],
+      [usual, usual],
+      [usual, ['slow', 'slow', 'fast', 'fast']],
+      [['slow', 'slow', 'slow', 'fast'], usual],
     ];
     for (const [before, after] of mixes) {
       expect(verdict(judge(before, after, 1.11).text, 'firefox', 'sim ms/tick')).toBe('**regression**');
@@ -151,19 +161,42 @@ describe('Firefox sim in a paired comparison', () => {
       expect(verdict(judge(before, after, 0.89).text, 'firefox', 'sim ms/tick')).toBe('win');
     }
     // #148's 300 µs spin roughly doubled Firefox's sim time, and the slowed side ran in one mode throughout.
-    const spin = formatComparison(
-      result(frameBlocks, { simModes: ['slow', 'fast', 'fast', 'fast'] }),
-      result(frameBlocks, { simModes: ['slow', 'slow', 'slow', 'slow'], sim: 2 }),
-      { paired: true },
-    );
-    expect(verdict(spin.text, 'firefox', 'sim ms/tick')).toBe('**regression**');
+    expect(verdict(judge(usual, ['slow', 'slow', 'slow', 'slow'], 2).text, 'firefox', 'sim ms/tick')).toBe('**regression**');
   });
 
-  it('cannot see a change smaller than the mode gap while one side is stuck in one mode', () => {
-    // "before" stuck slow: +11% on "after" reads +11% against the slow mode and −5.4% against "before"'s only level in
-    // the fast comparison. Within the mode gap, a stuck side can't be told from a change, so there is no verdict.
-    const { text } = judge(['slow', 'slow', 'slow', 'slow'], ['slow', 'fast', 'fast', 'fast'], 1.11);
-    expect(row(text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: 'sim ms/tick (modes disagree)', verdict: 'neutral' });
+  it('judges neither comparison alone when they disagree', () => {
+    // One "after" block outside both modes, slower or faster, and a small change the other way: one comparison moves
+    // past the floor, the other a little the opposite way.
+    for (const [odd, sim] of [[0.36, 0.97], [0.2, 1.03]]) {
+      const { text, failing } = judge(usual, ['slow', 'fast', 'fast', odd], sim);
+      expect(failing).toBe(0);
+      expect(row(text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: 'sim ms/tick (modes disagree)', verdict: 'neutral' });
+    }
+  });
+
+  it('asks for a rerun when a side stuck in one mode hides which mode it ran in', () => {
+    // "before" stuck slow against the usual mix, with the full 17% gap and ±3% between blocks of one mode. Its one level
+    // stands in for both modes, so the fast comparison is off by the gap: a +20% regression reads fast +1.6%.
+    const stuck = { gap: 0.17, spread: [1.03, 0.97, 1, 1.02] };
+    const slowOnly = ['slow', 'slow', 'slow', 'slow'];
+    for (const sim of [1, 1.05, 1.11, 1.2]) {
+      const { text, failing } = judge(slowOnly, usual, sim, stuck);
+      expect(failing).toBeGreaterThan(0);
+      expect(row(text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: 'sim ms/tick (one mode: rerun)', verdict: 'one mode: rerun' });
+    }
+    // Past the floor in both comparisons, the change is real whichever mode the stuck side ran in.
+    expect(row(judge(slowOnly, usual, 1.35, stuck).text, 'firefox', 'sim ms/tick')).toMatchObject({
+      metric: 'sim ms/tick (one mode)',
+      verdict: '**regression**',
+    });
+  });
+
+  it('splits each side into its own rounds', () => {
+    // "before" in 2 rounds of 4 runs, "after" in 4 of 2. Split by "before"'s rounds, "after" would look like one mode.
+    const before = result(frameBlocks, { simModes: ['slow', 'slow', 'fast', 'fast'], config: { rounds: 2 } });
+    const after = result(frameBlocks, { simModes: ['slow', 'fast', 'slow', 'fast'], sim: 1.03 });
+    const { text } = formatComparison(before, after, { paired: true });
+    expect(row(text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: expect.stringMatching(/\((fast|slow) mode\)$/), verdict: 'neutral' });
   });
 });
 

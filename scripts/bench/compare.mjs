@@ -14,12 +14,13 @@
  *   change < -threshold  → win
  *   otherwise            → neutral
  * Frame p95 rows are shown without a verdict (see P95 below).
- * A paired Firefox sim row compares its page-load modes separately and takes the smaller change (see modalSimChange).
+ * A paired Firefox sim row compares its page-load modes separately and takes the smaller change, or reads "one mode:
+ * rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that exits 1 too.
  * Unpaired sim rows also use twice the larger of the two files' own run-to-run noise when that is above the floor, and
  * read "noisy: rerun" when that noise is above NOISY. Paired rows don't: each side's spread includes the drift between
  * blocks, which interleaving cancels.
  * Metrics missing from either file (a --sim-only run, Firefox/WebKit alloc) are skipped.
- * Lower is better for every metric here. Exits 1 if any metric is a regression or noisy: both need action.
+ * Lower is better for every metric here. Exits 1 if any metric is a regression, noisy or a rerun: all need action.
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -62,36 +63,53 @@ const MODAL_SIM = new Set(['firefox']);
 const MODE_BAND = 0.08;
 
 /**
- * The paired sim change for an engine with page-load modes: each side's fast mode against the other's, and slow against
- * slow, and the smaller of the two changes (0 if they disagree in sign). Each side's first block has always run slow so
- * far, and most later blocks fast, but a side can stick in one mode for every block, so comparing medians compared slow
- * with fast: identical code read −13.1% (#190). A real change moves both modes, so both comparisons see it; a flipped
- * mode mix moves at most one. A side whose blocks are all in one mode counts that level as both of its modes.
- * `runs` are in block order, `rounds` blocks per side. Returns the change and the compared values, labelled by mode;
- * when the modes disagree, the plain medians and both changes as `changeText`.
+ * The paired sim row for an engine with page-load modes: each side's fast mode against the other's, and slow against
+ * slow. Each side's first block has always run slow so far, and most later blocks fast, but a side can stick in one
+ * mode for every block, so comparing medians compared slow with fast: identical code read −13.1% (#190). A real change
+ * moves both modes, so both comparisons see it; a flipped mode mix moves at most one.
+ * - Both sides show both modes: judge the smaller change, or nothing if the two disagree in sign.
+ * - A side shows one mode (every block in one band): its mode can't be placed, so its level stands in for both, and
+ *   one comparison is off by the whole mode gap. Judge the smaller change only if both pass `floor` the same way;
+ *   otherwise, if either passes it, ask for a rerun (a regression of up to about 28% can hide here); else nothing.
+ * `before` and `after` are { runs, rounds }, runs in block order. Returns the change to judge and the values compared,
+ * the mode label, `rerun`, and `changeText` with both changes when there is no single change to show.
  */
-export function modalSimChange(beforeRuns, afterRuns, rounds) {
-  const modes = (runs) => {
+export function modalSimChange(before, after, floor) {
+  const modes = ({ runs, rounds }) => {
     const perBlock = runs.length / rounds;
     const blocks = Array.from({ length: rounds }, (_, i) => runs.slice(i * perBlock, (i + 1) * perBlock));
     const levels = blocks.map((block) => summarize(block).median);
     const fastest = Math.min(...levels);
     const slowest = Math.max(...levels);
     const level = (keep) => summarize(blocks.filter((_, i) => keep(levels[i])).flat()).median;
-    return { fast: level((v) => v <= fastest * (1 + MODE_BAND)), slow: level((v) => v >= slowest / (1 + MODE_BAND)) };
+    return {
+      fast: level((v) => v <= fastest * (1 + MODE_BAND)),
+      slow: level((v) => v >= slowest / (1 + MODE_BAND)),
+      oneMode: slowest <= fastest * (1 + MODE_BAND),
+    };
   };
-  const b = modes(beforeRuns);
-  const a = modes(afterRuns);
+  const b = modes(before);
+  const a = modes(after);
   const fast = a.fast / b.fast - 1;
   const slow = a.slow / b.slow - 1;
-  if (Math.sign(fast) !== Math.sign(slow)) {
-    const before = summarize(beforeRuns).median;
-    const after = summarize(afterRuns).median;
-    return { change: 0, mode: 'modes disagree', before, after, changeText: `fast ${percent(fast)}, slow ${percent(slow)}` };
-  }
-  return Math.abs(fast) <= Math.abs(slow)
+  const agree = Math.sign(fast) === Math.sign(slow);
+  const smaller = Math.abs(fast) <= Math.abs(slow)
     ? { change: fast, mode: 'fast mode', before: b.fast, after: a.fast }
     : { change: slow, mode: 'slow mode', before: b.slow, after: a.slow };
+  const unjudged = (mode, rerun = false) => ({
+    change: 0,
+    mode,
+    rerun,
+    before: summarize(before.runs).median,
+    after: summarize(after.runs).median,
+    changeText: `fast ${percent(fast)}, slow ${percent(slow)}`,
+  });
+  if (b.oneMode || a.oneMode) {
+    if (agree && Math.abs(smaller.change) > floor) return { ...smaller, mode: 'one mode' };
+    if (Math.max(Math.abs(fast), Math.abs(slow)) > floor) return unjudged('one mode: rerun', true);
+    return unjudged('one mode');
+  }
+  return agree ? smaller : unjudged('modes disagree');
 }
 
 /** A file whose own run-to-run noise is above this for a metric was taken on a busy machine: rerun it. */
@@ -157,10 +175,19 @@ export function formatComparison(before, after, { paired }) {
       let rowLabel = label;
       let changeText = percent(change);
       if (kind === 'sim' && paired && MODAL_SIM.has(engine)) {
-        const modal = modalSimChange(b.sim.msPerTick.runs, a.sim.msPerTick.runs, before.config.rounds);
+        const modal = modalSimChange(
+          { runs: b.sim.msPerTick.runs, rounds: before.config.rounds },
+          { runs: a.sim.msPerTick.runs, rounds: after.config.rounds },
+          FLOORS[engine].sim,
+        );
         ({ change, before: vb, after: va } = modal);
         rowLabel = `${label} (${modal.mode})`;
         changeText = modal.changeText ?? percent(change);
+        if (modal.rerun) {
+          failing++;
+          rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, `±${(FLOORS[engine].sim * 100).toFixed(1)}%`, 'one mode: rerun']);
+          continue;
+        }
       }
       if (kind === P95) {
         rows.push([engine, rowLabel, vb.toFixed(3), va.toFixed(3), changeText, '–', 'not judged']);

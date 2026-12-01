@@ -74,7 +74,7 @@ Each side's own run-to-run spread isn't used here: it includes the drift between
 so it would overstate the noise. Re-measure `FLOORS` (several `--base HEAD` runs, the largest change per engine and
 kind) if the machine, the scenario or the run counts change.
 
-`run.mjs --base` and `compare.mjs` exit 1 on any regression (or noisy metric), since both need action before the table
+`run.mjs --base` and `compare.mjs` exit 1 on any regression (or noisy metric, or a Firefox sim "one mode: rerun"), since both need action before the table
 goes in a PR. `compare.mjs` also takes two separate result files (`before.json after.json`), for example a
 `--sim-only` run against a full one. Frame rows then get "unpaired" instead of a verdict, because separate invocations
 can't be trusted for frames. Sim and alloc rows get verdicts, against `simUnpaired` for sim (see below), with the
@@ -103,17 +103,24 @@ mode (within 8% of its slowest), compares fast with fast and slow with slow, and
 against a 10% floor. The metric names the mode it used. A real change moves both modes, so both comparisons see it; a
 different mode mix between the sides moves at most one. When the two changes disagree in sign, the row reads
 "modes disagree", shows both changes and the plain medians, and is neutral. In 19 A/A runs (#148, #190, #191, #195)
-this moved by at most 4.1%, where the medians moved by up to 13.1%.
+the judged change was at most 4.1%, where the medians moved by up to 13.1%.
 
-- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix, as long as each side has
-  blocks in both modes or "before" isn't stuck slow. When "before" ran slow in every block, an "after" regression
-  smaller than the mode gap reads "modes disagree" (likewise a win when "after" is stuck slow): one side's level can't
-  be told from a change then. Rerun if that matters. #148's 300 µs spin reads +96% and +112%.
+**A side stuck in one mode** (all its blocks within 8% of each other, as "before" was in one A/A run of 19) can't be
+placed: its one level stands in for both its modes, so one of the two comparisons is off by the whole mode gap. With
+"before" stuck slow, a +20% regression reads fast about +3% and slow +20%, and taking the smaller would pass regressions of up
+to about 28%. So when a side shows one mode, the row reads "one mode": it is judged on the smaller change only if both
+changes pass 10% the same way (#148's spin: +96%, a regression), and reads **"one mode: rerun"** (exit 1, like
+"noisy: rerun") if only one does. A stuck A/A with the full 17% gap reads about −15% in one comparison, so it asks for a
+rerun rather than giving a false verdict.
+
+- **Smallest change flagged, paired:** more than 10% in both modes, whatever the mode mix. If a side is stuck in one
+  mode, a change past 10% in either comparison reads "one mode: rerun".
 - **Smallest change flagged, unpaired:** more than 5% (`simUnpaired`). A plain run loads the page once, right after
   launch, and lands in the same mode each time. For a sim-only fix, a `--sim-only` run on each commit compared with
   `compare.mjs before.json after.json` is the finer test in Firefox.
 
-`compare.test.mjs` checks both: a flipped mode mix stays neutral, and moving both modes by just over 10% is flagged.
+`compare.test.mjs` checks these: a flipped mode mix stays neutral, moving both modes by just over 10% is flagged, a
+disagreeing row is not judged, and a stuck side asks for a rerun from an A/A up to a +20% regression.
 
 What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
