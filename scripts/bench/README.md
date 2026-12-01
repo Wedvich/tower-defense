@@ -79,9 +79,11 @@ what players get. Result files record the pad as `info.framePadMs`; files withou
   +19.5% and −19.6%. A change that only makes slow frames more frequent shows in the p95 row's change but gets no
   verdict.
 
-The judged rows' floors come from two A/A runs with padding (#198): the largest changes were 2.6% (Chromium), 2.5%
-(Firefox) and 9.2% (WebKit). Chromium and Firefox use their p50 floors, 6% and 9%: a tail is no steadier than a median.
-WebKit's sim + input + HUD tail lands on one of two levels per page load, up to 15.5% apart (×4: ~0.90 or ~1.04 ms), so
+The judged rows' floors come from three A/A runs with padding (#198): the largest changes were 4.6% (Chromium),
+10.3% (Firefox) and 9.2% (WebKit). Chromium uses its p50 floor, 6%: a tail is no steadier than a median. Firefox's
+10.3% came from QA's run on a busy Mac: two "before" runs stalled (per-run p99 2.3 and 6.8 ms against ~1.05), which
+moved the median of 8 up a rank, and one side's runs span ~20% even without them. Dropping stalled runs wouldn't have
+helped (−9.4% without them), so its floor is 15%, about 1.5× that. WebKit's sim + input + HUD tail lands on one of two levels per page load, up to 15.5% apart (×4: ~0.90 or ~1.04 ms), so
 a side stuck on one level reads the whole gap; its floor is 17%. These are also the smallest tail changes the bench
 flags. `compare.test.mjs` checks that a render-only tail rise (PR #197's shape) stays neutral, that a sim + input + HUD
 rise just past each floor is a regression and just under it is neutral, that one stalled run stays neutral, and that a
@@ -157,5 +159,5 @@ What the floors could see in #148, before padding and before the tail rows dropp
 slowdown in one system reads as a sim regression in every engine (+108% to +219%) and as a ×4 frame regression in
 Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor (+7% against 9%). Then, frame rows
 caught slowdowns of roughly a tenth of a frame or more. Now the judged tail rows catch much less: their floors are
-about 0.03–0.07 ms per frame at ×1 and 0.07–0.17 ms at ×4 (Chromium to WebKit) on padded frames. The sim row catches
+about 0.03–0.11 ms per frame at ×1 and 0.07–0.24 ms at ×4 on padded frames. The sim row catches
 smaller changes still.

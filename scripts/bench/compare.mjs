@@ -31,9 +31,11 @@ import { markdownTable, summarize } from './stats.mjs';
  * allocated): the largest change between identical interleaved runs (`run.mjs --base HEAD`) on an Apple M4 Pro with
  * other agents running (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
  * Largest seen: Chromium sim 2.5%, p50 3.7%; Firefox 9.1%, 5.5%; WebKit 2.9%, 5.6% (#148, six runs).
- * p99 is sim + input + HUD per frame, with frames padded to a fixed duty cycle (#198, two runs): Chromium 2.6%, Firefox
- * 2.5%, WebKit 9.2%. Chromium and Firefox use their p50 floors, as tails are no steadier than medians. WebKit's tail
- * lands on one of two levels per page load, up to 15.5% apart, so a side stuck on one level reads the whole gap: 17%.
+ * p99 is sim + input + HUD per frame, with frames padded to a fixed duty cycle (#198, three runs): Chromium 4.6%,
+ * Firefox 10.3%, WebKit 9.2%. Chromium uses its p50 floor, as tails are no steadier than medians. Firefox's 10.3% came
+ * from a busy Mac, where two stalled runs on one side moved its median of 8 up a rank: 15%, about 1.5× that. WebKit's
+ * tail lands on one of two levels per page load, up to 15.5% apart, so a side stuck on one level reads the whole gap:
+ * 17%.
  * `simUnpaired` is the sim floor for two separate files, where it differs from `sim`. Firefox's sim runs in one of two
  * modes about 15% apart, set per page load (#186). A plain run loads the page once and lands in the same mode every
  * time, so separate files use 5%. Paired, its blocks are compared mode by mode (modalSimChange): over 19 A/A runs
@@ -43,7 +45,7 @@ import { markdownTable, summarize } from './stats.mjs';
  */
 export const FLOORS = {
   chromium: { sim: 0.07, p50: 0.06, p99: 0.06, alloc: 0.02 },
-  firefox: { sim: 0.1, simUnpaired: 0.05, p50: 0.09, p99: 0.09, alloc: 0.02 },
+  firefox: { sim: 0.1, simUnpaired: 0.05, p50: 0.09, p99: 0.15, alloc: 0.02 },
   webkit: { sim: 0.06, p50: 0.09, p99: 0.17, alloc: 0.02 },
 };
 

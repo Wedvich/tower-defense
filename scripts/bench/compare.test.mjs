@@ -113,7 +113,7 @@ describe('tail rows in a paired comparison', () => {
   // The smallest change each engine's judged p99 rows flag is their floor: just above it is a regression, just below
   // neutral. Literal, not read from FLOORS: README and #198 state these numbers, so changing a floor must change this
   // test too.
-  const P99_FLOORS = { chromium: 0.06, firefox: 0.09, webkit: 0.17 };
+  const P99_FLOORS = { chromium: 0.06, firefox: 0.15, webkit: 0.17 };
   for (const [engine, p99] of Object.entries(P99_FLOORS)) {
     it(`flag a sim + input + HUD tail change of more than ${p99 * 100}% in ${engine}, with render unchanged`, () => {
       const blocks = ['slow', 'fast', 'fast', 'slow'];
