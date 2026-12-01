@@ -16,11 +16,16 @@ import { createGrunt } from './grunt.ts';
 import { createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
 import { createMine } from './mine.ts';
+import { MOUNTAINS } from './mountain.ts';
 import { createPathTile } from './path.ts';
+import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
 import { createTower } from './tower.ts';
 
 export { setSpawnFade } from './fade.ts';
 export { setLook, type Look } from './looks.ts';
+export { MOUNTAIN_IDS } from './mountain.ts';
+export type { InstancedPart } from './props.ts';
+export { TERRAIN_LOOK } from './terrain.ts';
 
 export type ModelFactory = () => Object3D;
 
@@ -56,4 +61,33 @@ export function createModel(assetId: string): Object3D {
     console.warn(`No model registered for asset '${assetId}'; rendering a placeholder`);
   }
   return createPlaceholder();
+}
+
+const instancedRegistry = new Map<string, readonly InstancedPart[]>([
+  ['prop.rock', ROCK],
+  ['prop.tree', TREE],
+  ['prop.tuft', TUFT],
+  ...MOUNTAINS,
+]);
+
+const warnedInstanced = new Set<string>();
+const placeholderParts: readonly InstancedPart[] = [
+  { name: 'placeholder', geometry: placeholderGeometry, material: placeholderMaterial, castShadow: true, receiveShadow: false },
+];
+
+/**
+ * The parts of an instanced prop or terrain tile (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain.N`), for
+ * render plumbing to draw as one `InstancedMesh` (or one merged mesh) per part per region. Same conventions as
+ * `createModel`: 1 unit = 1 tile, origin at the tile centre on the ground; every part fits within ±0.5 and sits on
+ * y = 0. Geometries and materials are shared; never mutate or dispose them. Unknown ids get the magenta cube, with one
+ * warning per id.
+ */
+export function instanced(assetId: string): readonly InstancedPart[] {
+  const parts = instancedRegistry.get(assetId);
+  if (parts !== undefined) return parts;
+  if (!warnedInstanced.has(assetId)) {
+    warnedInstanced.add(assetId);
+    console.warn(`No instanced model registered for asset '${assetId}'; rendering a placeholder`);
+  }
+  return placeholderParts;
 }
