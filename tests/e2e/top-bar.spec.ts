@@ -278,7 +278,7 @@ for (const width of [1280, 1023] as const) {
 
 /** The tower panel's font size and box size: what the bar's narrow overrides must not change (#228). Position is right-anchored, so not compared. */
 const measureTowerPanel = (page: Page): Promise<{ fontSize: string; width: number; height: number }> =>
-  page.getByTestId('tower-panel').evaluate((element) => {
+  page.getByTestId('selection-panel').evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
     return { fontSize: getComputedStyle(element).fontSize, width, height };
   });
@@ -301,12 +301,12 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   await nextFrames(page);
   await page.mouse.click(point.clientX, point.clientY);
   await expect.poll(() => selection(page)).toMatchObject({ x: 0.5, y: 0.5 });
-  await expect(page.getByTestId('tower-panel')).toBeVisible();
+  await expect(page.getByTestId('selection-panel')).toBeVisible();
   const wide = await measureTowerPanel(page);
 
   await page.setViewportSize({ width: 1023, height: 720 });
   await nextFrames(page);
-  await expect(page.getByTestId('tower-panel')).toBeVisible();
+  await expect(page.getByTestId('selection-panel')).toBeVisible();
   // The overrides do apply to the bar here, so this test would notice if the breakpoint stopped matching.
   await expect(page.getByTestId('top-bar')).toHaveCSS('font-size', '14px');
   expect(await measureTowerPanel(page), 'tower panel at 1023 against 1280').toEqual(wide);
