@@ -33,7 +33,7 @@ import { toScene, toSceneYaw } from './coords.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
 import { BRUTE_STRIDE, setBruteWalkPhase } from './models/brute.ts';
 import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
-import { createModel } from './models/index.ts';
+import { createModel, setSpawnFade } from './models/index.ts';
 import { recoilOffset } from './recoil.ts';
 
 /**
@@ -66,6 +66,18 @@ export function landingHeight(landing: LandingData, alpha: number): number {
 export function drawnDistance(progress: PathProgressData, speed: SpeedData | undefined, alpha: number): number {
   if (speed === undefined) return progress.distance;
   return Math.max(0, progress.distance - (1 - alpha) * speed.tilesPerSecond * DT);
+}
+
+/** Tiles an enemy walks from spawn while it fades in: ≈0.5 s at today's enemy speed (#237). */
+export const SPAWN_FADE_TILES = 0.75;
+
+/**
+ * How faded in an enemy is drawn, in [0, 1]: from 0 at spawn to 1 once it has walked `SPAWN_FADE_TILES`. From the
+ * drawn distance, so it runs on game time like the walk: it holds while paused, speeds up at ×2/×4, and an enemy placed
+ * further along the path is fully in from the start.
+ */
+export function spawnFade(progress: PathProgressData, speed: SpeedData | undefined, alpha: number): number {
+  return Math.min(1, drawnDistance(progress, speed, alpha) / SPAWN_FADE_TILES);
 }
 
 interface Synced {
@@ -181,7 +193,8 @@ export class EntitySync {
       if (yaw !== undefined) object.rotation.set(0, toSceneYaw(yaw), 0);
       const walker = WALKERS.get(renderable.assetId);
       if (walker !== undefined) syncWalk(world, entity, object, walker, alpha);
-      this.syncHealthBar(world, entity, object, drawn);
+      const bar = this.syncHealthBar(world, entity, object, drawn);
+      this.syncSpawnFade(world, entity, alpha, object, bar);
     }
     for (const [entity, { object }] of this.objects) {
       if (this.seen.has(entity)) continue;
@@ -220,21 +233,45 @@ export class EntitySync {
     barrel.position.set(barrelRest.x - kick * Math.cos(pitch), barrelRest.y - kick * Math.sin(pitch), barrelRest.z);
   }
 
-  /** Puts the entity's bar at its anchor height over `drawn`, facing the camera, and refills it when health changed. */
-  private syncHealthBar(world: WorldReader, entity: Entity, model: Object3D, drawn: Point): void {
+  /**
+   * Fades a path walker and its bar in from spawn. Runs before `OverlayView` sets this frame's look, so a fading enemy
+   * is always faded then selected or hovered, never the other way round (#239). Once fully in, `setSpawnFade(…, 1)` on
+   * an unfaded object is a no-op, so it draws exactly as before.
+   */
+  private syncSpawnFade(
+    world: WorldReader,
+    entity: Entity,
+    alpha: number,
+    model: Object3D,
+    bar: Object3D | undefined,
+  ): void {
+    const progress = world.get(entity, PathProgress);
+    if (progress === undefined) return;
+    const amount = spawnFade(progress, world.get(entity, Speed), alpha);
+    setSpawnFade(model, amount);
+    if (bar !== undefined) setSpawnFade(bar, amount);
+  }
+
+  /**
+   * Puts the entity's bar at its anchor height over `drawn`, facing the camera, and refills it when health changed.
+   * Returns the bar, if the entity has one.
+   */
+  private syncHealthBar(world: WorldReader, entity: Entity, model: Object3D, drawn: Point): Object3D | undefined {
     const health = world.get(entity, Health);
     if (health === undefined) {
       this.removeBar(entity);
-      return;
+      return undefined;
     }
     const entry = this.barOf(entity, model);
-    if (entry === undefined) return;
+    if (entry === undefined) return undefined;
     entry.bar.position.copy(toScene(drawn.x, drawn.y, entry.height, this.target));
     const fraction = health.current / health.max;
     // Recolouring writes the fill's material; skip it on the many frames health hasn't moved.
-    if (fraction === entry.fraction) return;
-    setHealthBarFraction(entry.bar, fraction);
-    entry.fraction = fraction;
+    if (fraction !== entry.fraction) {
+      setHealthBarFraction(entry.bar, fraction);
+      entry.fraction = fraction;
+    }
+    return entry.bar;
   }
 
   private barOf(entity: Entity, model: Object3D): HealthBar | undefined {
