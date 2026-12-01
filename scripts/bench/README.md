@@ -1,0 +1,79 @@
+# Cross-engine perf bench
+
+```sh
+pnpm exec playwright install chromium firefox webkit   # once
+node scripts/bench/run.mjs                              # ~6 min: all engines, writes bench-results/<time>-<sha>.json
+node scripts/bench/run.mjs --base main                  # fix PRs: main against this checkout, interleaved, with verdicts
+node scripts/bench/compare.mjs paired.json              # reprint a --base result's table
+```
+
+Not in CI: shared runners are too noisy for timing. Run on an idle machine, on power, with nothing heavy running.
+`--quick` is a smoke check, not PR numbers. Options are listed at the top of `run.mjs`.
+
+## What runs
+
+`run.mjs` builds `page/` with Vite (unminified, with source maps, so profiles name source functions), serves it
+cross-origin isolated (so every engine gets its finest `performance.now()`), and drives `window.__bench` in headless
+Chromium (V8), Firefox (SpiderMonkey) and WebKit (JSC). Headless Chromium is started with GPU flags; without them it
+falls back to SwiftShader and frame times mean nothing. The run warns if any engine reports software WebGL.
+
+**Stress scenario** (`page/stress.js`, seed 1): `setupGame`, 29 more built towers (30 in all), 200 enemies spread along
+the path with 15 health. Every enemy killed or leaked is replaced at the path start, so ~200 stay live and all 30
+towers fire continuously. At 15 health both paths run all the time: over the timed ticks about two thirds of the
+enemies that leave the field are killed and one third leak. (At 30 health nearly all of them leaked, so `Death`, the
+`enemyKilled` event and death effects barely ran.) Each run builds a fresh world and primes it for 600 ticks before timing, so every run times
+the same ticks. It imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
+
+| Metric | How |
+|---|---|
+| sim | `ticks` stress steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
+| frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. |
+| scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
+| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). |
+| alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
+
+Playwright's Firefox is a patched build and its WebKit is close to, not the same as, Safari's JSC. Fine for relative
+before/after comparisons on one machine; don't compare absolute numbers across machines or browser versions.
+
+## Judging a fix (#137)
+
+On the branch, run `node scripts/bench/run.mjs --base main` and paste the comparison table it prints into the PR.
+`--base <ref>` builds `<ref>`'s `src/` next to this checkout's (with this checkout's bench page and dependencies), and
+measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
+reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
+warm-up. It takes about twice as long as a plain run.
+
+Why interleave: frame times drift between invocations by more than the effects we look for (up to ~16% in Firefox
+on a Mac with other agents running, #148), while each invocation's own run-to-run noise stays low. Two separate runs
+of the same commit then read as regressions or wins. Interleaving puts slow drift on both sides equally.
+
+For each engine and metric, `change = after / before − 1`. Frame rows compare the median of each run's own p50, p95
+and p99 rather than percentiles pooled over all runs, so one stalled run (a GC pause, another process) can't move a
+p99 by itself. The threshold is that engine's noise floor for the metric kind (`FLOORS` in `compare.mjs`): the largest
+change seen between identical interleaved runs on a Mac with other agents running, with margin.
+
+- **Regression:** worse by more than the threshold in any engine. A fix may not regress any engine.
+- **Neutral:** within the threshold.
+- **Win:** better by more than the threshold. A big win in one engine is worth taking when the others are neutral.
+
+Each side's own run-to-run spread isn't used here: it includes the drift between blocks, which interleaving cancels,
+so it would overstate the noise. Re-measure `FLOORS` (several `--base HEAD` runs, the largest change per engine and
+kind) if the machine, the scenario or the run counts change.
+
+`run.mjs --base` and `compare.mjs` exit 1 on any regression (or noisy metric), since both need action before the table
+goes in a PR. `compare.mjs` also takes two separate result files (`before.json after.json`), for example a
+`--sim-only` run against a full one. Frame rows then get "unpaired" instead of a verdict, because separate invocations
+can't be trusted for frames. Sim and alloc rows get verdicts, with the threshold raised to twice the larger
+run-to-run noise of the two files when that is above the floor, and "noisy: rerun" when a file's own sim noise is above
+5% (rerun on a quieter machine). Alloc comes from one profiled run, so it is judged by the floor alone. It warns
+when the two files used different `runs`, `rounds`, `warmup`, `ticks` or `frames`, or when "before" had uncommitted
+changes in `src/`. Metrics missing from either file are skipped.
+
+Only one bench may run on the machine at a time. Other agents' normal load is what the floors allow for, but a second
+bench running alongside moved interleaved frame rows by up to 40% in #148. Check with
+`ps -Ao command | grep scripts/bench/run.mjs` before starting.
+
+What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
++219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
+(+7% against 9%). Frame rows catch slowdowns of roughly a tenth of a frame or more; the sim row catches much smaller
+ones.
