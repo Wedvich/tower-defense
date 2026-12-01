@@ -1,9 +1,9 @@
 import { Mesh, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from '../../sim/index.ts';
+import { HIT_HEIGHT, type GameEvent } from '../../sim/index.ts';
 import { boltPose, launchPitch, muzzleTip } from '../arc.ts';
 import { createBolt } from '../models/bolt.ts';
-import { HIT_HEIGHT, HIT_SECONDS } from './hit.ts';
+import { HIT_SECONDS } from './hit.ts';
 import { createEffects } from './index.ts';
 import { createMiss, MISS_PUFF_SECONDS } from './miss.ts';
 

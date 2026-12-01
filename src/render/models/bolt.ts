@@ -1,6 +1,6 @@
 import { Mesh, OctahedronGeometry } from 'three';
+import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 import { MATERIALS } from './palette.ts';
-import { MUZZLE_HEIGHT } from './tower.ts';
 
 // Stretched diamond: a pointed dart along +x.
 const boltGeometry = new OctahedronGeometry(0.5).scale(0.26, 0.09, 0.09).translate(0, MUZZLE_HEIGHT, 0);
