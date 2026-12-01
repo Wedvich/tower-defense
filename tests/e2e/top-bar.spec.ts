@@ -17,12 +17,8 @@ interface ClientPoint {
 }
 
 const TOLERANCE_PX = 0.5;
-/**
- * Below this width the readout takes a second line inside the bar (#228). #254's build group put the real edge between
- * 1150 and 1200, depending on fonts, so the tests check either side of it with room, not the edge itself. 1024 and
- * 1023 are where the build group wraps too.
- */
-const ONE_LINE_MIN_WIDTH = 1280;
+/** Below this width the readout takes its own line inside the bar (#228). */
+const ONE_LINE_MIN_WIDTH = 1024;
 const WIDTHS = [1280, 1024, 1023, 768] as const;
 /** How far past the bar's bottom edge the click test aims: clearly on the map, not on the bar's border. */
 const CLICK_OFFSET_PX = 3;
