@@ -228,6 +228,8 @@ test('the mine control is disabled while gold is below its cost', async ({ page 
 });
 
 test('Restart removes the mine and leaves the deposit', async ({ page }) => {
+  // About ten menu clicks plus two restarts: 29 s of the 30 s budget on the CI runner.
+  test.slow();
   const errors = collectErrors(page);
   await openPaused(page);
   await placeMine(page);
