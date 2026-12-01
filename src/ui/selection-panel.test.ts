@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TICK_RATE, type EnemyView, type SelectionView, type TowerStatsView } from '../sim/index.ts';
+import {
+  TICK_RATE,
+  type DepositView,
+  type EnemyView,
+  type MineView,
+  type SelectionView,
+  type TowerStatsView,
+} from '../sim/index.ts';
 import { createSelectionPanel, type SelectionPanelView } from './selection-panel.ts';
 
 const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: TICK_RATE / 51, range: 4.5 };
@@ -13,6 +20,16 @@ function towerSelection(stats: TowerStatsView = basic): SelectionView {
 
 function enemySelection(enemy: EnemyView = grunt): SelectionView {
   return { entity: 2, x: 3.2, y: 1.5, range: null, stats: null, enemy, deposit: null, mine: null };
+}
+
+const goldMine: MineView = { resource: 'gold', amount: 1, secondsPerPayout: 5 };
+
+function depositSelection(deposit: DepositView): SelectionView {
+  return { entity: 4, x: 7.5, y: 2.5, range: null, stats: null, enemy: null, deposit, mine: null };
+}
+
+function mineSelection(mine: MineView = goldMine): SelectionView {
+  return { entity: 5, x: 7.5, y: 2.5, range: null, stats: null, enemy: null, deposit: null, mine };
 }
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
@@ -129,6 +146,91 @@ describe('createSelectionPanel', () => {
     });
   });
 
+  describe('a gold deposit', () => {
+    it('invites building a mine on a free deposit, with no stat rows', () => {
+      panel.update(depositSelection({ resource: 'gold', mined: false }));
+
+      expect(byTestId(root, 'selection-panel').hidden).toBe(false);
+      expect(text('selection-panel-title')).toBe('Gold Deposit');
+      expect(byTestId(root, 'deposit-hint').hidden).toBe(false);
+      expect(text('deposit-hint')).toBe('Build a gold mine here');
+      expect(visibleLabels()).toEqual([]);
+    });
+
+    it('says a mine stands on a mined deposit', () => {
+      panel.update(depositSelection({ resource: 'gold', mined: true }));
+
+      expect(text('selection-panel-title')).toBe('Gold Deposit');
+      expect(text('deposit-hint')).toBe('A gold mine stands here');
+    });
+
+    it('updates the hint when a mine is built on the selected deposit', () => {
+      panel.update(depositSelection({ resource: 'gold', mined: false }));
+      panel.update(depositSelection({ resource: 'gold', mined: true }));
+
+      expect(text('deposit-hint')).toBe('A gold mine stands here');
+    });
+  });
+
+  describe('a gold mine', () => {
+    it('shows its yield per payout interval', () => {
+      panel.update(mineSelection());
+
+      expect(byTestId(root, 'selection-panel').hidden).toBe(false);
+      expect(text('selection-panel-title')).toBe('Gold Mine');
+      expect(visibleLabels()).toEqual(['Yield']);
+      expect(text('mine-yield')).toBe('+1 gold / 5 s');
+      expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
+    });
+
+    it('keeps one decimal on a fractional interval', () => {
+      panel.update(mineSelection({ resource: 'gold', amount: 3, secondsPerPayout: 2.5 }));
+
+      expect(text('mine-yield')).toBe('+3 gold / 2.5 s');
+    });
+
+    it('hides the frame the selection reads null, as when the mine is removed', () => {
+      panel.update(mineSelection());
+      panel.update(null);
+
+      expect(byTestId(root, 'selection-panel').hidden).toBe(true);
+    });
+  });
+
+  it('switches between tower, enemy, deposit and mine, showing only the current one', () => {
+    panel.update(towerSelection());
+    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    expect(text('selection-panel-title')).toBe('Gold Deposit');
+    expect(visibleLabels()).toEqual([]);
+    expect(byTestId(root, 'deposit-hint').hidden).toBe(false);
+
+    panel.update(mineSelection());
+    expect(text('selection-panel-title')).toBe('Gold Mine');
+    expect(visibleLabels()).toEqual(['Yield']);
+    expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
+
+    panel.update(enemySelection());
+    expect(text('selection-panel-title')).toBe('Grunt');
+    expect(visibleLabels()).toEqual(['Health', 'Speed']);
+
+    panel.update(depositSelection({ resource: 'gold', mined: true }));
+    expect(text('selection-panel-title')).toBe('Gold Deposit');
+    expect(visibleLabels()).toEqual([]);
+
+    panel.update(towerSelection());
+    expect(text('selection-panel-title')).toBe('Tower');
+    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+    expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
+  });
+
+  it('lets a tower win over a deposit or mine on the same entity', () => {
+    panel.update({ ...towerSelection(), deposit: { resource: 'gold', mined: true }, mine: goldMine });
+
+    expect(text('selection-panel-title')).toBe('Tower');
+    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+    expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
+  });
+
   it('switches between a tower and an enemy without showing both', () => {
     panel.update(enemySelection());
     panel.update(towerSelection());
@@ -152,7 +254,7 @@ describe('createSelectionPanel', () => {
     expect(text('enemy-health')).toBe('3 / 10');
   });
 
-  it('hides for a selection that is neither tower nor enemy', () => {
+  it('hides for a selection that is none of tower, enemy, deposit or mine', () => {
     panel.update({ entity: 3, x: 0, y: 0, range: null, stats: null, enemy: null, deposit: null, mine: null });
 
     expect(byTestId(root, 'selection-panel').hidden).toBe(true);
@@ -169,6 +271,16 @@ describe('createSelectionPanel', () => {
     mutations = watchMutations();
     panel.update(enemySelection({ ...grunt }));
     panel.update(enemySelection({ ...grunt, health: 9.5 }));
+    expect(mutations()).toEqual([]);
+
+    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    mutations = watchMutations();
+    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    expect(mutations()).toEqual([]);
+
+    panel.update(mineSelection());
+    mutations = watchMutations();
+    panel.update(mineSelection({ ...goldMine }));
     expect(mutations()).toEqual([]);
   });
 });
