@@ -1,17 +1,22 @@
 import { type Object3D, Raycaster, Scene, Vector2 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  Deposit,
+  Extractor,
   Health,
   MAP_HEIGHT,
   MAP_WIDTH,
   Position,
   Selectable,
+  Tower,
   createWorld,
+  enqueueCommand,
   selectPath,
   serialize,
   setupGame,
   step,
   type Entity,
+  type Point,
   type World,
 } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
@@ -34,7 +39,7 @@ interface Fixture {
 function fixture(): Fixture {
   const world = createWorld({ seed: 1 });
   setupGame(world);
-  const [selectable] = [...world.query(Selectable)];
+  const [selectable] = [...world.query(Tower, Selectable)];
   if (selectable === undefined) throw new Error('setupGame made no Selectable tower');
   const scene = new Scene();
   const sync = new EntitySync(scene);
@@ -131,6 +136,80 @@ describe('pickAt', () => {
     game.pick(game.project(6.5, 6.5));
     game.pick(game.project(1.5, 1.5));
     expect(serialize(game.world)).toBe(before);
+  });
+});
+
+describe('pickAt on a deposit', () => {
+  function only(world: World, def: typeof Deposit | typeof Extractor): Entity {
+    const [[entity] = [], ...more] = [...world.query(def)];
+    if (entity === undefined || more.length > 0) throw new Error(`expected one ${def.name}`);
+    return entity;
+  }
+
+  function depositTile(world: World): Point {
+    const position = world.get(only(world, Deposit), Position);
+    if (position === undefined) throw new Error('deposit has no Position');
+    return { x: Math.floor(position.x), y: Math.floor(position.y) };
+  }
+
+  function buildMine(game: Fixture): Entity {
+    const tile = depositTile(game.world);
+    enqueueCommand(game.world, { type: 'placeMine', x: tile.x, y: tile.y });
+    step(game.world);
+    game.draw();
+    return only(game.world, Extractor);
+  }
+
+  /** A grid of points over the deposit's tile, at ground level and just above it. */
+  function tilePoints(game: Fixture): ClientPoint[] {
+    const tile = depositTile(game.world);
+    const points: ClientPoint[] = [];
+    for (let i = 0; i <= 10; i++) {
+      for (let j = 0; j <= 10; j++) {
+        for (const elevation of [0, 0.1]) points.push(game.project(tile.x + 0.02 + i * 0.096, tile.y + 0.02 + j * 0.096, elevation));
+      }
+    }
+    return points;
+  }
+
+  function find(points: readonly ClientPoint[], matches: (point: ClientPoint) => boolean, what: string): ClientPoint {
+    const point = points.find(matches);
+    if (point === undefined) throw new Error(`no point ${what}`);
+    return point;
+  }
+
+  it("selects a free deposit on its model and on its bare tile", () => {
+    const game = fixture();
+    const deposit = only(game.world, Deposit);
+    const tile = depositTile(game.world);
+    const points = tilePoints(game);
+    const onModel = find(points, (point) => game.rayHits(deposit, point), 'on the deposit');
+    const bare = find(points, (point) => !game.rayHits(deposit, point) && game.pick(point).tile?.x === tile.x && game.pick(point).tile?.y === tile.y, 'on the bare tile');
+
+    expect(game.pick(onModel).entity).toBe(deposit);
+    expect(game.pick(bare)).toEqual({ entity: deposit, tile });
+  });
+
+  it("selects the mine over the deposit under it: on the mine's model, on the deposit's model and on the bare tile", () => {
+    const game = fixture();
+    const deposit = only(game.world, Deposit);
+    const tile = depositTile(game.world);
+    const mine = buildMine(game);
+    const points = tilePoints(game);
+    const onTile = (point: ClientPoint): boolean => game.pick(point).tile?.x === tile.x && game.pick(point).tile?.y === tile.y;
+    const onMine = find(points, (point) => game.rayHits(mine, point), "on the mine");
+    const onDepositOnly = find(points, (point) => game.rayHits(deposit, point) && !game.rayHits(mine, point), 'on the deposit only');
+    const bare = find(points, (point) => !game.rayHits(deposit, point) && !game.rayHits(mine, point) && onTile(point), 'on the bare tile');
+
+    expect(game.pick(onMine).entity).toBe(mine);
+    expect(game.pick(onDepositOnly).entity).toBe(mine);
+    expect(game.pick(bare)).toEqual({ entity: mine, tile });
+  });
+
+  it('still picks the tower as before once a mine stands', () => {
+    const game = fixture();
+    buildMine(game);
+    expect(game.pick(game.project(6.5, 6.5)).entity).toBe(game.tower);
   });
 });
 

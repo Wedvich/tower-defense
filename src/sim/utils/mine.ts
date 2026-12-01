@@ -1,5 +1,5 @@
-import { Deposit, Extractor, Position, Renderable, type DepositData } from '../components.ts';
-import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, type Point } from '../config.ts';
+import { Deposit, Extractor, Position, Renderable, Selectable, type DepositData } from '../components.ts';
+import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, RESOURCE_TYPES, type Point, type ResourceType } from '../config.ts';
 import type { AddComponent, WorldReader } from '../ecs/world.ts';
 
 /** What building a gold mine makes. `selectBuild` reads it too, so the ghost matches the real mine. It has no range. */
@@ -12,6 +12,17 @@ export const GOLD_MINE = {
   intervalTicks: MINE_INTERVAL_TICKS,
 } as const;
 
+/**
+ * Adds a deposit of `resource` at the centre of integer `tile`. Every deposit the game makes goes through here, so each
+ * is Selectable.
+ */
+export function addDepositComponents(add: AddComponent, resource: ResourceType, tile: Point): void {
+  add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
+  add(Deposit, { resource });
+  add(Renderable, { assetId: RESOURCE_TYPES[resource].depositAssetId });
+  add(Selectable, {});
+}
+
 /** Adds a gold mine's components at the centre of integer `tile`, built on tick `tick`: it first pays one interval later. */
 export function addMineComponents(add: AddComponent, tile: Point, tick: number): void {
   add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
@@ -22,6 +33,7 @@ export function addMineComponents(add: AddComponent, tile: Point, tick: number):
     intervalTicks: GOLD_MINE.intervalTicks,
     nextPayoutTick: tick + GOLD_MINE.intervalTicks,
   });
+  add(Selectable, {});
 }
 
 /** The deposit on integer `tile`, if there is one. */

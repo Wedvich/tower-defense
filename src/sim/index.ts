@@ -30,7 +30,7 @@ export {
   type Point,
   type ResourceType,
 } from './config.ts';
-export { Facing, Health, Landing, PathProgress, Pitch, Position, PreviousFacing, PreviousPitch, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
+export { Deposit, Extractor, Facing, Health, Landing, PathProgress, Pitch, Position, PreviousFacing, PreviousPitch, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
 export type { LandingData, PathProgressData, ProjectileData, SpeedData } from './components.ts';
 export { lerpAngle } from './utils/angle.ts';
 export { arcHeight, arcSlope, launchPitch, muzzleTip } from './utils/launch.ts';
@@ -45,10 +45,12 @@ export {
   selectPlacement,
   selectSelection,
   type BuildView,
+  type DepositView,
   type EnemyView,
   type Clock,
   type GoldView,
   type Hud,
+  type MineView,
   type PathView,
   type SelectionView,
   type TowerStatsView,

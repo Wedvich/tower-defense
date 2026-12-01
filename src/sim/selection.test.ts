@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
-import { Enemy, Health, Selectable, Tower, TowerStats } from './components.ts';
-import { ENEMY_TYPES, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
+import { Deposit, Enemy, Extractor, Health, Selectable, Tower, TowerStats } from './components.ts';
+import { DEPOSITS, ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
@@ -14,6 +14,19 @@ function startingTower(world: World): Entity {
   const [[entity] = []] = [...world.query(Tower)];
   if (entity === undefined) throw new Error('no tower');
   return entity;
+}
+
+function only(world: World, def: typeof Deposit | typeof Extractor): Entity {
+  const [[entity] = [], ...more] = [...world.query(def)];
+  if (entity === undefined || more.length > 0) throw new Error(`expected one ${def.name}`);
+  return entity;
+}
+
+function buildMine(world: World): Entity {
+  const [{ tile } = { tile: { x: -1, y: -1 } }] = DEPOSITS;
+  enqueueCommand(world, { type: 'placeMine', x: tile.x, y: tile.y });
+  step(world);
+  return only(world, Extractor);
 }
 
 function select(world: World, entity: Entity | null): void {
@@ -193,6 +206,72 @@ describe('selection', () => {
     world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
     select(world, other);
     expect(selectSelection(world)?.stats).toEqual({ kills: 2, damageDealt: 25, damage: 7, shotsPerSecond: 3, range: 3 });
+  });
+
+  it('makes every deposit Selectable, in every new world', () => {
+    for (let run = 0; run < 2; run++) {
+      const world = createWorld({ seed: 1 });
+      setupGame(world);
+      const deposits = [...world.query(Deposit)];
+      expect(deposits).toHaveLength(DEPOSITS.length);
+      expect(deposits.every(([entity]) => world.has(entity, Selectable))).toBe(true);
+    }
+  });
+
+  it("gives a free deposit's resource, unmined, and no other view", () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const deposit = only(world, Deposit);
+    const [{ tile } = { tile: { x: -1, y: -1 } }] = DEPOSITS;
+
+    select(world, deposit);
+    expect(selectSelection(world)).toEqual({
+      entity: deposit,
+      x: tile.x + 0.5,
+      y: tile.y + 0.5,
+      range: null,
+      stats: null,
+      enemy: null,
+      deposit: { resource: 'gold', mined: false },
+      mine: null,
+    });
+  });
+
+  it('keeps a selected deposit selected when a mine is built on it, and reads it mined', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const deposit = only(world, Deposit);
+    select(world, deposit);
+
+    buildMine(world);
+
+    expect(selectSelection(world)).toMatchObject({ entity: deposit, deposit: { resource: 'gold', mined: true }, mine: null });
+  });
+
+  it("selects a built mine and gives its resource, yield and seconds per payout, with no range", () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const mine = buildMine(world);
+
+    select(world, mine);
+    expect(selectSelection(world)).toMatchObject({
+      entity: mine,
+      range: null,
+      stats: null,
+      enemy: null,
+      deposit: null,
+      mine: { resource: 'gold', amount: MINE_YIELD, secondsPerPayout: MINE_INTERVAL_TICKS / TICK_RATE },
+    });
+    expect(selectSelection(world)?.mine).toEqual({ resource: 'gold', amount: 1, secondsPerPayout: 5 });
+  });
+
+  it('gives deposit and mine null for a tower and an enemy', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    select(world, startingTower(world));
+    expect(selectSelection(world)).toMatchObject({ deposit: null, mine: null });
+    select(world, addEnemy(world, 2, 1));
+    expect(selectSelection(world)).toMatchObject({ deposit: null, mine: null });
   });
 
   it('has no gameplay effect: a seeded run gives the same events with select commands mixed in', () => {

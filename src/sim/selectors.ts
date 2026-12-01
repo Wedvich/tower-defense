@@ -1,8 +1,9 @@
-import { TICK_RATE, type EnemyTypeName, type Point } from './config.ts';
-import { Enemy, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
+import { TICK_RATE, type EnemyTypeName, type Point, type ResourceType } from './config.ts';
+import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
+import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
@@ -104,6 +105,23 @@ export interface SelectionView {
   readonly stats: TowerStatsView | null;
   /** The selected enemy's type and current numbers; null for an entity without `Enemy`. */
   readonly enemy: EnemyView | null;
+  /** The selected deposit; null for an entity without `Deposit`. */
+  readonly deposit: DepositView | null;
+  /** The selected mine; null for an entity without `Extractor`. */
+  readonly mine: MineView | null;
+}
+
+export interface DepositView {
+  readonly resource: ResourceType;
+  /** True while an extractor stands on the deposit's tile. */
+  readonly mined: boolean;
+}
+
+export interface MineView {
+  readonly resource: ResourceType;
+  /** Per payout. */
+  readonly amount: number;
+  readonly secondsPerPayout: number;
 }
 
 export interface EnemyView {
@@ -139,7 +157,21 @@ export function selectSelection(world: WorldReader): SelectionView | null {
     range: tower?.range ?? null,
     stats: tower === undefined ? null : towerStats(world, entity, tower),
     enemy: enemyView(world, entity),
+    deposit: depositView(world, entity, position),
+    mine: mineView(world, entity),
   };
+}
+
+function depositView(world: WorldReader, entity: Entity, position: Point): DepositView | null {
+  const deposit = world.get(entity, Deposit);
+  if (deposit === undefined) return null;
+  return { resource: deposit.resource, mined: hasExtractor(world, tileOf(position)) };
+}
+
+function mineView(world: WorldReader, entity: Entity): MineView | null {
+  const extractor = world.get(entity, Extractor);
+  if (extractor === undefined) return null;
+  return { resource: extractor.resource, amount: extractor.amount, secondsPerPayout: extractor.intervalTicks / TICK_RATE };
 }
 
 /** An enemy without `Health` or `Speed` (never one the game builds) reads as 0. */

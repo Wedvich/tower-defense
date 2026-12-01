@@ -1,7 +1,8 @@
-import { Deposit, Position, Renderable, Selectable } from './components.ts';
-import { DEPOSITS, RESOURCE_TYPES, TOWER_TILE } from './config.ts';
+import { Selectable } from './components.ts';
+import { DEPOSITS, TOWER_TILE } from './config.ts';
 import type { World } from './ecs/world.ts';
 import { Spawner, Time } from './singletons.ts';
+import { addDepositComponents } from './utils/mine.ts';
 import { addTowerComponents } from './utils/tower.ts';
 
 /**
@@ -15,8 +16,6 @@ export function setupGame(world: World): void {
   world.add(tower, Selectable, {});
   for (const { resource, tile } of DEPOSITS) {
     const deposit = world.create();
-    world.add(deposit, Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
-    world.add(deposit, Deposit, { resource });
-    world.add(deposit, Renderable, { assetId: RESOURCE_TYPES[resource].depositAssetId });
+    addDepositComponents((def, data) => world.add(deposit, def, data), resource, tile);
   }
 }
