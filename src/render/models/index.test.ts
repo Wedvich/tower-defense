@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModel } from './index.ts';
-import { MUZZLE_HEIGHT } from './tower.ts';
+import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 
 describe('createModel', () => {
   afterEach(() => {

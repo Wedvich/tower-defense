@@ -1,10 +1,9 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, OctahedronGeometry, Vector3 } from 'three';
+import { HIT_HEIGHT } from '../../sim/index.ts';
 import { toScene } from '../coords.ts';
 import { MATERIALS } from '../models/palette.ts';
 import { pop, sequence, type Effect } from './effect.ts';
 
-/** Grunt head centre, where bolts end their arc (render/arc.ts). */
-export const HIT_HEIGHT = 0.6;
 export const HIT_SECONDS = 0.22;
 
 const SPARKS = 5;

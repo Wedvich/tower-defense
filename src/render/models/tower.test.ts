@@ -2,7 +2,8 @@ import { Mesh, Vector3, type Object3D } from 'three';
 import { FinishPartsMaterial } from './merge.ts';
 import { MATERIALS } from './palette.ts';
 import { describe, expect, it } from 'vitest';
-import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT, createTower } from './tower.ts';
+import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from '../../sim/index.ts';
+import { createTower } from './tower.ts';
 
 const DEG = Math.PI / 180;
 

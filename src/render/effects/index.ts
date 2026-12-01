@@ -2,7 +2,8 @@
  * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts) and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
- *   (death.ts), `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts).
+ *   (death.ts), `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
+ *   `towerFired` → `effect.muzzle` (muzzle.ts).
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are module singletons.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
@@ -15,6 +16,7 @@ import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createHit } from './hit.ts';
 import { createMiss, type Miss } from './miss.ts';
+import { createMuzzle, type Muzzle } from './muzzle.ts';
 import { createTowerLand } from './towerLand.ts';
 
 export interface Effects {
@@ -33,6 +35,8 @@ const DAMAGE_TEXT_CAP = 32;
 const MISS_CAP = 24;
 // Towers land one at a time; a few covers fast clicks at ×4.
 const TOWER_LAND_CAP = 8;
+// A puff lasts 12 ticks against a 51-tick fire interval, so about one per four towers plays at once; 16 covers 64.
+const MUZZLE_CAP = 16;
 
 interface Pool<E extends Effect = Effect> {
   readonly build: () => E;
@@ -48,8 +52,9 @@ export function createEffects(scene: Scene): Effects {
   const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
   const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [] };
   const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [] };
+  const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
-  const pools: readonly Pool[] = [hits, deaths, texts, misses, landings];
+  const pools: readonly Pool[] = [hits, deaths, texts, misses, landings, muzzles];
 
   function play<E extends Effect>(pool: Pool<E>, x: number, y: number, seed: number): E {
     const recycled = pool.active.length >= pool.cap ? pool.active.shift() : undefined;
@@ -71,6 +76,9 @@ export function createEffects(scene: Scene): Effects {
         else if (event.type === 'projectileMissed') {
           play(misses, event.x, event.y, event.entity * 31 + event.tick).fly(event.heading, event.speed);
         } else if (event.type === 'towerLanded') play(landings, event.x, event.y, event.entity * 31 + event.tick);
+        else if (event.type === 'towerFired') {
+          play(muzzles, event.x, event.y, event.entity * 31 + event.tick).aim(event.angle, event.pitch);
+        }
       }
     },
     update(gameSeconds) {
