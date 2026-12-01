@@ -32,7 +32,8 @@ export interface SystemDef {
 
 type AnyComponentDef = ComponentDef<JsonObject>;
 type DataOf<D> = D extends ComponentDef<infer T> ? T : never;
-export type QueryRow<Ds extends readonly AnyComponentDef[]> = [Entity, ...{ [K in keyof Ds]: DataOf<Ds[K]> }];
+/** Readonly because cached rows are shared between queries; the component data inside stays mutable. */
+export type QueryRow<Ds extends readonly AnyComponentDef[]> = readonly [Entity, ...{ [K in keyof Ds]: DataOf<Ds[K]> }];
 export type ReadonlyQueryRow<Ds extends readonly AnyComponentDef[]> = readonly [
   Entity,
   ...{ [K in keyof Ds]: Readonly<DataOf<Ds[K]>> },
@@ -56,6 +57,15 @@ export interface WorldReader {
   get<T extends JsonObject>(entity: Entity, def: ComponentDef<T>): Readonly<T> | undefined;
   query<const Ds extends readonly AnyComponentDef[]>(...defs: Ds): Iterable<ReadonlyQueryRow<Ds>>;
   singleton<T extends JsonObject>(def: SingletonDef<T>): Readonly<T>;
+}
+
+type Row = readonly [Entity, ...JsonObject[]];
+
+interface CachedQuery {
+  readonly names: readonly string[];
+  rows: readonly Row[];
+  /** Set when a store the query reads changes; the next query rebuilds, reusing rows whose data is unchanged. */
+  stale: boolean;
 }
 
 type DeferredOp =
@@ -89,7 +99,8 @@ export class World implements WorldReader {
   private readonly defsByName = new Map<string, AnyComponentDef | SingletonDef<JsonObject>>();
   private readonly stores = new Map<string, Map<Entity, JsonObject>>();
   private readonly singletons = new Map<string, JsonObject>();
-  private readonly queryCache = new Map<string, readonly Entity[]>();
+  /** Rows per query key; an entry goes stale whenever a store it reads gains, replaces or loses data. */
+  private readonly queryCache = new Map<string, CachedQuery>();
   private readonly pending: DeferredOp[] = [];
   private runningSystems = false;
 
@@ -122,7 +133,6 @@ export class World implements WorldReader {
     this.assertNotInSystem('create');
     const entity = this.nextEntity++;
     this.alive.add(entity);
-    this.queryCache.clear();
     return entity;
   }
 
@@ -161,12 +171,27 @@ export class World implements WorldReader {
   /**
    * Iterates `[entity, ...components]` for entities with every component, in ascending entity order.
    * With no definitions it yields nothing, not every entity.
+   *
+   * Rows are cached until a store they read changes, so a query allocates nothing in steady state.
+   * The result is a snapshot taken at the call: an immediate `add`/`remove`/`destroy` during the
+   * loop is not seen until the next query (systems use `deferred`, so only setup and tests notice).
+   * A row removed or destroyed mid-loop is still yielded, with its last data.
    */
   query<const Ds extends readonly AnyComponentDef[]>(...defs: Ds): Iterable<QueryRow<Ds>>;
-  query(...defs: readonly AnyComponentDef[]): Iterable<[Entity, ...JsonObject[]]> {
-    // Bind eagerly so a name collision throws at the call, not on first iteration.
+  query(...defs: readonly AnyComponentDef[]): Iterable<Row> {
     for (const def of defs) this.bind(def);
-    return this.rows(defs);
+    const key = defs.map((def) => def.name).join('|');
+    const cached = this.queryCache.get(key);
+    if (cached === undefined) {
+      const rows = this.buildRows(defs, []);
+      this.queryCache.set(key, { names: defs.map((def) => def.name), rows, stale: false });
+      return rows;
+    }
+    if (cached.stale) {
+      cached.rows = this.buildRows(defs, cached.rows);
+      cached.stale = false;
+    }
+    return cached.rows;
   }
 
   /** The singleton's data, created from its `init` on first access. */
@@ -196,7 +221,6 @@ export class World implements WorldReader {
       switch (change.op) {
         case 'spawn':
           this.alive.add(change.entity);
-          this.queryCache.clear();
           for (const [def, data] of change.components) this.addNow(change.entity, def, data);
           break;
         case 'destroy':
@@ -236,39 +260,45 @@ export class World implements WorldReader {
     };
   }
 
-  private *rows(defs: readonly AnyComponentDef[]): Iterable<[Entity, ...JsonObject[]]> {
-    for (const entity of this.matching(defs)) {
-      const row: JsonObject[] = [];
-      for (const def of defs) {
-        // Only reachable through the immediate API mid-iteration (tests); skip rather than yield undefined.
-        const data = this.store(def)?.get(entity);
-        if (data === undefined) break;
-        row.push(data);
-      }
-      if (row.length === defs.length) yield [entity, ...row];
-    }
-  }
-
-  private matching(defs: readonly AnyComponentDef[]): readonly Entity[] {
-    const key = defs.map((def) => def.name).join('|');
-    const cached = this.queryCache.get(key);
-    if (cached !== undefined) return cached;
-
+  /**
+   * Reuses each `previous` row whose entity still matches with the same data objects, so a rebuild after a spawn or
+   * death allocates only the new rows (enemy queries go stale nearly every tick).
+   */
+  private buildRows(defs: readonly AnyComponentDef[], previous: readonly Row[]): readonly Row[] {
     const stores: Map<Entity, JsonObject>[] = [];
     for (const def of defs) {
       const store = this.store(def);
-      if (store === undefined) return this.cache(key, []);
+      if (store === undefined) return [];
       stores.push(store);
     }
     const [smallest, ...rest] = [...stores].sort((a, b) => a.size - b.size);
-    if (smallest === undefined) return this.cache(key, []);
+    if (smallest === undefined) return [];
     const entities = [...smallest.keys()].filter((entity) => rest.every((store) => store.has(entity)));
-    return this.cache(key, entities.sort((a, b) => a - b));
+    let p = 0;
+    return entities
+      .sort((a, b) => a - b)
+      .map((entity) => {
+        // Both lists ascend, so one forward walk finds each entity's previous row.
+        while (p < previous.length && (previous[p]?.[0] ?? Infinity) < entity) p++;
+        const old = previous[p];
+        return old !== undefined && old[0] === entity && sameData(old, entity, stores) ? old : this.row(entity, stores);
+      });
   }
 
-  private cache(key: string, entities: readonly Entity[]): readonly Entity[] {
-    this.queryCache.set(key, entities);
-    return entities;
+  private row(entity: Entity, stores: readonly Map<Entity, JsonObject>[]): Row {
+    const data: JsonObject[] = [];
+    for (const store of stores) {
+      const value = store.get(entity);
+      if (value === undefined) throw new Error(`query: entity ${entity} lost a component while building its row`);
+      data.push(value);
+    }
+    return [entity, ...data];
+  }
+
+  private invalidate(name: string): void {
+    for (const cached of this.queryCache.values()) {
+      if (cached.names.includes(name)) cached.stale = true;
+    }
   }
 
   private addNow(entity: Entity, def: AnyComponentDef, data: JsonObject): void {
@@ -277,18 +307,20 @@ export class World implements WorldReader {
       store = new Map();
       this.stores.set(def.name, store);
     }
-    if (!store.has(entity)) this.queryCache.clear();
+    // Replacing data invalidates too: cached rows hold the old object.
+    if (store.get(entity) !== data) this.invalidate(def.name);
     store.set(entity, data);
   }
 
   private removeNow(entity: Entity, def: AnyComponentDef): void {
-    if (this.store(def)?.delete(entity)) this.queryCache.clear();
+    if (this.store(def)?.delete(entity)) this.invalidate(def.name);
   }
 
   private destroyNow(entity: Entity): void {
     if (!this.alive.delete(entity)) return;
-    for (const store of this.stores.values()) store.delete(entity);
-    this.queryCache.clear();
+    for (const [name, store] of this.stores) {
+      if (store.delete(entity)) this.invalidate(name);
+    }
   }
 
   /** Every store access goes through here, so a same-named second definition can never read or write another's store. */
@@ -312,4 +344,11 @@ export class World implements WorldReader {
       throw new Error(`world.${operation} is immediate; inside a system use world.deferred (ECS rule 5)`);
     }
   }
+}
+
+function sameData(row: Row, entity: Entity, stores: readonly Map<Entity, JsonObject>[]): boolean {
+  for (let i = 0; i < stores.length; i++) {
+    if (stores[i]?.get(entity) !== row[i + 1]) return false;
+  }
+  return true;
 }
