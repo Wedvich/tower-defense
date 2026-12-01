@@ -34,7 +34,7 @@ import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from '@playwright/test';
 import { build } from 'vite';
 import { DEFAULT_ROUNDS, DEFAULT_RUNS, fewRunsWarning, formatComparison } from './compare.mjs';
-import { formatTable, summarize, percentiles } from './stats.mjs';
+import { formatTable, summarize, summarizeFrames } from './stats.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -271,41 +271,6 @@ function launchOptions(name) {
     options.firefoxUserPrefs = { 'privacy.reduceTimerPrecision': false };
   }
   return options;
-}
-
-/**
- * A run's per-frame times for each phase, plus `nonRender` (sim + input + hud): the part of the frame the game's own
- * CPU work decides. Render also holds WebGL calls that block on GPU back-pressure, so its tail can rise when the work
- * before it gets cheaper (#198).
- */
-function phaseTimes(run) {
-  const { sim, input, render, hud } = run.phases;
-  return { sim, input, hud, render, nonRender: sim.map((ms, i) => ms + input[i] + hud[i]) };
-}
-
-function summarizeFrames(runs) {
-  const pooled = runs.flatMap((run) => run.times);
-  const intervals = runs.flatMap((run) => run.intervals);
-  const perRun = runs.map(phaseTimes);
-  const phaseNames = Object.keys(perRun[0]);
-  const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
-  const phasesMsPerFrame = Object.fromEntries(['sim', 'input', 'render', 'hud'].map((phase) => [phase, mean(perRun.flatMap((run) => run[phase]))]));
-  const p99 = (values) => percentiles(values, [99]).p99;
-  return {
-    ...percentiles(pooled, [50, 95, 99]),
-    mean: mean(pooled),
-    // Each run's own percentiles: their spread is the run-to-run noise, and their medians are what an interleaved
-    // comparison judges, since one stalled run moves a pooled p99 but not the median of the runs' p99s.
-    p50PerRun: summarize(runs.map((run) => percentiles(run.times, [50]).p50)),
-    p95PerRun: summarize(runs.map((run) => percentiles(run.times, [95]).p95)),
-    p99PerRun: summarize(runs.map((run) => percentiles(run.times, [99]).p99)),
-    phasesMsPerFrame,
-    // Each phase's p99, pooled and per run, like the whole frame's. The per-run medians are what compare.mjs judges.
-    phasesP99: Object.fromEntries(phaseNames.map((phase) => [phase, p99(perRun.flatMap((run) => run[phase]))])),
-    phasesP99PerRun: Object.fromEntries(phaseNames.map((phase) => [phase, summarize(perRun.map((run) => p99(run[phase])))])),
-    rafIntervalP50: percentiles(intervals, [50]).p50,
-    enemiesAtEnd: runs.at(-1).enemies,
-  };
 }
 
 function medianBreakdown(runs, ticks) {

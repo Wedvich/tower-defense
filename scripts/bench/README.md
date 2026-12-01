@@ -59,9 +59,11 @@ started (`FRAME_PAD_MS` in `page/bench.js`). Without it, a change that makes fra
 for more of each 16.7 ms interval, macOS lowers its clock or moves it to an efficiency core, and every phase gets
 slower: PR #199 made ×1 frames lighter, and Chromium ×1 p99 read +44% in every run while the unchanged sim phase inside
 those frames got ~20% slower. With padding, both sides keep the same duty cycle whatever the code costs. 10 ms is above
-every engine's p99 frame and well under the frame budget, so it doesn't change how long a run takes. It also makes
-frames faster and steadier than before (Chromium ×1 p50 ~3.7 → ~2.0 ms, Firefox ×1 p99 ~12 → ~4 ms), so numbers from
-before #198 can't be compared with ones after it.
+every engine's padded p99 frame (≤ ~5 ms) and well under the frame budget, so it doesn't change how long a run takes.
+It also makes frames faster and steadier than before (Chromium ×1 p50 ~3.7 → ~2.0 ms, Firefox ×1 p99 ~12 → ~4 ms), so
+numbers from before #198 can't be compared with ones after it. Frame times are now a hot-core figure, lower than a
+player's machine with light frames and idle time to clock down in would show: use them for before/after only, not as
+what players get. Result files record the pad as `info.framePadMs`; files without it weren't padded.
 
 **Tail rows: p99 of sim + input + HUD is judged; whole-frame p99, render p99 and p95 are shown but "not judged".**
 
@@ -82,8 +84,9 @@ The judged rows' floors come from two A/A runs with padding (#198): the largest 
 WebKit's sim + input + HUD tail lands on one of two levels per page load, up to 15.5% apart (×4: ~0.90 or ~1.04 ms), so
 a side stuck on one level reads the whole gap; its floor is 17%. These are also the smallest tail changes the bench
 flags. `compare.test.mjs` checks that a render-only tail rise (PR #197's shape) stays neutral, that a sim + input + HUD
-rise just past each floor is a regression and just under it is neutral, and that a flip of the p95 mode mix stays
-neutral.
+rise just past each floor is a regression and just under it is neutral, that one stalled run stays neutral, and that a
+flip of the p95 mode mix stays neutral. `stats.test.mjs` checks that the judged tail adds up sim, input and HUD and
+leaves render out.
 
 What judging without render gives up: a change that adds a slow render frame now and then (a shader compile, a buffer
 re-upload) without moving p50 isn't flagged. Read the render p99 row for that; it's in every table.
@@ -150,7 +153,9 @@ After "one mode: rerun", run the `--base` bench again. If a side sticks again, c
 disagreeing row is not judged, a side stuck slow or fast asks for a rerun from an A/A up to a +20% regression, and two
 stuck sides always ask for one.
 
-What the floors could see in #148, before padding and before the tail rows dropped render: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
-+219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
-(+7% against 9%). Frame rows catch slowdowns of roughly a tenth of a frame or more; the sim row catches much smaller
-ones.
+What the floors could see in #148, before padding and before the tail rows dropped render: a 300 µs-per-tick
+slowdown in one system reads as a sim regression in every engine (+108% to +219%) and as a ×4 frame regression in
+Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor (+7% against 9%). Then, frame rows
+caught slowdowns of roughly a tenth of a frame or more. Now the judged tail rows catch much less: their floors are
+about 0.03–0.07 ms per frame at ×1 and 0.07–0.17 ms at ×4 (Chromium to WebKit) on padded frames. The sim row catches
+smaller changes still.

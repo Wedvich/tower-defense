@@ -26,31 +26,33 @@ function runs(blocks, value) {
 
 /**
  * `scale` multiplies every frame metric. `render` multiplies the render tail and, with it, the whole-frame tail, as
- * GPU back-pressure did in PR #197; `nonRender` multiplies the sim + input + HUD tail alone.
+ * GPU back-pressure did in PR #197; `nonRender` multiplies the sim + input + HUD tail alone. `stall` multiplies the
+ * first run's sim + input + HUD p99 alone, and the pooled p99 follows it, as one stalled run's would.
  */
-function frames(blocks, { scale, render, nonRender }) {
+function frames(blocks, { scale, render, nonRender, stall }) {
+  const nonRenderRuns = runs(blocks, () => NON_RENDER_P99 * scale * nonRender).map((value, i) => (i === 0 ? value * stall : value));
   const perRun = {
     p50PerRun: summarize(runs(blocks, () => P50 * scale)),
     p95PerRun: summarize(runs(blocks, (mode) => (mode === 'slow' ? SLOW : FAST) * scale)),
     p99PerRun: summarize(runs(blocks, () => P99 * scale * render)),
     phasesP99PerRun: {
-      nonRender: summarize(runs(blocks, () => NON_RENDER_P99 * scale * nonRender)),
+      nonRender: summarize(nonRenderRuns),
       render: summarize(runs(blocks, () => RENDER_P99 * scale * render)),
     },
   };
-  const phasesP99 = { nonRender: perRun.phasesP99PerRun.nonRender.median, render: perRun.phasesP99PerRun.render.median };
+  const phasesP99 = { nonRender: Math.max(...nonRenderRuns), render: perRun.phasesP99PerRun.render.median };
   return { p50: perRun.p50PerRun.median, p95: perRun.p95PerRun.median, p99: perRun.p99PerRun.median, phasesP99, ...perRun };
 }
 
 /**
  * A result file with every engine given the same synthetic data; `scale` multiplies frames (`render` and `nonRender`
- * their tails only, see `frames`), `sim` the sim time.
+ * their tails only, `stall` one run's, see `frames`), `sim` the sim time.
  * `simModes` gives Firefox's sim a mode per block: 'slow', 'fast' (`gap` below slow), or a level in ms/tick for a block
  * in neither mode. `spread` multiplies each block's level, for blocks within a mode that differ, as real ones do.
  * Without `simModes`, Firefox's sim is flat like the others'.
  */
-function result(blocks, { scale = 1, render = 1, nonRender = 1, sim = 1, simModes, gap = SIM_GAP, spread = [], config = {} } = {}) {
-  const tails = { scale, render, nonRender };
+function result(blocks, { scale = 1, render = 1, nonRender = 1, stall = 1, sim = 1, simModes, gap = SIM_GAP, spread = [], config = {} } = {}) {
+  const tails = { scale, render, nonRender, stall };
   const engine = (simRuns) => ({
     sim: { msPerTick: summarize(simRuns) },
     frames: { x1: frames(blocks, tails), x4: frames(blocks, tails) },
@@ -116,9 +118,9 @@ describe('tail rows in a paired comparison', () => {
     it(`flag a sim + input + HUD tail change of more than ${p99 * 100}% in ${engine}, with render unchanged`, () => {
       const blocks = ['slow', 'fast', 'fast', 'slow'];
       const judge = (nonRender) => formatComparison(result(blocks), result(blocks, { nonRender }), { paired: true });
-      const over = judge(1 + p99 + 0.01);
-      const under = judge(1 + p99 - 0.01);
-      const faster = judge(1 - p99 - 0.01);
+      const over = judge(1 + p99 + 0.005);
+      const under = judge(1 + p99 - 0.005);
+      const faster = judge(1 - p99 - 0.005);
 
       expect(over.failing).toBeGreaterThan(0);
       for (const speed of ['×1', '×4']) {
@@ -131,6 +133,19 @@ describe('tail rows in a paired comparison', () => {
       }
     });
   }
+
+  it('judge the median of the runs, so one stalled run stays neutral', () => {
+    // One "after" run's sim + input + HUD p99 triples (a GC pause, another process); the pooled p99 follows it.
+    const blocks = ['slow', 'fast', 'fast', 'slow'];
+    const after = result(blocks, { simModes: usual, stall: 3 });
+    const { text, failing } = formatComparison(result(blocks, { simModes: usual }), after, { paired: true });
+
+    expect(after.engines.firefox.frames.x4.phasesP99.nonRender).toBeCloseTo(NON_RENDER_P99 * 3, 1);
+    expect(failing).toBe(0);
+    for (const engine of ['chromium', 'firefox', 'webkit']) {
+      for (const speed of ['×1', '×4']) expect(verdict(text, engine, `frame ${speed} p99 sim+input+hud ms`)).toBe('neutral');
+    }
+  });
 });
 
 describe('sim floors', () => {

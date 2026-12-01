@@ -80,7 +80,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * Each timed frame busy-waits, untimed, until this long after it started (#198). With lighter frames the main thread
  * idles more of each 16.7 ms rAF interval, and macOS lowers its clock or moves it to an efficiency core: PR #199's
  * lighter ×1 frames read Chromium ×1 p99 +44%, with its unchanged sim phase ~20% slower. Padding keeps the duty cycle
- * the same on both sides, whatever the code costs. Above every engine's ×1 and ×4 p50 and under the frame budget.
+ * the same on both sides, whatever the code costs. Above every engine's padded p99 frame (≤ ~5 ms) and well under the
+ * frame budget. Recorded in `info()`, so a result file says whether its frames were padded.
  */
 const FRAME_PAD_MS = 10;
 
@@ -115,6 +116,7 @@ window.__bench = {
       userAgent: navigator.userAgent,
       crossOriginIsolated: window.crossOriginIsolated,
       timerResolutionMs: timerResolution(),
+      framePadMs: FRAME_PAD_MS,
       webgl: webglRenderer(),
       devicePixelRatio: window.devicePixelRatio,
       viewport: { width: window.innerWidth, height: window.innerHeight },
