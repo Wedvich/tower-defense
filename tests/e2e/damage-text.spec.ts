@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Color } from 'three';
 import type {} from '../../src/debug.ts';
 import { DAMAGE_TEXT_SECONDS, DIGITS } from '../../src/render/effects/damageText.ts';
+import { PALETTE } from '../../src/render/models/palette.ts';
 import { TICK_RATE } from '../../src/sim/index.ts';
 
 /**
@@ -8,11 +10,21 @@ import { TICK_RATE } from '../../src/sim/index.ts';
  * grunt takes its first hit just after tick 200 and dies to the second 51 ticks later, so at most one number is on
  * screen at a time.
  *
- * A damage number draws its digits without a depth test, and nothing else in the scene does; the digit `5`'s fill
- * geometry gives the vertex count to look for. The probe feeds the game a steady 60 fps clock, one frame per real
+ * Damage numbers and the kill's gold text (#208) are the only draws without a depth test. They share digit geometry
+ * (a grunt's "+2" fill has as many vertices as a 5), so the probe tells them apart by the material colour Three.js
+ * last uploaded to the bound program's `diffuse` uniform: white damage fills, gold and dark gold gold text, and the
+ * outline colour both share. A damage fill with the digit `5`'s vertex count is a 5. The probe feeds the game a steady 60 fps clock, one frame per real
  * frame, so game time per frame is the same on a loaded CI runner as on a fast laptop.
  */
 const FIVE_VERTICES = DIGITS[5]?.fill.getAttribute('position').count ?? 0;
+/** `diffuse` as Three.js uploads it: linear RGB. */
+const linear = (hex: number): readonly number[] => new Color(hex).toArray();
+const COLORS = {
+  damage: linear(0xffffff),
+  gold: linear(PALETTE.gold),
+  goldAccent: linear(PALETTE.goldDark),
+  outline: linear(PALETTE.healthFrame),
+} as const;
 const LIFETIME_TICKS = DAMAGE_TEXT_SECONDS * TICK_RATE;
 const FRAME_MS = 1000 / 60;
 /** Hook steps to here from a restart: just before the first hit, so the run itself stays short. */
@@ -25,7 +37,15 @@ interface DamageFrame {
   readonly kills: number;
   /** Damage numbers showing `5` drawn this frame. */
   readonly fives: number;
-  /** Every draw without a depth test: damage-number fills and outlines. */
+  /** Damage-number digit fills, 5 or not. */
+  readonly damageFills: number;
+  /** Gold-text fills: "+", digits and coin. */
+  readonly goldFills: number;
+  /** Gold-text coin stamps, drawn on the coin without an outline of their own. */
+  readonly goldAccents: number;
+  /** Outlines, damage number and gold text alike. */
+  readonly outlines: number;
+  /** Every draw without a depth test. */
   readonly overlays: number;
   readonly hash: number | undefined;
 }
@@ -51,26 +71,68 @@ declare global {
 /** Wraps rAF and WebGL draws so each game frame records its tick and the damage numbers it drew. */
 async function installProbe(page: Page): Promise<void> {
   await page.addInitScript(
-    ({ fiveVertices, frameMs }) => {
+    ({ fiveVertices, frameMs, colors }) => {
       const probe: Probe = { frames: [], hashing: false, pauseWhen: undefined, pausedAt: undefined };
       window.__damageProbe = probe;
       let draws = 0;
       let fives = 0;
+      let damageFills = 0;
+      let goldFills = 0;
+      let goldAccents = 0;
+      let outlines = 0;
       let overlays = 0;
       let shownSince: number | undefined;
-      const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
-      WebGL2RenderingContext.prototype.drawArrays = function (mode, first, count) {
-        draws++;
-        if (!this.isEnabled(this.DEPTH_TEST)) {
-          overlays++;
+
+      // Track each program's `diffuse` uniform as it is set; Three.js only uploads it when it changes.
+      const gl = WebGL2RenderingContext.prototype;
+      const diffuseOf = new WeakMap<WebGLProgram, WebGLUniformLocation>();
+      const valueOf = new WeakMap<WebGLUniformLocation, readonly number[]>();
+      let program: WebGLProgram | null = null;
+      const getUniformLocation = gl.getUniformLocation;
+      gl.getUniformLocation = function (target, name) {
+        const location = getUniformLocation.call(this, target, name);
+        if (name === 'diffuse' && location !== null) diffuseOf.set(target, location);
+        return location;
+      };
+      const useProgram = gl.useProgram;
+      gl.useProgram = function (target) {
+        program = target;
+        useProgram.call(this, target);
+      };
+      const uniform3f = gl.uniform3f;
+      gl.uniform3f = function (location, x, y, z) {
+        if (location !== null) valueOf.set(location, [x, y, z]);
+        uniform3f.call(this, location, x, y, z);
+      };
+      const uniform3fv = gl.uniform3fv;
+      gl.uniform3fv = function (location: WebGLUniformLocation | null, data: Float32List, ...rest: [number?, number?]) {
+        if (location !== null) valueOf.set(location, Array.from(data).slice(0, 3));
+        uniform3fv.call(this, location, data, ...rest);
+      };
+      const isColor = (value: readonly number[] | undefined, color: readonly number[]): boolean =>
+        value !== undefined && color.every((channel, i) => Math.abs(channel - (value[i] ?? NaN)) < 1e-6);
+      const overlay = (context: WebGL2RenderingContext, count: number): void => {
+        if (context.isEnabled(context.DEPTH_TEST)) return;
+        overlays++;
+        const location = program === null ? undefined : diffuseOf.get(program);
+        const color = location === undefined ? undefined : valueOf.get(location);
+        if (isColor(color, colors.damage)) {
+          damageFills++;
           if (count === fiveVertices) fives++;
-        }
+        } else if (isColor(color, colors.gold)) goldFills++;
+        else if (isColor(color, colors.goldAccent)) goldAccents++;
+        else if (isColor(color, colors.outline)) outlines++;
+      };
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function (mode, first, count) {
+        draws++;
+        overlay(this, count);
         drawArrays.call(this, mode, first, count);
       };
-      const drawElements = WebGL2RenderingContext.prototype.drawElements;
-      WebGL2RenderingContext.prototype.drawElements = function (mode, count, type, offset) {
+      const drawElements = gl.drawElements;
+      gl.drawElements = function (mode, count, type, offset) {
         draws++;
-        if (!this.isEnabled(this.DEPTH_TEST)) overlays++;
+        overlay(this, count);
         drawElements.call(this, mode, count, type, offset);
       };
       const hashPixels = (context: WebGL2RenderingContext): number => {
@@ -94,6 +156,10 @@ async function installProbe(page: Page): Promise<void> {
           }
           draws = 0;
           fives = 0;
+          damageFills = 0;
+          goldFills = 0;
+          goldAccents = 0;
+          outlines = 0;
           overlays = 0;
           callback(clock);
           // Other rAF users (the FPS readout) draw nothing; only the game's frames count.
@@ -103,7 +169,18 @@ async function installProbe(page: Page): Promise<void> {
           const canvas = probe.hashing ? document.querySelector('#game canvas') : null;
           const context = canvas instanceof HTMLCanvasElement ? canvas.getContext('webgl2') : null;
           const hash = context === null ? undefined : hashPixels(context);
-          probe.frames.push({ tick: hud.tick, paused: hud.paused, kills: hud.kills, fives, overlays, hash });
+          probe.frames.push({
+            tick: hud.tick,
+            paused: hud.paused,
+            kills: hud.kills,
+            fives,
+            damageFills,
+            goldFills,
+            goldAccents,
+            outlines,
+            overlays,
+            hash,
+          });
           shownSince = fives === 0 ? undefined : (shownSince ?? hud.tick);
           if (probe.pauseWhen === undefined || hud.paused || !shouldPause(probe.pauseWhen, hud.tick, hud.kills)) return;
           probe.pauseWhen = undefined;
@@ -111,7 +188,7 @@ async function installProbe(page: Page): Promise<void> {
           probe.pausedAt = probe.frames.length;
         });
     },
-    { fiveVertices: FIVE_VERTICES, frameMs: FRAME_MS },
+    { fiveVertices: FIVE_VERTICES, frameMs: FRAME_MS, colors: COLORS },
   );
 }
 
@@ -199,7 +276,14 @@ test('each hit shows a 5 for about 0.8 s at ×1, the killing hit too', async ({ 
   const { frames } = await readProbe(page);
 
   expect(Math.max(...frames.map((frame) => frame.fives)), 'one number at a time with ?seed=1').toBe(1);
-  expect(frames.every((frame) => frame.overlays === 2 * frame.fives), 'only one-digit 5s, each with its outline').toBe(true);
+  expect(frames.every((frame) => frame.damageFills === frame.fives), 'damage numbers show only 5s').toBe(true);
+  const accounted = (frame: DamageFrame): boolean =>
+    frame.outlines === frame.fives + frame.goldFills && frame.overlays === frame.outlines + frame.fives + frame.goldFills + frame.goldAccents;
+  expect(frames.every(accounted), 'one-digit 5s and gold text, each fill with its outline, and nothing else over everything').toBe(true);
+  expect(
+    frames.some((frame) => frame.goldFills > 0),
+    'gold text for the kill, drawn and told apart from damage numbers',
+  ).toBe(true);
 
   const [firstHit, killingHit] = spans(frames);
   expectLifetime(firstHit, 1);
