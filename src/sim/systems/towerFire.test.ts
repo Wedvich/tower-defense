@@ -63,6 +63,8 @@ describe('TowerFire', () => {
       landY: 2.5,
       launchAngle: -Math.PI / 2,
       launchPitch: launchPitch({ x: 5, y: 4.5 }, { x: 5, y: 2.5 }),
+      launchX: 5,
+      launchY: 4.5,
       launchTick: 1,
     });
   });

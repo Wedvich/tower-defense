@@ -8,6 +8,7 @@ import {
   MUZZLE_HEIGHT,
   type Point,
 } from '../config.ts';
+import type { ProjectileData } from '../components.ts';
 
 /**
  * The barrel pitch whose muzzle tip launches the standard arc (bulging BOLT_ARC_APEX_RATIO of its distance above the
@@ -36,6 +37,51 @@ export function launchPitch(tower: Point, aim: Point, from = 0): number {
     pitch = next;
   }
   return pitch;
+}
+
+/** Where a bolt leaves the barrel: the muzzle tip of a tower at `tower` whose barrel points along `yaw` and `pitch`. */
+export function muzzleTip(tower: Point, yaw: number, pitch: number): Point & { readonly height: number } {
+  const reach = BARREL_PIVOT_OFFSET + BARREL_LENGTH * Math.cos(pitch);
+  return {
+    x: tower.x + Math.cos(yaw) * reach,
+    y: tower.y + Math.sin(yaw) * reach,
+    height: MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(pitch),
+  };
+}
+
+/**
+ * The bolt's arc: the parabola that leaves `launchHeight` at `launchPitch` and lands at HIT_HEIGHT `distance` tiles
+ * away. `arcHeight` and `arcSlope` read it at `progress` (0 at launch, 1 at landing), over a distance above 0. Render
+ * draws bolts on it and the sim reports the height of a hit from it, so the two agree.
+ */
+export function arcHeight(launchHeight: number, launchPitch: number, distance: number, progress: number): number {
+  const { rise, bend } = arc(launchHeight, launchPitch, distance);
+  return launchHeight + rise * progress + bend * progress * progress;
+}
+
+/** Height gained per tile of ground at `progress` along the arc (see `arcHeight`): the tangent of the bolt's pitch. */
+export function arcSlope(launchHeight: number, launchPitch: number, distance: number, progress: number): number {
+  const { rise, bend } = arc(launchHeight, launchPitch, distance);
+  return (rise + 2 * bend * progress) / distance;
+}
+
+function arc(launchHeight: number, launchPitch: number, distance: number): { rise: number; bend: number } {
+  const rise = Math.tan(launchPitch) * distance;
+  return { rise, bend: HIT_HEIGHT - launchHeight - rise };
+}
+
+/**
+ * How high `projectile` flies at `at`, a point on its line, as render draws it: on the arc from its muzzle tip, with
+ * progress measured from its launch point, where the sim spawned it.
+ */
+export function boltHeight(projectile: ProjectileData, at: Point): number {
+  const { launchX, launchY, landX, landY, launchAngle, launchPitch } = projectile;
+  const total = Math.hypot(landX - launchX, landY - launchY);
+  const tip = muzzleTip({ x: launchX, y: launchY }, launchAngle, launchPitch);
+  const distance = Math.hypot(landX - tip.x, landY - tip.y);
+  if (total <= 0 || distance <= 0) return HIT_HEIGHT;
+  const progress = Math.min(1, Math.max(0, Math.hypot(at.x - launchX, at.y - launchY) / total));
+  return arcHeight(tip.height, launchPitch, distance, progress);
 }
 
 /** `current` moved towards `desired` by at most `maxStep`, landing exactly on it once within reach. */

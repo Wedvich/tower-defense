@@ -2,12 +2,20 @@
 import { Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
 import { ENEMY_TYPES } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { Path } from '../singletons.ts';
+import { Path, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
 import { step } from '../world.ts';
 
 /** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
 export const NO_SOURCE: Entity = -1;
+
+/** A contact point for hits whose position a test doesn't care about. */
+export const ANY_CONTACT = { x: 0, y: 0, height: 0.6 } as const;
+
+/** A hit as `ProjectileMovement` records it, of `damage` on `target`, touching it at `at`. */
+export function pendingHit(source: Entity, target: Entity, damage: number, at: Pick<PendingHit, 'x' | 'y' | 'height'> = ANY_CONTACT): PendingHit {
+  return { source, target, damage, ...at };
+}
 
 export function stepN(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(world);

@@ -6,11 +6,11 @@ import type { Entity, World } from '../ecs/world.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { PendingHits } from '../singletons.ts';
-import { addEnemy, addTower, stepN } from '../systems/testing.ts';
+import { addEnemy, addTower, pendingHit, stepN } from '../systems/testing.ts';
 import { createWorld, step } from '../world.ts';
 
 function hit(world: World, source: Entity, target: Entity, damage: number): void {
-  world.singleton(PendingHits).list.push({ source, target, damage });
+  world.singleton(PendingHits).list.push(pendingHit(source, target, damage));
 }
 
 function stats(world: World, tower: Entity): { kills: number; damageDealt: number } | undefined {

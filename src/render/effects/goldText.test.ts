@@ -27,7 +27,7 @@ const produced = (entity: number, tick: number, amount = 1, x = 6.5, y = 2.5): G
   y,
   tick,
 });
-const hit = (entity: number, tick: number, x = 4, y = 7): GameEvent => ({ type: 'enemyHit', entity, x, y, damage: 5, tick });
+const hit = (entity: number, tick: number, x = 4, y = 7): GameEvent => ({ type: 'enemyHit', entity, x, y, height: 0.6, damage: 5, tick });
 
 function named(scene: Scene, name: string): Object3D[] {
   return scene.children.filter((child) => child.name === name);
