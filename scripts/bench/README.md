@@ -8,7 +8,7 @@ node scripts/bench/compare.mjs paired.json              # reprint a --base resul
 ```
 
 Not in CI: shared runners are too noisy for timing. Run on an idle machine, on power, with nothing heavy running.
-`--quick` is a smoke check, not PR numbers. Options are listed at the top of `run.mjs`.
+`--quick` is a smoke check, not PR numbers, and says so under its table. Options are listed at the top of `run.mjs`.
 
 ## What runs
 
@@ -63,15 +63,25 @@ kind) if the machine, the scenario or the run counts change.
 `run.mjs --base` and `compare.mjs` exit 1 on any regression (or noisy metric), since both need action before the table
 goes in a PR. `compare.mjs` also takes two separate result files (`before.json after.json`), for example a
 `--sim-only` run against a full one. Frame rows then get "unpaired" instead of a verdict, because separate invocations
-can't be trusted for frames. Sim and alloc rows get verdicts, with the threshold raised to twice the larger
-run-to-run noise of the two files when that is above the floor, and "noisy: rerun" when a file's own sim noise is above
+can't be trusted for frames. Sim and alloc rows get verdicts, against `simUnpaired` for sim (see below), with the
+threshold raised to twice the larger run-to-run noise of the two files when that is above the floor, and "noisy: rerun" when a file's own sim noise is above
 5% (rerun on a quieter machine). Alloc comes from one profiled run, so it is judged by the floor alone. It warns
 when the two files used different `runs`, `rounds`, `warmup`, `ticks` or `frames`, or when "before" had uncommitted
 changes in `src/`. Metrics missing from either file are skipped.
 
 Only one bench may run on the machine at a time. Other agents' normal load is what the floors allow for, but a second
-bench running alongside moved interleaved frame rows by up to 40% in #148. Check with
-`ps -Ao command | grep scripts/bench/run.mjs` before starting.
+bench running alongside moved interleaved frame rows by up to 40% in #148. `run.mjs` checks at startup and exits 1,
+listing the other run, if one is going; wait for it and start again. `--force` skips the check. To check by hand (for
+example before queueing a run), use `pgrep -fl '^[^ ]*node .*scripts/bench/run[.]mjs'`: it lists only processes whose
+command is node, so not a shell (or the `pgrep` itself) whose command line mentions the script.
+
+Firefox's sim has two floors. Its sim runs in one of two modes about 15% apart (~0.27 and ~0.23 ms/tick on the
+reference machine, a laptop with a GPU). The mode is set per page load and often sticks to one bundle across loads: in one interleaved run, every
+"before" block ran slow while the "after" blocks between them ran fast. An interleaved run loads each side four
+times, so the modes can split by side, and its sim floor stays at 14%. A longer warm-up doesn't fix this, because
+the mode doesn't change within a load (#186). A plain run loads the page once, right after launch, and lands in the
+same mode each time, so two separate files are judged against `simUnpaired` (5%). For a sim-only fix, a
+`--sim-only` run on each commit compared with `compare.mjs before.json after.json` is the finer test in Firefox.
 
 What the floors can see: a 300 µs-per-tick slowdown in one system reads as a sim regression in every engine (+108% to
 +219%) and as a ×4 frame regression in Chromium and Firefox (+11% to +14%). In WebKit it stays under the ×4 frame floor
