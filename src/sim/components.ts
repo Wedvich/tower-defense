@@ -71,6 +71,13 @@ export type TowerData = {
 export const Tower = defineComponent<TowerData>('Tower');
 
 /**
+ * What a tower has done, for the player to read; nothing reads it back into combat. `damageDealt` is health actually
+ * removed (overkill excluded); `kills` counts enemies its hit took from above zero health to zero or below.
+ */
+export type TowerStatsData = { kills: number; damageDealt: number };
+export const TowerStats = defineComponent<TowerStatsData>('TowerStats');
+
+/**
  * A ballistic shot. It flies straight to `landX`/`landY`, where its target was due to be when it arrives, and never
  * changes course; it hits `target` only if that is still within PROJECTILE_HIT_RADIUS of the landing point then.
  * `source` is the tower that fired it; the renderer launches it from that tower's muzzle. It may be gone.

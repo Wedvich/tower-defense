@@ -21,7 +21,7 @@ export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => 
       position.y = projectile.landY;
       world.deferred.destroy(entity);
       if (targetAtLanding(world, projectile)) {
-        hits.push({ target: projectile.target, damage: projectile.damage });
+        hits.push({ source: projectile.source, target: projectile.target, damage: projectile.damage });
         continue;
       }
       emitEvent(world, {
