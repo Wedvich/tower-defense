@@ -10,9 +10,10 @@ import { isBuilt } from '../utils/tower.ts';
 /**
  * A tower with a target, its cooldown over, facing its aim (within TOWER_AIM_TOLERANCE) and with its barrel at the
  * launch pitch for the aim (within TOWER_PITCH_TOLERANCE) spawns a projectile at its own position, bound for the aim,
- * restarts the cooldown and emits `towerFired`. Gating on the tilt here, not in render, makes the bolt leave along the barrel at every
- * speed (#166). A tower still turning or tilting keeps its cooldown over and fires on the first tick it is on target.
- * A tower without `Pitch` has a fixed barrel and is gated on its heading alone. A tower still landing never fires.
+ * restarts the cooldown and emits `towerFired`. Gating on the tilt here, not in render, makes the bolt leave along the
+ * barrel at every speed (#166). A tower still turning or tilting keeps its cooldown over and fires on the first tick it
+ * is on target. A tower without `Pitch` has a fixed barrel and is gated on its heading alone. A tower still landing
+ * never fires.
  */
 export const TowerFire = defineSystem('TowerFire', (world) => {
   const { tick } = world.singleton(Time);
