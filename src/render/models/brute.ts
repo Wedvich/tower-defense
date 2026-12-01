@@ -20,7 +20,11 @@ import { buildWalkerGeometry, gaitPose, poseWalker, type Gait, type WalkPose } f
  * steps (~2.7 a second at 1.5 tiles/s). A foot swings ±stride/4: that's what keeps the footprint inside 0.9 tiles.
  */
 export const BRUTE_STRIDE = 1.1;
-const GAIT: Gait = { stride: BRUTE_STRIDE, footLift: 0.1, bodyBob: 0.03 };
+/**
+ * Waddle 4°, smaller than the grunt's 6°: a heavier, steadier body. Hips at the top of the legs, by the belt. At full
+ * lean the outer arm reaches ~0.48 tiles off centre: past the 0.9-tile footprint, still on the 1-tile path.
+ */
+const GAIT: Gait = { stride: BRUTE_STRIDE, footLift: 0.1, bodyBob: 0.03, waddle: 4, hipHeight: 0.3 };
 
 /** The brute's pose at `phase` cycles: `gaitPose` with the brute's gait. */
 export function bruteWalkPose(phase: number): WalkPose {
@@ -79,8 +83,8 @@ const bruteGeometry = buildWalkerGeometry(GAIT, feet[0], feet[1], body);
 /**
  * `enemy.brute`: fat purple ogre, ~0.7 tiles wide, ~1.2 tall (1.4× the grunt). Big round belly, hunched shoulders,
  * small horned head with tusks, short thick legs and heavy fists. One merged, vertex-coloured mesh: one draw call.
- * Front (+x) reads from the face, jaw and tusks. The legs walk with `setBruteWalkPhase`; they move in the vertex
- * shader (morph targets), so shadows and every look follow them.
+ * Front (+x) reads from the face, jaw and tusks. The legs walk and the body waddles with `setBruteWalkPhase`;
+ * they move in the vertex shader (morph targets), so shadows and every look follow them.
  *
  * Named parts:
  * - `healthBarAnchor`: empty node where the centre of the enemy's `indicator.healthbar` goes. Every enemy model has one.

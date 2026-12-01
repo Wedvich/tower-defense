@@ -8,8 +8,14 @@ import { PartsMaterial } from './merge.ts';
 
 const SAMPLES = Array.from({ length: 200 }, (_, i) => i / 200);
 const EPSILON = 1e-4;
-/** Half the widest footprint that fits the path, per the task: ~0.9 tiles. */
+/** Half the footprint the brute stands in, upright: ~0.9 tiles, a margin inside the path. */
 const HALF_FOOTPRINT = 0.45;
+/** Half the 1-tile path (#180): the waddle may lean the arms a little past the footprint, never off the path. */
+const HALF_PATH = 0.5;
+/** Where the legs meet the belt: the waddle's axis. */
+const HIP_HEIGHT = 0.3;
+/** Smaller than the grunt's 6°, for the heavier body (#213). */
+const WADDLE_DEGREES = 4;
 
 function meshes(object: Object3D): Mesh[] {
   const found: Mesh[] = [];
@@ -57,16 +63,54 @@ describe('enemy.brute', () => {
     expect(size.z / grunt.z).toBeGreaterThan(1.2);
   });
 
-  it('stays inside a 0.9-tile footprint in every pose', () => {
+  it('stands in a 0.9-tile footprint upright and stays on the 1-tile path in every pose', () => {
     const model = brute();
     for (const phase of SAMPLES) {
       setBruteWalkPhase(model, phase);
       const bounds = posedBounds(model);
-      for (const axis of ['x', 'z'] as const) {
-        expect(bounds.min[axis]).toBeGreaterThanOrEqual(-HALF_FOOTPRINT);
-        expect(bounds.max[axis]).toBeLessThanOrEqual(HALF_FOOTPRINT);
-      }
+      const upright = Math.abs(bruteWalkPose(phase).sway) < 1e-9;
+      expect(bounds.min.x).toBeGreaterThanOrEqual(-HALF_FOOTPRINT);
+      expect(bounds.max.x).toBeLessThanOrEqual(HALF_FOOTPRINT);
+      const half = upright ? HALF_FOOTPRINT : HALF_PATH;
+      expect(bounds.min.z).toBeGreaterThanOrEqual(-half);
+      expect(bounds.max.z).toBeLessThanOrEqual(half);
       expect(bounds.min.y).toBeCloseTo(0, 6);
+    }
+  });
+
+  it.each([0.1, 0.25, 0.5, 0.75, 0.9])('moves the legs rigidly and sways the body about the hips at phase %s', (phase) => {
+    const model = brute();
+    setBruteWalkPhase(model, phase);
+    const pose = bruteWalkPose(phase);
+    const position = model.geometry.getAttribute('position');
+    let body = 0;
+    for (let i = 0; i < position.count; i++) {
+      const rest = new Vector3().fromBufferAttribute(position, i);
+      const offset = model.getVertexPosition(i, new Vector3()).sub(rest);
+      const foot = rest.z < 0 ? pose.left : pose.right;
+      const isFoot = offset.distanceTo(new Vector3(foot.x, foot.y, 0)) < 1e-6;
+      // Body: bobbed, then leaned about the x axis through the hips (linearised rotation).
+      const leaned = new Vector3(0, pose.bob - rest.z * pose.sway, (rest.y - HIP_HEIGHT) * pose.sway);
+      // Soles never sway; everything above the legs does.
+      if (rest.y < 1e-9) expect(isFoot).toBe(true);
+      if (rest.y > HIP_HEIGHT + 0.01) expect(offset.distanceTo(leaned)).toBeLessThan(1e-6);
+      if (!isFoot) {
+        expect(offset.distanceTo(leaned)).toBeLessThan(1e-6);
+        body++;
+      }
+    }
+    expect(body).toBeGreaterThan(position.count / 2);
+  });
+
+  it(`leans ${WADDLE_DEGREES}° over the planted foot`, () => {
+    const leans = SAMPLES.map((phase) => bruteWalkPose(phase).sway);
+    expect(Math.max(...leans.map(Math.abs))).toBeCloseTo((WADDLE_DEGREES * Math.PI) / 180, 4);
+    for (const [i, phase] of SAMPLES.entries()) {
+      const pose = bruteWalkPose(phase);
+      const lean = leans[i] ?? Number.NaN;
+      // Left foot (-z) planted: lean toward -z.
+      if (pose.left.y === 0 && pose.right.y > 0) expect(lean).toBeLessThan(0);
+      if (pose.right.y === 0 && pose.left.y > 0) expect(lean).toBeGreaterThan(0);
     }
   });
 

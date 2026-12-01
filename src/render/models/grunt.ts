@@ -18,7 +18,8 @@ import { buildWalkerGeometry, gaitPose, poseWalker, type Gait, type WalkPose } f
  * steps, a second. Shorter strides keep the feet hidden under the body from the iso camera.
  */
 export const GRUNT_STRIDE = 0.8;
-const GAIT: Gait = { stride: GRUNT_STRIDE, footLift: 0.08, bodyBob: 0.015 };
+/** Waddle 6° (Martin, #184): reads at gameplay zoom without rocking a crowd. The hips sit on top of the feet. */
+const GAIT: Gait = { stride: GRUNT_STRIDE, footLift: 0.08, bodyBob: 0.015, waddle: 6, hipHeight: 0.12 };
 
 export type { FootPose, WalkPose } from './walk.ts';
 
@@ -59,8 +60,8 @@ function at(x: number, y: number, z: number, rotation = new Euler()): Matrix4 {
 
 /**
  * `enemy.grunt`: squat warm-red brute, ~0.6 tiles wide, ~0.8 tall. One merged, vertex-coloured mesh: one draw call.
- * Front (+x) reads from the yellow snout, eyes and forward-swept horns. The feet walk with `setWalkPhase`; they move
- * in the vertex shader (morph targets), so shadows and every look follow them.
+ * Front (+x) reads from the yellow snout, eyes and forward-swept horns. The feet walk and the body waddles with
+ * `setWalkPhase`; they move in the vertex shader (morph targets), so shadows and every look follow them.
  *
  * Named parts:
  * - `healthBarAnchor`: empty node where the centre of the enemy's `indicator.healthbar` goes. Every enemy model has one.
