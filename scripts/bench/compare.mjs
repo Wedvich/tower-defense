@@ -26,14 +26,18 @@ import { markdownTable } from './stats.mjs';
 /**
  * Noise floors per engine and metric kind (sim median, frame p50, frame p95/p99, Chromium bytes allocated): the largest
  * change between six identical interleaved runs (`run.mjs --base HEAD`) on an Apple M4 Pro with other agents running
- * (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc, which separate runs also use.
+ * (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
  * Largest seen: Chromium sim 2.5%, p50 3.7%, tail 1.5%; Firefox 9.1%, 5.5%, 11.2%; WebKit 2.9%, 5.6%, 4.0%.
+ * `simUnpaired` is the sim floor for two separate files. Firefox needs its own: its sim runs in one of two modes about
+ * 15% apart, set per page load and often sticking to one bundle across loads (#186), and an interleaved run loads each
+ * side four times, so the modes can split by side. A plain run loads the page once, right after launch, and lands in
+ * the same mode every time.
  * Re-measure if the machine, the scenario or the run counts change.
  */
 export const FLOORS = {
-  chromium: { sim: 0.07, p50: 0.06, tail: 0.06, alloc: 0.02 },
-  firefox: { sim: 0.14, p50: 0.09, tail: 0.17, alloc: 0.02 },
-  webkit: { sim: 0.06, p50: 0.09, tail: 0.08, alloc: 0.02 },
+  chromium: { sim: 0.07, simUnpaired: 0.07, p50: 0.06, tail: 0.06, alloc: 0.02 },
+  firefox: { sim: 0.14, simUnpaired: 0.05, p50: 0.09, tail: 0.17, alloc: 0.02 },
+  webkit: { sim: 0.06, simUnpaired: 0.06, p50: 0.09, tail: 0.08, alloc: 0.02 },
 };
 
 /** A file whose own run-to-run noise is above this for a metric was taken on a busy machine: rerun it. */
@@ -85,7 +89,8 @@ export function formatComparison(before, after, { paired }) {
       // Interleaving cancels drift between blocks, which each side's run-to-run noise includes, so a paired comparison
       // is judged by the floors alone (they were measured from paired runs under normal load).
       const ownNoise = paired ? 0 : Math.max(noise(b), noise(a));
-      const threshold = Math.max(FLOORS[engine]?.[kind] ?? 0.1, 2 * ownNoise);
+      const floorKind = kind === 'sim' && !paired ? 'simUnpaired' : kind;
+      const threshold = Math.max(FLOORS[engine]?.[floorKind] ?? 0.1, 2 * ownNoise);
       const noisy = ownNoise > NOISY;
       const verdict = noisy ? 'noisy: rerun' : change > threshold ? '**regression**' : change < -threshold ? 'win' : 'neutral';
       if (noisy || change > threshold) failing++;
