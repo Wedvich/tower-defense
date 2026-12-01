@@ -16,7 +16,7 @@
  * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
  * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
  * --sim-only (sim and its per-system breakdown only: quick iteration on a sim fix), --out FILE (default bench-results/<time>-<sha>.json), --port N (default: any free port), --no-profile
- * (skip Chromium's CPU, allocation and GC profiles), --headed.
+ * (skip Chromium's CPU, allocation and GC profiles), --headed, --force (start even if another run.mjs is running).
  *
  * What it measures, per engine (see scripts/bench/README.md for the scenario and how to read the numbers):
  *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
@@ -54,8 +54,16 @@ const { values: opts } = parseArgs({
     'sim-only': { type: 'boolean', default: false },
     'no-profile': { type: 'boolean', default: false },
     headed: { type: 'boolean', default: false },
+    force: { type: 'boolean', default: false },
   },
 });
+
+// Two benches at once moved interleaved frame rows by up to 40% (#148), far past the floors, so refuse to start.
+const others = otherBenches();
+if (others.length > 0 && !opts.force) {
+  console.error(`Another bench is running; wait for it to finish (or pass --force to run anyway):\n${others.map((line) => `  ${line}`).join('\n')}`);
+  process.exit(1);
+}
 
 const paired = opts.base !== undefined;
 const config = {
@@ -109,12 +117,31 @@ const output = paired ? { version: 1, paired: true, before: results.before, afte
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, `${JSON.stringify(output, null, 2)}\n`);
 console.log(formatTable(results.after));
+if (opts.quick) console.log(`\nwarning: --quick (${config.runs} runs${paired ? `, ${config.runs / config.rounds} per block` : ''}): a smoke check, not for PR verdicts`);
 if (paired) {
   const { text, failing } = formatComparison(results.before, results.after, { paired: true });
   console.log(`\n${text}`);
   if (failing > 0) process.exitCode = 1;
 }
 console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
+
+/**
+ * Other `node … scripts/bench/run.mjs` processes, as `pid command`. Matching on the command's first word being node skips
+ * shells and editors whose command line merely mentions the script; our own ancestors (a `pnpm exec` wrapper) don't count.
+ */
+function otherBenches() {
+  const rows = execFileSync('ps', ['-Ao', 'pid=,ppid=,args='], { encoding: 'utf8' })
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((match) => match !== null)
+    .map(([, pid, ppid, args]) => ({ pid: Number(pid), ppid: Number(ppid), args }));
+  const parentOf = new Map(rows.map((row) => [row.pid, row.ppid]));
+  const ours = new Set();
+  for (let pid = process.pid; pid > 1 && !ours.has(pid); pid = parentOf.get(pid) ?? 1) ours.add(pid);
+  return rows
+    .filter((row) => !ours.has(row.pid) && /^\S*node\s.*scripts\/bench\/run\.mjs/.test(row.args))
+    .map((row) => `${row.pid} ${row.args}`);
+}
 
 /**
  * `ref`'s `src/` with this checkout's bench page next to it, under node_modules so imports of `three` resolve to this
