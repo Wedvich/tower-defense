@@ -20,7 +20,9 @@ interface ClientPoint {
 const TOLERANCE_PX = 0.5;
 /** Below this width the readout takes its own line inside the bar (#228). */
 const ONE_LINE_MIN_WIDTH = 1024;
-const WIDTHS = [1280, 1024, 1023, 768] as const;
+/** From this width the wave readout fits the HUD line too; below it, down to ONE_LINE_MIN_WIDTH, it takes a line of its own (#276). */
+const WAVES_ONE_LINE_MIN_WIDTH = 1280;
+const WIDTHS = [1280, 1279, 1024, 1023, 768] as const;
 /** How far past the bar's bottom edge the click test aims: clearly on the map, not on the bar's border. */
 const CLICK_OFFSET_PX = 3;
 
@@ -65,6 +67,7 @@ interface BarLayout {
   readonly barPaddingRight: number;
   readonly hud: Box;
   readonly perf: Box;
+  readonly waves: Box;
   /** Every stat and button in the HUD group. */
   readonly hudItems: readonly LabelledBox[];
   /** The bar and everything in it. */
@@ -99,6 +102,7 @@ const measureBar = (page: Page): Promise<BarLayout> =>
       barPaddingRight: Number.parseFloat(getComputedStyle(bar).paddingRight),
       hud: box(one('.top-bar > .hud')),
       perf: box(one('.top-bar > [data-testid="perf"]')),
+      waves: box(one('.top-bar > [data-testid="hud-waves"]')),
       hudItems: [...document.querySelectorAll('.hud > *, .hud button')].map(labelled),
       all: [bar, ...bar.querySelectorAll('*')].filter((element) => element.getClientRects().length > 0).map(labelled),
       scrollWidth: document.documentElement.scrollWidth,
@@ -109,6 +113,9 @@ const measureBar = (page: Page): Promise<BarLayout> =>
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Bar centres its items vertically, so items on one line share a centre. */
+const sameLine = (a: Box, b: Box): boolean => Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) <= 1;
 
 for (const width of WIDTHS) {
   test.describe(`top bar at ${width} wide`, () => {
@@ -150,9 +157,7 @@ for (const width of WIDTHS) {
         TOLERANCE_PX,
       );
       if (width >= ONE_LINE_MIN_WIDTH) {
-        // Bar centres its items vertically, so on one line the readout and the HUD group share a centre.
-        const centre = (box: Box): number => box.y + box.height / 2;
-        expect(Math.abs(centre(perf) - centre(hud)), `${label}: same line as HUD ${JSON.stringify(hud)}`).toBeLessThanOrEqual(1);
+        expect(sameLine(perf, hud), `${label}: same line as HUD ${JSON.stringify(hud)}`).toBe(true);
       } else {
         expect(perf.y, `${label}: below HUD ${JSON.stringify(hud)}`).toBeGreaterThanOrEqual(hud.y + hud.height);
       }
@@ -160,6 +165,24 @@ for (const width of WIDTHS) {
       for (const item of hudItems) {
         expect.soft(overlaps(perf, item.box), `${label} against ${item.label} ${JSON.stringify(item.box)}`).toBe(false);
       }
+    });
+
+    test(`puts the wave readout ${width >= WAVES_ONE_LINE_MIN_WIDTH ? 'on the HUD line, ' : width >= ONE_LINE_MIN_WIDTH ? 'on a line of its own below the HUD line, ' : ''}never to the right of the readout`, async ({
+      page,
+    }) => {
+      await openPaused(page);
+      const { hud, perf, waves } = await measureBar(page);
+      const label = `wave readout ${JSON.stringify(waves)}, readout ${JSON.stringify(perf)}, HUD ${JSON.stringify(hud)}`;
+
+      // Readout keeps the right end (#228): on a shared line, the wave readout ends before it starts.
+      if (sameLine(waves, perf)) expect(waves.x + waves.width, `${label}: left of the readout`).toBeLessThanOrEqual(perf.x);
+      if (width >= WAVES_ONE_LINE_MIN_WIDTH) {
+        expect(sameLine(waves, hud), `${label}: on the HUD line`).toBe(true);
+      } else if (width >= ONE_LINE_MIN_WIDTH) {
+        // Readout alone at the HUD line's end, wave readout on the line below (#276).
+        expect(waves.y, `${label}: below the HUD line`).toBeGreaterThanOrEqual(Math.max(hud.y + hud.height, perf.y + perf.height));
+      }
+      // Below 1024 the line it lands on depends on the font: by 1023 it fits line one with macOS fonts, line two with Linux's.
     });
   });
 }
