@@ -48,6 +48,11 @@ export function dropHeight(progress: number): number {
  * Height above the ground of a tower with `landing`. A pending tower sits on the ground, where the placement ghost
  * showed it (#145); the drop starts from `TOWER_DROP_HEIGHT` on its first landing tick.
  */
+export function landingHeight(landing: LandingData, alpha: number): number {
+  if (landing.elapsedTicks === 0) return 0;
+  return dropHeight(landingProgress(landing, alpha));
+}
+
 /**
  * Distance along the path as drawn at `alpha`. `PathMovement` adds `tilesPerSecond · DT` every tick, and `Leak` removes
  * an enemy on the tick it reaches the end, so the distance a tick ago is exactly that much less: no previous value needs
@@ -56,11 +61,6 @@ export function dropHeight(progress: number): number {
 export function drawnDistance(progress: PathProgressData, speed: SpeedData | undefined, alpha: number): number {
   if (speed === undefined) return progress.distance;
   return Math.max(0, progress.distance - (1 - alpha) * speed.tilesPerSecond * DT);
-}
-
-export function landingHeight(landing: LandingData, alpha: number): number {
-  if (landing.elapsedTicks === 0) return 0;
-  return dropHeight(landingProgress(landing, alpha));
 }
 
 interface Synced {
