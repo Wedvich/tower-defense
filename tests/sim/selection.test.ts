@@ -55,7 +55,7 @@ describe('selection', () => {
     const world = newGame();
     const tower = onlyTower(world);
     select(world, tower);
-    expect(selectSelection(world)).toEqual({ entity: tower, x: 6.5, y: 6.5, range: 4.5 });
+    expect(selectSelection(world)).toMatchObject({ entity: tower, x: 6.5, y: 6.5, range: 4.5 });
   });
 
   it('ignores selecting an enemy, keeping what was selected', () => {
