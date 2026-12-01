@@ -105,28 +105,24 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
       trigger.focus();
       return;
     }
-    if (event.target === trigger) return;
-    if (event.key === 'Tab' && event.shiftKey) {
-      // Back to the trigger, closed, as a standard menu button does; focusout can't tell this from a click on the trigger.
-      event.preventDefault();
+    if (event.key === 'Tab') {
+      // Tab or Shift+Tab leaves the menu closed; no preventDefault, so focus still moves. Not left to focusout: from the
+      // bar's last tab stop Tab leaves the page with no relatedTarget, and Shift+Tab lands on the trigger, inside the menu.
       close();
-      trigger.focus();
       return;
     }
+    if (event.target === trigger) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
     move(step);
   });
 
-  // Tab or a click elsewhere takes focus out of the menu. No relatedTarget: focus left the page, as Tab does from the
-  // bar's last tab stop.
+  // Focus moving to another element by other means. Not on a null relatedTarget: in Safari a click doesn't focus a button,
+  // so a pointerdown on an item would close the menu before the click lands.
   element.addEventListener('focusout', (event) => {
-    if (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) return;
-    close();
+    if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) close();
   });
-  // A click on the menu's padding would move focus to <body> and, through focusout, close it.
-  menu.addEventListener('mousedown', (event) => event.preventDefault());
   // Covers clicks on the canvas too, which take no focus.
   document.addEventListener(
     'pointerdown',
