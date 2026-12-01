@@ -31,6 +31,9 @@ export const PALETTE = {
   lookSelected: 0xffd54a,
   lookGhost: 0xd8f4ff,
   lookBlocked: 0xff3b30,
+  // Gold (#204): the kill bounty text and the HUD counter (#209) share it. Damage numbers stay white so yellow means gold.
+  gold: 0xffc83d,
+  goldDark: 0xb87a10,
 } as const;
 
 /** Surfaces: `flat` for stone and skin, `metal` for tower steel, `unlit` for glowing parts. */
