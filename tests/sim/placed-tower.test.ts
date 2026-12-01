@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Deposit, Position, Projectile, Renderable, Tower } from '../../src/sim/components.ts';
-import { DEPOSITS, RESOURCE_TYPES, STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { Projectile, Tower } from '../../src/sim/components.ts';
+import { DEPOSITS, STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { Spawner, Time } from '../../src/sim/singletons.ts';
+import { addDepositComponents } from '../../src/sim/utils/mine.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -56,7 +57,8 @@ function startingTowerGame(): World {
 
 /**
  * The default game without its tower, where the player builds one on the starting tower's tile while paused. The
- * deposits are created by hand after the tower spawns, so entity ids match `setupGame`'s (tower first, then deposits).
+ * deposits are created after the tower spawns, so entity ids match `setupGame`'s (tower first, then deposits), and
+ * through the same helper `setupGame` uses, so they can't drift from the real ones.
  */
 function placedTowerGame(): World {
   const world = createWorld({ seed: SEED });
@@ -66,9 +68,7 @@ function placedTowerGame(): World {
   step(world);
   for (const { resource, tile } of DEPOSITS) {
     const deposit = world.create();
-    world.add(deposit, Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
-    world.add(deposit, Deposit, { resource });
-    world.add(deposit, Renderable, { assetId: RESOURCE_TYPES[resource].depositAssetId });
+    addDepositComponents((def, data) => world.add(deposit, def, data), resource, tile);
   }
   enqueueCommand(world, { type: 'togglePause' });
   step(world);

@@ -8,11 +8,11 @@ const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, tilesPerSec
 const brute: EnemyView = { type: 'brute', health: 40, maxHealth: 40, tilesPerSecond: 1.5 };
 
 function towerSelection(stats: TowerStatsView = basic): SelectionView {
-  return { entity: 1, x: 0.5, y: 0.5, range: stats.range, stats, enemy: null };
+  return { entity: 1, x: 0.5, y: 0.5, range: stats.range, stats, enemy: null, deposit: null, mine: null };
 }
 
 function enemySelection(enemy: EnemyView = grunt): SelectionView {
-  return { entity: 2, x: 3.2, y: 1.5, range: null, stats: null, enemy };
+  return { entity: 2, x: 3.2, y: 1.5, range: null, stats: null, enemy, deposit: null, mine: null };
 }
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
@@ -153,7 +153,7 @@ describe('createSelectionPanel', () => {
   });
 
   it('hides for a selection that is neither tower nor enemy', () => {
-    panel.update({ entity: 3, x: 0, y: 0, range: null, stats: null, enemy: null });
+    panel.update({ entity: 3, x: 0, y: 0, range: null, stats: null, enemy: null, deposit: null, mine: null });
 
     expect(byTestId(root, 'selection-panel').hidden).toBe(true);
   });

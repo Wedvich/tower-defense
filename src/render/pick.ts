@@ -1,9 +1,12 @@
 import { type Camera, type Intersection, type Object3D, Raycaster, Vector2, Vector3 } from 'three';
-import { MAP_HEIGHT, MAP_WIDTH, Position, Selectable, type Entity, type Point, type WorldReader } from '../sim/index.ts';
+import { Deposit, Extractor, MAP_HEIGHT, MAP_WIDTH, Position, Selectable, type Entity, type Point, type WorldReader } from '../sim/index.ts';
 import { fromScene, toScene } from './coords.ts';
 
 export interface Pick {
-  /** Nearest Selectable entity under the cursor: a mesh hit first, else the Selectable entity standing on `tile`. */
+  /**
+   * Nearest Selectable entity under the cursor: a mesh hit first, else the Selectable entity standing on `tile`. A mine
+   * wins over the deposit under it.
+   */
   readonly entity: Entity | null;
   /** Integer tile under the cursor on the ground plane; null off the map. */
   readonly tile: Point | null;
@@ -42,7 +45,8 @@ export function pickAt(
   ndc.set(((point.clientX - rect.left) / rect.width) * 2 - 1, -((point.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const tile = groundTile(raycaster);
-  return { entity: hitEntity(world, objectFor) ?? entityOnTile(world, tile), tile };
+  const entity = hitEntity(world, objectFor) ?? entityOnTile(world, tile);
+  return { entity: entity === null ? null : mineOver(world, entity), tile };
 }
 
 /** Sim ground point (plus elevation) to client pixels within `rect`. */
@@ -88,4 +92,15 @@ function entityOnTile(world: WorldReader, tile: Point | null): Entity | null {
     if (Math.floor(position.x) === tile.x && Math.floor(position.y) === tile.y) return entity;
   }
   return null;
+}
+
+/** The deposit's mesh pokes out around the mine's, and both share a tile, so a mined deposit hands over to its mine. */
+function mineOver(world: WorldReader, entity: Entity): Entity {
+  const deposit = world.has(entity, Deposit) ? world.get(entity, Position) : undefined;
+  if (deposit === undefined) return entity;
+  for (const [mine, , position] of world.query(Extractor, Position)) {
+    if (!world.has(mine, Selectable)) continue;
+    if (Math.floor(position.x) === Math.floor(deposit.x) && Math.floor(position.y) === Math.floor(deposit.y)) return mine;
+  }
+  return entity;
 }
