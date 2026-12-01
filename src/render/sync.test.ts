@@ -29,6 +29,7 @@ import {
   enqueueCommand,
   selectClock,
   selectEvents,
+  selectMap,
   setupGame,
   step,
   type Entity,
@@ -828,12 +829,20 @@ describe('EntitySync health bars', () => {
   });
 });
 
+/** A buildable tile in the start region's core, off the lane: the old field's (5, 3), which sits in the core since #285. */
+function freeTile(world: World): { x: number; y: number } {
+  const { regions, start } = selectMap(world);
+  const core = regions[start]?.core;
+  if (core === undefined) throw new Error('no start region');
+  return { x: core.x + 5, y: core.y + 3 };
+}
+
 describe('EntitySync landing drop', () => {
   /** A set-up game with a tower placed on a free tile, its command applied in a running step. */
   function placed(): { world: World; entity: Entity; durationTicks: number } {
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+    enqueueCommand(world, { type: 'placeTower', ...freeTile(world) });
     step(world);
     const [found] = [...world.query(Landing)];
     if (found === undefined) throw new Error('no landing tower');
@@ -893,7 +902,7 @@ describe('EntitySync landing drop', () => {
     setupGame(world);
     enqueueCommand(world, { type: 'togglePause' });
     step(world);
-    enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+    enqueueCommand(world, { type: 'placeTower', ...freeTile(world) });
     step(world);
     const [found] = [...world.query(Landing)];
     if (found === undefined) throw new Error('no landing tower');

@@ -1,6 +1,6 @@
 import { Deposit, Extractor, Position, Renderable, Selectable, type DepositData } from '../components.ts';
 import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, RESOURCE_TYPES, type Point, type ResourceType } from '../config.ts';
-import type { AddComponent, WorldReader } from '../ecs/world.ts';
+import type { AddComponent, Entity, WorldReader } from '../ecs/world.ts';
 
 /** What building a gold mine makes. `selectBuild` reads it too, so the ghost matches the real mine. It has no range. */
 export const GOLD_MINE = {
@@ -44,12 +44,17 @@ export function depositAt(world: WorldReader, tile: Point): DepositData | undefi
   return undefined;
 }
 
+/** The extractor standing on integer `tile`, if there is one. */
+export function extractorAt(world: WorldReader, tile: Point): Entity | undefined {
+  for (const [entity, , position] of world.query(Extractor, Position)) {
+    if (isOn(position, tile)) return entity;
+  }
+  return undefined;
+}
+
 /** Whether an extractor already stands on integer `tile`. */
 export function hasExtractor(world: WorldReader, tile: Point): boolean {
-  for (const [, , position] of world.query(Extractor, Position)) {
-    if (isOn(position, tile)) return true;
-  }
-  return false;
+  return extractorAt(world, tile) !== undefined;
 }
 
 function isOn(position: Point, tile: Point): boolean {

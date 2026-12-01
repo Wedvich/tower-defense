@@ -7,7 +7,7 @@ import {
   Renderable,
   createWorld,
   enqueueCommand,
-  selectPath,
+  selectMap,
   setupGame,
   step,
   type Entity,
@@ -81,11 +81,11 @@ function playedGame(view: WorldView, speed = 1): { world: World; play: (frames: 
 }
 
 describe('WorldView', () => {
-  it('drops every object and the path of the old world when a new world is rendered', () => {
+  it('drops every object, the ground and the path of the old world when a new world is rendered', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {}); // placeholder warning for the test asset
     const scene = new Scene();
     const view = new WorldView(scene, recordingEffects());
-    const pathTiles = selectPath(createWorld({ seed: 1 })).tiles.length;
+    const pathTiles = selectMap(createWorld({ seed: 1 })).lanes.reduce((sum, { tiles }) => sum + tiles.length, 0);
 
     const old = worldWithEnemies(3);
     view.update(old.world, frame());
@@ -104,7 +104,8 @@ describe('WorldView', () => {
     const paths = scene.children.filter((child) => child.name === 'path');
     expect(paths).toHaveLength(1);
     expect(paths[0]?.children).toHaveLength(pathTiles);
-    expect(scene.children).toHaveLength(1 + 1); // the path and one enemy
+    expect(scene.children.filter((child) => child.name === 'ground')).toHaveLength(1);
+    expect(scene.children).toHaveLength(1 + 1 + 1); // the ground, the path and one enemy
   });
 
   it('passes each frame to effects, and clears them when the world changes', () => {

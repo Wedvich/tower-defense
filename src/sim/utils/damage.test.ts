@@ -6,7 +6,7 @@ import type { Entity, World } from '../ecs/world.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { PendingHits } from '../singletons.ts';
-import { addEnemy, addTower, pendingHit, stepN } from '../systems/testing.ts';
+import { addEnemy, addTower, field, pendingHit, stepN } from '../systems/testing.ts';
 import { createWorld, step } from '../world.ts';
 
 function hit(world: World, source: Entity, target: Entity, damage: number): void {
@@ -128,7 +128,7 @@ describe('tower stats', () => {
     setupGame(world);
     expect(towers(world).map((tower) => stats(world, tower))).toEqual([{ kills: 0, damageDealt: 0 }]);
 
-    enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+    enqueueCommand(world, { type: 'placeTower', ...field(5, 3) });
     step(world);
     expect(towers(world).map((tower) => stats(world, tower))).toEqual([
       { kills: 0, damageDealt: 0 },
@@ -140,7 +140,7 @@ describe('tower stats', () => {
     function play(): { kills: number; perTower: ({ kills: number; damageDealt: number } | undefined)[] } {
       const world = createWorld({ seed: 7 });
       setupGame(world);
-      enqueueCommand(world, { type: 'placeTower', x: 5, y: 3 });
+      enqueueCommand(world, { type: 'placeTower', ...field(5, 3) });
       stepN(world, 10_000);
       return { kills: selectHud(world).kills, perTower: towers(world).map((tower) => structuredClone(stats(world, tower))) };
     }

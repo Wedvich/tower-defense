@@ -3,11 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createWorld,
   enqueueCommand,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   selectBuild,
   selectEvents,
-  selectPath,
+  selectMap,
   selectPlacement,
   setupGame,
   step,
@@ -212,7 +210,7 @@ describe('placement mode', () => {
     });
     input.update(world);
     free = firstTile(world, 'tower');
-    path = selectPath(world).tiles[0] ?? fail('no path tiles');
+    path = selectMap(world).lanes[0]?.tiles[0] ?? fail('no path tiles');
   });
 
   afterEach(() => input.dispose());
@@ -553,10 +551,15 @@ function findHidingStep(tile: Point): number {
   return fail('no step where a bounty hides the spend');
 }
 
-/** First tile where `kind` may be built, other than `except`: grass for a tower, a free deposit for a mine. */
+/**
+ * First tile in the start region's core where `kind` may be built, other than `except`: grass for a tower, a free
+ * deposit for a mine. The core holds the lane, so a tower there sees enemies.
+ */
 function firstTile(world: World, kind: BuildKind, except?: Point): Point {
-  for (let y = 0; y < MAP_HEIGHT; y += 1) {
-    for (let x = 0; x < MAP_WIDTH; x += 1) {
+  const { regions, start } = selectMap(world);
+  const core = regions[start]?.core ?? fail('no start region');
+  for (let y = core.y; y < core.y + core.size; y += 1) {
+    for (let x = core.x; x < core.x + core.size; x += 1) {
       if (x === except?.x && y === except.y) continue;
       if (selectPlacement(world, { x, y }, kind).ok) return { x, y };
     }

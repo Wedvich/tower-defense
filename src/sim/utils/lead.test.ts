@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { PATH_WAYPOINTS, type Point } from '../config.ts';
+import type { Point } from '../config.ts';
 import { interceptOnPath } from './lead.ts';
 import { buildPath, samplePath } from './path.ts';
 
 const WALK = 1.5 / 60;
 const SHOT = 8 / 60;
-const PATH = buildPath(PATH_WAYPOINTS);
+/** Today's start lane, in the old 16×13 field's own coordinates: a U opening to the west. */
+const U_WAYPOINTS: readonly Point[] = [
+  { x: 0, y: 2.5 },
+  { x: 12.5, y: 2.5 },
+  { x: 12.5, y: 10.5 },
+  { x: 0, y: 10.5 },
+];
+const PATH = buildPath(U_WAYPOINTS);
 
 /** The intercept's defining property: the walker's point after the fewest ticks `k` within `k` shot steps of `from`. */
 function expectFirstReachable(from: Point, distance: number, intercept: Point): void {
@@ -42,7 +49,7 @@ describe('interceptOnPath', () => {
   });
 
   it('aims at the path end for a walker that reaches it first, and at a standing walker where it stands', () => {
-    const end = PATH_WAYPOINTS.at(-1);
+    const end = U_WAYPOINTS.at(-1);
     if (end === undefined) throw new Error('no path');
     const { length } = PATH;
     const ending = interceptOnPath(PATH, { x: 3, y: 7.5 }, length - 0.1, WALK, SHOT);
