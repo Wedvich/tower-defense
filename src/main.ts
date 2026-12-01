@@ -7,7 +7,7 @@ import { installDebugApi } from './debug.ts';
 import { createRenderer } from './render/index.ts';
 import { createGameSession } from './session.ts';
 import { enqueueCommand, selectHud, selectSelection, type Command } from './sim/index.ts';
-import { createHud, createInput, createTowerPanel } from './ui/index.ts';
+import { createHud, createInput, createSelectionPanel } from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
 const uiRoot = document.querySelector<HTMLElement>('#ui');
@@ -32,7 +32,7 @@ const renderer = createRenderer(gameRoot);
 const send = (command: Command): void => enqueueCommand(session.world, command);
 const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y) });
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: () => input.startPlacement() });
-const towerPanel = createTowerPanel(uiRoot);
+const selectionPanel = createSelectionPanel(uiRoot);
 
 if (params.get('debug') === '1') installDebugApi(session, { project: (x, y) => renderer.project(x, y) });
 
@@ -44,7 +44,7 @@ function frame(now: number): void {
   const overlay = input.update(session.world);
   renderer.render(session.world, { alpha, events, overlay });
   hud.update(selectHud(session.world), input.placing);
-  towerPanel.update(selectSelection(session.world)?.stats ?? null);
+  selectionPanel.update(selectSelection(session.world));
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
