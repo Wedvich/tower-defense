@@ -39,6 +39,7 @@ import {
 import { boltPose, launchPitch, muzzleTip } from './arc.ts';
 import { createIsoCamera } from './camera.ts';
 import { toScene, toSceneYaw } from './coords.ts';
+import { BRUTE_STRIDE, createBrute, setBruteWalkPhase } from './models/brute.ts';
 import { GRUNT_STRIDE, createGrunt, setWalkPhase } from './models/grunt.ts';
 import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
 import { RECOIL_DISTANCE, RECOIL_TICKS, recoilOffset } from './recoil.ts';
@@ -638,18 +639,20 @@ describe('EntitySync', () => {
 });
 
 describe('EntitySync health bars', () => {
-  // enemy.grunt's healthBarAnchor height, read from the model as sync does.
-  const anchorHeight = ((): number => {
-    const grunt = new EntitySync(new Group());
+  // An enemy model's healthBarAnchor height, read from the model as sync does.
+  function anchorHeightOf(assetId: string): number {
+    const sync = new EntitySync(new Group());
     const world = createWorld({ seed: 1 });
     const enemy = world.create();
     world.add(enemy, Position, { x: 0, y: 0 });
-    world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
-    grunt.update(world, 0);
-    const anchor = grunt.objectFor(enemy)?.getObjectByName('healthBarAnchor');
-    if (anchor === undefined) throw new Error('enemy.grunt has no healthBarAnchor');
+    world.add(enemy, Renderable, { assetId });
+    sync.update(world, 0);
+    const anchor = sync.objectFor(enemy)?.getObjectByName('healthBarAnchor');
+    if (anchor === undefined) throw new Error(`${assetId} has no healthBarAnchor`);
     return anchor.position.y;
-  })();
+  }
+  const anchorHeights = new Map(['enemy.grunt', 'enemy.brute'].map((assetId) => [assetId, anchorHeightOf(assetId)]));
+  const anchorHeight = anchorHeightOf('enemy.grunt');
   const camera = createIsoCamera(10, 10).camera;
 
   function barOf(sync: EntitySync, entity: Entity): Object3D {
@@ -688,8 +691,10 @@ describe('EntitySync health bars', () => {
       barsSeen.set(enemy, bar);
       if (bar.parent !== scene) faults.push(`enemy ${enemy}: bar parented to '${bar.parent?.name ?? 'nothing'}', not the scene`);
       const at = bar.position;
-      if (at.x !== model.position.x || at.y !== anchorHeight || at.z !== model.position.z) {
-        faults.push(`enemy ${enemy}: bar at [${at.toArray().join(', ')}], expected [${model.position.x}, ${anchorHeight}, ${model.position.z}]`);
+      // Each type at its own model's anchor: a brute's bar sits higher than a grunt's.
+      const height = anchorHeights.get(world.get(enemy, Renderable)?.assetId ?? '');
+      if (at.x !== model.position.x || at.y !== height || at.z !== model.position.z) {
+        faults.push(`enemy ${enemy}: bar at [${at.toArray().join(', ')}], expected [${model.position.x}, ${height}, ${model.position.z}]`);
       }
       const offCamera = bar.quaternion.angleTo(camera.quaternion);
       if (!(offCamera < 1e-9)) faults.push(`enemy ${enemy}: bar ${offCamera} rad off camera-facing`);
@@ -923,56 +928,76 @@ describe('EntitySync landing drop', () => {
   });
 });
 
-describe('EntitySync grunt walk', () => {
-  const reference = createGrunt();
+describe('EntitySync walk', () => {
+  /** Each walking model's own pose setter and stride, from art, with a reference model to pose for comparison. */
+  const WALKERS = {
+    'enemy.grunt': { reference: createGrunt(), setPhase: setWalkPhase, stride: GRUNT_STRIDE },
+    'enemy.brute': { reference: createBrute(), setPhase: setBruteWalkPhase, stride: BRUTE_STRIDE },
+  } as const;
+  type WalkerId = keyof typeof WALKERS;
+  function isWalker(assetId: string): assetId is WalkerId {
+    return Object.hasOwn(WALKERS, assetId);
+  }
 
-  /** The grunt's morph pose: what `setWalkPhase` writes. */
+  /** The model's morph pose: what its walk-phase setter writes. */
   function poseOf(object: Object3D): number[] {
     if (!(object instanceof Mesh) || object.morphTargetInfluences === undefined) throw new Error('not a posed mesh');
     return [...object.morphTargetInfluences];
   }
 
-  /** Comparisons, not an `expect` per influence: these run every frame for every grunt. */
-  function phaseFault(object: Object3D, phase: number): string | undefined {
-    setWalkPhase(reference, phase);
+  /** Comparisons, not an `expect` per influence: these run every frame for every walker. */
+  function phaseFault(object: Object3D, assetId: WalkerId, phase: number): string | undefined {
+    const { reference, setPhase } = WALKERS[assetId];
+    setPhase(reference, phase);
     const expected = poseOf(reference);
     const actual = poseOf(object);
     const off = expected.findIndex((value, i) => !(Math.abs((actual[i] ?? Number.NaN) - value) < 1e-9));
     return off === -1 ? undefined : `pose [${actual.join(', ')}], expected phase ${phase}: [${expected.join(', ')}]`;
   }
 
-  function addGrunt(world: World, tilesPerSecond: number): Entity {
+  function addWalker(world: World, assetId: WalkerId, tilesPerSecond: number): Entity {
     const entity = world.create();
     world.add(entity, Position, { x: 0, y: 0 });
     world.add(entity, PreviousPosition, { x: 0, y: 0 });
     world.add(entity, Facing, { angle: 0 });
     world.add(entity, PathProgress, { distance: 0 });
     world.add(entity, Speed, { tilesPerSecond });
-    world.add(entity, Renderable, { assetId: 'enemy.grunt' });
+    world.add(entity, Renderable, { assetId });
     return entity;
   }
 
-  it('steps in proportion to speed, the same number of steps per tile at any speed', () => {
+  it('steps each walker by its own stride, in proportion to speed: the same steps per tile at any speed', () => {
     const world = createWorld({ seed: 1 });
-    const slow = addGrunt(world, 1);
-    const fast = addGrunt(world, 2);
+    const walkers = (['enemy.grunt', 'enemy.brute'] as const).flatMap((assetId) =>
+      [1, 2].map((tilesPerSecond) => ({ assetId, tilesPerSecond, entity: addWalker(world, assetId, tilesPerSecond) })),
+    );
     const sync = new EntitySync(new Group());
     const faults: string[] = [];
     for (let tick = 0; tick <= 60; tick++) {
       if (tick > 0) step(world);
       for (const alpha of [0, 0.25, 0.5, 0.75, 1]) {
         sync.update(world, alpha);
-        // Game time drawn, in seconds; on tick 0 the grunts haven't moved yet, so they stand at phase 0.
+        // Game time drawn, in seconds; on tick 0 the walkers haven't moved yet, so they stand at phase 0.
         const seconds = Math.max(0, tick - 1 + alpha) * DT;
         // Phase is tiles walked / stride: twice the speed, twice the phase per second, and the same phase per tile.
-        faults.push(
-          ...[phaseFault(objectOf(sync, slow), seconds / GRUNT_STRIDE), phaseFault(objectOf(sync, fast), (2 * seconds) / GRUNT_STRIDE)]
-            .filter((fault) => fault !== undefined)
-            .map((fault) => `tick ${tick}, alpha ${alpha}: ${fault}`),
-        );
+        for (const { assetId, tilesPerSecond, entity } of walkers) {
+          const fault = phaseFault(objectOf(sync, entity), assetId, (tilesPerSecond * seconds) / WALKERS[assetId].stride);
+          if (fault !== undefined) faults.push(`tick ${tick}, alpha ${alpha}, ${assetId} at ${tilesPerSecond}: ${fault}`);
+        }
       }
     }
     expect(faults).toEqual([]);
+  });
+
+  it('drives the brute with the brute’s stride and pose, not the grunt’s', () => {
+    const world = createWorld({ seed: 1 });
+    const brute = addWalker(world, 'enemy.brute', 1.5);
+    const sync = new EntitySync(new Group());
+    for (let i = 0; i < 20; i++) step(world);
+    sync.update(world, 0.5);
+    const distance = 19.5 * 1.5 * DT;
+    expect(phaseFault(objectOf(sync, brute), 'enemy.brute', distance / BRUTE_STRIDE)).toBeUndefined();
+    expect(phaseFault(objectOf(sync, brute), 'enemy.brute', distance / GRUNT_STRIDE)).toBeDefined();
   });
 
   it('walks smoothly forward at ×1, ×2 and ×4, from spawn until removed, and holds its pose while paused', () => {
@@ -981,6 +1006,7 @@ describe('EntitySync grunt walk', () => {
       setupGame(world);
       const sync = new EntitySync(new Group());
       const drawn = new Map<Entity, number>();
+      const kinds = new Set<WalkerId>();
       const faults: string[] = [];
       // Frames at 45 Hz against 60 Hz ticks, so alpha takes many values, as the fixed-step driver gives it.
       const ticksPerFrame = (speed * TICK_RATE) / 45;
@@ -989,28 +1015,30 @@ describe('EntitySync grunt walk', () => {
         alpha += ticksPerFrame;
         for (; alpha >= 1; alpha -= 1) step(world);
         sync.update(world, alpha);
-        for (const [entity, progress, renderable] of world.query(PathProgress, Renderable)) {
-          if (renderable.assetId !== 'enemy.grunt') continue;
+        for (const [entity, progress, { assetId }] of world.query(PathProgress, Renderable)) {
+          if (!isWalker(assetId)) continue;
+          kinds.add(assetId);
           const speedData = world.get(entity, Speed);
           const distance = drawnDistance(progress, speedData, alpha);
-          const fault = phaseFault(objectOf(sync, entity), distance / GRUNT_STRIDE);
-          if (fault !== undefined) faults.push(`frame ${frame}, grunt ${entity}: ${fault}`);
+          const fault = phaseFault(objectOf(sync, entity), assetId, distance / WALKERS[assetId].stride);
+          if (fault !== undefined) faults.push(`frame ${frame}, ${assetId} ${entity}: ${fault}`);
           const before = drawn.get(entity);
           drawn.set(entity, distance);
           if (before === undefined) continue;
-          // Exactly the game time the frame covers, so never a jump or a reversal, even on a grunt's last tick. A grunt
+          // Exactly the game time the frame covers, so never a jump or a reversal, even on a walker's last tick. A walker
           // stands still on its spawn tick, so a frame leaving the start covers less.
           const expected = (speedData?.tilesPerSecond ?? 0) * ticksPerFrame * DT;
           const walked = distance - before;
           const ok = before === 0 ? walked >= 0 && walked <= expected + 1e-9 : Math.abs(walked - expected) < 1e-9;
           if (!ok) {
-            faults.push(`frame ${frame}, grunt ${entity}: walked ${walked}, expected ${expected}`);
+            faults.push(`frame ${frame}, ${assetId} ${entity}: walked ${walked}, expected ${expected}`);
           }
         }
       }
       expect(faults).toEqual([]);
       expect(drawn.size).toBeGreaterThan(5);
-      // Grunts were killed or leaked along the way, and none left anything behind.
+      expect([...kinds].sort()).toEqual(['enemy.brute', 'enemy.grunt']);
+      // Walkers were killed or leaked along the way, and none left anything behind.
       expect([...drawn.keys()].filter((entity) => sync.objectFor(entity) === undefined).length).toBeGreaterThan(0);
       expect(sync.size).toBe([...world.query(Renderable)].length);
 
@@ -1018,7 +1046,7 @@ describe('EntitySync grunt walk', () => {
       step(world);
       sync.update(world, alpha);
       const walker = [...drawn.keys()].find((entity) => sync.objectFor(entity) !== undefined);
-      if (walker === undefined) throw new Error('no grunt on the path');
+      if (walker === undefined) throw new Error('no walker on the path');
       const held = poseOf(objectOf(sync, walker));
       for (let i = 0; i < 10; i++) {
         step(world);

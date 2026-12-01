@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { ENEMY_TYPES, STARTING_LIVES } from '../../src/sim/config.ts';
+
+/** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
+const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -24,8 +28,9 @@ async function startPaused(page: Page): Promise<void> {
 }
 
 // Ticks are relative to wherever the page was when paused, so screenshots show "about" this state.
-// With seed 1 the tower (#7) holds every grunt until the first leak at about tick 7,760.
-test('grunts walk the U and leak at the west exit, raising leaks and lowering lives', async ({ page }) => {
+// With seed 1 the tower (#7) holds every enemy until the first leak at about tick 1,940, the first brute (#182).
+// Lives per leaked enemy type are checked exactly in tests/sim; here lives only have to fall within their range.
+test('enemies walk the U and leak at the west exit, raising leaks and lowering lives', async ({ page }) => {
   const errors = collectErrors(page);
   await startPaused(page);
 
@@ -37,7 +42,8 @@ test('grunts walk the U and leak at the west exit, raising leaks and lowering li
   await page.screenshot({ path: 'test-results/path-and-enemies-9000.png' });
   const { leaks, lives } = await hud(page);
   expect(leaks).toBeGreaterThan(0);
-  expect(lives).toBe(20 - leaks);
+  expect(lives).toBeLessThanOrEqual(STARTING_LIVES - Math.min(...LEAK_COSTS) * leaks);
+  expect(lives).toBeGreaterThanOrEqual(STARTING_LIVES - Math.max(...LEAK_COSTS) * leaks);
   expect(errors).toEqual([]);
 });
 

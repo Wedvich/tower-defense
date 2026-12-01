@@ -13,11 +13,13 @@ import {
   type Hud,
   type World,
 } from '../../src/sim/index.ts';
-import { ENEMY_SPEED, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
+import { Enemy } from '../../src/sim/components.ts';
+import { BRUTE_SPAWN_EVERY, ENEMY_SPEED, ENEMY_TYPES, PATH_WAYPOINTS, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
-// Defaults from #5 and #7: a grunt every 90 ticks, 20 lives, 1 life per leak. Tower at the centre of
+// Defaults from #5 and #7: an enemy every 90 ticks, 20 lives, 1 life per grunt's leak; since #182 every
+// BRUTE_SPAWN_EVERY-th enemy is a brute, whose leak costs its own row's lives. Tower at the centre of
 // tile (6, 6) since #65; its range is a balance knob, so it comes from config.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
@@ -40,7 +42,19 @@ function withAsset(world: World, assetId: string): Entity[] {
     .map(([entity]) => entity);
 }
 
-/** Grunts spawned by the end of `tick`: the first on tick 1, then one every SPAWN_INTERVAL. */
+/** Every live enemy, grunt or brute. */
+function enemies(world: World): Entity[] {
+  return [...world.query(Enemy)].map(([entity]) => entity);
+}
+
+/** The lives an enemy's leak costs, from the enemy-type table by its model, not from the entity's own `LeakCost`. */
+function leakCostOf(assetId: string): number {
+  const type = Object.values(ENEMY_TYPES).find((row) => row.assetId === assetId);
+  if (type === undefined) throw new Error(`no enemy type for ${assetId}`);
+  return type.livesPerLeak;
+}
+
+/** Enemies spawned by the end of `tick`: the first on tick 1, then one every SPAWN_INTERVAL. */
 function spawnedBy(tick: number): number {
   return tick < 1 ? 0 : 1 + Math.floor((tick - 1) / SPAWN_INTERVAL);
 }
@@ -49,44 +63,69 @@ function eventsOf<T extends GameEvent['type']>(world: World, type: T): Extract<G
   return selectEvents(world).filter((event): event is Extract<GameEvent, { type: T }> => event.type === type);
 }
 
-type TickRecord = { tick: number; kills: number; leaks: number; lives: number; alive: number; killed: number; leaked: number };
-type TenMinutes = { ticks: TickRecord[]; hud: Hud; serialized: string };
+type TickRecord = {
+  tick: number;
+  kills: number;
+  leaks: number;
+  lives: number;
+  alive: number;
+  killed: number;
+  leaked: number;
+  /** Lives the enemies that leaked this tick cost, by their types. */
+  leakedCost: number;
+};
+type TenMinutes = { ticks: TickRecord[]; hud: Hud; serialized: string; leakedBrutes: number; spawnedBrutes: number };
 
-/** Ten minutes of seed 1, with the HUD, the live grunts and the kill and leak events after every tick. */
+/** Ten minutes of seed 1, with the HUD, the live enemies and the kill and leak events after every tick. */
 function playTenMinutes(): TenMinutes {
   const world = newGame();
   const ticks: TickRecord[] = [];
+  // Every enemy's model, kept from the tick before: a leaked enemy is gone by the time its event is read.
+  const assets = new Map<Entity, string>();
+  const brutes = new Set<Entity>();
+  let leakedBrutes = 0;
   for (let i = 0; i < TEN_MINUTES; i++) {
     step(world);
     const { tick, kills, leaks, lives } = selectHud(world);
-    const alive = withAsset(world, 'enemy.grunt').length;
+    const alive = enemies(world).length;
     const killed = eventsOf(world, 'enemyKilled').length;
-    const leaked = eventsOf(world, 'enemyLeaked').length;
-    ticks.push({ tick, kills, leaks, lives, alive, killed, leaked });
+    const leakEvents = eventsOf(world, 'enemyLeaked');
+    let leakedCost = 0;
+    for (const { entity } of leakEvents) {
+      const assetId = assets.get(entity) ?? 'unknown';
+      leakedCost += leakCostOf(assetId);
+      if (assetId === ENEMY_TYPES.brute.assetId) leakedBrutes += 1;
+    }
+    for (const [entity, , { assetId }] of world.query(Enemy, Renderable)) {
+      assets.set(entity, assetId);
+      if (assetId === ENEMY_TYPES.brute.assetId) brutes.add(entity);
+    }
+    ticks.push({ tick, kills, leaks, lives, alive, killed, leaked: leakEvents.length, leakedCost });
   }
-  return { ticks, hud: selectHud(world), serialized: serialize(world) };
+  return { ticks, hud: selectHud(world), serialized: serialize(world), leakedBrutes, spawnedBrutes: brutes.size };
 }
 
 describe('MVP loop (#12)', () => {
   // The ten-minute tests share one game of seed 1 instead of playing three: stepping is most of their cost (#129).
-  let tenMinutes: TenMinutes = { ticks: [], hud: selectHud(newGame()), serialized: '' };
+  let tenMinutes: TenMinutes = { ticks: [], hud: selectHud(newGame()), serialized: '', leakedBrutes: 0, spawnedBrutes: 0 };
   beforeAll(() => {
     tenMinutes = playTenMinutes();
   });
 
-  it('spawns a grunt on tick 1 and then exactly one every 90 ticks', () => {
+  it('spawns an enemy (a grunt first) on tick 1 and then exactly one every 90 ticks', () => {
     const world = newGame();
     const seen = new Set<Entity>();
-    const spawnTicks: number[] = [];
+    const spawns: { tick: number; assetId: string }[] = [];
     for (let i = 0; i < SPAWN_INTERVAL * 20; i++) {
       step(world);
-      for (const grunt of withAsset(world, 'enemy.grunt')) {
-        if (seen.has(grunt)) continue;
-        seen.add(grunt);
-        spawnTicks.push(selectHud(world).tick);
+      for (const [enemy, , { assetId }] of world.query(Enemy, Renderable)) {
+        if (seen.has(enemy)) continue;
+        seen.add(enemy);
+        spawns.push({ tick: selectHud(world).tick, assetId });
       }
     }
-    expect(spawnTicks).toEqual(Array.from({ length: 20 }, (_, i) => 1 + i * SPAWN_INTERVAL));
+    expect(spawns.map(({ tick }) => tick)).toEqual(Array.from({ length: 20 }, (_, i) => 1 + i * SPAWN_INTERVAL));
+    expect(spawns[0]?.assetId).toBe(ENEMY_TYPES.grunt.assetId);
   });
 
   it('lets a grunt out of the tower’s reach walk the whole path and leak, costing exactly 1 life', () => {
@@ -140,18 +179,20 @@ describe('MVP loop (#12)', () => {
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, lives: STARTING_LIVES });
   });
 
-  it('never counts more kills and leaks than grunts spawned, over 10 minutes', () => {
+  it('never counts more kills and leaks than enemies spawned, and costs each leak its own type’s lives, over 10 minutes', () => {
     // Plain comparisons, one `expect` at the end: three `expect` calls a tick cost more than stepping (#129).
     const faults: string[] = [];
     let killEvents = 0;
     let leakEvents = 0;
-    for (const { tick, kills, leaks, lives, alive, killed, leaked } of tenMinutes.ticks) {
+    let livesLost = 0;
+    for (const { tick, kills, leaks, lives, alive, killed, leaked, leakedCost } of tenMinutes.ticks) {
       killEvents += killed;
       leakEvents += leaked;
+      livesLost += leakedCost;
       const spawned = spawnedBy(tick);
       if (!(kills + leaks <= spawned)) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
       if (kills + leaks + alive !== spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks + ${alive} alive ≠ ${spawned} spawned`);
-      if (lives !== STARTING_LIVES - leaks) faults.push(`tick ${tick}: ${lives} lives after ${leaks} leaks`);
+      if (lives !== STARTING_LIVES - livesLost) faults.push(`tick ${tick}: ${lives} lives after ${leaks} leaks costing ${livesLost}`);
     }
     expect(faults).toEqual([]);
     expect(tenMinutes.ticks).toHaveLength(TEN_MINUTES);
@@ -159,9 +200,12 @@ describe('MVP loop (#12)', () => {
     expect({ kills, leaks }).toEqual({ kills: killEvents, leaks: leakEvents });
     expect(kills).toBeGreaterThan(0);
     expect(leaks).toBeGreaterThan(0);
+    // Brutes are in the mix, and some of them leak, so the costs above are not all grunts'.
+    expect(tenMinutes.spawnedBrutes).toBe(Math.floor(spawnedBy(TEN_MINUTES) / BRUTE_SPAWN_EVERY));
+    expect(tenMinutes.leakedBrutes).toBeGreaterThan(0);
   });
 
-  it('kills some grunts and lets some, but not all, leak over 10 minutes on seed 1', () => {
+  it('kills some enemies and lets some, but not all, leak over 10 minutes on seed 1', () => {
     // Sanity check only: no balance work yet (#176). Leak-rate bounds come back when balance work starts.
     expect(tenMinutes.hud.tick).toBe(TEN_MINUTES);
     const spawned = spawnedBy(TEN_MINUTES);
