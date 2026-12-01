@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 
-// Acceptance criteria from #103, seed 1: building a tower through the Build button and the canvas.
+// Acceptance criteria from #103 and #211, seed 1: building a tower through the Build button and the canvas, paid in gold.
 
 interface ClientPoint {
   readonly clientX: number;
@@ -33,8 +33,8 @@ const build = (page: Page) =>
   page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
-    const { towersLeft, pending } = game.build();
-    return { towersLeft, pending: pending === null ? null : pending.tile };
+    const { gold, pending } = game.build();
+    return { gold, pending: pending === null ? null : pending.tile };
   });
 
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
@@ -76,8 +76,12 @@ async function expectLandedAt(page: Page, tile: typeof FREE): Promise<void> {
   await nextFrames(page);
   await click(page, tile);
   await expect.poll(() => selection(page)).toMatchObject({ x: tile.x, y: tile.y });
-  expect(await build(page)).toEqual({ towersLeft: 0, pending: null });
+  const after = await build(page);
+  expect(after.pending).toBeNull();
+  expect(after.gold).toBeLessThan(TOWER_COST);
 }
+
+const BUILD_LABEL = `Build · ${TOWER_COST}`;
 
 function canvas(page: Page): Locator {
   return page.locator('#game canvas');
@@ -87,7 +91,7 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   const errors = collectErrors(page);
   await openPaused(page);
   const button = page.getByTestId('hud-build');
-  await expect(button).toHaveText('Build (1)');
+  await expect(button).toHaveText(BUILD_LABEL);
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 
   await button.click();
@@ -106,14 +110,15 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
 
   await click(page, PATH);
   await nextFrames(page);
-  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   await expect(button).toHaveAttribute('aria-pressed', 'true');
 
   // Build while running: the tower spends the build, drops and lands.
   await page.evaluate(() => window.__game?.resume());
   await click(page, FREE);
-  await expect.poll(async () => (await build(page)).towersLeft).toBe(0);
-  await expect(button).toHaveText('Build (0)');
+  // Kills may pay a bounty right after the spend, so gold is only known to be below the cost.
+  await expect.poll(async () => (await build(page)).gold).toBeLessThan(TOWER_COST);
+  await expect(button).toHaveText(BUILD_LABEL);
   await expect(button).toHaveAttribute('aria-pressed', 'false');
   await expect(button).toBeDisabled();
 
@@ -139,7 +144,7 @@ test('right-click leaves placement mode, and the next left-click places nothing'
 
   await click(page, FREE);
   await nextFrames(page);
-  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   expect(errors).toEqual([]);
 });
 
@@ -150,19 +155,19 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
 
   await button.click();
   await click(page, FREE);
-  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 
   // Many frames later it is still pending: a paused game never starts the drop.
   for (let i = 0; i < 10; i++) await nextFrames(page);
-  expect(await build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
   await page.mouse.move(0, 0);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/placement-pending.png' });
 
   await page.keyboard.press('Escape');
-  await expect.poll(() => build(page)).toEqual({ towersLeft: 1, pending: null });
-  await expect(button).toHaveText('Build (1)');
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+  await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD));
   await expect(button).toBeEnabled();
   expect(errors).toEqual([]);
 });
@@ -173,10 +178,10 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
 
   await page.getByTestId('hud-build').click();
   await click(page, FREE);
-  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: { x: 9, y: 6 } });
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
 
   await page.getByTestId('hud-pause').click();
-  await expect.poll(() => build(page)).toEqual({ towersLeft: 0, pending: null });
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: null });
   // Escape after resuming cancels nothing.
   await page.keyboard.press('Escape');
   await nextFrames(page);
@@ -193,13 +198,53 @@ test('Restart enables Build again after the tower is spent', async ({ page }) =>
 
   await button.click();
   await click(page, FREE);
-  await expect(button).toHaveText('Build (0)');
+  await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD - TOWER_COST));
   await expect(button).toBeDisabled();
 
   await page.getByTestId('hud-restart').click();
-  await expect(button).toHaveText('Build (1)');
+  await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD));
+  await expect(button).toHaveText(BUILD_LABEL);
   await expect(button).toBeEnabled();
   await expect(button).toHaveAttribute('aria-pressed', 'false');
-  expect(await build(page)).toEqual({ towersLeft: 1, pending: null });
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+  expect(errors).toEqual([]);
+});
+
+test('gold starts at 50, the first tower spends it all, and Build enables again once kills pay the cost', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const gold = page.getByTestId('hud-gold');
+  const button = page.getByTestId('hud-build');
+  await expect(gold).toHaveText(String(STARTING_GOLD));
+  await expect(button).toHaveText(BUILD_LABEL);
+  await expect(button).toBeEnabled();
+
+  await button.click();
+  await click(page, FREE);
+  await expect(gold).toHaveText(String(STARTING_GOLD - TOWER_COST));
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+
+  // Paused, tick by tick, so the check below sees the first tick gold reaches the cost (seed 1).
+  const reached = await page.evaluate(
+    ([cost, maxTicks]) => {
+      const game = window.__game;
+      if (game === undefined) throw new Error('no __game');
+      for (let i = 0; i < maxTicks; i++) {
+        game.step(1);
+        const { gold, tick } = game.hud();
+        if (gold >= cost) return { gold, tick };
+      }
+      throw new Error(`gold never reached ${cost} in ${maxTicks} ticks`);
+    },
+    [TOWER_COST, 60 * 60 * 10] as const,
+  );
+  expect(reached.gold).toBeGreaterThanOrEqual(TOWER_COST);
+  await expect(gold).toHaveText(String(reached.gold));
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveText(BUILD_LABEL);
+  await nextFrames(page);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: 'test-results/placement-gold-affordable.png' });
   expect(errors).toEqual([]);
 });
