@@ -1,3 +1,4 @@
+import type { EnemyTypeName } from './config.ts';
 import { defineComponent, type Entity } from './ecs/world.ts';
 
 /** Ground position in tiles. +x east, +y south. */
@@ -11,7 +12,7 @@ export const PreviousPosition = defineComponent<PositionData>('PreviousPosition'
 export type RenderableData = { assetId: string };
 export const Renderable = defineComponent<RenderableData>('Renderable');
 
-/** Tag: the player can select the entity. Towers get it; another kind becomes selectable by adding it. */
+/** Tag: the player can select the entity. Towers and enemies get it; another kind becomes selectable by adding it. */
 export const Selectable = defineComponent<Record<string, never>>('Selectable');
 
 /**
@@ -29,8 +30,9 @@ export const LeakCost = defineComponent<LeakCostData>('LeakCost');
 export type BountyData = { gold: number };
 export const Bounty = defineComponent<BountyData>('Bounty');
 
-/** Tag: the entity is an enemy. */
-export const Enemy = defineComponent<Record<string, never>>('Enemy');
+/** The entity is an enemy of `type`; the selection panel names it. */
+export type EnemyData = { type: EnemyTypeName };
+export const Enemy = defineComponent<EnemyData>('Enemy');
 
 export type HealthData = { current: number; max: number };
 export const Health = defineComponent<HealthData>('Health');

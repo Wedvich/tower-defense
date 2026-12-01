@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy } from '../../src/sim/components.ts';
+import { ENEMY_TYPES } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
+  Position,
   selectEvents,
   selectHud,
   selectSelection,
@@ -16,6 +18,7 @@ import {
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), seed 1.
 const SEED = 1;
+const GRUNT = ENEMY_TYPES.grunt;
 
 function newGame(): World {
   const world = createWorld({ seed: SEED });
@@ -61,6 +64,7 @@ describe('selection', () => {
       y: 6.5,
       range: 4.5,
       stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5 },
+      enemy: null,
     });
   });
 
@@ -79,17 +83,39 @@ describe('selection', () => {
     expect(play()).toEqual(run);
   });
 
-  it('ignores selecting an enemy, keeping what was selected', () => {
+  it('selects an enemy, with its type, health, max health and speed, and no tower range or stats (#232)', () => {
     const world = newGame();
     const enemy = firstEnemy(world);
 
     select(world, enemy);
-    expect(selectSelection(world)).toBeNull();
+    const position = world.get(enemy, Position);
+    expect(selectSelection(world)).toEqual({
+      entity: enemy,
+      x: position?.x,
+      y: position?.y,
+      range: null,
+      stats: null,
+      enemy: { type: 'grunt', health: GRUNT.health, maxHealth: GRUNT.health, tilesPerSecond: GRUNT.tilesPerSecond },
+    });
+  });
 
+  it('switches from an enemy to the tower, and back to nothing', () => {
+    const world = newGame();
+    const enemy = firstEnemy(world);
     const tower = onlyTower(world);
-    select(world, tower);
+
     select(world, enemy);
-    expect(selectSelection(world)?.entity).toBe(tower);
+    expect(selectSelection(world)?.entity).toBe(enemy);
+
+    select(world, tower);
+    expect(selectSelection(world)).toMatchObject({ entity: tower, range: 4.5, enemy: null });
+    expect(selectSelection(world)?.stats).not.toBeNull();
+
+    select(world, enemy);
+    expect(selectSelection(world)?.entity).toBe(enemy);
+
+    select(world, null);
+    expect(selectSelection(world)).toBeNull();
   });
 
   it('deselects with select null', () => {
@@ -122,13 +148,17 @@ describe('selection', () => {
     const tower = onlyTower(selecting);
     const plainEvents: GameEvent[] = [];
     const selectingEvents: GameEvent[] = [];
+    let enemySelects = 0;
 
     for (let i = 0; i < 5_000; i++) {
-      // Tower, enemy (ignored), nothing: every kind of select, spread over the run.
+      // Tower, enemy, nothing: every kind of select, spread over the run.
       if (i % 97 === 0) enqueueCommand(selecting, { type: 'select', entity: tower });
       if (i % 131 === 0) {
         const [enemy] = [...selecting.query(Enemy)];
-        if (enemy !== undefined) enqueueCommand(selecting, { type: 'select', entity: enemy[0] });
+        if (enemy !== undefined) {
+          enqueueCommand(selecting, { type: 'select', entity: enemy[0] });
+          enemySelects++;
+        }
       }
       if (i % 211 === 0) enqueueCommand(selecting, { type: 'select', entity: null });
       step(plain);
@@ -137,6 +167,7 @@ describe('selection', () => {
       selectingEvents.push(...selectEvents(selecting));
     }
 
+    expect(enemySelects).toBeGreaterThan(0);
     expect(plainEvents.some((event) => event.type === 'enemyKilled')).toBe(true);
     expect(selectingEvents).toEqual(plainEvents);
     expect(selectHud(selecting)).toEqual(selectHud(plain));
