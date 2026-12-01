@@ -58,8 +58,9 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
    - `changes-requested`: dispatch the original role again on the same branch.
    - `reviewer:approved` + `qa:passed` + green CI (`gh pr checks <n>`): merge it (`gh pr merge <n> --squash --delete-branch`), unless the issue or PR says Martin merges it himself; then tell Martin it's ready.
 4. **Dispatch** ready tasks:
-   - At most one in-progress task per role at a time (raise this later if it works well).
-   - Don't run two tasks in parallel that touch the same files.
+   - At most 5 worker sessions at a time. The PM doesn't count.
+   - At most two sessions per role. A second one is fine when one of the two only reads (a review, or a verification), or when their file lists don't overlap. Either way, at most one of them runs the perf bench, because two bench runs spoil each other's timings.
+   - Don't run two tasks in parallel that touch the same files, in any role. Each task's Notes list the files it will change. Additions to shared registries (`src/sim/config.ts`, `src/sim/components.ts`, `src/render/effects/index.ts`) don't count as overlap; the later PR rebases.
    - Prefer the task that unblocks the most other work.
 5. **Update the status board**: milestone progress, in progress by role, ready, blocked (and on what), questions for Martin, and the latest dispatch list.
 6. **Report to Martin** in a few lines: what moved, what's waiting on him.
@@ -71,6 +72,7 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
 - Foundations first: sim data and systems, then render and UI on top, then polish.
 - Art never blocks gameplay. Gameplay ships with placeholder visuals; the art task registers the real model under the same asset id.
 - Every task has acceptance criteria QA can verify without asking anyone.
+- Every task's Notes list the files or folders it will change, and whether it runs the perf bench. Dispatching uses both to decide what can run in parallel.
 - Write tasks with the structure in `docs/WORKFLOW.md` ("Task anatomy"). Create them with `gh issue create --parent <epic> --label task,role:<role>,status:<ready|blocked> --title ... --body ...`.
 
 ## Dispatching
