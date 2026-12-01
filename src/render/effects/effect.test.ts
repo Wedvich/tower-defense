@@ -1,25 +1,23 @@
-import { Mesh } from 'three';
+import { Mesh, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import { pop, type Effect } from './effect.ts';
-import { createHit, HIT_SECONDS } from './hit.ts';
+import { createHit, HIT_CAMERA_PULL, HIT_SECONDS, TOWARD_CAMERA } from './hit.ts';
 import { createMiss } from './miss.ts';
 import { createTowerLand } from './towerLand.ts';
 
-// Flash geometry spans 1 tile at scale 1. A hit lands inside the grunt's 0.3-wide head, so less is hidden.
-const VISIBLE_SIZE = 0.3;
-const HEAD_HALF_WIDTH = 0.15;
-
+// Flash geometry spans 1 tile at scale 1. A hit's flash is drawn in front of the body, so all of it shows; a death's
+// is partly hidden in the dying model.
 describe.each([
-  { name: 'effect.hit', create: createHit, seconds: HIT_SECONDS },
-  { name: 'effect.death', create: createDeath, seconds: DEATH_SECONDS },
-])('$name', ({ create, seconds }) => {
+  { name: 'effect.hit', create: createHit, seconds: HIT_SECONDS, visibleSize: 0.2 },
+  { name: 'effect.death', create: createDeath, seconds: DEATH_SECONDS, visibleSize: 0.3 },
+])('$name', ({ create, seconds, visibleSize }) => {
   it('draws its flash at a clearly visible size on the frame it starts', () => {
     const effect = create();
     effect.start(2, 3, 7);
 
     const flash = effect.object.getObjectByName('flash');
-    expect(flash?.scale.x).toBeGreaterThanOrEqual(VISIBLE_SIZE);
+    expect(flash?.scale.x).toBeGreaterThanOrEqual(visibleSize);
   });
 
   it('still pops: flash grows after the first frame, then is gone when the effect ends', () => {
@@ -34,14 +32,35 @@ describe.each([
   });
 });
 
-describe('effect.hit sparks', () => {
-  it('start outside the grunt head the hit lands in, so they show on the first frame', () => {
+describe('effect.hit on the surface', () => {
+  const pulled = (position: Vector3): number => position.dot(TOWARD_CAMERA);
+
+  it('draws flash and sparks in front of the contact point, where the body would hide them', () => {
     const effect = createHit();
     effect.start(2, 3, 7);
+    effect.lift(0.5);
 
-    const sparks = effect.object.children.filter((child) => child.name !== 'flash' && child.position.lengthSq() > 0);
-    expect(sparks.length).toBeGreaterThan(0);
-    for (const spark of sparks) expect(Math.hypot(spark.position.x, spark.position.z)).toBeGreaterThan(HEAD_HALF_WIDTH);
+    expect(effect.object.children.length).toBeGreaterThan(2);
+    for (const part of effect.object.children) {
+      expect(pulled(part.position)).toBeGreaterThan(HIT_CAMERA_PULL - 0.05);
+      // Sparks start on the contact point (seen along the view), not on a ring around a hidden centre.
+      const offset = part.position.clone().addScaledVector(TOWARD_CAMERA, -pulled(part.position));
+      expect(offset.length()).toBeLessThan(0.05);
+    }
+  });
+
+  it('sprays the sparks out of the surface, towards the camera', () => {
+    const effect = createHit();
+    effect.start(2, 3, 7);
+    const flash = effect.object.getObjectByName('flash');
+    const sparks = effect.object.children.filter((child) => child instanceof Mesh && child.geometry !== (flash instanceof Mesh ? flash.geometry : undefined));
+    const before = sparks.map((spark) => pulled(spark.position));
+
+    for (let frame = 0; frame < 4; frame++) effect.update(FRAME);
+
+    expect(sparks).toHaveLength(5);
+    const moved = sparks.reduce((sum, spark, i) => sum + pulled(spark.position) - (before[i] ?? 0), 0);
+    expect(moved / sparks.length).toBeGreaterThan(0);
   });
 });
 

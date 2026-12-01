@@ -1,7 +1,7 @@
 /**
  * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
  *
- * - `enemyHit` → `effect.hit` (hit.ts) and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
+ * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts).
@@ -16,7 +16,7 @@ import { createDamageText, type DamageText } from './damageText.ts';
 import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createGoldText, type GoldText } from './goldText.ts';
-import { createHit } from './hit.ts';
+import { createHit, type Hit } from './hit.ts';
 import { createMiss, type Miss } from './miss.ts';
 import { createMuzzle, type Muzzle } from './muzzle.ts';
 import { createTowerLand } from './towerLand.ts';
@@ -54,7 +54,7 @@ interface Pool<E extends Effect = Effect> {
 }
 
 export function createEffects(scene: Scene): Effects {
-  const hits: Pool = { build: createHit, cap: HIT_CAP, free: [], active: [] };
+  const hits: Pool<Hit> = { build: createHit, cap: HIT_CAP, free: [], active: [] };
   const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [] };
   const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
   const golds: Pool<GoldText> = { build: createGoldText, cap: GOLD_TEXT_CAP, free: [], active: [] };
@@ -78,7 +78,7 @@ export function createEffects(scene: Scene): Effects {
       for (const event of events) {
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
-          play(hits, event.x, event.y, seed);
+          play(hits, event.x, event.y, seed).lift(event.height);
           play(texts, event.x, event.y, seed).show(event.damage);
         } else if (event.type === 'enemyKilled') {
           const seed = event.entity * 31 + event.tick;

@@ -4,7 +4,15 @@ import type { GameEvent } from '../../sim/index.ts';
 import { GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects } from './index.ts';
 
-const hit = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyHit', entity: id, x, y, height: 0.6, damage: 1, tick: 10 });
+const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({
+  type: 'enemyHit',
+  entity: id,
+  x,
+  y,
+  height,
+  damage: 1,
+  tick: 10,
+});
 const killed = (id: number, x = 2, y = 3, bounty = 2): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, bounty, tick: 10 });
 
 function sceneWithContent(): Scene {
@@ -55,6 +63,21 @@ describe('createEffects', () => {
     expect(deathEffect.position.z).toBe(1);
     const materials = (object: Object3D): Set<unknown> => new Set(meshes(object).map((mesh) => mesh.material));
     expect(materials(hitEffect)).not.toEqual(materials(deathEffect));
+  });
+
+  it('plays a hit at its contact point and the bolt height there, also when the effect is reused', () => {
+    const scene = new Scene();
+    const effects = createEffects(scene);
+
+    effects.handle([hit(1, 4.2, 7.3, 0.45)]);
+    const first = scene.getObjectByName('effect.hit');
+    expect(first?.position.toArray()).toEqual([4.2, 0.45, 7.3]);
+
+    effects.update(1);
+    effects.handle([hit(2, 1.5, 2.5, 0.71)]);
+    const second = scene.getObjectByName('effect.hit');
+    expect(second).toBe(first);
+    expect(second?.position.toArray()).toEqual([1.5, 0.71, 2.5]);
   });
 
   it('keeps short effects running for part of their life, then ends them', () => {
