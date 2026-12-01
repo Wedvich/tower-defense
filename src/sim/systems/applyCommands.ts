@@ -1,4 +1,4 @@
-import { GAME_SPEEDS, type GameSpeed } from '../config.ts';
+import { GAME_SPEEDS, type GameSpeed, type Point } from '../config.ts';
 import { defineSystem, type Entity } from '../ecs/world.ts';
 import { Selectable } from '../components.ts';
 import { Commands, Selection, Time } from '../singletons.ts';
@@ -15,6 +15,8 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
   const time = world.singleton(Time);
   // The destroy is deferred, so a repeated cancelTower in this step would still see the tower and refund it twice.
   const cancelled = new Set<Entity>();
+  // Likewise the spawn: a second placeTower on the same tile in this step wouldn't see the first tower.
+  const placed: Point[] = [];
 
   for (const command of commands.queue) {
     switch (command.type) {
@@ -32,7 +34,7 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         world.singleton(Selection).entity = command.entity;
         break;
       case 'placeTower':
-        placeTower(world, { x: command.x, y: command.y });
+        placeTower(world, { x: command.x, y: command.y }, placed);
         break;
       case 'cancelTower':
         if (cancelled.has(command.entity)) break;

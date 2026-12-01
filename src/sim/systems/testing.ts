@@ -1,6 +1,9 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Enemy, Facing, Health, LeakCost, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
+import { Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
+import { ENEMY_TYPES } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
+import { Path } from '../singletons.ts';
+import { addEnemyComponents } from '../utils/enemy.ts';
 import { step } from '../world.ts';
 
 /** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
@@ -10,17 +13,14 @@ export function stepN(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(world);
 }
 
-/** An enemy placed `distance` tiles along the path with the immediate API, bypassing the spawner. */
+/**
+ * A grunt `distance` tiles along the path with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
+ * walking at `tilesPerSecond` and costing `leakLives` when it leaks.
+ */
 export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1): Entity {
   const entity = world.create();
-  world.add(entity, Enemy, {});
-  world.add(entity, Position, { x: 0, y: 0 });
-  world.add(entity, PreviousPosition, { x: 0, y: 0 });
-  world.add(entity, Facing, { angle: 0 });
-  world.add(entity, Health, { current: 10, max: 10 });
-  world.add(entity, PathProgress, { distance });
-  world.add(entity, Speed, { tilesPerSecond });
-  world.add(entity, LeakCost, { lives: leakLives });
+  const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, livesPerLeak: leakLives };
+  addEnemyComponents((def, data) => world.add(entity, def, data), world.singleton(Path), type, distance);
   return entity;
 }
 
