@@ -38,11 +38,11 @@ export function mergeParts(parts: readonly Part[]): BufferGeometry {
   if (withFinish !== 0 && withFinish !== parts.length) {
     throw new Error(`mergeParts: ${withFinish} of ${parts.length} parts have a finish; give every part one or none`);
   }
-  const mixedIndex = parts.some((part) => part.geometry.index === null);
+  const anyNonIndexed = parts.some((part) => part.geometry.index === null);
   const color = new Color();
   const geometries = parts.map((part) => {
     let geometry = part.geometry.clone();
-    if (mixedIndex && geometry.index !== null) geometry = geometry.toNonIndexed();
+    if (anyNonIndexed && geometry.index !== null) geometry = geometry.toNonIndexed();
     if (part.matrix !== undefined) geometry.applyMatrix4(part.matrix);
     const count = geometry.getAttribute('position').count;
     color.setHex(part.color);
