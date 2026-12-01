@@ -21,7 +21,7 @@ export interface HudOptions {
   readonly now?: () => number;
 }
 
-/** Time, lives, kills and leaks readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
+/** Time, lives, kills, leaks and gold readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
 export function createHud(
   root: HTMLElement,
   { send, restart, build, now = () => performance.now() }: HudOptions,
@@ -35,6 +35,8 @@ export function createHud(
   const lives = createStat('Lives', 'hud-lives');
   const kills = createStat('Kills', 'hud-kills');
   const leaks = createStat('Leaks', 'hud-leaks');
+  const gold = createStat('Gold', 'hud-gold');
+  gold.element.classList.add('hud-gold');
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -66,7 +68,7 @@ export function createHud(
     buildButton.setAttribute('aria-pressed', 'false');
   }
 
-  panel.append(time.element, lives.element, kills.element, leaks.element, pause, speedGroup);
+  panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup);
   if (buildButton) panel.append(buildButton);
   panel.append(restartButton);
   // Separate from the panel so it can sit in the opposite corner without changing the HUD's layout.
@@ -84,6 +86,7 @@ export function createHud(
 
   let shown: Hud | undefined;
   let shownPlacing: boolean | undefined;
+  let shownAffordable: boolean | undefined;
   return {
     update(hud, placing = false) {
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
@@ -97,13 +100,16 @@ export function createHud(
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
-      if (buildButton && (hud.towersLeft !== shown?.towersLeft || placing !== shownPlacing)) {
-        buildButton.textContent = `Build (${hud.towersLeft})`;
-        buildButton.disabled = placing || hud.towersLeft === 0;
+      if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
+      if (buildButton && hud.towerCost !== shown?.towerCost) buildButton.textContent = `Build · ${hud.towerCost}`;
+      const affordable = hud.gold >= hud.towerCost;
+      if (buildButton && (affordable !== shownAffordable || placing !== shownPlacing)) {
+        buildButton.disabled = placing || !affordable;
         buildButton.setAttribute('aria-pressed', String(placing));
       }
       shown = hud;
       shownPlacing = placing;
+      shownAffordable = affordable;
 
       const rates = meter.sample(now(), hud.tick);
       if (!rates) return;
