@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from '@playwright/test';
 import { build } from 'vite';
-import { formatComparison } from './compare.mjs';
+import { DEFAULT_ROUNDS, DEFAULT_RUNS, fewRunsWarning, formatComparison } from './compare.mjs';
 import { formatTable, summarize, percentiles } from './stats.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,8 +67,8 @@ if (others.length > 0 && !opts.force) {
 
 const paired = opts.base !== undefined;
 const config = {
-  runs: opts.quick ? (paired ? 2 : 3) : Number(opts.runs ?? (paired ? 8 : 9)),
-  rounds: paired ? (opts.quick ? 2 : Number(opts.rounds ?? 4)) : 1,
+  runs: opts.quick ? (paired ? 2 : 3) : Number(opts.runs ?? (paired ? DEFAULT_RUNS.paired : DEFAULT_RUNS.single)),
+  rounds: paired ? (opts.quick ? 2 : Number(opts.rounds ?? DEFAULT_ROUNDS)) : 1,
   warmup: opts.quick ? 1 : Number(opts.warmup ?? (paired ? 1 : 2)),
   ticks: opts.quick ? 300 : Number(opts.ticks),
   frames: opts.quick ? 60 : Number(opts.frames),
@@ -117,12 +117,14 @@ const output = paired ? { version: 1, paired: true, before: results.before, afte
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, `${JSON.stringify(output, null, 2)}\n`);
 console.log(formatTable(results.after));
-if (opts.quick) console.log(`\nwarning: --quick (${config.runs} runs${paired ? `, ${config.runs / config.rounds} per block` : ''}): a smoke check, not for PR verdicts`);
 if (paired) {
   const { text, failing } = formatComparison(results.before, results.after, { paired: true });
   console.log(`\n${text}`);
   if (failing > 0) process.exitCode = 1;
 }
+// After the comparison, so it sits right under the verdicts it qualifies.
+const few = fewRunsWarning(config, { paired });
+if (few !== undefined) console.log(`\n${few}`);
 console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
 
 /**
