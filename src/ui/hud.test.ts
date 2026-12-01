@@ -28,7 +28,7 @@ describe('createHud', () => {
     return createHud(root, { send: (command) => sent.push(command), restart });
   }
 
-  it('shows lives, kills and leaks from selectHud', () => {
+  it('shows lives, kills, leaks and gold from selectHud', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const hud = selectHud(world);
@@ -38,6 +38,24 @@ describe('createHud', () => {
     expect(byTestId(root, 'hud-lives').textContent).toBe(String(hud.lives));
     expect(byTestId(root, 'hud-kills').textContent).toBe(String(hud.kills));
     expect(byTestId(root, 'hud-leaks').textContent).toBe(String(hud.leaks));
+    expect(byTestId(root, 'hud-gold').textContent).toBe(String(hud.gold));
+  });
+
+  it('updates gold on the frame it changes, touching only the gold value', () => {
+    const view = mount();
+    view.update(base);
+    const gold = byTestId(root, 'hud-gold');
+    expect(gold.parentElement?.classList.contains('hud-gold')).toBe(true);
+
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+    view.update({ ...base, gold: 58, tick: 1 });
+    const records = observer.takeRecords();
+    observer.disconnect();
+
+    expect(gold.textContent).toBe('58');
+    expect(records.length).toBeGreaterThan(0);
+    expect(records.every(({ target }) => target === gold || target.parentNode === gold)).toBe(true);
   });
 
   it('shows negative lives unclamped and marks lives at or below zero', () => {
@@ -150,28 +168,40 @@ describe('Build button', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('is disabled with no towers left, and re-enabled when a new game resets the count', () => {
+  it('shows the tower cost', () => {
     const { view, button } = mount();
+    expect(button.textContent).toBe('Build · 50');
 
-    view.update({ ...base, towersLeft: 0 });
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.textContent).toBe('Build (0)');
-
-    view.update(base);
-    expect(button.disabled).toBe(false);
-    expect(button.textContent).toBe('Build (1)');
+    view.update({ ...base, towerCost: 75 });
+    expect(button.textContent).toBe('Build · 75');
   });
 
-  it('touches the DOM only when the count or placing changes', () => {
-    const { view } = mount();
-    const observer = new MutationObserver(() => undefined);
-    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+  it('is disabled while gold is below the cost, and enables the frame gold reaches it', () => {
+    const { view, button } = mount();
 
-    view.update({ ...base }, false);
+    view.update({ ...base, gold: 49 });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.textContent).toBe('Build · 50');
+
+    view.update({ ...base, gold: 50 });
+    expect(button.disabled).toBe(false);
+
+    view.update({ ...base, gold: 0 });
+    view.update({ ...base, gold: 120 });
+    expect(button.disabled).toBe(false);
+  });
+
+  it('touches the button only when affordability or placing changes, not on every gold change', () => {
+    const { view } = mount();
+    const button = byTestId(root, 'hud-build');
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(button, { subtree: true, childList: true, characterData: true, attributes: true });
+
+    view.update({ ...base, gold: 90 }, false);
     expect(observer.takeRecords()).toHaveLength(0);
 
-    view.update(base, true);
+    view.update({ ...base, gold: 90 }, true);
     expect(observer.takeRecords().length).toBeGreaterThan(0);
     observer.disconnect();
   });
