@@ -12,6 +12,8 @@ The architecture optimises for three things, in this order:
 
 Performance comes after these. Tower defense works at the scale of hundreds or low thousands of entities, which simple data structures handle fine.
 
+**The big map (#249) is written here ahead of its code.** "Camera", "Map and regions", and the big-map parts of the other sections are the contract for the tasks under #249. Until a task lands, `main` still has the old shape it replaces: the `Path` singleton and `selectPath`, `PATH_WAYPOINTS`, `MAP_WIDTH`/`MAP_HEIGHT` and `DEPOSITS` in `src/sim/config.ts`, a fixed camera, one ground plane and per-tile path meshes (`terrain.path`). Each task moves its part of the code to this document; it doesn't keep the old shape alongside.
+
 ## Layers
 
 ```
@@ -32,7 +34,7 @@ Performance comes after these. Tower defense works at the scale of hundreds or l
 | `src/ui` | `src/sim` public API | `three`, render, sim internals; writing to components |
 | `src/main.ts`, `src/driver.ts`, `src/debug.ts`, `src/session.ts` | Everything | Game rules. They only wire, drive and debug |
 
-Render may answer **read-only queries** about what it drew, such as `Renderer.pick` (what's under the cursor) and `Renderer.project` (sim point to screen pixels). They read the world and last frame's objects and write nothing. `main.ts` hands them to UI and the debug hook as plain functions.
+Render may answer **read-only queries** about what it drew, such as `Renderer.pick` (what's under the cursor), `Renderer.project` (sim point to screen pixels) and `Renderer.groundAt` (screen pixels to the ground point under them, see "Camera"). They read the world and last frame's objects and write nothing. `main.ts` hands them to UI and the debug hook as plain functions.
 
 Render and UI never import each other, even for types. When they share a shape (a pick result, the overlay render draws), each side declares the interface it needs, and `main.ts` connects them, so TypeScript checks at `main.ts` that the two match. That duplicates a few small interfaces; it's the price of the import ban.
 
@@ -48,7 +50,7 @@ Each rule has a reason; if a rule gets in your way, raise an `architecture` issu
 
 1. **Components are plain data.** No methods, no classes with behaviour, no references to other objects (refer to other entities by `Entity` id). Everything in a component must survive `JSON.stringify`/`JSON.parse`. *Why:* saving becomes trivial, and state is inspectable in tests and in the debug hook.
 2. **Systems have no state.** A system is a function of the world. Anything it needs to remember between ticks lives in a component or a singleton. *Why:* systems can be reordered, tested in isolation and re-run deterministically.
-3. **Global state lives in singleton components.** Time, the RNG, game state (lives, kills), the map and path, the command queue and the event list are singletons, not module-level variables and not system fields. *Why:* one place to look, and it serializes with everything else.
+3. **Global state lives in singleton components.** Time, the RNG, game state (lives, kills), the map (`GameMap`) and region state (`Regions`), the command queue and the event list are singletons, not module-level variables and not system fields. *Why:* one place to look, and it serializes with everything else.
 4. **Shared logic goes in utility functions.** If two systems need the same behaviour (for example applying damage), write a function such as `applyDamage(world, target, amount)` in `src/sim/utils/`. Keep their side effects small and obvious. Systems never call other systems.
 5. **Structural changes are deferred.** Creating or destroying entities and adding or removing components during a system run go through `world.deferred`, and are applied at the end of the step. *Why:* no iterator invalidation, and every system in a tick sees the same set of entities.
 6. **System order is explicit.** One file, `src/sim/systems/order.ts`, lists every system in the order it runs. Adding a system means adding it there, in the right place, with a one-line comment on why it sits there.
@@ -113,14 +115,14 @@ Storage is one `Map<Entity, T>` per component type, with cached query results in
 4. `SnapshotPitches`: copy `Pitch` into `PreviousPitch` for render interpolation. It comes before `Targeting` tilts barrels, so `PreviousPitch` is last tick's `Pitch`.
 5. `Landing`: advance a placed tower's landing; when it finishes, remove `Landing`, add `Selectable` and emit `towerLanded`. It comes before `Targeting`, and the removal is deferred, so a tower targets from the tick after it lands.
 6. `Extraction`: every extractor whose `nextPayoutTick` has come adds its resource to the stockpile, moves `nextPayoutTick` on one interval and emits `resourceProduced`. It comes after `AdvanceTime`, so a payout lands on its own tick, and it touches nothing in combat, so it runs before combat. Within a tick, its gold and its events come before any bounty or `enemyKilled`.
-7. `Spawn`: spawn enemies from the spawner state
-8. `PathMovement`: move enemies along the path
-9. `Targeting`: towers choose targets, turn towards their aim at `Tower.turnRadiansPerSecond`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt.
+7. `Spawn`: spawn enemies from the spawner state, each on a live lane (see "Map and regions"), and record the lane in its `PathProgress`
+8. `PathMovement`: move each enemy along its own lane
+9. `Targeting`: towers choose targets, turn towards their aim at `Tower.turnRadiansPerSecond`, and tilt their barrel (`Pitch`) towards the launch pitch for the aim at `Pitch.radiansPerSecond`. With no target a tower holds both its heading and its tilt. Lead prediction (`leadPoint` in `src/sim/utils/lead.ts`) predicts a target along that target's own lane, read from its `PathProgress`.
 10. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
 11. `ProjectileMovement`: move projectiles, record hits
 12. `ApplyDamage`: apply recorded hits to `Health`
 13. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
-14. `Leak`: enemies that reached the end cost lives and are destroyed; emit `EnemyLeaked`
+14. `Leak`: enemies that reached the end of their lane cost lives and are destroyed; emit `EnemyLeaked` with the exit's `x, y`
 
 Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.
 
@@ -130,13 +132,15 @@ Deferred changes are applied after the last system that ran, paused or not. `pau
 
 This is the whole contract between the UI and the simulation.
 
-- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }`, `{ type: 'placeTower', x, y }` and `{ type: 'placeMine', x, y }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
+- **Commands** are player intents: plain objects in a discriminated union, for example `{ type: 'setSpeed', speed: 2 }`, `{ type: 'togglePause' }`, `{ type: 'placeTower', x, y }`, `{ type: 'placeMine', x, y }` and `{ type: 'unlockRegion', region }`. The UI calls `enqueueCommand(world, command)`. `ApplyCommands` processes them at the start of the next step, paused or not. The UI never writes to components.
 
   **A command that acts on an entity names it** (`{ type: 'cancelTower', entity }`, later `{ type: 'sellTower', entity }`). No command means "the selected one": the UI fills in the entity from `selectSelection`. *Why:* replaying the command stream never depends on what happened to be selected.
-- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', ... }`, `{ type: 'resourceProduced', entity, resource, amount, x, y, tick }`. An event that render or UI draws at a place carries that place's `x, y`, as `towerLanded` and `resourceProduced` do. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame, and `main.ts` hands them to render (for effects and floating numbers). Today the UI doesn't receive events; the HUD reads selectors.
+- **Events** are things that happened: `{ type: 'enemyKilled', entity, tick }`, `{ type: 'enemyLeaked', entity, x, y, tick }`, `{ type: 'resourceProduced', entity, resource, amount, x, y, tick }`, `{ type: 'regionUnlocked', region, tick }`. An event that render or UI draws at a place carries that place's `x, y`, as `towerLanded`, `resourceProduced` and `enemyLeaked` (the lane's exit) do. Systems push them into the `Events` singleton; it is cleared at the start of each step. The driver collects the events from every step in a frame, and `main.ts` hands them to render (for effects and floating numbers) and to the UI parts that draw them (the minimap's leak pings).
+
+  **The UI may read the frame's events, never write them.** It gets them from `main.ts` as a read-only list, like render does. State the UI shows all the time (the HUD, a panel) still comes from selectors; events are for things that happen once at a moment, like a ping. *Why:* a ping needs the moment and the place, which no selector keeps after the step.
 
   Every event carries `tick`. Gameplay events carry the tick their step advanced to. Events emitted by `ApplyCommands` carry `Time.tick` as it was when the command applied: the last completed tick, before that step's `AdvanceTime`. So in a step that ends on tick 1, `speedChanged` has `tick: 0` and a gameplay event has `tick: 1`. A command event in a paused step carries the paused tick. A `pauseChanged` event for a pause carries T, but that step still advances to T + 1, and the game freezes on T + 1. To find the tick the game froze on, read `selectClock`, not the event. Sort or group events by their order in the list, not by `tick`.
-- **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout. A selector about building takes the kind (see "Placing buildings"): `selectBuild(world, kind)` returns that kind's `assetId`, `cost` and `range`, where a range of 0 means the building has no range ring.
+- **Selectors** are pure read functions exported from `src/sim/index.ts`, for example `selectHud(world): { lives, leaks, kills, tick }`. The UI reads through selectors so it does not depend on component layout. A selector about building takes the kind (see "Placing buildings"): `selectBuild(world, kind)` returns that kind's `assetId`, `cost` and `range`, where a range of 0 means the building has no range ring. The map's selectors are `selectMap` (static: size, terrain, lanes, start region), `selectRegions` (each region's bounds, `unlocked`, `unlockable` and `cost`) and `selectMinimapDots(world, out)`, which writes `x, y, kind` triples into a buffer the caller reuses and returns the count, so the minimap allocates nothing per frame.
 
 ## Input and selection
 
@@ -151,23 +155,37 @@ This is the whole contract between the UI and the simulation.
 
 | Concern | Owner |
 |---|---|
-| Pointer listeners on the canvas, `keydown` on `window`, suppressing `contextmenu` on the canvas | UI: `src/ui/input.ts` |
+| Pointer and `wheel` listeners on the canvas, `keydown`/`keyup` on `window`, suppressing `contextmenu` on the canvas | UI: `src/ui/input.ts`, the only place that adds input listeners |
 | Raycasting (needs `three`) | Render: `Renderer.pick`, read-only |
 | Turning a click or key into a command | UI, through the `send` that `main.ts` passes it |
 | Hover entity, placement mode, ghost tile | UI view state in `src/ui/input.ts` |
 | Cursor style (`canvas.style.cursor`) | UI |
 | Escape and right-click | UI |
 | Drawing hover, selection and ghost | Render, from the `Overlay` the UI passes and from the sim's selectors |
+| Camera state and pan/zoom behaviour | UI: `src/ui/camera.ts`, fed by `src/ui/input.ts` (see "Camera") |
 
-The UI keeps one pointer listener, so hover and click always agree on what's under the cursor. A pointer move only records the position; the controller re-picks once per frame after stepping, and again at a click's own coordinates.
+The UI keeps one pointer listener, so hover and click always agree on what's under the cursor. A pointer move only records the position; the controller re-picks once per frame after stepping, and again at a click's own coordinates. **`input.ts` routes camera input; `camera.ts` adds no listeners.** `input.ts` hands the camera controller the pointer position (for edge scroll), middle-button drags, wheel steps and which pan keys are held, and uses none of them for hover, click or placement. The middle button never selects or places.
+
+## Camera
+
+**The camera is UI view state**, like hover and placement mode. The sim never sees it, and render stays a function of the world and the frame it's given.
+
+- **State:** `CameraView { center: Point, zoom: number }` in `src/ui/camera.ts`. `center` is in sim tiles; `zoom` is relative to the default zoom (1), clamped to `[ZOOM_MIN, ZOOM_MAX]`. The controller keeps `center` inside the map's bounds, which it reads from `selectMap`.
+- **One writer:** the camera controller, `createCameraController(options)` in `src/ui/camera.ts`. It listens to nothing itself: `src/ui/input.ts` passes it keys, edge scroll, drag and the wheel (see "Input routing"), and it turns them into `CameraView` changes. So do a minimap click (`camera.lookAt(point)`, which `main.ts` passes to the minimap as a plain function) and the debug hook. It moves the camera once per frame in `update(realSeconds)`. Real time is fine here because it's view state, so the camera pans while the game is paused.
+- **The UI does no projection math.** It asks render with `Renderer.groundAt(clientX, clientY): Point | null`: the unbounded ground point under a client pixel, using the camera of the last drawn frame. Drag anchoring, key and edge panning (`groundAt(c + d) − groundAt(c)`), zooming about the cursor and the minimap's camera outline are all built on it. The camera's angle lives only in `src/render/camera.ts`; the minimap gets the pitch from `main.ts` as a number.
+- **Render reads it from the frame:** `RenderFrame.view`, which `main.ts` passes alongside `overlay`. Render declares its own `{ center: Point; zoom: number }` for it and never imports `CameraView`; `main.ts` connects the two, as it does for `Overlay` (see "Layers"). The iso camera's `apply(view, width, height)` places the camera on `view.center` and sets the frustum to the default fit divided by `view.zoom`. The default fit frames the start region's lane core. The sun's shadow camera follows the view and covers the visible ground, not the whole map.
+- **Picking and `project` read the camera as last drawn**, so they follow it with no API change. `pick` bounds-checks against the map's size from `selectMap`. A tile under the fog still picks; the sim's `'locked'` rule rejects building there.
+- **Debug hook:** `__game.lookAt(x, y, zoom?)` goes through the controller's `lookAt` and returns a promise that resolves once a frame has been drawn with that view. `__game.camera()` returns the current `CameraView`. `__game.screenOf(x, y)` is still `Renderer.project`, so it's only meaningful for a point on screen: e2e helpers call `lookAt` on a tile before `screenOf` and clicking it.
+
+**Minimap.** `src/ui/minimap.ts` is a Canvas 2D in the UI, with no Three.js. It reads `selectMap` (drawn once per world into an offscreen canvas), `selectRegions` (the fog layer, redrawn only when the unlocked set changes) and `selectMinimapDots` each frame, plus the frame's events for leak pings. From `main.ts` it gets `groundAt` for the camera outline and `lookAt` for clicks, as plain functions.
 
 ## Placing buildings
 
 The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The table `BUILDS` in `src/sim/utils/placement.ts` gives each kind's model, cost and range; a new kind is a new row there.
 
 - **One placement rule, by kind:** `checkPlacement(world, tile, kind)` in `src/sim/utils/placement.ts` decides whether a building of `kind` can go on a tile. `ApplyCommands` uses it to reject a bad `placeTower` or `placeMine`, and the UI reads it through `selectPlacement(world, tile, kind)`. Render never calls it: it draws the `valid` flag the UI passes. Don't write a second copy. When it says no, it gives a reason:
-  - for both kinds: `offMap`, and `gold` when the player can't afford it;
-  - a tower needs grass: `path`, `deposit` (a tower can't stand on a deposit) or `occupied` (another tower);
+  - for both kinds, checked first: `offMap`, `locked` (the tile is in a locked region) and `terrain` (forest, mountain, or any terrain whose `buildable` is false); and, checked last, `gold` when the player can't afford it;
+  - a tower needs a free buildable tile: `path` (a lane tile), `deposit` (a tower can't stand on a deposit) or `occupied` (another tower);
   - a mine needs a free deposit of its resource: `noDeposit`, or `occupied` (a mine is already there).
 - **Tiles claimed earlier in the step count as occupied, for both kinds.** Gold is spent when the command applies but the building spawns deferred, so `ApplyCommands` passes the tiles it has already built on in this step to `checkPlacement`. Two placements on one tile in one step build once.
 - **`placeTower` and `placeMine` carry integer tile coordinates.** The sim puts the building at the tile centre.
@@ -177,9 +195,38 @@ The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The tab
 - Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height (`TOWER_DROP_HEIGHT`) and its gravity (`TOWER_DROP_GRAVITY`) are sim config, because they set how long a landing takes (`TOWER_LANDING_TICKS`), and so when the tower can fire. The easing of the drop is a look, so it's render's.
 - **A mine builds at once.** `placeMine` applies in any step, paused or not, and spawns the mine at the end of that step: no `Landing`, no pending state, nothing to cancel. Its first payout is one interval after `Time.tick` when the command applies, so a mine built while paused pays a full interval of gameplay ticks after unpause, like one built at ×1.
 
+## Map and regions
+
+The map is square regions of terrain, with lanes and deposits. It's map data, built once at world creation and never changed. What the player has unlocked is game state, kept apart from it.
+
+**Map data lives in `src/sim/map/`, as typed TypeScript, not JSON.**
+
+| File | Holds |
+|---|---|
+| `types.ts` | `MapDef`, `RegionDef`, `LaneDef`, `DepositDef`, `TerrainKind` |
+| `terrain.ts` | `TERRAIN_KINDS`, the ordered tuple of terrain kinds that `GameMap.terrain`'s indexes refer to, and `TERRAIN`: each kind's `char`, `buildable` and `walkable`. A new kind is a new entry in both. |
+| `first.ts` | `FIRST_MAP`, the one hand-designed map |
+| `build.ts` | `buildMap(def)`: a pure function from a `MapDef` to the `GameMap` data, in world coordinates |
+| `build.test.ts` | checks every `MapDef` before the game runs |
+
+- **A `MapDef`** is a grid of `RegionDef`s (`regions[ry][rx]`) and the start region's coordinates. A region is `REGION_SIZE` × `REGION_SIZE` tiles (20): a `REGION_CORE` lane core (16) with a ring around it. Its terrain is ASCII rows of `TERRAIN` chars; its lanes (waypoints, first is the spawn, last is the exit) and deposits are region-local. Region-local only means offset by the region's origin: a waypoint may lie outside the region, so a lane that enters from the map's edge needs no type change. Path tiles aren't in the ASCII: they come from the lane waypoints, so nothing is stated twice.
+- **Nothing may assume a hand-written map or a fixed size.** The number of regions comes from the `MapDef`, and everything downstream reads the built `GameMap`, so a procedural generator can emit a `MapDef` later and go through the same `buildMap`. `buildMap` takes no world, no `Rng` and no config beyond its argument.
+- **The map's coordinates start at its north-west corner.** World tile `(0, 0)` is the north-west tile of region `(0, 0)`; region `(rx, ry)` covers `[rx·REGION_SIZE, (rx+1)·REGION_SIZE)` on x and likewise on y. Tests place things relative to the start region, `selectMap(world).regions[start]`, not at hard-coded tiles.
+- **`GameMap` is the static map singleton.** It replaces `Path`. It holds `width`, `height`, `terrain` (a flat row-major array of indexes into `TERRAIN_KINDS`), `regions` (`{ x, y, size }` in row-major order, so a region's index is stable, with `x, y` the region's north-west tile), `start` (the start region's index into `regions`), `lanes` (`{ region, geometry }`), and `laneTile`, a flat lane mask precomputed from every lane. Plain arrays and numbers only. Helpers in `src/sim/map/` read it: `terrainAt`, `regionOf` and `isLaneTile`. `checkPlacement` uses `isLaneTile`; it doesn't rebuild path tiles.
+- **Lane geometry is in world coordinates, and a lane isn't bound to one region.** A lane's `region` says which region's unlock makes it live; nothing else. No system, utility or type may assume a lane stays inside its region, so lanes that enter from the map's edge and cross regions can come later. "Every lane stays inside its region's core" is a rule for authoring `FIRST_MAP`, checked by its build test, not a constraint in the types.
+- **Every lane sample goes through one utility**, `laneSample(world, lane, distance)`. Its readers are `Spawn` (the spawn point), `PathMovement`, `Leak` (the exit) and `Targeting`'s lead prediction (`src/sim/utils/lead.ts`), each on the enemy's own lane from its `PathProgress`, never on `lanes[0]`. When walls and pathfinding come, swapping authored lanes for flow fields stays inside `laneSample` and those readers. Each terrain kind's `walkable` flag is the input that pathfinding will need.
+- **`build.test.ts` checks** that every region has the right size and only known chars; that every lane tile is walkable (and, for `FIRST_MAP`, inside its region's core); that deposits are on grass, off the lanes and not stacked; and that the start region has a lane.
+
+**Region state is the `Regions` singleton**, `{ unlocked: boolean[] }`, indexed like `GameMap.regions`. The start region begins unlocked. Unlocking a region turns on:
+
+- **build space:** `checkPlacement` rejects a tile in a locked region with `'locked'`, for every build kind, deposits included;
+- **its lanes:** `Spawn` uses only live lanes, those whose region is unlocked. It spreads enemies over them in lane-index order, round-robin on its spawn count, without `Rng`, so adding a lane doesn't shift any other roll. A locked region has no enemies, because nothing spawns there.
+
+**`{ type: 'unlockRegion', region }`** is the only way to unlock. `ApplyCommands` applies it when the region is locked, shares an edge with an unlocked region, and the player can afford `unlockCost(world, region)`. It pays, sets the flag and emits `regionUnlocked`. **`unlockCost(world, region): Cost` in `src/sim/utils/regions.ts` is the one place the cost rule lives.** For now it's gold rising with the number of regions already unlocked, as constants there. When the unlock mechanic changes (the tech tree), only that utility and its rule change; the command, the event and `selectRegions` stay.
+
 ## Resources
 
-- **Deposits are map data.** `DEPOSITS` in `src/sim/config.ts` lists each deposit's resource and integer tile, and `setupGame` creates one entity per row, at the tile centre, with `Position`, `Deposit { resource }` and `Renderable`. Adding a deposit is adding a row.
+- **Deposits are map data.** Each `RegionDef` lists its deposits' resource and region-local tile. `setupGame` creates one entity per deposit for every region, locked ones included, in region-index order, so entity ids are stable. Each is at its tile centre, with `Position`, `Deposit { resource }` and `Renderable`. Adding a deposit is adding a row to its region.
 - **Resource types are a table.** `RESOURCE_TYPES` in `src/sim/config.ts` holds each resource with its deposit's asset id, and `ResourceType` is its keys. A new resource is a new row. Today there is only `gold`.
 - **An extractor is a building that produces from a deposit.** It has `Extractor { resource, amount, intervalTicks, nextPayoutTick }` and stands on its deposit's tile; the deposit entity stays. A gold mine is the only extractor today. `Extraction` pays it out every `intervalTicks` gameplay ticks, so it holds while paused and speeds up with the game.
 - **Deposits never run out** (for now). A deposit has no amount left to track.
@@ -187,27 +234,36 @@ The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The tab
 
 ## Coordinates and units
 
-- Positions and movement are 2D on the ground plane: `(x, y)`, measured in **tiles** (1 unit = 1 tile). `+x` is east, `+y` is south. Height, when needed (flying units), is an optional `Elevation` component.
+- Positions and movement are 2D on the ground plane: `(x, y)`, measured in **tiles** (1 unit = 1 tile), with `(0, 0)` at the map's north-west corner. `+x` is east, `+y` is south. Height, when needed (flying units), is an optional `Elevation` component.
 - Angles are radians, `0` = facing `+x`, increasing clockwise when seen from above (towards `+y`). A `Facing` component holds an entity's heading.
 - **Where heights and vertical angles are allowed.** Only in these places: a flying unit's `Elevation`, a tower's barrel pitch (`Pitch`, radians, positive nose up, `0` level) with its default tilt rate `TOWER_PITCH_RATE` and firing tolerance `TOWER_PITCH_TOLERANCE`, a projectile's `launchPitch`, the shot geometry in `src/sim/config.ts` (see "Rendering"), and `TOWER_DROP_HEIGHT`, the height a placed tower drops from, with its `TOWER_DROP_GRAVITY`. The sim owns those because they set `TOWER_LANDING_TICKS`, how long before the tower can fire; render draws the drop from it. Heights are in tiles above the ground, angles in radians, like everything else. Anything else that needs a height or a vertical angle is an `architecture` issue.
 - Render maps sim `(x, y)` to Three.js `(x, 0, y)`, with `Elevation` as Three's `y`. This mapping lives in one function in `src/render` and nowhere else.
 
 ## Rendering
 
-- Three.js with an **orthographic camera** at an isometric angle (rotated 45° around the vertical axis, tilted down about 35°). The exact angle and zoom are constants in `src/render/camera.ts`.
+- Three.js with an **orthographic camera** at an isometric angle (rotated 45° around the vertical axis, tilted down about 35°). The angle and the default fit are constants in `src/render/camera.ts`; where it looks and how far it's zoomed come from `RenderFrame.view` (see "Camera").
 - The renderer keeps its own `Map<Entity, Object3D>`. Each frame it creates objects for new entities that have `Position` and `Renderable`, updates transforms (interpolating between `PreviousPosition` and `Position` with `alpha`), applies `Facing` and a tower's barrel `Pitch` (each interpolated from its `Previous` copy the same way), and removes objects whose entities are gone. Renderer-side state like this is fine; it is not game state.
 - `Renderable { assetId: string }` is the only thing the simulation knows about **looks**: what an entity is drawn as.
 - **Shot geometry is gameplay, not looks.** A tower may fire only with its barrel at the pitch that launches a bolt's arc from the muzzle tip onto the aim, so the numbers that decide that pitch live in `src/sim/config.ts` and are exported from the sim's public API: `MUZZLE_HEIGHT`, `BARREL_PIVOT_OFFSET`, `BARREL_LENGTH`, `BARREL_PITCH_MIN`, `BARREL_PITCH_MAX`, `HIT_HEIGHT` and `BOLT_ARC_APEX_RATIO`. `launchPitch(tower, aim)` in `src/sim/utils/launch.ts` computes it. Render, the tower model and effects read these from the sim; they don't keep their own copies. The test: if changing a number can change when a tower fires, it's shot geometry and belongs to the sim. If it only changes how something looks (colours, shapes, the barrel's thickness, a recoil kick, the easing of a landing drop), it's render's.
 - **A tower's barrel pitch is sim state, like `Facing`.** Render draws the interpolated sim `Pitch` and keeps no tilt of its own, so a bolt always leaves along the barrel, at any game speed. A late-seen bolt is launched from its `Projectile.launchPitch`, not from a pitch render works out itself.
-- Render is a function of the world and the frame it's given: `alpha`, the frame's events, and the UI's `Overlay` (hover and ghost). It holds no UI view state (hover, selection, placement); that comes in through `Overlay`.
+- Render is a function of the world and the frame it's given: `alpha`, the frame's events, the UI's `Overlay` (hover and ghost) and the camera's `view`. It holds no UI view state (hover, selection, placement, camera); that comes in through the frame.
 - Health bars and other in-world indicators are drawn in the 3D scene, not as DOM elements. HTML is for the HUD, menus, tooltips and panels.
-- Use `InstancedMesh` once enemy counts make draw calls matter. Not needed for the MVP.
+- **Terrain is built in chunks, one per region**, by render plumbing from `selectMap` and the artist's `TERRAIN_LOOK` and `instanced` parts (see "Assets"). Each chunk is static once built, and an unlock never rebuilds it.
+  - **Ground:** one mesh per region, a quad per tile with vertex colours. Lane tiles are baked in as dirt, so there are no per-tile path meshes. Any variation (grass tint jitter, prop placement) comes from a hash of the tile coordinates, never from the sim's `Rng` or `Math.random`, so screenshots are stable.
+  - **Grid:** drawn in the ground material's fragment shader from the world position, so it costs no draw call. A vertex attribute turns it off on tiles that aren't buildable.
+  - **Mountains:** merged into one static mesh per region.
+  - **Trees and decor:** an `InstancedMesh` per model part per region, with its bounding sphere set from its instances so it culls. Decor never blocks anything. Any tint (canopy jitter, say) goes through each part's `instanceColor`, never through the shared material.
+  - Frustum culling per chunk is the culling; there's no culling system of our own.
+- **Fog is one screen-space post-pass**, not a property of each material. The scene renders into a target with a depth texture; a full-screen pass rebuilds each pixel's world position from depth and samples a fog mask with one texel per tile (1 unlocked, 0 locked), sampled bilinearly through `smoothstep` for the gradient at the border. So it fogs everything by where it stands, at any height, with no per-object cost and no change to the artist's materials. Where the mask is 0 nothing of the scene shows except a faint, colourless silhouette of anything above the ground. On `regionUnlocked`, render fades that region's texels in over game time, like effects. The pass, the mask and the depth reconstruction are render plumbing; the look is `FOG_LOOK`.
+- **Draw calls are budgeted, and the bench decides on instancing.** Terrain and fog together stay at a fixed handful of draw calls per visible region, whatever is standing on it. Entities are drawn as individual meshes for now. If the perf bench's `bigmap` scenario breaks its budget on draw calls or frame time (zoomed out, say), the next step is instancing enemy models and health bars, through an `architecture` issue of its own.
 
 ## Assets
 
-- Asset ids are dotted strings: `tower.basic`, `enemy.grunt`, `projectile.bolt`, `deposit.gold`, `mine.gold`, `terrain.path`, `effect.hit`.
+- Asset ids are dotted strings: `tower.basic`, `enemy.grunt`, `projectile.bolt`, `deposit.gold`, `mine.gold`, `prop.tree`, `effect.hit`.
 - A building on a deposit is drawn as its own model on top of the deposit's: both entities are on the tile, and the mine sits over the deposit with some ore still visible.
 - `src/render/models/index.ts` exports the model registry: `assetId → () => Object3D`. Models are built in code (procedural Three.js geometry) or loaded from glTF files in `assets/`.
+- **Instanced props have a registry of their own**, since a whole `Object3D` can't be instanced: `instanced(assetId): readonly InstancedPart[]` returns the parts of a prop drawn many times (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain`), with `InstancedPart = { name, geometry, material, castShadow, receiveShadow }`. `name` says what the part is (`canopy`, `trunk`), so plumbing can tint one part alone. Render plumbing instances or merges each part; the artist owns the parts.
+- **`TERRAIN_LOOK`** (ground colour per terrain kind, the lane dirt, the grid's colour and opacity) and **`FOG_LOOK`** (fog colour, silhouette lift, gradient width) are artist-owned tables exported from `models/index.ts`. Render plumbing reads them and keeps no colours of its own for terrain or fog.
 - An unknown asset id renders a magenta placeholder cube and logs one warning. Gameplay never waits for art: it ships with placeholders, and art replaces them by registering the id.
 - Model conventions: 1 unit = 1 tile, origin at the centre of the footprint on the ground, facing `+x`, sized to read clearly from the isometric camera.
 - Effects (particles, trails, impact flashes) live in `src/render/effects/` and are triggered by sim events.
@@ -226,7 +282,7 @@ The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The tab
 - **UI unit tests** sit next to the component (`src/ui/**/*.test.ts`) and opt into a DOM per file with a `// @vitest-environment happy-dom` docblock. The global Vitest environment stays `node`, so sim and scenario tests never see DOM globals. Each test mounts into a fresh element appended to `document.body`, and `beforeEach` clears the body with `document.body.replaceChildren()`: focus and keyboard behaviour only work on an element in the document. Drive the UI through `data-testid`, and assert on the commands sent or callbacks called. Wiring through `main.ts` is covered by e2e tests, not here.
 - **Scenario tests** live in `tests/sim/` (QA): build a world with a seed, add towers and enemies, `step` N times, assert on selectors or `serialize(world)`.
 - **E2E tests** live in `tests/e2e/` (QA, Playwright) and run against the production build.
-- **URL parameters:** `?seed=N` fixes the RNG seed. `?debug=1` exposes `window.__game` with at least `world`, `step(n)`, `pause()`, `setSpeed(n)` and `hud()`, so Playwright and humans can drive the game.
+- **URL parameters:** `?seed=N` fixes the RNG seed. `?debug=1` exposes `window.__game` with at least `world`, `step(n)`, `pause()`, `setSpeed(n)` and `hud()`, so Playwright and humans can drive the game, plus the camera's `lookAt` and `camera` (see "Camera").
 - `main.ts` is the only place that picks a random seed (when `?seed` is absent), in the `chooseSeed` it gives `createGameSession`. `src/session.ts` (`startGame`) passes that seed into `createWorld`.
 
 ## Persistence (later)
