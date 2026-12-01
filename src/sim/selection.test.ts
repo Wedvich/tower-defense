@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
-import { Enemy, Selectable, Tower, TowerStats } from './components.ts';
-import { TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
+import { Enemy, Health, Selectable, Tower, TowerStats } from './components.ts';
+import { ENEMY_TYPES, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
 import { addEnemy, addTower } from './systems/testing.ts';
+import { Path } from './singletons.ts';
 import { createWorld, step } from './world.ts';
 
 function startingTower(world: World): Entity {
@@ -21,7 +22,7 @@ function select(world: World, entity: Entity | null): void {
 }
 
 describe('selection', () => {
-  it('marks the starting tower Selectable and no enemy', () => {
+  it('marks the starting tower and every spawned enemy Selectable', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     // Long enough for the spawner to have produced enemies.
@@ -30,7 +31,7 @@ describe('selection', () => {
     expect(world.has(startingTower(world), Selectable)).toBe(true);
     const enemies = [...world.query(Enemy)];
     expect(enemies.length).toBeGreaterThan(0);
-    expect(enemies.every(([entity]) => !world.has(entity, Selectable))).toBe(true);
+    expect(enemies.every(([entity]) => world.has(entity, Selectable))).toBe(true);
   });
 
   it('starts with nothing selected, in every new world', () => {
@@ -74,14 +75,15 @@ describe('selection', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const tower = startingTower(world);
-    const enemy = addEnemy(world, 0, 1);
+    const unmarkedEnemy = addEnemy(world, 0, 1);
+    world.remove(unmarkedEnemy, Selectable);
     const unmarkedTower = addTower(world, 2.5, 2.5);
 
-    select(world, enemy);
+    select(world, unmarkedEnemy);
     expect(selectSelection(world)).toBeNull();
 
     select(world, tower);
-    select(world, enemy);
+    select(world, unmarkedEnemy);
     select(world, unmarkedTower);
     select(world, 9999);
     expect(selectSelection(world)?.entity).toBe(tower);
@@ -117,14 +119,60 @@ describe('selection', () => {
     expect(selectSelection(world)).toBeNull();
   });
 
-  it('gives range null for a Selectable entity without Tower', () => {
+  it("gives a selected enemy's type, current health and speed, and no tower fields", () => {
     const world = createWorld({ seed: 1 });
-    const enemy = addEnemy(world, 0, 1);
-    world.add(enemy, Selectable, {});
+    const enemy = addEnemy(world, 2, 1.25);
 
     select(world, enemy);
+    expect(selectSelection(world)).toMatchObject({
+      entity: enemy,
+      range: null,
+      stats: null,
+      enemy: { type: 'grunt', health: ENEMY_TYPES.grunt.health, maxHealth: ENEMY_TYPES.grunt.health, tilesPerSecond: 1.25 },
+    });
 
-    expect(selectSelection(world)).toMatchObject({ entity: enemy, range: null, stats: null });
+    const health = world.get(enemy, Health);
+    if (health === undefined) throw new Error('no Health');
+    health.current = 3;
+    const before = selectSelection(world);
+    step(world);
+    const after = selectSelection(world);
+    expect(after?.enemy?.health).toBe(3);
+    // Read each call: it walked, and the view moved with it.
+    expect(after?.x).not.toBe(before?.x);
+  });
+
+  it('gives enemy null for a tower', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    select(world, startingTower(world));
+    expect(selectSelection(world)?.enemy).toBeNull();
+  });
+
+  it('reads null once the selected enemy dies or leaks, and selecting still works after', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const dying = addEnemy(world, 1, 1);
+    select(world, dying);
+    const health = world.get(dying, Health);
+    if (health === undefined) throw new Error('no Health');
+    health.current = 0;
+    step(world);
+    expect(selectEvents(world)).toContainEqual(expect.objectContaining({ type: 'enemyKilled', entity: dying }));
+    expect(selectSelection(world)).toBeNull();
+
+    // One tick (1/60 tile at 1 tile/s) short of the end after the select step, so it leaks on the step after.
+    const leaking = addEnemy(world, world.singleton(Path).length - 0.02, 1);
+    select(world, leaking);
+    expect(selectSelection(world)?.entity).toBe(leaking);
+    step(world);
+    expect(selectEvents(world)).toContainEqual(expect.objectContaining({ type: 'enemyLeaked', entity: leaking }));
+    expect(selectSelection(world)).toBeNull();
+
+    select(world, startingTower(world));
+    expect(selectSelection(world)?.entity).toBe(startingTower(world));
+    select(world, null);
+    expect(selectSelection(world)).toBeNull();
   });
 
   it("gives a selected tower's stats: its record, and its numbers from its own Tower data", () => {
@@ -155,11 +203,17 @@ describe('selection', () => {
       const commands: Partial<Record<number, Command>> = withSelect
         ? { 50: { type: 'select', entity: tower }, 400: { type: 'select', entity: null }, 900: { type: 'select', entity: tower } }
         : {};
+      const selectEnemyAt = withSelect ? new Set([150, 600, 1100]) : new Set<number>();
       const events: GameEvent[] = [];
       for (let tick = 0; tick < 1500; tick++) {
         if (tick === 200 || tick === 260) enqueueCommand(world, { type: 'togglePause' });
         const command = commands[tick];
         if (command !== undefined) enqueueCommand(world, command);
+        if (selectEnemyAt.has(tick)) {
+          const [[enemy] = []] = [...world.query(Enemy)];
+          expect(enemy).toBeDefined();
+          if (enemy !== undefined) enqueueCommand(world, { type: 'select', entity: enemy });
+        }
         step(world);
         events.push(...selectEvents(world));
       }

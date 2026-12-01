@@ -92,7 +92,7 @@ describe('pickAt', () => {
     expect(game.pick(point)).toEqual({ entity: game.tower, tile: { x: 6, y: 6 } });
   });
 
-  it('returns no entity over an enemy, because enemies are not Selectable', () => {
+  it('returns an enemy when the cursor is over its model', () => {
     const game = fixture();
     let enemy: Entity | undefined;
     for (let tick = 0; tick < 600 && enemy === undefined; tick++) {
@@ -106,7 +106,7 @@ describe('pickAt', () => {
 
     const point = game.project(position.x, position.y, 0.3);
     expect(game.rayHits(enemy, point)).toBe(true);
-    expect(game.pick(point).entity).toBeNull();
+    expect(game.pick(point).entity).toBe(enemy);
   });
 
   it("returns empty grass's tile and no entity", () => {

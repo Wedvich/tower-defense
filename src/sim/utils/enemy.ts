@@ -1,4 +1,4 @@
-import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
+import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed } from '../components.ts';
 import type { EnemyType } from '../config.ts';
 import type { AddComponent } from '../ecs/world.ts';
 import type { PathGeometry } from './path.ts';
@@ -10,7 +10,7 @@ import { samplePath } from './path.ts';
  */
 export function addEnemyComponents(add: AddComponent, path: PathGeometry, type: EnemyType, distance: number): void {
   const { x, y, angle } = samplePath(path, distance);
-  add(Enemy, {});
+  add(Enemy, { type: type.name });
   add(Position, { x, y });
   add(PreviousPosition, { x, y });
   add(Facing, { angle });
@@ -21,4 +21,5 @@ export function addEnemyComponents(add: AddComponent, path: PathGeometry, type: 
   add(LeakCost, { lives: type.livesPerLeak });
   add(Bounty, { gold: type.bounty });
   add(Renderable, { assetId: type.assetId });
+  add(Selectable, {});
 }

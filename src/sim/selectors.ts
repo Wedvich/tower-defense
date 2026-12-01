@@ -1,5 +1,5 @@
-import { TICK_RATE, type Point } from './config.ts';
-import { Landing, Position, Selectable, Tower, TowerStats, type TowerData } from './components.ts';
+import { TICK_RATE, type EnemyTypeName, type Point } from './config.ts';
+import { Enemy, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
@@ -94,6 +94,16 @@ export interface SelectionView {
   readonly range: number | null;
   /** The selected tower's record and numbers; null for an entity without `Tower`. */
   readonly stats: TowerStatsView | null;
+  /** The selected enemy's type and current numbers; null for an entity without `Enemy`. */
+  readonly enemy: EnemyView | null;
+}
+
+export interface EnemyView {
+  /** The `ENEMY_TYPES` key; the UI turns it into a display name. */
+  readonly type: EnemyTypeName;
+  readonly health: number;
+  readonly maxHealth: number;
+  readonly tilesPerSecond: number;
 }
 
 export interface TowerStatsView {
@@ -114,8 +124,27 @@ export function selectSelection(world: WorldReader): SelectionView | null {
   const position = world.get(entity, Position);
   if (position === undefined) return null;
   const tower = world.get(entity, Tower);
-  if (tower === undefined) return { entity, x: position.x, y: position.y, range: null, stats: null };
-  return { entity, x: position.x, y: position.y, range: tower.range, stats: towerStats(world, entity, tower) };
+  return {
+    entity,
+    x: position.x,
+    y: position.y,
+    range: tower?.range ?? null,
+    stats: tower === undefined ? null : towerStats(world, entity, tower),
+    enemy: enemyView(world, entity),
+  };
+}
+
+/** An enemy without `Health` or `Speed` (never one the game builds) reads as 0. */
+function enemyView(world: WorldReader, entity: Entity): EnemyView | null {
+  const enemy = world.get(entity, Enemy);
+  if (enemy === undefined) return null;
+  const health = world.get(entity, Health);
+  return {
+    type: enemy.type,
+    health: health?.current ?? 0,
+    maxHealth: health?.max ?? 0,
+    tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond ?? 0,
+  };
 }
 
 /** A tower without `TowerStats` (never one the game builds) reads as having done nothing yet. */
