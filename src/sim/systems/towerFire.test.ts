@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Facing, Health, Pitch, Position, PreviousFacing, PreviousPosition, Projectile, Renderable } from '../components.ts';
 import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE, TOWER_PITCH_TOLERANCE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { selectClock } from '../selectors.ts';
+import { selectClock, selectEvents } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { angleDelta, headingTo } from '../utils/angle.ts';
 import { launchPitch } from '../utils/launch.ts';
@@ -65,6 +65,49 @@ describe('TowerFire', () => {
       launchPitch: launchPitch({ x: 5, y: 4.5 }, { x: 5, y: 2.5 }),
       launchTick: 1,
     });
+  });
+});
+
+describe('TowerFire towerFired', () => {
+  it('emits one towerFired per projectile, on its fire tick, with the tower, its position and the launch yaw and pitch', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const seen = new Set<Entity>();
+    let fired = 0;
+    for (let i = 0; i < 3000; i++) {
+      step(world);
+      const { tick } = selectClock(world);
+      const events = selectEvents(world).filter((event) => event.type === 'towerFired');
+      const spawned = projectiles(world).filter((projectile) => !seen.has(projectile));
+      expect(events).toHaveLength(spawned.length);
+      for (const [index, projectile] of spawned.entries()) {
+        seen.add(projectile);
+        const shot = world.get(projectile, Projectile);
+        if (shot === undefined) throw new Error('not a projectile');
+        const position = world.get(shot.source, Position);
+        expect(events[index]).toEqual({
+          type: 'towerFired',
+          entity: shot.source,
+          x: position?.x,
+          y: position?.y,
+          angle: shot.launchAngle,
+          pitch: shot.launchPitch,
+          tick,
+        });
+        expect(shot.launchTick).toBe(tick);
+        fired++;
+      }
+    }
+    expect(fired).toBeGreaterThan(20);
+  });
+
+  it('emits nothing while a tower holds fire', () => {
+    const world = createWorld({ seed: 1 });
+    addTower(world, 5, 2.5, { range: 2 });
+    for (let i = 0; i < 10; i++) {
+      step(world);
+      expect(selectEvents(world).filter((event) => event.type === 'towerFired')).toEqual([]);
+    }
   });
 });
 

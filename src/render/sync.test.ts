@@ -32,6 +32,7 @@ import {
   setupGame,
   step,
   type Entity,
+  type GameEvent,
   type Point,
   type World,
 } from '../sim/index.ts';
@@ -40,6 +41,7 @@ import { createIsoCamera } from './camera.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import { GRUNT_STRIDE, createGrunt, setWalkPhase } from './models/grunt.ts';
 import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
+import { RECOIL_DISTANCE, RECOIL_TICKS, recoilOffset } from './recoil.ts';
 import { EntitySync, drawnDistance, dropHeight, landingProgress } from './sync.ts';
 
 /** An angle in radians wrapped to (-π, π]. */
@@ -421,6 +423,140 @@ describe('EntitySync barrel and bolts', () => {
     world.destroy(bolt);
     sync.update(world, 1);
     expect(sync.size).toBe(0);
+  });
+});
+
+describe('EntitySync barrel recoil', () => {
+  /** The game's tower, drawn by `sync`, which gets each frame's events, and by `still`, which never does. */
+  interface Game {
+    readonly world: World;
+    readonly tower: Entity;
+    readonly scene: Group;
+    readonly sync: EntitySync;
+    readonly still: EntitySync;
+  }
+
+  function game(): Game {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const [tower] = [...world.query(Tower)].map(([entity]) => entity);
+    if (tower === undefined) throw new Error('no tower');
+    const scene = new Group();
+    return { world, tower, scene, sync: new EntitySync(scene), still: new EntitySync(new Group()) };
+  }
+
+  function barrelOf(sync: EntitySync, tower: Entity): Object3D {
+    const barrel = objectOf(sync, tower).getObjectByName('barrel');
+    if (barrel === undefined) throw new Error('no barrel');
+    return barrel;
+  }
+
+  /** Steps `ticks` ticks as one frame; returns the frame's events. */
+  function frame(world: World, ticks: number): GameEvent[] {
+    const events: GameEvent[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(world);
+      events.push(...selectEvents(world));
+    }
+    return events;
+  }
+
+  /** Runs frames of `speed` ticks until one holds a `towerFired`; returns that frame's events and the shot. */
+  function untilShot(world: World, speed: number): { events: GameEvent[]; shot: GameEvent & { type: 'towerFired' } } {
+    for (let i = 0; i < 3600; i++) {
+      const events = frame(world, speed);
+      for (const event of events) if (event.type === 'towerFired') return { events, shot: event };
+    }
+    throw new Error('no shot');
+  }
+
+  /** Draws both syncs, and expects `sync`'s barrel to be `still`'s slid back along its pitched axis by `kick`. */
+  function expectKick({ world, tower, sync, still }: Game, alpha: number, events: readonly GameEvent[], kick: number): void {
+    sync.handle(events);
+    sync.update(world, alpha);
+    still.update(world, alpha);
+    const recoiled = barrelOf(sync, tower);
+    const rest = barrelOf(still, tower);
+    // Pitch and yaw are the sim's, untouched by recoil.
+    expect(recoiled.rotation.z).toBe(rest.rotation.z);
+    expect(objectOf(sync, tower).rotation.y).toBe(objectOf(still, tower).rotation.y);
+    const pitch = rest.rotation.z;
+    expect(recoiled.position.x).toBeCloseTo(rest.position.x - kick * Math.cos(pitch), 12);
+    expect(recoiled.position.y).toBeCloseTo(rest.position.y - kick * Math.sin(pitch), 12);
+    expect(recoiled.position.z).toBe(rest.position.z);
+  }
+
+  it('kicks back on the shot tick, eases back over RECOIL_TICKS of game time, and holds while paused', () => {
+    const g = game();
+    const { world } = g;
+    expectKick(g, 0.5, [], 0);
+    const { events, shot } = untilShot(world, 1);
+    expect(selectClock(world).tick).toBe(shot.tick);
+    expectKick(g, 0, events, RECOIL_DISTANCE);
+
+    const partway = recoilOffset(5.5);
+    expect(partway).toBeGreaterThan(0);
+    expect(partway).toBeLessThan(RECOIL_DISTANCE);
+    expectKick(g, 0.5, frame(world, 5), partway);
+
+    // Paused: the tick and alpha hold, and so does the kick, frame after frame.
+    enqueueCommand(world, { type: 'togglePause' });
+    expectKick(g, 0.5, frame(world, 1), recoilOffset(selectClock(world).tick - shot.tick + 0.5));
+    expect(selectClock(world).paused).toBe(true);
+    const held = barrelOf(g.sync, g.tower).position.clone();
+    for (let i = 0; i < 10; i++) {
+      expectKick(g, 0.5, frame(world, 1), recoilOffset(selectClock(world).tick - shot.tick + 0.5));
+      expect(barrelOf(g.sync, g.tower).position.equals(held)).toBe(true);
+    }
+    expect(held.distanceTo(barrelOf(g.still, g.tower).position)).toBeGreaterThan(0);
+    enqueueCommand(world, { type: 'togglePause' });
+
+    frame(world, RECOIL_TICKS);
+    expect(selectClock(world).tick - shot.tick).toBeGreaterThanOrEqual(RECOIL_TICKS);
+    expectKick(g, 0, [], 0);
+    // Exactly back at rest, where the model built it.
+    expect(barrelOf(g.sync, g.tower).position.toArray()).toEqual(barrelOf(g.still, g.tower).position.toArray());
+  });
+
+  it('at ×2 and ×4, draws a shot from an earlier tick of the frame already partway through its recoil', () => {
+    for (const speed of [2, 4]) {
+      const g = game();
+      let late = 0;
+      for (let i = 0; i < 20; i++) {
+        const { events, shot } = untilShot(g.world, speed);
+        const elapsed = selectClock(g.world).tick - shot.tick + 0.5;
+        if (elapsed >= 1) late++;
+        expectKick(g, 0.5, events, recoilOffset(elapsed));
+      }
+      expect(late).toBeGreaterThan(5);
+    }
+  });
+
+  it('launches the bolt from the muzzle tip at rest, not the recoiled one', () => {
+    const g = game();
+    const { world, tower, scene, sync, still } = g;
+    const { events, shot } = untilShot(world, 1);
+    expectKick(g, 1, events, recoilOffset(1));
+    scene.updateMatrixWorld(true);
+    const bolt = [...world.query(Projectile)].find(([, projectile]) => projectile.launchTick === shot.tick)?.[0];
+    if (bolt === undefined) throw new Error('no bolt');
+    const position = world.get(tower, Position);
+    if (position === undefined) throw new Error('no tower position');
+    const tip = muzzleTip(position, shot.angle, shot.pitch);
+    const drawn = objectOf(sync, bolt).position;
+    expect(drawn.distanceTo(toScene(tip.x, tip.y, tip.height, new Vector3()))).toBeLessThan(1e-9);
+    expect(drawn.distanceTo(objectOf(still, bolt).position)).toBeLessThan(1e-12);
+    // While the drawn barrel's tip is kicked back behind it.
+    const recoiledTip = barrelOf(sync, tower).localToWorld(new Vector3(BARREL_LENGTH, 0, 0));
+    expect(recoiledTip.distanceTo(drawn)).toBeCloseTo(recoilOffset(1), 9);
+  });
+
+  it('forgets shots on clear(), so a new world starts at rest', () => {
+    const g = game();
+    const { events } = untilShot(g.world, 1);
+    g.sync.handle(events);
+    g.sync.clear();
+    expectKick(g, 0, [], 0);
   });
 });
 
