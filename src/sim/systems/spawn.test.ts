@@ -1,22 +1,30 @@
 import { describe, expect, it } from 'vitest';
+import { enqueueCommand } from '../commands.ts';
 import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
-import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_HEALTH, ENEMY_SPEED, LIVES_PER_LEAK, SPAWN_INTERVAL_TICKS, type EnemyTypeName } from '../config.ts';
-import { selectHud } from '../selectors.ts';
+import {
+  BRUTE_BAG_SIZE,
+  BRUTES_PER_BAG,
+  ENEMY_HEALTH,
+  ENEMY_SPEED,
+  ENEMY_TYPES,
+  SPAWN_INTERVAL_TICKS,
+  TICK_RATE,
+  WAVE_BREAK_TICKS,
+  WAVE_FIRST_SIZE,
+  WAVE_HEALTH_STEP,
+  type EnemyTypeName,
+} from '../config.ts';
+import type { World } from '../ecs/world.ts';
+import type { GameEvent } from '../events.ts';
+import { selectClock, selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import type { Entity } from '../ecs/world.ts';
 import { Spawner } from '../singletons.ts';
-import { createWorld, step } from '../world.ts';
+import { createWorld, serialize, step } from '../world.ts';
 import { spawnType } from './spawn.ts';
 import { stepN } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
   return [...world.query(Enemy)].length;
-}
-
-/** Alive, killed or leaked: the tower may already have removed some. */
-function spawnedCount(world: ReturnType<typeof createWorld>): number {
-  const { kills, leaks } = selectHud(world);
-  return enemyCount(world) + kills + leaks;
 }
 
 describe('Spawn', () => {
@@ -59,62 +67,197 @@ describe('Spawn', () => {
     }
   });
 
-  it('spawns once every interval after that', () => {
-    const world = createWorld({ seed: 1 });
-    setupGame(world);
-    step(world);
-    stepN(world, SPAWN_INTERVAL_TICKS - 1);
-    expect(enemyCount(world)).toBe(1);
-    step(world);
-    expect(enemyCount(world)).toBe(2);
-    stepN(world, SPAWN_INTERVAL_TICKS * 5);
-    expect(spawnedCount(world)).toBe(7);
-  });
-
-  it('gives each spawn its type’s stats: 4-gold brutes and 1-gold grunts', () => {
-    // No tower, so nothing dies; each spawn is inspected on its spawn tick, before any can leak.
-    const world = createWorld({ seed: 1 });
-    world.singleton(Spawner).nextSpawnTick = 1;
-    const spawned: { entity: Entity; assetId: string; stats: unknown }[] = [];
-    for (let n = 1; n <= 24; n++) {
-      stepN(world, n === 1 ? 1 : SPAWN_INTERVAL_TICKS);
-      const newest = [...world.query(Enemy, Renderable)].at(-1);
-      if (newest === undefined) throw new Error(`spawn ${n} missing`);
-      const [entity, , { assetId }] = newest;
-      const stats = { health: world.get(entity, Health), speed: world.get(entity, Speed), leak: world.get(entity, LeakCost), bounty: world.get(entity, Bounty) };
-      spawned.push({ entity, assetId, stats });
-    }
-    expect(new Set(spawned.map(({ entity }) => entity)).size).toBe(24);
-    const expected = Array.from({ length: 24 }, (_, i) => `enemy.${spawnType(1, i + 1)}`);
-    expect(spawned.map(({ assetId }) => assetId)).toEqual(expected);
-    expect(expected.filter((assetId) => assetId === 'enemy.brute')).toHaveLength(3);
-
-    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 }, bounty: { gold: 4 } };
-    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK }, bounty: { gold: 1 } };
-    for (const { assetId, stats } of spawned) expect(stats).toEqual(assetId === 'enemy.brute' ? brute : grunt);
-  });
-
-  it('starts again in a new world with the same seed, so a restarted game spawns the same sequence', () => {
-    function firstTypes(): string[] {
-      const world = createWorld({ seed: 7 });
-      world.singleton(Spawner).nextSpawnTick = 1;
-      const types: string[] = [];
-      for (let n = 1; n <= 16; n++) {
-        stepN(world, n === 1 ? 1 : SPAWN_INTERVAL_TICKS);
-        const newest = [...world.query(Enemy, Renderable)].at(-1);
-        if (newest === undefined) throw new Error(`spawn ${n} missing`);
-        types.push(newest[2].assetId);
-      }
-      return types;
-    }
-    expect(firstTypes()).toEqual(firstTypes());
-    expect(firstTypes()).toEqual(Array.from({ length: 16 }, (_, i) => `enemy.${spawnType(7, i + 1)}`));
-  });
-
   it('never spawns in a world without setupGame', () => {
     const empty = createWorld({ seed: 1 });
     stepN(empty, SPAWN_INTERVAL_TICKS * 3);
     expect(enemyCount(empty)).toBe(0);
+    expect(selectHud(empty)).toMatchObject({ wave: 0, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false });
+  });
+});
+
+type SpawnRecord = { tick: number; wave: number; assetId: string; maxHealth: number | undefined; stats: unknown };
+
+/**
+ * Steps a towerless world (nothing dies, so every spawn stays inspectable on its spawn tick) until `count` enemies have
+ * spawned, with `before` run ahead of each step. Records each spawn and every `waveStarted`.
+ */
+function recordSpawns(world: World, count: number, before: (world: World) => void = () => undefined): { spawns: SpawnRecord[]; waves: GameEvent[] } {
+  const spawns: SpawnRecord[] = [];
+  const waves: GameEvent[] = [];
+  const seen = new Set([...world.query(Enemy)].map(([entity]) => entity));
+  for (let guard = 0; spawns.length < count; guard++) {
+    if (guard > 100_000) throw new Error(`only ${spawns.length} spawns`);
+    before(world);
+    step(world);
+    waves.push(...selectEvents(world).filter(({ type }) => type === 'waveStarted'));
+    for (const [entity, , { assetId }] of world.query(Enemy, Renderable)) {
+      if (seen.has(entity)) continue;
+      seen.add(entity);
+      const stats = { health: world.get(entity, Health), speed: world.get(entity, Speed), leak: world.get(entity, LeakCost), bounty: world.get(entity, Bounty) };
+      spawns.push({ tick: selectClock(world).tick, wave: selectHud(world).wave, assetId, maxHealth: world.get(entity, Health)?.max, stats });
+    }
+  }
+  return { spawns, waves };
+}
+
+function towerless(seed = 1): World {
+  const world = createWorld({ seed });
+  world.singleton(Spawner).nextSpawnTick = 1;
+  return world;
+}
+
+/** Steps until the current wave's last spawn, so the world is on the first tick of a break. */
+function toBreak(world: World): void {
+  step(world);
+  while (selectHud(world).wavePhase !== 'break') step(world);
+}
+
+describe('Spawn waves', () => {
+  it('spawns waves of 6, 7, 8 and 9 enemies, SPAWN_INTERVAL_TICKS apart, with WAVE_BREAK_TICKS from a wave’s last spawn to the next one’s first', () => {
+    // Towerless: nothing dies, and from tick 1,490 on enemies leak, so the waves don't wait on either.
+    const { spawns, waves } = recordSpawns(towerless(), 6 + 7 + 8 + 9);
+
+    expect(WAVE_BREAK_TICKS).toBe(600);
+    const expected: { tick: number; wave: number }[] = [];
+    let start = 1;
+    for (const [wave, size] of [[1, 6], [2, 7], [3, 8], [4, 9]] as const) {
+      for (let i = 0; i < size; i++) expected.push({ tick: start + i * SPAWN_INTERVAL_TICKS, wave });
+      start += (size - 1) * SPAWN_INTERVAL_TICKS + WAVE_BREAK_TICKS;
+    }
+    expect(spawns.map(({ tick, wave }) => ({ tick, wave }))).toEqual(expected);
+    expect(waves).toEqual([
+      { type: 'waveStarted', wave: 1, size: 6, tick: 1 },
+      { type: 'waveStarted', wave: 2, size: 7, tick: 1051 },
+      { type: 'waveStarted', wave: 3, size: 8, tick: 2191 },
+      { type: 'waveStarted', wave: 4, size: 9, tick: 3421 },
+    ]);
+  });
+
+  it('starts wave 1 with the game, its first enemy on the first gameplay tick', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    expect(selectHud(world)).toMatchObject({ wave: 0, wavePhase: 'spawning', canCallWave: false });
+    step(world);
+    expect(selectEvents(world)).toContainEqual({ type: 'waveStarted', wave: 1, size: WAVE_FIRST_SIZE, tick: 1 });
+    expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false });
+    expect(enemyCount(world)).toBe(1);
+  });
+
+  it('counts a break down in game seconds, one tick per gameplay step at any speed, and holds it while paused', () => {
+    for (const speed of [1, 4]) {
+      const world = towerless();
+      enqueueCommand(world, { type: 'setSpeed', speed });
+      toBreak(world);
+      expect(selectClock(world)).toMatchObject({ speed, tick: 451 });
+      expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'break', breakSecondsLeft: WAVE_BREAK_TICKS / TICK_RATE, canCallWave: true });
+
+      stepN(world, 60);
+      expect(selectHud(world).breakSecondsLeft).toBe(9);
+
+      enqueueCommand(world, { type: 'togglePause' });
+      step(world); // still a gameplay step: pause takes effect from the next
+      const held = selectHud(world);
+      expect(held).toMatchObject({ paused: true, wave: 1, wavePhase: 'break', breakSecondsLeft: (WAVE_BREAK_TICKS - 61) / TICK_RATE });
+      stepN(world, 1_000);
+      expect(selectHud(world)).toEqual(held);
+      enqueueCommand(world, { type: 'togglePause' });
+      step(world); // resuming step: no tick
+
+      const breakEnd = 451 + WAVE_BREAK_TICKS;
+      stepN(world, breakEnd - selectClock(world).tick - 1);
+      expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'break', breakSecondsLeft: 1 / TICK_RATE, canCallWave: false });
+      step(world);
+      expect(selectClock(world).tick).toBe(breakEnd);
+      expect(selectHud(world)).toMatchObject({ wave: 2, wavePhase: 'spawning', breakSecondsLeft: 0 });
+    }
+  });
+
+  it('starts the next wave on the next tick when callWave comes in a break, even while paused', () => {
+    const world = towerless();
+    toBreak(world);
+    stepN(world, 100);
+    enqueueCommand(world, { type: 'callWave' });
+    step(world);
+    expect(selectEvents(world)).toContainEqual({ type: 'waveStarted', wave: 2, size: 7, tick: 552 });
+    expect(selectHud(world)).toMatchObject({ wave: 2, wavePhase: 'spawning', canCallWave: false });
+    // The new wave keeps its own interval from its called start.
+    const { spawns } = recordSpawns(world, 6);
+    expect(spawns.map(({ tick }) => tick)).toEqual([1, 2, 3, 4, 5, 6].map((i) => 552 + i * SPAWN_INTERVAL_TICKS));
+
+    toBreak(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    const pausedAt = selectClock(world).tick;
+    enqueueCommand(world, { type: 'callWave' });
+    enqueueCommand(world, { type: 'callWave' });
+    stepN(world, 50);
+    expect(selectHud(world)).toMatchObject({ wave: 2, wavePhase: 'break', canCallWave: false });
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    step(world);
+    expect(selectEvents(world)).toContainEqual({ type: 'waveStarted', wave: 3, size: 8, tick: pausedAt + 1 });
+  });
+
+  it('ignores callWave while a wave is spawning, and before the game starts', () => {
+    const called = recordSpawns(towerless(), 13, (world) => enqueueCommand(world, { type: 'callWave' }));
+    // From the break's first step on, each step's callWave lands; only the spawning ticks must match the plain schedule.
+    const plain = recordSpawns(towerless(), 6);
+    expect(called.spawns.slice(0, 6)).toEqual(plain.spawns);
+    expect(called.spawns[6]?.tick).toBe(452);
+
+    const world = createWorld({ seed: 1 });
+    enqueueCommand(world, { type: 'callWave' });
+    stepN(world, 10);
+    expect(enemyCount(world)).toBe(0);
+  });
+
+  it('ramps health by WAVE_HEALTH_STEP a wave, rounded, and keeps speed, bounty and leak cost', () => {
+    expect(WAVE_HEALTH_STEP).toBe(0.1);
+    // callWave in every break, so 8 waves take 6 + 7 + … + 13 = 76 spawns at one break tick each.
+    const { spawns } = recordSpawns(towerless(), 76, (world) => enqueueCommand(world, { type: 'callWave' }));
+    const health = (wave: number, base: number): number => Math.round(base * (1 + 0.1 * (wave - 1)));
+    for (const { wave, assetId, stats } of spawns) {
+      const row = assetId === 'enemy.brute' ? ENEMY_TYPES.brute : ENEMY_TYPES.grunt;
+      const max = health(wave, row.health);
+      expect(stats).toEqual({ health: { current: max, max }, speed: { tilesPerSecond: row.tilesPerSecond }, leak: { lives: row.livesPerLeak }, bounty: { gold: row.bounty } });
+    }
+    // A grunt's hit steps at 5 damage a bolt: 2 hits in wave 1, 3 in waves 2–6, 4 from wave 7.
+    const gruntHealth = new Map(spawns.filter(({ assetId }) => assetId === 'enemy.grunt').map(({ wave, maxHealth }) => [wave, maxHealth]));
+    expect([...gruntHealth]).toEqual([
+      [1, 10],
+      [2, 11],
+      [3, 12],
+      [4, 13],
+      [5, 14],
+      [6, 15],
+      [7, 16],
+      [8, 17],
+    ]);
+  });
+
+  it('carries the brute bag on across waves: the nth spawn of the game has spawnType(seed, n), wherever the waves break', () => {
+    const { spawns } = recordSpawns(towerless(7), 6 + 7 + 8 + 9);
+    expect(spawns.map(({ assetId }) => assetId)).toEqual(Array.from({ length: 30 }, (_, i) => `enemy.${spawnType(7, i + 1)}`));
+    expect(new Set(spawns.map(({ wave }) => wave))).toEqual(new Set([1, 2, 3, 4]));
+  });
+
+  it('goes back to wave 1 on restart, and replays the same waves for the same seed and commands', () => {
+    function play(): string {
+      const world = createWorld({ seed: 3 });
+      setupGame(world);
+      for (let i = 0; i < 4_000; i++) {
+        if (i % 700 === 0) enqueueCommand(world, { type: 'callWave' });
+        step(world);
+      }
+      return serialize(world);
+    }
+    expect(play()).toEqual(play());
+
+    const restarted = createWorld({ seed: 3 });
+    setupGame(restarted);
+    expect(selectHud(restarted)).toMatchObject({ wave: 0, kills: 0, leaks: 0 });
+    step(restarted);
+    expect(selectHud(restarted).wave).toBe(1);
   });
 });
 

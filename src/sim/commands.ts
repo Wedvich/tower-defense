@@ -6,7 +6,8 @@ import { Commands } from './singletons.ts';
  * No command means "the selected one", so a replay never depends on the selection. `select` with null deselects.
  * `placeTower` takes integer tile coordinates; the tower stands at the tile's centre. `cancelTower` removes a pending
  * tower (placed, landing not started) and gives the build back; it's ignored for any other entity. `placeMine` builds a
- * gold mine on a free gold deposit's integer tile at once; there is no pending mine to cancel.
+ * gold mine on a free gold deposit's integer tile at once; there is no pending mine to cancel. `callWave` starts the next
+ * wave on the next tick during a break, and is ignored while a wave is spawning.
  */
 export type Command =
   | { type: 'togglePause' }
@@ -14,7 +15,8 @@ export type Command =
   | { type: 'select'; entity: Entity | null }
   | { type: 'placeTower'; x: number; y: number }
   | { type: 'placeMine'; x: number; y: number }
-  | { type: 'cancelTower'; entity: Entity };
+  | { type: 'cancelTower'; entity: Entity }
+  | { type: 'callWave' };
 
 /** Queues a command; `ApplyCommands` handles it in the next step, paused or not. */
 export function enqueueCommand(world: World, command: Command): void {

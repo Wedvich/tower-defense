@@ -41,6 +41,24 @@ export const PATH_CORNER_RADIUS = 0.25;
 /** Ticks between enemy spawns (1.5 s). */
 export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
 
+/*
+ * Waves (#274): wave k has `WAVE_FIRST_SIZE + (k − 1) × WAVE_SIZE_STEP` enemies, `SPAWN_INTERVAL_TICKS` apart, then a
+ * break of `WAVE_BREAK_TICKS` from its last spawn to the next wave's first. Endless: there is no last wave.
+ */
+
+/** Enemies in wave 1. */
+export const WAVE_FIRST_SIZE = 6;
+/** Enemies each wave adds over the one before it. */
+export const WAVE_SIZE_STEP = 1;
+/** Game ticks from a wave's last spawn to the next wave's first (10 s); `callWave` cuts it short. */
+export const WAVE_BREAK_TICKS = 10 * TICK_RATE;
+/**
+ * Health each wave adds, as a fraction of a type's base health: wave k's enemies spawn with
+ * `round(base × (1 + WAVE_HEALTH_STEP × (k − 1)))`. At 0.1 and 5 damage a bolt, a grunt takes 2 hits in wave 1, 3 in
+ * waves 2–6 (11–15 health) and 4 from wave 7.
+ */
+export const WAVE_HEALTH_STEP = 0.1;
+
 /** Every enemy type's key. `ENEMY_TYPES` must have exactly these keys, each row naming its own. */
 export type EnemyTypeName = 'grunt' | 'brute';
 
@@ -136,7 +154,8 @@ export const PROJECTILE_SPEED = 8;
  * (18.5%), first at 8063. The pitch gate alone changes neither count. With a second tower at (9, 6) nothing leaks.
  * With brutes from a shuffle bag, one in each 8 spawns (#258), one tower leaks 125 of 400 (31%: 49 of 50 brutes, 76 of
  * 350 grunts), first leak at tick 1493, the first brute; a second tower at (9, 6) still leaks nothing. (With every 8th
- * spawn a brute, #182, it was 136: 48 brutes, 88 grunts, first at tick 1943.)
+ * spawn a brute, #182, it was 136: 48 brutes, 88 grunts, first at tick 1943.) Those counts are from the steady stream;
+ * with waves and their health ramp (#274), see balance.test.ts.
  */
 export const TOWER_TURN_RATE = (240 * Math.PI) / 180;
 /** How far off its target's heading a tower may still fire, in radians (1°). */

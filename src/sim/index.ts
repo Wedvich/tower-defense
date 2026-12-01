@@ -36,6 +36,7 @@ export { lerpAngle } from './utils/angle.ts';
 export { arcHeight, arcSlope, launchPitch, muzzleTip } from './utils/launch.ts';
 export { enqueueCommand, type Command, type PlaceMineCommand } from './commands.ts';
 export type { GameEvent, ResourceProducedEvent } from './events.ts';
+export type { WaveStartedEvent } from './events.ts';
 export {
   selectBuild,
   selectClock,
@@ -54,5 +55,6 @@ export {
   type PathView,
   type SelectionView,
   type TowerStatsView,
+  type WaveView,
 } from './selectors.ts';
 export type { BuildKind, PlacementCheck } from './utils/placement.ts';

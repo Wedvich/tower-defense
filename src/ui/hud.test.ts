@@ -13,7 +13,21 @@ import {
 } from '../sim/index.ts';
 import { createHud, type BuildControls, type HudView } from './hud.ts';
 
-const base: Hud = { tick: 0, paused: false, speed: 1, lives: 20, kills: 0, leaks: 0, gold: 50, towerCost: 50, towersLeft: 1 };
+const base: Hud = {
+  tick: 0,
+  paused: false,
+  speed: 1,
+  lives: 20,
+  kills: 0,
+  leaks: 0,
+  gold: 50,
+  towerCost: 50,
+  towersLeft: 1,
+  wave: 0,
+  wavePhase: 'spawning',
+  breakSecondsLeft: 0,
+  canCallWave: false,
+};
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
   const element = root.querySelector<HTMLElement>(`[data-testid="${id}"]`);

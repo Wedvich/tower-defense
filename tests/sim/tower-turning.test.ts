@@ -89,12 +89,16 @@ describe('tower turning (#34)', () => {
     // Found rather than pinned to a tick, so a change to enemy speed or spawn timing only moves it.
     const retarget = records.reduce((best, entry) => (turnNeeded(entry) > turnNeeded(best) ? entry : best));
     expect(turnNeeded(retarget)).toBeGreaterThan(Math.PI / 2);
-    const turnTicks = Math.ceil(turnNeeded(retarget) / maxStep);
-    expect(turnTicks).toBeGreaterThan(5);
-    // The target walks on during the turn, so leave a tick of slack at the end.
-    const turning = records.filter(({ tick }) => tick >= retarget.tick && tick < retarget.tick + turnTicks - 2);
-    for (const { tick, facing, targetHeading, shots } of turning) {
-      expect(isAligned(facing, targetHeading), `tick ${tick}`).toBe(false);
+    // The target walks on during the turn, towards the tower's facing or away from it, so the turn ends on the first
+    // aligned tick rather than at a count worked out from the start. Since waves (#274) seed 1's biggest retarget has a
+    // target walking into the turn, which ends it a few ticks early.
+    const aligned = records.find(({ tick, facing, targetHeading }) => tick >= retarget.tick && isAligned(facing, targetHeading));
+    if (aligned === undefined) throw new Error(`never aligned after the retarget on tick ${retarget.tick}`);
+    expect(aligned.tick - retarget.tick).toBeGreaterThan(5);
+    const turning = records.filter(({ tick }) => tick >= retarget.tick && tick < aligned.tick);
+    for (const { tick, facingBefore, facing, shots } of turning) {
+      // Turning flat out the whole way, and holding fire until it faces its aim.
+      expect(Math.abs(shortestTurn(facingBefore, facing)), `tick ${tick}`).toBeCloseTo(maxStep, 9);
       expect(shots, `tick ${tick}`).toEqual([]);
     }
   });

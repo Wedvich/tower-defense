@@ -52,8 +52,11 @@ test('enemies walk the U and leak at the west exit, raising leaks and lowering l
 const RUNNING_TICKS = 120;
 /** Generous: proves the clock moves, not how fast. Under load UPS fell to ~50 at ×1 (#243). */
 const RUNNING_TIMEOUT = 20_000;
-/** About 13 grunts reach the tower in this many ticks, of which only ~19% leak: kills rise by well over 2. */
-const KILL_TICKS = 1_200;
+/**
+ * Two full wave cycles, spawns and break (#274), so the window always spans a whole wave whatever tick the real-time
+ * run stopped on. Seed 1's tower kills at least 4 of each of waves 2–6: kills rise by well over 2.
+ */
+const KILL_TICKS = 2_400;
 
 async function expectRunning(page: Page): Promise<void> {
   const from = (await hud(page)).tick;
