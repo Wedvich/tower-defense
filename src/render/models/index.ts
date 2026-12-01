@@ -11,9 +11,11 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
 import { createBrute } from './brute.ts';
+import { createDeposit } from './deposit.ts';
 import { createGrunt } from './grunt.ts';
 import { createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
+import { createMine } from './mine.ts';
 import { createPathTile } from './path.ts';
 import { createTower } from './tower.ts';
 
@@ -23,11 +25,13 @@ export { setLook, type Look } from './looks.ts';
 export type ModelFactory = () => Object3D;
 
 const registry = new Map<string, ModelFactory>([
+  ['deposit.gold', createDeposit],
   ['enemy.brute', createBrute],
   ['enemy.grunt', createGrunt],
   ['indicator.healthbar', createHealthBar],
   ['indicator.range', createRangeIndicator],
   ['indicator.tile', createTileIndicator],
+  ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
   ['terrain.path', createPathTile],
   ['tower.basic', createTower],
