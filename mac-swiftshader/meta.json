@@ -1,0 +1,209 @@
+{
+  "issue": 278,
+  "commit": "34dfb6479cb25e2969f0ba30402d2c85dba5f226",
+  "url": "http://localhost:4366/?debug=1&seed=1",
+  "gpu": false,
+  "chromiumArgs": [],
+  "chromium": "159.0.8154.6",
+  "machine": {
+    "hostname": "Mac.lan",
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "cpu": "laptop CPU"
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "date": "2026-12-01T16:05:13.004Z",
+  "scenes": [
+    {
+      "name": "game-default",
+      "file": "game-default.png",
+      "what": "Default zoom at tick 820: tower, grunts, the first brute, health bars, shadows, path",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 0.692,
+      "errors": []
+    },
+    {
+      "name": "tower-brute-4x",
+      "file": "tower-brute-4x.png",
+      "what": "Device scale 2 crop of the tower and the first brute at tick 820: edges, outlines, shadows",
+      "scale": 2,
+      "tick": 820,
+      "clip": {
+        "x": 510,
+        "y": 122,
+        "width": 229,
+        "height": 274
+      },
+      "seconds": 7.562,
+      "errors": []
+    },
+    {
+      "name": "tower-selected",
+      "file": "tower-selected.png",
+      "what": "Tower selected at tick 820: outline and range circle",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 4.378,
+      "errors": []
+    },
+    {
+      "name": "enemy-selected",
+      "file": "enemy-selected.png",
+      "what": "First brute selected at tick 820: outline and selection panel",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 4.59,
+      "errors": []
+    },
+    {
+      "name": "ghost-valid",
+      "file": "ghost-valid.png",
+      "what": "Placement ghost on a free tile (9.5, 6.5) at tick 820",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 5.64,
+      "errors": []
+    },
+    {
+      "name": "ghost-blocked",
+      "file": "ghost-blocked.png",
+      "what": "Placement ghost blocked on a path tile (12.5, 7.5) at tick 820",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 5.617,
+      "errors": []
+    },
+    {
+      "name": "spawn-fade",
+      "file": "spawn-fade.png",
+      "what": "An enemy mid spawn fade: 12 ticks after the first spawn past tick 600",
+      "scale": 1,
+      "tick": 643,
+      "seconds": 3.636,
+      "errors": []
+    },
+    {
+      "name": "effects-hit",
+      "file": "effects-hit.png",
+      "what": "A non-killing hit after tick 600, 3 ticks on: hit spark and damage number",
+      "scale": 1,
+      "tick": 645,
+      "eventTick": 642,
+      "seconds": 9.442,
+      "errors": []
+    },
+    {
+      "name": "effects-kill",
+      "file": "effects-kill.png",
+      "what": "The first kill after tick 600, 5 ticks on: death, killing hit spark, damage number and gold text",
+      "scale": 1,
+      "tick": 701,
+      "eventTick": 696,
+      "seconds": 10.939,
+      "errors": []
+    },
+    {
+      "name": "effects-kill-4x",
+      "file": "effects-kill-4x.png",
+      "what": "Device scale 2 crop of effects-kill around the kill spot: text (Lilita One) and particles",
+      "scale": 2,
+      "tick": 701,
+      "eventTick": 696,
+      "clip": {
+        "x": 674,
+        "y": 166,
+        "width": 281,
+        "height": 221
+      },
+      "seconds": 10.432,
+      "errors": []
+    },
+    {
+      "name": "effects-text-late",
+      "file": "effects-text-late.png",
+      "what": "The same kill, 24 ticks on: damage and gold text risen and fading, death puff",
+      "scale": 1,
+      "tick": 720,
+      "eventTick": 696,
+      "seconds": 11.851,
+      "errors": []
+    },
+    {
+      "name": "effects-miss",
+      "file": "effects-miss.png",
+      "what": "The first missed bolt with a second tower built on (9.5, 6.5) at tick 300, 9 ticks on: dropped bolt and dust puff",
+      "scale": 1,
+      "tick": 622,
+      "eventTick": 613,
+      "seconds": 12.934,
+      "errors": []
+    },
+    {
+      "name": "effects-miss-4x",
+      "file": "effects-miss-4x.png",
+      "what": "Device scale 2 crop of effects-miss around the landing point: dust puff and embers",
+      "scale": 2,
+      "tick": 622,
+      "eventTick": 613,
+      "clip": {
+        "x": 681,
+        "y": 170,
+        "width": 281,
+        "height": 221
+      },
+      "seconds": 14.52,
+      "errors": []
+    },
+    {
+      "name": "deposit-mine",
+      "file": "deposit-mine.png",
+      "what": "deposit.gold at (8.5, 5.5) and mine.gold on a deposit at (9.5, 7.5), spawned through the debug hook, tick 820",
+      "scale": 1,
+      "tick": 820,
+      "seconds": 3.443,
+      "errors": []
+    },
+    {
+      "name": "deposit-mine-4x",
+      "file": "deposit-mine-4x.png",
+      "what": "Device scale 2 crop of deposit-mine",
+      "scale": 2,
+      "tick": 820,
+      "clip": {
+        "x": 579,
+        "y": 258,
+        "width": 201,
+        "height": 250
+      },
+      "seconds": 4.759,
+      "errors": []
+    }
+  ],
+  "webgl": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "antialias": true,
+    "lilitaOne": true
+  },
+  "events": {
+    "hitTick": 642,
+    "killTick": 696,
+    "killSpot": {
+      "x": 8.375000000000052,
+      "y": 2.5
+    },
+    "missTick": 613,
+    "missSpot": {
+      "x": 8.550000000000043,
+      "y": 2.5
+    },
+    "secondTowerTick": 300,
+    "scanSeconds": 3.917
+  },
+  "runSeconds": 118.361
+}
