@@ -23,21 +23,22 @@ const PUNCH_SECONDS = 0.12;
  * text size: glyphs, outline and digit spacing all scale with it.
  */
 export const DAMAGE_TEXT_SIZE = 0.67;
-/** One glyph pixel, in tiles. Glyphs are 3 × 5 pixels. */
-const PIXEL = 0.1 * DAMAGE_TEXT_SIZE;
+/** One glyph pixel, in tiles. Digits are 3 × 5 pixels. */
+export const PIXEL = 0.1 * DAMAGE_TEXT_SIZE;
 const GLYPH_COLUMNS = 3;
-const GLYPH_ROWS = 5;
-const DIGIT_GAP = 1;
+/** Pixels between glyphs. */
+export const GLYPH_GAP = 1;
 /** Each pixel splits into SUB × SUB cells; the outline is one cell thick (a third of a pixel). */
 const SUB = 3;
 const MAX_DIGITS = 4;
 const MAX_VALUE = 10 ** MAX_DIGITS - 1;
 
-const FILL_COLOR = 0xffef9a;
+// White, so yellow is free to mean gold (#204).
+const FILL_COLOR = 0xffffff;
 /** Drawn over everything (no depth test), so it reads over towers, grunts and both terrains. */
-const RENDER_ORDER = 10;
+export const TEXT_RENDER_ORDER = 10;
 
-// Rows top to bottom, '#' lit.
+// Rows top to bottom, '#' lit; see glyphGeometry.
 const GLYPHS = [
   ['###', '#.#', '#.#', '#.#', '###'],
   ['.#.', '##.', '.#.', '.#.', '###'],
@@ -52,13 +53,14 @@ const GLYPHS = [
 ] as const;
 
 /**
- * Quads for every true cell in a `width` × `height` cell grid of `cell` tiles, centred on the glyph,
- * one quad per horizontal run. Fill and outline never overlap, so fading them shows no darker seams.
+ * Quads for every true cell in a `width` × `height` cell grid of `cell` tiles (one-cell padding included),
+ * centred on the grid, one quad per horizontal run. Fill and outline never overlap, so fading them shows no darker
+ * seams.
  */
 function gridGeometry(width: number, height: number, cell: number, lit: (column: number, row: number) => boolean): BufferGeometry {
   const positions: number[] = [];
-  const left = -(GLYPH_COLUMNS * PIXEL) / 2 - cell;
-  const top = (GLYPH_ROWS * PIXEL) / 2 + cell;
+  const left = -(width * cell) / 2;
+  const top = (height * cell) / 2;
   for (let row = 0; row < height; row++) {
     let column = 0;
     while (column < width) {
@@ -80,36 +82,46 @@ function gridGeometry(width: number, height: number, cell: number, lit: (column:
   return geometry;
 }
 
-interface DigitGeometry {
+export interface GlyphGeometry {
   readonly fill: BufferGeometry;
   readonly outline: BufferGeometry;
+  /** Second-colour pixels ('o'); empty for single-colour glyphs. */
+  readonly accent: BufferGeometry;
 }
 
-/** Fill and one-cell outline ring for a glyph, on a grid padded by one cell so the ring fits. */
-function digitGeometry(rows: readonly string[]): DigitGeometry {
-  const width = GLYPH_COLUMNS * SUB + 2;
-  const height = GLYPH_ROWS * SUB + 2;
-  const fill = (column: number, row: number): boolean => {
-    const x = Math.floor((column - 1) / SUB);
-    const y = Math.floor((row - 1) / SUB);
-    return column >= 1 && row >= 1 && rows[y]?.[x] === '#';
-  };
+/**
+ * Pixel glyph from rows top to bottom: '#' fill, 'o' accent, anything else empty. Centred on its own pixels, with a
+ * one-cell outline ring around fill and accent together, on a grid padded by one cell so the ring fits.
+ */
+export function glyphGeometry(rows: readonly string[]): GlyphGeometry {
+  const columns = Math.max(...rows.map((row) => row.length));
+  const width = columns * SUB + 2;
+  const height = rows.length * SUB + 2;
+  const pixel = (column: number, row: number): string | undefined =>
+    column >= 1 && row >= 1 ? rows[Math.floor((row - 1) / SUB)]?.[Math.floor((column - 1) / SUB)] : undefined;
+  const fill = (column: number, row: number): boolean => pixel(column, row) === '#';
+  const accent = (column: number, row: number): boolean => pixel(column, row) === 'o';
+  const solid = (column: number, row: number): boolean => fill(column, row) || accent(column, row);
   const outline = (column: number, row: number): boolean => {
-    if (fill(column, row)) return false;
+    if (solid(column, row)) return false;
     for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) if (fill(column + dx, row + dy)) return true;
+      for (let dx = -1; dx <= 1; dx++) if (solid(column + dx, row + dy)) return true;
     }
     return false;
   };
   const cell = PIXEL / SUB;
-  return { fill: gridGeometry(width, height, cell, fill), outline: gridGeometry(width, height, cell, outline) };
+  return {
+    fill: gridGeometry(width, height, cell, fill),
+    outline: gridGeometry(width, height, cell, outline),
+    accent: gridGeometry(width, height, cell, accent),
+  };
 }
 
 /** Built once: digit `d`'s geometry is `DIGITS[d]`. Every damage number shares these. */
-export const DIGITS: readonly DigitGeometry[] = GLYPHS.map(digitGeometry);
+export const DIGITS: readonly GlyphGeometry[] = GLYPHS.map(glyphGeometry);
 
 /** Distance between digit centres, in tiles. */
-const ADVANCE = (GLYPH_COLUMNS + DIGIT_GAP) * PIXEL;
+export const ADVANCE = (GLYPH_COLUMNS + GLYPH_GAP) * PIXEL;
 
 export interface DamageText extends Effect {
   /** Shows `damage`, rounded and clamped to 0..9999. Allocates nothing. */
@@ -141,9 +153,9 @@ export function createDamageText(): DamageText {
   for (let i = 0; i < MAX_DIGITS; i++) {
     const fill = new Mesh(DIGITS[0]?.fill, fillMaterial);
     fill.name = 'digit';
-    fill.renderOrder = RENDER_ORDER + 1;
+    fill.renderOrder = TEXT_RENDER_ORDER + 1;
     const outline = new Mesh(DIGITS[0]?.outline, outlineMaterial);
-    outline.renderOrder = RENDER_ORDER;
+    outline.renderOrder = TEXT_RENDER_ORDER;
     fills.push(fill);
     outlines.push(outline);
     label.add(outline, fill);
