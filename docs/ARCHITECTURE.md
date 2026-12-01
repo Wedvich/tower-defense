@@ -39,6 +39,7 @@ Render and UI never import each other, even for types. When they share a shape (
 These rules are enforced, not just documented:
 
 - `eslint.config.js` restricts imports and bans `Math.random`, `Date`, `performance`, timers and DOM globals in `src/sim`.
+- `eslint.config.js` bans `.forEach` everywhere, so loops never create a closure per call. Use `for..of`, or an indexed `for` when you need the index.
 - `tsconfig.sim.json` compiles `src/sim` with no DOM and no Node types, so `window` or `setTimeout` are type errors there.
 
 ## ECS rules

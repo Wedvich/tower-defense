@@ -24,6 +24,11 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': 'error',
+      // Hot paths must not create a closure per call.
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.property.name='forEach']",
+        message: 'Use for..of, or an indexed for loop when you need the index (for..of over .entries() can allocate a pair per item).',
+      }],
     },
   },
 
