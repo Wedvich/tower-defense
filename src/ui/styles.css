@@ -189,3 +189,48 @@ body {
     top: calc(46px + 1.25em);
   }
 }
+
+/* Selected tower's stats. Lower right is clear of the HUD and the FPS readout at every supported size. */
+.tower-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-width: 180px;
+  padding: 8px 12px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-bg);
+  font-size: var(--hud-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.tower-panel[hidden] {
+  display: none;
+}
+
+.tower-panel-title {
+  margin: 0 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+  color: var(--ui-accent);
+}
+
+.tower-panel-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.tower-panel-stats dt {
+  font-size: var(--ui-label-size);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ui-fg-muted);
+}
+
+.tower-panel-stats dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
