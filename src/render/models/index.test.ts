@@ -145,10 +145,10 @@ describe('registered models', () => {
     for (const id of ['enemy.grunt', 'terrain.path', 'tower.basic', 'projectile.bolt']) {
       const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
       expect(a).toHaveLength(b.length);
-      a.forEach((mesh, i) => {
-        expect(mesh.geometry).toBe(b[i]?.geometry);
-        expect(mesh.material).toBe(b[i]?.material);
-      });
+      for (let i = 0; i < a.length; i++) {
+        expect(a[i]?.geometry).toBe(b[i]?.geometry);
+        expect(a[i]?.material).toBe(b[i]?.material);
+      }
     }
   });
 

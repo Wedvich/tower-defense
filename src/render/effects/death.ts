@@ -52,10 +52,11 @@ export function createDeath(): Effect {
     if (t >= 1) return false;
     flash.scale.setScalar(0.75 * pop(t, 0.12, FIRST_FRAME) ** 2);
     const chunkScale = CHUNK_SIZE * Math.min(1, (1 - t) * 3);
-    chunks.forEach((chunk, i) => {
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
       const velocity = velocities[i];
       const spin = spins[i];
-      if (velocity === undefined || spin === undefined) return;
+      if (chunk === undefined || velocity === undefined || spin === undefined) continue;
       velocity.y -= GRAVITY * gameSeconds;
       chunk.position.addScaledVector(velocity, gameSeconds);
       if (chunk.position.y < CHUNK_SIZE * 0.5) {
@@ -66,15 +67,16 @@ export function createDeath(): Effect {
       chunk.rotation.y += spin.y * gameSeconds;
       chunk.rotation.z += spin.z * gameSeconds;
       chunk.scale.setScalar(chunkScale);
-    });
+    }
     const spread = 0.12 + 0.35 * Math.sqrt(t);
     const puffScale = 0.3 * pop(t, 0.3);
-    puffs.forEach((puff, i) => {
+    for (let i = 0; i < puffs.length; i++) {
+      const puff = puffs[i];
       const direction = puffDirections[i];
-      if (direction === undefined) return;
+      if (puff === undefined || direction === undefined) continue;
       puff.position.set(direction.x * spread, 0.08 + 0.1 * t, direction.z * spread);
       puff.scale.set(puffScale, puffScale * 0.7, puffScale);
-    });
+    }
     return true;
   }
 
@@ -86,18 +88,22 @@ export function createDeath(): Effect {
       toScene(x, y, 0, object.position);
       const random = sequence(seed);
       const offset = random() * Math.PI * 2;
-      chunks.forEach((chunk, i) => {
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        if (chunk === undefined) continue;
         const angle = offset + (i / CHUNKS) * Math.PI * 2 + (random() - 0.5) * 0.6;
         const speed = 1 + random() * 1.2;
         velocities[i]?.set(Math.cos(angle) * speed, 2.2 + random() * 1.6, Math.sin(angle) * speed);
         spins[i]?.set((random() - 0.5) * 14, (random() - 0.5) * 14, (random() - 0.5) * 14);
         chunk.position.set(0, DEATH_HEIGHT, 0);
         chunk.rotation.set(random() * 3, random() * 3, random() * 3);
-      });
-      puffDirections.forEach((direction, i) => {
+      }
+      for (let i = 0; i < puffDirections.length; i++) {
+        const direction = puffDirections[i];
+        if (direction === undefined) continue;
         const angle = offset + ((i + 0.5) / PUFFS) * Math.PI * 2;
         direction.set(Math.cos(angle), 0, Math.sin(angle));
-      });
+      }
       update(0);
     },
   };

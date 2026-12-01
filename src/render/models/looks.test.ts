@@ -169,12 +169,14 @@ describe('setLook', () => {
     setLook(a, 'hover');
     setLook(b, 'hover');
     expect(parts(a).map((mesh) => mesh.material)).toEqual(parts(b).map((mesh) => mesh.material));
-    parts(a).forEach((mesh, i) => expect(mesh.material).toBe(parts(b)[i]?.material));
+    const [partsA, partsB] = [parts(a), parts(b)];
+    for (let i = 0; i < partsA.length; i++) expect(partsA[i]?.material).toBe(partsB[i]?.material);
 
     setLook(a, 'selected');
     setLook(b, 'selected');
     const hullsA = hullsOf(a);
-    hullsOf(b).forEach((hull, i) => expect(hull.geometry).toBe(hullsA[i]?.geometry));
+    const hullsB = hullsOf(b);
+    for (let i = 0; i < hullsB.length; i++) expect(hullsB[i]?.geometry).toBe(hullsA[i]?.geometry);
     // Hulls share the part's position buffer instead of copying it.
     for (const hull of hullsA) {
       const part = hull.parent;
@@ -184,7 +186,8 @@ describe('setLook', () => {
 
     setLook(a, 'none');
     setLook(a, 'selected');
-    hullsOf(a).forEach((hull, i) => expect(hull).toBe(hullsA[i]));
+    const reused = hullsOf(a);
+    for (let i = 0; i < reused.length; i++) expect(reused[i]).toBe(hullsA[i]);
   });
 
   describe('hover', () => {
@@ -282,15 +285,17 @@ describe('setLook', () => {
       const blocked = createModel('tower.basic');
       setLook(ghost, 'ghost');
       setLook(blocked, 'blocked');
-      parts(blocked).forEach((mesh, i) => {
+      const [blockedParts, ghostParts] = [parts(blocked), parts(ghost)];
+      for (let i = 0; i < blockedParts.length; i++) {
+        const mesh = blockedParts[i];
+        const pale = ghostParts[i];
+        if (mesh === undefined || pale === undefined) throw new Error('parts differ');
         const red = colorOf(only(mesh.material));
-        const pale = parts(ghost)[i];
-        if (pale === undefined) throw new Error('parts differ');
         const ghostColor = colorOf(only(pale.material));
         expect(red.r).toBeGreaterThan(red.g);
         expect(red.r).toBeGreaterThan(red.b);
         expect(red.r - red.g).toBeGreaterThan(ghostColor.r - ghostColor.g);
-      });
+      }
     });
 
     it('tints merged parts as drawn: red dominates blocked, and each vertex matches its old per-part material', () => {
@@ -299,15 +304,17 @@ describe('setLook', () => {
       expect(blocked).toHaveLength(ghost.length);
       expect(blocked.length).toBeGreaterThan(0);
 
-      blocked.forEach(({ source, color: red }, i) => {
+      for (let i = 0; i < blocked.length; i++) {
+        const vertex = blocked[i];
         const pale = ghost[i];
-        if (pale === undefined) throw new Error('vertices differ');
+        if (vertex === undefined || pale === undefined) throw new Error('vertices differ');
+        const { source, color: red } = vertex;
         expect(red.r).toBeGreaterThan(red.g);
         expect(red.r).toBeGreaterThan(red.b);
         expect(red.r - red.g).toBeGreaterThan(pale.color.r - pale.color.g);
         expectSameColor(red, oldPartColor(source, 'blocked'));
         expectSameColor(pale.color, oldPartColor(source, 'ghost'));
-      });
+      }
     });
   });
 

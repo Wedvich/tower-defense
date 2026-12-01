@@ -40,6 +40,13 @@ function snapshot(object: Object3D): string {
   return JSON.stringify(object.children.map((child) => [child.position.toArray(), child.rotation.toArray(), child.scale.toArray()]));
 }
 
+/** Position, rotation and scale of every visible part, flattened; a hidden part keeps a stale pose nobody sees. */
+function visiblePose(object: Object3D): number[] {
+  return object.children
+    .filter((child) => child.scale.x > 0)
+    .flatMap((child) => [...child.position.toArray(), child.rotation.x, child.rotation.y, child.rotation.z, ...child.scale.toArray()]);
+}
+
 /** Largest scale on any visible part other than the bolt. */
 function puffSize(object: Object3D): number {
   return Math.max(...object.children.filter((child) => child.name !== 'bolt').map((child) => child.scale.x));
@@ -143,6 +150,31 @@ describe('effect.miss', () => {
     expect(scene.children).toHaveLength(0);
   });
 
+  it.each([0, 1.4])('poses the same after one double frame as after two frames (heading %f), so ×2 and ×4 match ×1', (heading) => {
+    const once = createMiss();
+    const twice = createMiss();
+    for (const effect of [once, twice]) {
+      effect.start(4, 2, 11);
+      effect.fly(heading, 8);
+    }
+
+    // Through the drop, the hand-over frame and the puff, to the end.
+    let frames = 0;
+    let running = true;
+    while (running) {
+      running = once.update(2 * FRAME);
+      twice.update(FRAME);
+      expect(twice.update(FRAME)).toBe(running);
+      // A finished effect leaves the scene, so its last pose is never drawn.
+      if (!running) break;
+      const [a, b] = [visiblePose(once.object), visiblePose(twice.object)];
+      expect(a).toHaveLength(b.length);
+      for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i] ?? Number.NaN, 9);
+      frames++;
+    }
+    expect(frames * 2 * FRAME).toBeGreaterThan(MISS_PUFF_SECONDS);
+  });
+
   it('does not move while paused (0 game seconds)', () => {
     const effect = createMiss();
     effect.start(4, 2, 9);
@@ -160,8 +192,7 @@ describe('effect.miss', () => {
     const effects = createEffects(scene);
 
     effects.handle(Array.from({ length: 100 }, (_, i) => missed(i)));
-    expect(scene.children.length).toBeGreaterThan(0);
-    expect(scene.children.length).toBeLessThanOrEqual(24);
+    expect(scene.children).toHaveLength(24);
     effects.clear();
     expect(scene.children).toHaveLength(0);
 

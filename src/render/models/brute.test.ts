@@ -115,8 +115,8 @@ describe('enemy.brute', () => {
         if (now.length === 0 || later.length !== now.length) continue;
         checked++;
         // World x = distance walked + model x: unchanged for every sole vertex while the foot is planted.
-        for (const [i, point] of now.entries()) {
-          expect(distance + EPSILON + (later[i]?.x ?? Number.NaN)).toBeCloseTo(distance + point.x, 9);
+        for (let i = 0; i < now.length; i++) {
+          expect(distance + EPSILON + (later[i]?.x ?? Number.NaN)).toBeCloseTo(distance + (now[i]?.x ?? Number.NaN), 9);
         }
       }
       expect(checked).toBeGreaterThan(SAMPLES.length * 0.45);
