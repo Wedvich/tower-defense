@@ -14,6 +14,7 @@ import {
   type Point,
   type ProjectileData,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Hits on the body's surface (#267, #269), seed 1, ten minutes of the real game: the default tower plus the second
 // tower `brutes.test.ts` uses, so plenty of brutes are shot too. A bolt ends where its swept step first touches its
@@ -57,7 +58,7 @@ function onSegment(p: Point, a: Point, b: Point): boolean {
 function play(): Run {
   const world = createWorld({ seed: SEED });
   setupGame(world);
-  enqueueCommand(world, { type: 'placeTower', ...SECOND_TOWER });
+  enqueueCommand(world, { type: 'placeTower', ...field(world, SECOND_TOWER) });
   const bolts = new Map<Entity, { projectile: ProjectileData; from: Point }>();
   const types = new Map<Entity, EnemyTypeName>();
   const run: Run = { hits: [], unmatched: [], inside: [] };

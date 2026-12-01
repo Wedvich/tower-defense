@@ -13,6 +13,7 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time, updated for hits on the body's
 // surface (#267, #269): a bolt now ends where it first touches its target's body, on its way to the landing point.
@@ -28,6 +29,7 @@ const EPSILON = 1e-9;
 // round the corner under fire; their interval doesn't divide the spawn interval, so they fire at every point of the
 // turn over the run. The exit tower reaches only the last 1.4 tiles of the path but stands 4 tiles from it, so its
 // second shot at a grunt lands after the grunt leaked.
+// `at` is a tile of the old field.
 type Layout = { at: Point; range: number; damage: number; fireIntervalTicks: number };
 const CORNERS_AND_EXIT: readonly Layout[] = [
   { at: { x: 11.5, y: 3.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
@@ -98,7 +100,7 @@ function play(layout?: readonly Layout[]): Shot[] {
   setupGame(world);
   if (layout !== undefined) {
     for (const [tower] of [...world.query(Tower)]) world.destroy(tower);
-    for (const tower of layout) addTower(world, tower);
+    for (const tower of layout) addTower(world, { ...tower, at: field(world, tower.at) });
   }
   const flights = new Map<Entity, Flight>();
   const landed: Shot[] = [];
@@ -206,7 +208,8 @@ describe('ballistic leading shots (#109)', () => {
         Math.abs(targetAtFire.y - land.y) > EPSILON,
     );
     // Without such shots this test checks nothing; both corners should supply some.
-    expect(new Set(turned.map(({ land }) => land.y < 6.5))).toEqual(new Set([true, false]));
+    const middle = field(createWorld({ seed: SEED }), { x: 0, y: 6.5 }).y;
+    expect(new Set(turned.map(({ land }) => land.y < middle))).toEqual(new Set([true, false]));
     expectHitOnPath(turned);
   });
 

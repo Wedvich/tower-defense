@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), production build, seed 1.
 
@@ -19,8 +20,8 @@ interface ClientPoint {
 
 type Rgb = readonly [number, number, number];
 
-const TOWER = { x: 6.5, y: 6.5 } as const;
-const GRASS = { x: 14.5, y: 11.5 } as const;
+const TOWER = field({ x: 6.5, y: 6.5 });
+const GRASS = field({ x: 14.5, y: 11.5 });
 
 const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
   page.evaluate(([px, py]) => {

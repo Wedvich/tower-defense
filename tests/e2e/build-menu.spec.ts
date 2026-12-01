@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
+import { field } from './startMap.ts';
 
 // The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
 
@@ -13,7 +14,7 @@ interface Box {
 }
 
 /** A free grass tile inside the U (placement.spec.ts builds a tower there). */
-const GRASS = { x: 9.5, y: 6.5 } as const;
+const GRASS = field({ x: 9.5, y: 6.5 });
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
