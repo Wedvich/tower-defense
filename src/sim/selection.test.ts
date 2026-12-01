@@ -66,7 +66,8 @@ describe('selection', () => {
     select(world, tower);
 
     expect(selectSelection(world)).toMatchObject({ entity: tower, x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5, range: TOWER_RANGE });
-    expect(selectEvents(world)).toEqual([]);
+    // The step that applied the select is also tick 1, which starts wave 1.
+    expect(selectEvents(world).filter(({ type }) => type !== 'waveStarted')).toEqual([]);
   });
 
   it('moves the selection to another Selectable entity, and null deselects', () => {

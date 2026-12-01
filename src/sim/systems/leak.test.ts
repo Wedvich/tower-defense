@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, LeakCost } from '../components.ts';
 import type { Entity } from '../ecs/world.ts';
-import { LIVES_PER_LEAK, PATH_WAYPOINTS, SPAWN_INTERVAL_TICKS, STARTING_LIVES } from '../config.ts';
+import { LIVES_PER_LEAK, PATH_WAYPOINTS, STARTING_LIVES } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import { GameState, PendingHits } from '../singletons.ts';
+import { GameState, PendingHits, Spawner } from '../singletons.ts';
 import { pathLength } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, NO_SOURCE, pendingHit, stepN } from './testing.ts';
@@ -75,7 +75,8 @@ describe('Leak', () => {
     }
     const { kills, leaks, lives } = selectHud(world);
     const alive = [...world.query(Enemy)].length;
-    expect(kills + leaks + alive).toBe(Math.floor((10_000 - 1) / SPAWN_INTERVAL_TICKS) + 1);
+    expect(kills + leaks + alive).toBe(world.singleton(Spawner).spawned);
+    expect(kills + leaks + alive).toBeGreaterThan(50);
     const grunts = leakedBy.get(`${LIVES_PER_LEAK}`) ?? 0;
     const brutes = leakedBy.get('2') ?? 0;
     expect(grunts).toBeGreaterThan(0);

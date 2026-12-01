@@ -2,11 +2,12 @@ import { TICK_RATE, type EnemyTypeName, type Point, type ResourceType } from './
 import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
-import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
+import { Build, Events, GameState, Path, Selection, Spawner, Time } from './singletons.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
+import { canCallWave, inBreak } from './utils/wave.ts';
 
 export interface Clock {
   readonly tick: number;
@@ -27,7 +28,7 @@ export interface GoldView {
   readonly towersLeft: number;
 }
 
-export interface Hud extends Clock, GoldView {
+export interface Hud extends Clock, GoldView, WaveView {
   readonly lives: number;
   readonly kills: number;
   readonly leaks: number;
@@ -35,7 +36,31 @@ export interface Hud extends Clock, GoldView {
 
 export function selectHud(world: WorldReader): Hud {
   const { lives, kills, leaks } = world.singleton(GameState);
-  return { ...selectClock(world), lives, kills, leaks, ...selectGold(world) };
+  return { ...selectClock(world), lives, kills, leaks, ...selectGold(world), ...selectWave(world) };
+}
+
+export interface WaveView {
+  /** The current wave's number, counting from 1; 0 before the first spawn. */
+  readonly wave: number;
+  /** `'break'` from a wave's last spawn until the next wave starts; `'spawning'` otherwise, including before wave 1. */
+  readonly wavePhase: 'spawning' | 'break';
+  /** Game seconds until the next wave starts (ticks left / `TICK_RATE`); 0 while spawning. Round up for display. */
+  readonly breakSecondsLeft: number;
+  /** Whether a `callWave` now would bring the next wave forward. */
+  readonly canCallWave: boolean;
+}
+
+function selectWave(world: WorldReader): WaveView {
+  const spawner = world.singleton(Spawner);
+  const { tick } = world.singleton(Time);
+  const next = spawner.nextSpawnTick;
+  const breaking = next !== null && inBreak(spawner);
+  return {
+    wave: spawner.wave,
+    wavePhase: breaking ? 'break' : 'spawning',
+    breakSecondsLeft: breaking ? (next - tick) / TICK_RATE : 0,
+    canCallWave: canCallWave(spawner, tick),
+  };
 }
 
 function selectGold(world: WorldReader): GoldView {

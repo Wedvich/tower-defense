@@ -1,8 +1,10 @@
-import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, type EnemyTypeName } from '../config.ts';
+import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, WAVE_BREAK_TICKS, type EnemyTypeName } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
 import { Path, Rng, Spawner, Time } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
+import { emitEvent } from '../utils/events.ts';
 import { createRngState, nextInt, nextUint32, type RngState } from '../utils/random.ts';
+import { waveHealth, waveSize } from '../utils/wave.ts';
 
 /**
  * An RNG for one bag, derived from the game's seed and the bag's index alone. Deriving it, rather than drawing from the
@@ -35,15 +37,27 @@ export function spawnType(seed: number, n: number): EnemyTypeName {
   return 'grunt';
 }
 
-/** Spawns an enemy at the start of the path whenever `Spawner.nextSpawnTick` comes due, with its type's stats. */
+/**
+ * Spawns an enemy at the start of the path whenever `Spawner.nextSpawnTick` comes due, with its type's stats and its
+ * wave's health. A spawn due in a break starts the next wave first and emits `waveStarted`. After a wave's last spawn
+ * the next wave is due `WAVE_BREAK_TICKS` later, whether or not its enemies are still alive.
+ */
 export const Spawn = defineSystem('Spawn', (world) => {
   const spawner = world.singleton(Spawner);
   const { tick } = world.singleton(Time);
   if (spawner.nextSpawnTick === null || tick < spawner.nextSpawnTick) return;
 
-  spawner.nextSpawnTick = tick + SPAWN_INTERVAL_TICKS;
+  if (spawner.leftInWave === 0) {
+    spawner.wave += 1;
+    spawner.leftInWave = waveSize(spawner.wave);
+    emitEvent(world, { type: 'waveStarted', wave: spawner.wave, size: spawner.leftInWave, tick });
+  }
+  spawner.leftInWave -= 1;
+  spawner.nextSpawnTick = tick + (spawner.leftInWave > 0 ? SPAWN_INTERVAL_TICKS : WAVE_BREAK_TICKS);
+  // Counted across waves, so the brute bag carries on from one wave into the next.
   spawner.spawned += 1;
-  const type = ENEMY_TYPES[spawnType(world.singleton(Rng).seed, spawner.spawned)];
+  const row = ENEMY_TYPES[spawnType(world.singleton(Rng).seed, spawner.spawned)];
+  const type = { ...row, health: waveHealth(row.health, spawner.wave) };
   const path = world.singleton(Path);
   world.deferred.spawn((_entity, add) => addEnemyComponents(add, path, type, 0));
 });
