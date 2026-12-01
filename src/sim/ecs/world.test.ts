@@ -79,6 +79,64 @@ describe('World', () => {
     expect([...world.query(A)]).toHaveLength(0);
   });
 
+  it('rebuilds cached rows after every change to a store the query reads', () => {
+    const world = new World();
+    const kept = world.create();
+    const dropped = world.create();
+    world.add(kept, A, { x: 1, y: 0 });
+    world.add(kept, B, { label: 'kept' });
+    world.add(dropped, A, { x: 2, y: 0 });
+    world.add(dropped, B, { label: 'dropped' });
+    const rows = (): (readonly [number, Vec, { label: string }])[] => [...world.query(A, B)];
+    expect(rows()).toHaveLength(2);
+    // Warm a query on B alone, so a change to A must not leave it stale or drop it wrongly.
+    expect([...world.query(B)]).toHaveLength(2);
+
+    world.remove(dropped, A);
+    expect(rows()).toEqual([[kept, { x: 1, y: 0 }, { label: 'kept' }]]);
+    expect([...world.query(B)]).toHaveLength(2);
+
+    const added = world.create();
+    world.add(added, B, { label: 'added' });
+    world.add(added, A, { x: 3, y: 0 });
+    expect(rows().map(([entity]) => entity)).toEqual([kept, added]);
+
+    world.add(kept, B, { label: 'replaced' });
+    expect(rows()[0]).toEqual([kept, { x: 1, y: 0 }, { label: 'replaced' }]);
+
+    world.destroy(added);
+    runTick(world, [
+      defineSystem('Respawn', (w) => {
+        w.deferred.spawn((entity, add) => {
+          add(A, { x: entity, y: 0 });
+          add(B, { label: 'spawned' });
+        });
+        w.deferred.add(kept, A, { x: 4, y: 0 });
+      }),
+    ]);
+    expect(rows().map(([, a, b]) => [a, b])).toEqual([
+      [{ x: 4, y: 0 }, { label: 'replaced' }],
+      [{ x: added + 1, y: 0 }, { label: 'spawned' }],
+    ]);
+  });
+
+  it('snapshots rows at the call, so an immediate change mid-loop shows on the next query', () => {
+    const world = new World();
+    const first = world.create();
+    const second = world.create();
+    world.add(first, A, { x: 0, y: 0 });
+    world.add(second, A, { x: 0, y: 0 });
+
+    const seen: number[] = [];
+    for (const [entity] of world.query(A)) {
+      seen.push(entity);
+      if (entity === first) world.destroy(second);
+    }
+
+    expect(seen).toEqual([first, second]);
+    expect([...world.query(A)].map(([entity]) => entity)).toEqual([first]);
+  });
+
   it('returns live component data, so systems mutate in place', () => {
     const world = new World();
     const entity = world.create();
