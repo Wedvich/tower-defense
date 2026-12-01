@@ -37,6 +37,18 @@ export const PALETTE = {
   // Deposits (#253): warm grey stone, muted like terrain, so the gold in it is what pops.
   rock: 0x8c8478,
   rockDark: 0x5f5a52,
+  // Terrain (#287), from Martin's big-map mock-up: muted greens and greys so units, lanes and deposits pop.
+  grass: 0x5d7a46,
+  forestFloor: 0x46623a,
+  mountainFloor: 0x6f6a60,
+  canopy: 0x41763a,
+  canopyDark: 0x2f5a2c,
+  trunk: 0x5a3f2a,
+  tuft: 0x7d9a4f,
+  tuftDark: 0x4b6a39,
+  // Faintly cool, so a cap reads as snow and not as the white selection and indicator colours.
+  snow: 0xdfe6ea,
+  grid: 0x000000,
 } as const;
 
 /** Surfaces: `flat` for stone and skin, `metal` for tower steel, `unlit` for glowing parts. */
@@ -58,6 +70,8 @@ export const MATERIALS = {
   // each instance keeps one shader program.
   flatParts: new PartsMaterial(FINISHES.flat),
   towerParts: new FinishPartsMaterial(),
+  // Terrain props and mountains (#287): instanced and merged per region, so one program serves thousands of props.
+  terrainParts: new PartsMaterial(FINISHES.flat),
   path: new MeshStandardMaterial({ color: PALETTE.path, roughness: 1, metalness: 0 }),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
