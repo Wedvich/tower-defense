@@ -33,10 +33,11 @@ export interface WalkPose {
  */
 export function gaitPose(gait: Gait, phase: number): WalkPose {
   const cycle = fraction(phase);
+  const right = rightCycle(cycle);
   return {
-    left: footPose(gait, cycle),
-    right: footPose(gait, fraction(cycle + 0.5)),
-    bob: gait.bodyBob * Math.sin(2 * Math.PI * cycle) ** 2,
+    left: { x: footX(gait, cycle), y: footY(gait, cycle) },
+    right: { x: footX(gait, right), y: footY(gait, right) },
+    bob: bodyBob(gait, cycle),
   };
 }
 
@@ -44,17 +45,32 @@ function fraction(value: number): number {
   return value - Math.floor(value);
 }
 
+function rightCycle(cycle: number): number {
+  return fraction(cycle + 0.5);
+}
+
 function reach(gait: Gait): number {
   return gait.stride / 4;
 }
 
-function footPose(gait: Gait, cycle: number): FootPose {
-  if (cycle < 0.5) return { x: reach(gait) - gait.stride * cycle, y: 0 };
-  const swing = (cycle - 0.5) * 2;
-  return {
-    x: -reach(gait) + reach(gait) * (1 - Math.cos(Math.PI * swing)),
-    y: gait.footLift * Math.sin(Math.PI * swing),
-  };
+// Each foot coordinate is its own scalar function, so `poseWalker` can write influences without building a pose.
+function footX(gait: Gait, cycle: number): number {
+  if (cycle < 0.5) return reach(gait) - gait.stride * cycle;
+  return -reach(gait) + reach(gait) * (1 - Math.cos(Math.PI * swing(cycle)));
+}
+
+function footY(gait: Gait, cycle: number): number {
+  if (cycle < 0.5) return 0;
+  return gait.footLift * Math.sin(Math.PI * swing(cycle));
+}
+
+/** 0 → 1 across the swing half of the cycle. */
+function swing(cycle: number): number {
+  return (cycle - 0.5) * 2;
+}
+
+function bodyBob(gait: Gait, cycle: number): number {
+  return gait.bodyBob * Math.sin(2 * Math.PI * cycle) ** 2;
 }
 
 /** Morph targets, one per degree of freedom, each a unit move: a target's influence is the offset in tiles. */
@@ -109,15 +125,16 @@ function setComponent(targets: readonly Float32Array[], target: number, offset: 
 
 /**
  * Poses a walker built by `buildWalkerGeometry` and named `assetId` at `phase` cycles (see `gaitPose`). Writes five
- * per-object numbers and builds nothing, so it's cheap enough for every frame.
+ * per-object numbers and allocates nothing, so it's cheap enough for every frame.
  */
 export function poseWalker(model: Object3D, assetId: string, gait: Gait, phase: number): void {
   const influences = model instanceof Mesh && model.name === assetId ? model.morphTargetInfluences : undefined;
   if (influences === undefined) throw new Error(`${model.name || 'object'} is not an ${assetId}`);
-  const pose = gaitPose(gait, phase);
-  influences[MORPH.leftX] = pose.left.x;
-  influences[MORPH.leftY] = pose.left.y;
-  influences[MORPH.rightX] = pose.right.x;
-  influences[MORPH.rightY] = pose.right.y;
-  influences[MORPH.bob] = pose.bob;
+  const cycle = fraction(phase);
+  const right = rightCycle(cycle);
+  influences[MORPH.leftX] = footX(gait, cycle);
+  influences[MORPH.leftY] = footY(gait, cycle);
+  influences[MORPH.rightX] = footX(gait, right);
+  influences[MORPH.rightY] = footY(gait, right);
+  influences[MORPH.bob] = bodyBob(gait, cycle);
 }
