@@ -1,5 +1,5 @@
-import type { Point } from './config.ts';
-import { Landing, Position, Selectable, Tower } from './components.ts';
+import { TICK_RATE, type Point } from './config.ts';
+import { Landing, Position, Selectable, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { Build, Events, GameState, Path, Selection, Time } from './singletons.ts';
@@ -82,6 +82,19 @@ export interface SelectionView {
   readonly y: number;
   /** `Tower.range` in tiles; null for an entity without `Tower`. */
   readonly range: number | null;
+  /** The selected tower's record and numbers; null for an entity without `Tower`. */
+  readonly stats: TowerStatsView | null;
+}
+
+export interface TowerStatsView {
+  readonly kills: number;
+  /** Health actually removed, overkill excluded. */
+  readonly damageDealt: number;
+  /** Per hit. */
+  readonly damage: number;
+  readonly shotsPerSecond: number;
+  /** In tiles. */
+  readonly range: number;
 }
 
 /** The selected entity, or null when nothing is selected or the selected entity is no longer `Selectable` (or gone). */
@@ -90,6 +103,13 @@ export function selectSelection(world: WorldReader): SelectionView | null {
   if (entity === null || !world.has(entity, Selectable)) return null;
   const position = world.get(entity, Position);
   if (position === undefined) return null;
-  const range = world.get(entity, Tower)?.range ?? null;
-  return { entity, x: position.x, y: position.y, range };
+  const tower = world.get(entity, Tower);
+  if (tower === undefined) return { entity, x: position.x, y: position.y, range: null, stats: null };
+  return { entity, x: position.x, y: position.y, range: tower.range, stats: towerStats(world, entity, tower) };
+}
+
+/** A tower without `TowerStats` (never one the game builds) reads as having done nothing yet. */
+function towerStats(world: WorldReader, entity: Entity, tower: TowerData): TowerStatsView {
+  const { kills, damageDealt } = world.get(entity, TowerStats) ?? { kills: 0, damageDealt: 0 };
+  return { kills, damageDealt, damage: tower.damage, shotsPerSecond: TICK_RATE / tower.fireIntervalTicks, range: tower.range };
 }

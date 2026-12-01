@@ -1,7 +1,10 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Enemy, Facing, Health, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, type PitchData, type TowerData } from '../components.ts';
+import { Enemy, Facing, Health, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { step } from '../world.ts';
+
+/** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 0. */
+export const NO_SOURCE: Entity = -1;
 
 export function stepN(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(world);
@@ -37,6 +40,7 @@ export function addTower(world: World, x: number, y: number, stats: Partial<Towe
     turnRadiansPerSecond: 1000,
     ...stats,
   });
+  world.add(entity, TowerStats, { kills: 0, damageDealt: 0 });
   world.add(entity, Position, { x, y });
   world.add(entity, Facing, { angle: 0 });
   world.add(entity, Pitch, { angle: 0, radiansPerSecond: 1000, ...pitch });

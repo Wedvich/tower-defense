@@ -1,4 +1,4 @@
-import { Facing, Landing, Pitch, Position, PreviousFacing, PreviousPitch, Renderable, Tower } from '../components.ts';
+import { Facing, Landing, Pitch, Position, PreviousFacing, PreviousPitch, Renderable, Tower, TowerStats } from '../components.ts';
 import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_RATE, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
 import type { AddComponent, Entity, WorldReader } from '../ecs/world.ts';
 
@@ -19,6 +19,7 @@ export function addTowerComponents(add: AddComponent, tile: Point): void {
     target: null,
     aim: null,
   });
+  add(TowerStats, { kills: 0, damageDealt: 0 });
   add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
   add(Facing, { angle: 0 });
   add(PreviousFacing, { angle: 0 });
