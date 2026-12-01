@@ -3,7 +3,7 @@
  * Materials are module singletons: every model instance reuses them.
  */
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
-import { PartsMaterial } from './merge.ts';
+import { FinishPartsMaterial, PartsMaterial, type Finish } from './merge.ts';
 
 export const PALETTE = {
   enemySkin: 0xc8553d,
@@ -33,27 +33,28 @@ export const PALETTE = {
   lookBlocked: 0xff3b30,
 } as const;
 
-function flat(color: number): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color, flatShading: true, roughness: 0.85, metalness: 0 });
-}
+/** Surfaces: `flat` for stone and skin, `metal` for tower steel, `unlit` for glowing parts. */
+export const FINISHES = {
+  flat: { roughness: 0.85, metalness: 0 },
+  metal: { roughness: 0.55, metalness: 0.2 },
+  unlit: { roughness: 1, metalness: 0, unlit: true },
+} as const satisfies Record<string, Finish>;
 
-function metal(color: number): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color, flatShading: true, roughness: 0.55, metalness: 0.2 });
+function flat(color: number): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, flatShading: true, ...FINISHES.flat });
 }
 
 export const MATERIALS = {
   enemySkin: flat(PALETTE.enemySkin),
   enemyDark: flat(PALETTE.enemyDark),
   enemyAccent: flat(PALETTE.enemyAccent),
-  // Merged models (merge.ts): same surface as `flat`, coloured per vertex.
-  flatParts: new PartsMaterial({ roughness: 0.85, metalness: 0 }),
+  // Merged models (merge.ts), coloured per vertex. Walkers morph and towers don't, so each gets its own instance and
+  // each instance keeps one shader program.
+  flatParts: new PartsMaterial(FINISHES.flat),
+  towerParts: new FinishPartsMaterial(),
   path: new MeshStandardMaterial({ color: PALETTE.path, roughness: 1, metalness: 0 }),
-  towerStone: flat(PALETTE.towerStone),
-  towerSteel: metal(PALETTE.towerSteel),
-  towerDark: metal(PALETTE.towerDark),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
   // Unlit: indicators read the same in sun and shadow.
-  healthFrame: new MeshBasicMaterial({ color: PALETTE.healthFrame }),
-  healthTrack: new MeshBasicMaterial({ color: PALETTE.healthTrack }),
+  healthBacking: new MeshBasicMaterial({ vertexColors: true }),
 } as const;

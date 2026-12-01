@@ -1,4 +1,6 @@
 import { Mesh, Vector3, type Object3D } from 'three';
+import { FinishPartsMaterial } from './merge.ts';
+import { MATERIALS } from './palette.ts';
 import { describe, expect, it } from 'vitest';
 import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT, createTower } from './tower.ts';
 
@@ -58,5 +60,25 @@ describe('tower.basic barrel', () => {
     const tip = muzzleTip(barrel);
     expect(tip.z).toBeCloseTo(-(BARREL_PIVOT_OFFSET + BARREL_LENGTH * Math.cos(20 * DEG)), 6);
     expect(tip.y).toBeCloseTo(MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(20 * DEG), 6);
+  });
+});
+
+describe('tower.basic parts', () => {
+  it('is one merged mesh per moving part: base, head and barrel, all casting shadows', () => {
+    const tower = createTower();
+    const meshes: Mesh[] = [];
+    tower.traverse((child) => {
+      if (child instanceof Mesh) meshes.push(child);
+    });
+
+    expect(meshes.map((mesh) => mesh.name)).toEqual(['base', 'head', 'barrel']);
+    for (const mesh of meshes) {
+      expect(mesh.castShadow).toBe(true);
+      expect(mesh.material).toBeInstanceOf(FinishPartsMaterial);
+      expect(mesh.geometry.hasAttribute('color')).toBe(true);
+      expect(mesh.geometry.hasAttribute('finish')).toBe(true);
+    }
+    // Its own material, not the walkers': one shader program per material.
+    expect(meshes[0]?.material).not.toBe(MATERIALS.flatParts);
   });
 });

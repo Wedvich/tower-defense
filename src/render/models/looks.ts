@@ -12,6 +12,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import { PartsMaterial } from './merge.ts';
 import { PALETTE } from './palette.ts';
 import { PATH_ELEVATION } from './path.ts';
 
@@ -161,7 +162,13 @@ function translucent(material: Material, tint: Color, amount: number): void {
   material.transparent = true;
   material.opacity *= GHOST_OPACITY;
   material.depthWrite = false;
-  colorOf(material)?.lerp(tint, amount);
+  if (material instanceof PartsMaterial) {
+    // White times vertex colours: lerp the vertex colours themselves, as each part's own material used to be.
+    material.color.copy(tint);
+    material.colorMix = amount;
+  } else {
+    colorOf(material)?.lerp(tint, amount);
+  }
   emissiveOf(material)?.copy(tint).multiplyScalar(amount * 0.25);
 }
 
@@ -293,7 +300,10 @@ function smoothNormals(geometry: BufferGeometry): Float32Array {
     // Opposite faces at one point (a double-sided plane) cancel out; keep the first face's normal.
     averages.set(key, sum.lengthSq() > 1e-12 ? sum.normalize() : (seen[0] ?? sum));
   }
-  keys.forEach((key, i) => averages.get(key)?.toArray(out, i * 3));
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key !== undefined) averages.get(key)?.toArray(out, i * 3);
+  }
   return out;
 }
 

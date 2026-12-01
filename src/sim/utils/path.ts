@@ -118,7 +118,9 @@ function toPieces(waypoints: readonly Point[], radius: number): Piece[] {
   });
 
   const pieces: Piece[] = [];
-  segments.forEach((segment, i) => {
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+    if (segment === undefined) continue;
     const before = corners[i - 1]?.offset ?? 0;
     const corner = corners[i];
     const after = corner?.offset ?? 0;
@@ -130,7 +132,7 @@ function toPieces(waypoints: readonly Point[], radius: number): Piece[] {
       length: segment.length - before - after,
     });
     if (corner !== undefined) pieces.push(corner.arc);
-  });
+  }
   return pieces;
 }
 

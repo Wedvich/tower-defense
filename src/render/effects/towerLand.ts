@@ -51,11 +51,12 @@ export function createTowerLand(): Effect {
     const t = age / TOWER_LAND_SECONDS;
     if (t >= 1) return false;
     const shrink = Math.min(1, (1 - t) * 3);
-    bits.forEach((bit, i) => {
+    for (let i = 0; i < bits.length; i++) {
+      const bit = bits[i];
       const velocity = velocities[i];
       const spin = spins[i];
       const size = (sizes[i] ?? 0) * shrink;
-      if (velocity === undefined || spin === undefined) return;
+      if (bit === undefined || velocity === undefined || spin === undefined) continue;
       velocity.y -= GRAVITY * gameSeconds;
       bit.position.addScaledVector(velocity, gameSeconds);
       // Only a falling bit bounces: one still rising from its start must keep its launch velocity.
@@ -67,15 +68,16 @@ export function createTowerLand(): Effect {
       bit.rotation.y += spin.y * gameSeconds;
       bit.rotation.z += spin.z * gameSeconds;
       bit.scale.setScalar(size);
-    });
+    }
     const spread = BASE_RADIUS + 0.25 * Math.sqrt(t);
     const puffScale = 0.26 * pop(t, 0.25, 0.4);
-    puffs.forEach((puff, i) => {
+    for (let i = 0; i < puffs.length; i++) {
+      const puff = puffs[i];
       const direction = puffDirections[i];
-      if (direction === undefined) return;
+      if (puff === undefined || direction === undefined) continue;
       puff.position.set(direction.x * spread, 0.05 + 0.08 * t, direction.z * spread);
       puff.scale.set(puffScale, puffScale * 0.6, puffScale);
-    });
+    }
     return true;
   }
 
@@ -87,7 +89,9 @@ export function createTowerLand(): Effect {
       toScene(x, y, 0, object.position);
       const random = sequence(seed);
       const offset = random() * Math.PI * 2;
-      bits.forEach((bit, i) => {
+      for (let i = 0; i < bits.length; i++) {
+        const bit = bits[i];
+        if (bit === undefined) continue;
         const angle = offset + (i / BITS) * Math.PI * 2 + (random() - 0.5) * 0.5;
         const speed = 0.7 + random() * 0.9;
         const cos = Math.cos(angle);
@@ -98,11 +102,13 @@ export function createTowerLand(): Effect {
         spins[i]?.set((random() - 0.5) * 12, (random() - 0.5) * 12, (random() - 0.5) * 12);
         bit.position.set(cos * BASE_RADIUS, size * 0.5, sin * BASE_RADIUS);
         bit.rotation.set(random() * 3, random() * 3, random() * 3);
-      });
-      puffDirections.forEach((direction, i) => {
+      }
+      for (let i = 0; i < puffDirections.length; i++) {
+        const direction = puffDirections[i];
+        if (direction === undefined) continue;
         const angle = offset + ((i + 0.5) / PUFFS) * Math.PI * 2;
         direction.set(Math.cos(angle), 0, Math.sin(angle));
-      });
+      }
       update(0);
     },
   };

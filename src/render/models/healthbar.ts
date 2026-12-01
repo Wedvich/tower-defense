@@ -1,4 +1,5 @@
 import { Color, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D } from 'three';
+import { mergeParts } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
 
 /** Width of the fill at full health, in tiles: about a grunt's width. */
@@ -18,16 +19,26 @@ const high = new Color(PALETTE.healthHigh);
 const mid = new Color(PALETTE.healthMid);
 const low = new Color(PALETTE.healthLow);
 
-// Built once; every bar shares these. The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
-const frameGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * HEALTH_BAR_FRAME, HEALTH_BAR_HEIGHT + 2 * HEALTH_BAR_FRAME);
-const trackGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
+// Built once; every bar shares these. Frame then track, one mesh: triangles draw in that order, so the track also wins any depth tie.
+const backingGeometry = mergeParts([
+  {
+    geometry: new PlaneGeometry(HEALTH_BAR_WIDTH + 2 * HEALTH_BAR_FRAME, HEALTH_BAR_HEIGHT + 2 * HEALTH_BAR_FRAME),
+    color: PALETTE.healthFrame,
+  },
+  {
+    geometry: new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT).translate(0, 0, LAYER_GAP),
+    color: PALETTE.healthTrack,
+  },
+]);
+// The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
 
 // Each bar's fill, so setHealthBarFraction needs no scene search per call. Weak: dropped bars are collected.
 const fills = new WeakMap<Object3D, Mesh<PlaneGeometry, MeshBasicMaterial>>();
 
 /**
- * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 3 draw calls.
+ * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 2 draw calls: the
+ * frame and track merged into one vertex-coloured mesh, and the fill.
  * Unlit and casts no shadow. Starts full; drive it with `setHealthBarFraction`.
  *
  * Named parts:
@@ -37,17 +48,14 @@ export function createHealthBar(): Group {
   const bar = new Group();
   bar.name = 'indicator.healthbar';
 
-  const frame = new Mesh(frameGeometry, MATERIALS.healthFrame);
-  const track = new Mesh(trackGeometry, MATERIALS.healthTrack);
-  track.position.z = LAYER_GAP;
+  const backing = new Mesh(backingGeometry, MATERIALS.healthBacking);
   const fill = new Mesh(fillGeometry, new MeshBasicMaterial());
   fill.name = 'fill';
   fill.position.set(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
   // Layers are only LAYER_GAP apart; draw order settles them if depth ever ties.
-  track.renderOrder = 1;
-  fill.renderOrder = 2;
+  fill.renderOrder = 1;
 
-  bar.add(frame, track, fill);
+  bar.add(backing, fill);
   fills.set(bar, fill);
   setHealthBarFraction(bar, 1);
   return bar;

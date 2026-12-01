@@ -16,11 +16,12 @@
  * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
  * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
  * --sim-only (sim and its per-system breakdown only: quick iteration on a sim fix), --out FILE (default bench-results/<time>-<sha>.json), --port N (default: any free port), --no-profile
- * (skip Chromium's CPU, allocation and GC profiles), --headed.
+ * (skip Chromium's CPU, allocation and GC profiles), --headed, --force (start even if another run.mjs is running).
  *
  * What it measures, per engine (see scripts/bench/README.md for the scenario and how to read the numbers):
  *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
- *   frame   full frames (sim, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the runs.
+ *   frame   full frames (sim, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the runs, and each
+ *           phase's p99 (sim, input, render, hud, and sim + input + hud).
  *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
  *           Firefox and WebKit expose neither to Playwright.
  */
@@ -32,8 +33,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from '@playwright/test';
 import { build } from 'vite';
-import { formatComparison } from './compare.mjs';
-import { formatTable, summarize, percentiles } from './stats.mjs';
+import { DEFAULT_ROUNDS, DEFAULT_RUNS, fewRunsWarning, formatComparison } from './compare.mjs';
+import { formatTable, summarize, summarizeFrames } from './stats.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -54,13 +55,21 @@ const { values: opts } = parseArgs({
     'sim-only': { type: 'boolean', default: false },
     'no-profile': { type: 'boolean', default: false },
     headed: { type: 'boolean', default: false },
+    force: { type: 'boolean', default: false },
   },
 });
 
+// Two benches at once moved interleaved frame rows by up to 40% (#148), far past the floors, so refuse to start.
+const others = otherBenches();
+if (others.length > 0 && !opts.force) {
+  console.error(`Another bench is running; wait for it to finish (or pass --force to run anyway):\n${others.map((line) => `  ${line}`).join('\n')}`);
+  process.exit(1);
+}
+
 const paired = opts.base !== undefined;
 const config = {
-  runs: opts.quick ? (paired ? 2 : 3) : Number(opts.runs ?? (paired ? 8 : 9)),
-  rounds: paired ? (opts.quick ? 2 : Number(opts.rounds ?? 4)) : 1,
+  runs: opts.quick ? (paired ? 2 : 3) : Number(opts.runs ?? (paired ? DEFAULT_RUNS.paired : DEFAULT_RUNS.single)),
+  rounds: paired ? (opts.quick ? 2 : Number(opts.rounds ?? DEFAULT_ROUNDS)) : 1,
   warmup: opts.quick ? 1 : Number(opts.warmup ?? (paired ? 1 : 2)),
   ticks: opts.quick ? 300 : Number(opts.ticks),
   frames: opts.quick ? 60 : Number(opts.frames),
@@ -114,7 +123,28 @@ if (paired) {
   console.log(`\n${text}`);
   if (failing > 0) process.exitCode = 1;
 }
+// After the comparison, so it sits right under the verdicts it qualifies.
+const few = fewRunsWarning(config, { paired });
+if (few !== undefined) console.log(`\n${few}`);
 console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
+
+/**
+ * Other `node … scripts/bench/run.mjs` processes, as `pid command`. Matching on the command's first word being node skips
+ * shells and editors whose command line merely mentions the script; our own ancestors (a `pnpm exec` wrapper) don't count.
+ */
+function otherBenches() {
+  const rows = execFileSync('ps', ['-Ao', 'pid=,ppid=,args='], { encoding: 'utf8' })
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter((match) => match !== null)
+    .map(([, pid, ppid, args]) => ({ pid: Number(pid), ppid: Number(ppid), args }));
+  const parentOf = new Map(rows.map((row) => [row.pid, row.ppid]));
+  const ours = new Set();
+  for (let pid = process.pid; pid > 1 && !ours.has(pid); pid = parentOf.get(pid) ?? 1) ours.add(pid);
+  return rows
+    .filter((row) => !ours.has(row.pid) && /^\S*node\s.*scripts\/bench\/run\.mjs/.test(row.args))
+    .map((row) => `${row.pid} ${row.args}`);
+}
 
 /**
  * `ref`'s `src/` with this checkout's bench page next to it, under node_modules so imports of `three` resolve to this
@@ -243,26 +273,6 @@ function launchOptions(name) {
   return options;
 }
 
-function summarizeFrames(runs) {
-  const pooled = runs.flatMap((run) => run.times);
-  const intervals = runs.flatMap((run) => run.intervals);
-  const phaseTotals = {};
-  for (const run of runs) for (const [phase, ms] of Object.entries(run.phases)) phaseTotals[phase] = (phaseTotals[phase] ?? 0) + ms;
-  const phasesMsPerFrame = Object.fromEntries(Object.entries(phaseTotals).map(([phase, ms]) => [phase, ms / pooled.length]));
-  return {
-    ...percentiles(pooled, [50, 95, 99]),
-    mean: pooled.reduce((a, b) => a + b, 0) / pooled.length,
-    // Each run's own percentiles: their spread is the run-to-run noise, and their medians are what an interleaved
-    // comparison judges, since one stalled run moves a pooled p99 but not the median of the runs' p99s.
-    p50PerRun: summarize(runs.map((run) => percentiles(run.times, [50]).p50)),
-    p95PerRun: summarize(runs.map((run) => percentiles(run.times, [95]).p95)),
-    p99PerRun: summarize(runs.map((run) => percentiles(run.times, [99]).p99)),
-    phasesMsPerFrame,
-    rafIntervalP50: percentiles(intervals, [50]).p50,
-    enemiesAtEnd: runs.at(-1).enemies,
-  };
-}
-
 function medianBreakdown(runs, ticks) {
   const out = {};
   for (const key of Object.keys(runs[0])) out[key] = summarize(runs.map((run) => run[key] / ticks)).median;
@@ -324,12 +334,12 @@ function topSelf(profile, n, sourceMaps) {
   const byId = new Map(profile.nodes.map((node) => [node.id, node]));
   const self = new Map();
   let total = 0;
-  profile.samples.forEach((id, i) => {
+  for (let i = 0; i < profile.samples.length; i++) {
     const dt = profile.timeDeltas[i] ?? 0;
     total += dt;
-    const key = locate(byId.get(id).callFrame, sourceMaps);
+    const key = locate(byId.get(profile.samples[i]).callFrame, sourceMaps);
     self.set(key, (self.get(key) ?? 0) + dt);
-  });
+  }
   return [...self.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, n)
