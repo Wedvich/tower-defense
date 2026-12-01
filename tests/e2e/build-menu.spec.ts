@@ -254,6 +254,16 @@ test('Tab out of the open menu closes it', async ({ page }) => {
   await expectClosed(page);
 });
 
+test('Shift+Tab from an item closes the menu with focus on the trigger', async ({ page }) => {
+  await openPaused(page);
+  await buildTrigger(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(towerItem(page)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expectClosed(page);
+  await expect(buildTrigger(page)).toBeFocused();
+});
+
 test('a click on the open menu never reaches the canvas under it', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
