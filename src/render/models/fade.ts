@@ -46,8 +46,15 @@ const colorChildren = new WeakMap<Drawable, Mesh>();
 const fadedCopies = new WeakMap<Drawable, Map<Material, Material>>();
 /** Meshes `setLook` adds on top of a model (outline hulls): faded in place, with no prepass of their own. */
 const overlays = new WeakSet<Object3D>();
-const prepasses = new Map<Side, Material>();
+/**
+ * Keyed by side and morph positions: three builds a program per material from each mesh it draws, so one prepass
+ * shared by walkers (morph) and health bars (none) would rebuild its program parameters every frame both fade (#271).
+ */
+const prepasses = new Map<PrepassKey, Material>();
+/** Never drawn (`visible: false`), so never compiled: side alone is enough. */
 const hiddens = new Map<Side, Material>();
+
+type PrepassKey = `${Side}:${'morph' | 'static'}`;
 
 /** Marks `mesh` as an overlay: it fades by its own opacity and needs no depth prepass. For `setLook`'s outline hulls. */
 export function markFadeOverlay(mesh: Mesh): void {
@@ -127,10 +134,11 @@ function entryFor(drawable: Drawable): Entry {
   color.receiveShadow = drawable.receiveShadow;
   color.morphTargetInfluences = drawable.morphTargetInfluences;
   color.morphTargetDictionary = drawable.morphTargetDictionary;
+  const morph = drawable.geometry.morphAttributes.position !== undefined;
   return {
     ...base,
     color,
-    prepass: mapMaterials(material, (source) => bySide(prepasses, source.side, depthOnly)),
+    prepass: mapMaterials(material, (source) => prepassFor(source.side, morph)),
     hidden: mapMaterials(material, (source) => bySide(hiddens, source.side, invisible)),
     faded: sources(material).map((source) => fadedOf(drawable, source)),
   };
@@ -213,6 +221,15 @@ function setOpacity(material: Material, opacity: number): void {
     return;
   }
   material.opacity = opacity;
+}
+
+function prepassFor(side: Side, morph: boolean): Material {
+  const key: PrepassKey = `${side}:${morph ? 'morph' : 'static'}`;
+  const cached = prepasses.get(key);
+  if (cached !== undefined) return cached;
+  const material = depthOnly(side);
+  prepasses.set(key, material);
+  return material;
 }
 
 function bySide(cache: Map<Side, Material>, side: Side, create: (side: Side) => Material): Material {

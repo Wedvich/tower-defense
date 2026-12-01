@@ -1,5 +1,16 @@
-import type { Color} from 'three';
-import { Mesh, MeshBasicMaterial, ShaderMaterial, type Material, type Object3D } from 'three';
+import {
+  BackSide,
+  BoxGeometry,
+  DoubleSide,
+  FrontSide,
+  Mesh,
+  MeshBasicMaterial,
+  ShaderMaterial,
+  type Color,
+  type Material,
+  type Object3D,
+  type Side,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { FADE_COLOR_NAME, SPAWN_FADE_SHADOW_FROM } from './fade.ts';
 import { setHealthBarFraction } from './healthbar.ts';
@@ -280,5 +291,64 @@ describe('setSpawnFade on indicator.healthbar', () => {
     expect(own.getHex()).toBe(full);
     setSpawnFade(bar, 0.5);
     expect(fadedFillColor(bar).getHex()).toBe(full);
+  });
+});
+
+describe('setSpawnFade prepasses', () => {
+  const SIDES = [FrontSide, BackSide, DoubleSide] as const;
+
+  function mesh(side: Side, morph: boolean): Mesh {
+    const geometry = new BoxGeometry();
+    if (morph) geometry.morphAttributes.position = [geometry.getAttribute('position').clone()];
+    return new Mesh(geometry, new MeshBasicMaterial({ side }));
+  }
+
+  function prepassOf(part: Mesh): Material {
+    setSpawnFade(part, 0.5);
+    const prepass = only(part.material);
+    expect(prepass.colorWrite).toBe(false);
+    return prepass;
+  }
+
+  it('gives each side and morph kind its own prepass, on that side', () => {
+    const prepasses = SIDES.flatMap((side) => [false, true].map((morph) => prepassOf(mesh(side, morph))));
+    expect(new Set(prepasses).size).toBe(SIDES.length * 2);
+    expect(prepasses.map((prepass) => prepass.side)).toEqual(SIDES.flatMap((side) => [side, side]));
+  });
+
+  it.each(SIDES)('shares one prepass within a kind on side %i', (side) => {
+    for (const morph of [false, true]) expect(prepassOf(mesh(side, morph))).toBe(prepassOf(mesh(side, morph)));
+  });
+
+  it('never shares a prepass between a walker and its health bar, and shares it across walkers', () => {
+    const walkerPrepasses = ENEMIES.flatMap((assetId) => {
+      const model = createModel(assetId);
+      setSpawnFade(model, 0.5);
+      return parts(model).map((part) => only(part.material));
+    });
+    const bar = createModel('indicator.healthbar');
+    setSpawnFade(bar, 0.5);
+    const barPrepasses = parts(bar).map((part) => only(part.material));
+
+    expect(barPrepasses.length).toBeGreaterThan(0);
+    expect(walkerPrepasses.length).toBeGreaterThan(1);
+    expect(new Set(walkerPrepasses).size).toBe(1);
+    expect(new Set(barPrepasses).size).toBe(1);
+    expect(walkerPrepasses[0]).not.toBe(barPrepasses[0]);
+  });
+
+  it('leaves outline hulls on their own faded material, with no prepass or colour child', () => {
+    const model = createModel('enemy.grunt');
+    setLook(model, 'selected');
+    const [hull] = hulls(model);
+    if (hull === undefined) throw new Error('no outline');
+    expect(hull.geometry.morphAttributes.position).toBeDefined();
+
+    setSpawnFade(model, 0.5);
+    const faded = only(hull.material);
+    expect(faded.colorWrite).toBe(true);
+    expect(faded.name).toContain('#fade');
+    expect(opacityOf(faded)).toBeCloseTo(0.5);
+    expect(hull.children).toEqual([]);
   });
 });
