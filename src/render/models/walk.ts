@@ -1,0 +1,123 @@
+import { Box3, BufferAttribute, Float32BufferAttribute, Mesh, Sphere, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { mergeParts, type Part } from './merge.ts';
+
+/** How a walking model steps. All lengths in tiles. */
+export interface Gait {
+  /** Tiles walked in one walk cycle (one left and one right step). */
+  readonly stride: number;
+  /** How far a foot rises at the top of its swing. */
+  readonly footLift: number;
+  /** How far the body rises mid-step; zero while both feet are down. */
+  readonly bodyBob: number;
+}
+
+export interface FootPose {
+  /** Offset along the facing (+x) from the foot's rest spot. */
+  readonly x: number;
+  /** Height above the ground. */
+  readonly y: number;
+}
+
+export interface WalkPose {
+  readonly left: FootPose;
+  readonly right: FootPose;
+  /** Body (everything but the feet) raised by this. */
+  readonly bob: number;
+}
+
+/**
+ * The pose at `phase` cycles; only the fractional part matters. Each foot spends half a cycle planted, sliding back
+ * relative to the body at one stride per cycle (so with `phase = distance / gait.stride` it stays put on the ground),
+ * and half a cycle swinging forward through the air. A foot swings ±stride/4 around its rest spot. The right foot runs
+ * half a cycle behind the left. Phase 0 is mid-stride with both feet down: left forward, right back.
+ */
+export function gaitPose(gait: Gait, phase: number): WalkPose {
+  const cycle = fraction(phase);
+  return {
+    left: footPose(gait, cycle),
+    right: footPose(gait, fraction(cycle + 0.5)),
+    bob: gait.bodyBob * Math.sin(2 * Math.PI * cycle) ** 2,
+  };
+}
+
+function fraction(value: number): number {
+  return value - Math.floor(value);
+}
+
+function reach(gait: Gait): number {
+  return gait.stride / 4;
+}
+
+function footPose(gait: Gait, cycle: number): FootPose {
+  if (cycle < 0.5) return { x: reach(gait) - gait.stride * cycle, y: 0 };
+  const swing = (cycle - 0.5) * 2;
+  return {
+    x: -reach(gait) + reach(gait) * (1 - Math.cos(Math.PI * swing)),
+    y: gait.footLift * Math.sin(Math.PI * swing),
+  };
+}
+
+/** Morph targets, one per degree of freedom, each a unit move: a target's influence is the offset in tiles. */
+const MORPH = { leftX: 0, leftY: 1, rightX: 2, rightY: 3, bob: 4 } as const;
+const X = 0;
+const Y = 1;
+/** Which targets move a vertex, and along which axis, by the part it belongs to. */
+const LEFT_FOOT = [[MORPH.leftX, X], [MORPH.leftY, Y]] as const;
+const RIGHT_FOOT = [[MORPH.rightX, X], [MORPH.rightY, Y]] as const;
+const BODY = [[MORPH.bob, Y]] as const;
+
+/**
+ * Merges a walker into one geometry whose feet (and the body's bob) move in the vertex shader through morph targets,
+ * so shadows and every look follow them. Pose it with `poseWalker`.
+ */
+export function buildWalkerGeometry(gait: Gait, leftFoot: Part, rightFoot: Part, body: readonly Part[]): BufferGeometry {
+  // Feet first, left then right, so their vertices are the first two runs.
+  const geometry = mergeParts([leftFoot, rightFoot, ...body]);
+  const leftEnd = leftFoot.geometry.getAttribute('position').count;
+  const feetEnd = leftEnd + rightFoot.geometry.getAttribute('position').count;
+  const count = geometry.getAttribute('position').count;
+  const targets = Object.keys(MORPH).map(() => new Float32Array(count * 3));
+  for (let i = 0; i < count; i++) {
+    const moves = i < leftEnd ? LEFT_FOOT : i < feetEnd ? RIGHT_FOOT : BODY;
+    for (const [target, axis] of moves) setComponent(targets, target, i * 3 + axis);
+  }
+  // Bounds before the morphs, from the extreme poses: three's own would treat each unit target as fully applied.
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox ?? new Box3();
+  const feetBounds = new Box3().setFromBufferAttribute(firstPositions(geometry, feetEnd));
+  bounds.expandByPoint(feetBounds.min.clone().add(new Vector3(-reach(gait), 0, 0)));
+  bounds.expandByPoint(feetBounds.max.clone().add(new Vector3(reach(gait), gait.footLift, 0)));
+  bounds.max.y += gait.bodyBob;
+  geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
+
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = targets.map((target) => new Float32BufferAttribute(target, 3));
+
+  return geometry;
+}
+
+function firstPositions(geometry: BufferGeometry, count: number): BufferAttribute {
+  const position = geometry.getAttribute('position');
+  const values = Array.from({ length: count * 3 }, (_, i) => position.getComponent(Math.floor(i / 3), i % 3));
+  return new BufferAttribute(new Float32Array(values), 3);
+}
+
+function setComponent(targets: readonly Float32Array[], target: number, offset: number): void {
+  const array = targets[target];
+  if (array !== undefined) array[offset] = 1;
+}
+
+/**
+ * Poses a walker built by `buildWalkerGeometry` and named `assetId` at `phase` cycles (see `gaitPose`). Writes five
+ * per-object numbers and builds nothing, so it's cheap enough for every frame.
+ */
+export function poseWalker(model: Object3D, assetId: string, gait: Gait, phase: number): void {
+  const influences = model instanceof Mesh && model.name === assetId ? model.morphTargetInfluences : undefined;
+  if (influences === undefined) throw new Error(`${model.name || 'object'} is not an ${assetId}`);
+  const pose = gaitPose(gait, phase);
+  influences[MORPH.leftX] = pose.left.x;
+  influences[MORPH.leftY] = pose.left.y;
+  influences[MORPH.rightX] = pose.right.x;
+  influences[MORPH.rightY] = pose.right.y;
+  influences[MORPH.bob] = pose.bob;
+}

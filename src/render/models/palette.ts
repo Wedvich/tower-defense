@@ -10,6 +10,10 @@ export const PALETTE = {
   enemyDark: 0x7a2e22,
   enemyAccent: 0xf2c14e,
   eye: 0x1a1410,
+  // Brute: purple, unlike anything else on screen (warm grunts, teal bolts, yellow outline, green-red health bars).
+  bruteSkin: 0x8a4fc8,
+  bruteDark: 0x45226e,
+  bruteTusk: 0xeee2c4,
   path: 0xb59a6d,
   towerStone: 0x6b7587,
   towerSteel: 0xa9bcd6,
