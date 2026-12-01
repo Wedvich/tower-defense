@@ -1,4 +1,4 @@
-import { Group, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
+import { Group, Material, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BARREL_LENGTH,
@@ -43,7 +43,15 @@ import { BRUTE_STRIDE, createBrute, setBruteWalkPhase } from './models/brute.ts'
 import { GRUNT_STRIDE, createGrunt, setWalkPhase } from './models/grunt.ts';
 import { HEALTH_BAR_WIDTH } from './models/healthbar.ts';
 import { RECOIL_DISTANCE, RECOIL_TICKS, recoilOffset } from './recoil.ts';
-import { EntitySync, drawnDistance, dropHeight, landingProgress } from './sync.ts';
+import { FADE_COLOR_NAME } from './models/fade.ts';
+import {
+  EntitySync,
+  SPAWN_FADE_TILES,
+  drawnDistance,
+  dropHeight,
+  landingProgress,
+  spawnFade,
+} from './sync.ts';
 
 /** An angle in radians wrapped to (-π, π]. */
 function wrapped(angle: number): number {
@@ -1053,6 +1061,138 @@ describe('EntitySync walk', () => {
         sync.update(world, alpha);
       }
       expect(poseOf(objectOf(sync, walker))).toEqual(held);
+    }
+  });
+});
+
+describe('EntitySync spawn fade', () => {
+  const SPEED = 1.5;
+
+  /** How faded in `object` is drawn: 1 with no fade on it, else its colour children's opacity (sources are opaque). */
+  function fadeOf(object: Object3D): number {
+    const colors: Mesh[] = [];
+    object.traverse((child) => {
+      if (child instanceof Mesh && child.name === FADE_COLOR_NAME) colors.push(child);
+    });
+    const [first] = colors;
+    if (first === undefined) return 1;
+    if (!first.visible) return 0;
+    const material: unknown = Array.isArray(first.material) ? first.material[0] : first.material;
+    if (!(material instanceof Material)) throw new Error('fade colour child has no material');
+    return material.opacity;
+  }
+
+  function barOf(sync: EntitySync, entity: Entity): Object3D {
+    const bar = sync.healthBarFor(entity);
+    if (bar === undefined) throw new Error(`no health bar for ${entity}`);
+    return bar;
+  }
+
+  function addEnemy(world: World, distance: number): Entity {
+    const entity = world.create();
+    world.add(entity, Position, { x: 0, y: 0 });
+    world.add(entity, PreviousPosition, { x: 0, y: 0 });
+    world.add(entity, Facing, { angle: 0 });
+    world.add(entity, PathProgress, { distance });
+    world.add(entity, Speed, { tilesPerSecond: SPEED });
+    world.add(entity, Health, { current: 10, max: 10 });
+    world.add(entity, Renderable, { assetId: 'enemy.grunt' });
+    return entity;
+  }
+
+  it('is 0 at spawn, in proportion to the drawn distance part-way, and 1 at and past SPAWN_FADE_TILES', () => {
+    const speed = { tilesPerSecond: SPEED };
+    expect(spawnFade({ distance: 0 }, speed, 1)).toBe(0);
+    // Spawned this tick: hasn't moved, so still 0 whatever alpha.
+    expect(spawnFade({ distance: 0 }, speed, 0.5)).toBe(0);
+    expect(spawnFade({ distance: SPAWN_FADE_TILES / 2 }, speed, 1)).toBeCloseTo(0.5);
+    expect(spawnFade({ distance: SPAWN_FADE_TILES / 2 }, speed, 0)).toBeCloseTo(0.5 - (SPEED * DT) / SPAWN_FADE_TILES);
+    expect(spawnFade({ distance: SPAWN_FADE_TILES }, speed, 1)).toBe(1);
+    expect(spawnFade({ distance: SPAWN_FADE_TILES + 5 }, speed, 0)).toBe(1);
+  });
+
+  it('fades a new enemy and its bar in over SPAWN_FADE_TILES of game time, then leaves them as built', () => {
+    const world = createWorld({ seed: 1 });
+    const enemy = addEnemy(world, 0);
+    const sync = new EntitySync(new Group());
+    const faults: string[] = [];
+    const fadeTicks = Math.ceil(SPAWN_FADE_TILES / (SPEED * DT)) + 1;
+    for (let tick = 0; tick <= fadeTicks + 5; tick++) {
+      if (tick > 0) step(world);
+      for (const alpha of [0, 0.25, 0.5, 0.75, 1]) {
+        sync.update(world, alpha);
+        // Game time drawn, in seconds; the enemy stands still on its spawn tick.
+        const seconds = Math.max(0, tick - 1 + alpha) * DT;
+        const expected = Math.min(1, (SPEED * seconds) / SPAWN_FADE_TILES);
+        for (const [name, object] of [['model', objectOf(sync, enemy)], ['bar', barOf(sync, enemy)]] as const) {
+          const actual = fadeOf(object);
+          if (!(Math.abs(actual - expected) < 1e-9)) {
+            faults.push(`tick ${tick}, alpha ${alpha}, ${name}: ${actual}, expected ${expected}`);
+          }
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+
+    // Fully in: the same shadow flags, materials and children as a model and bar that never faded.
+    const model = objectOf(sync, enemy);
+    const shadows = (object: Object3D): boolean[] => {
+      const flags: boolean[] = [];
+      object.traverse((child) => flags.push(child.castShadow));
+      return flags;
+    };
+    expect(shadows(model)).toEqual(shadows(createGrunt()));
+    for (const object of [model, barOf(sync, enemy)]) {
+      expect(object.getObjectByName(FADE_COLOR_NAME)).toBeUndefined();
+      object.traverse((child) => {
+        if (child instanceof Mesh && child.material instanceof Material) expect(child.material.name).not.toMatch(/#fade$/);
+      });
+    }
+  });
+
+  it('holds while paused, and reaches the same amount in half and a quarter of the frames at ×2 and ×4', () => {
+    // At ×N the fixed-step driver runs N ticks a frame.
+    const fadeAfter = (ticksPerFrame: number, frames: number): number => {
+      const world = createWorld({ seed: 1 });
+      const enemy = addEnemy(world, 0);
+      const sync = new EntitySync(new Group());
+      for (let frame = 0; frame < frames; frame++) {
+        for (let i = 0; i < ticksPerFrame; i++) step(world);
+        sync.update(world, 0.5);
+      }
+      return fadeOf(objectOf(sync, enemy));
+    };
+    const atOne = fadeAfter(1, 16);
+    expect(atOne).toBeGreaterThan(0);
+    expect(atOne).toBeLessThan(1);
+    expect(fadeAfter(2, 8)).toBeCloseTo(atOne, 9);
+    expect(fadeAfter(4, 4)).toBeCloseTo(atOne, 9);
+
+    const world = createWorld({ seed: 1 });
+    const enemy = addEnemy(world, 0);
+    const sync = new EntitySync(new Group());
+    for (let i = 0; i < 10; i++) step(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    sync.update(world, 0.5);
+    const held = fadeOf(objectOf(sync, enemy));
+    expect(held).toBeGreaterThan(0);
+    expect(held).toBeLessThan(1);
+    for (let i = 0; i < 10; i++) {
+      step(world);
+      sync.update(world, 0.5);
+      expect(fadeOf(objectOf(sync, enemy))).toBe(held);
+      expect(fadeOf(barOf(sync, enemy))).toBe(held);
+    }
+  });
+
+  it('draws an enemy placed further along the path fully in from its first frame', () => {
+    const world = createWorld({ seed: 1 });
+    const enemy = addEnemy(world, 4);
+    const sync = new EntitySync(new Group());
+    sync.update(world, 0);
+    for (const object of [objectOf(sync, enemy), barOf(sync, enemy)]) {
+      expect(object.getObjectByName(FADE_COLOR_NAME)).toBeUndefined();
     }
   });
 });
