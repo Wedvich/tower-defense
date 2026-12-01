@@ -21,22 +21,27 @@ export interface HudOptions {
   readonly now?: () => number;
 }
 
-/** Time, lives, kills, leaks and gold readouts; pause, speed and restart buttons; FPS/UPS readout. Never touches the world. */
+/**
+ * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed, build and restart buttons on the left;
+ * FPS/UPS readout on the right. Never touches the world.
+ */
 export function createHud(
   root: HTMLElement,
   { send, restart, build, now = () => performance.now() }: HudOptions,
 ): HudView {
+  const bar = document.createElement('div');
+  bar.className = 'top-bar ui-interactive';
+  bar.setAttribute('data-testid', 'top-bar');
+
   const panel = document.createElement('div');
-  panel.className = 'hud ui-interactive';
+  panel.className = 'hud';
 
   const time = createStat('Time', 'hud-time');
-  time.element.classList.add('hud-time');
 
   const lives = createStat('Lives', 'hud-lives');
   const kills = createStat('Kills', 'hud-kills');
   const leaks = createStat('Leaks', 'hud-leaks');
   const gold = createStat('Gold', 'hud-gold');
-  gold.element.classList.add('hud-gold');
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -71,7 +76,7 @@ export function createHud(
   panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup);
   if (buildButton) panel.append(buildButton);
   panel.append(restartButton);
-  // Separate from the panel so it can sit in the opposite corner without changing the HUD's layout.
+  // Separate group from the panel: the bar's flex layout pushes it to the right end.
   const perf = document.createElement('div');
   perf.className = 'perf';
   perf.setAttribute('data-testid', 'perf');
@@ -82,7 +87,8 @@ export function createHud(
   perf.append(fps.element, ups.element);
   const meter = createRateMeter();
 
-  root.append(panel, perf);
+  bar.append(panel, perf);
+  root.append(bar);
 
   let shown: Hud | undefined;
   let shownPlacing: boolean | undefined;
@@ -137,7 +143,8 @@ interface Stat {
 
 function createStat(label: string, testId: string): Stat {
   const element = document.createElement('span');
-  element.className = 'hud-stat';
+  // Test id doubles as a class, so styles.css can size each value to its own range.
+  element.className = `hud-stat ${testId}`;
 
   const name = document.createElement('span');
   name.className = 'hud-stat-label';

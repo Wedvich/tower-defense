@@ -184,13 +184,13 @@ for (const { name, size } of VIEWPORTS) {
     });
 
     if (size === undefined || size.width >= MIN_SUPPORTED_WIDTH) {
-      test('every HUD element is fully inside the viewport', async ({ page }) => {
+      test('the top bar and every HUD and readout element are fully inside the viewport', async ({ page }) => {
         await openGame(page);
         const viewport = page.viewportSize();
         if (viewport === null) throw new Error('no viewport size');
 
         // One round trip for all elements, for the same reason as snapshot().
-        const measured = await page.locator('.hud, .hud > *, .hud button').evaluateAll((elements) =>
+        const measured = await page.locator('.top-bar, .top-bar > *, .hud > *, .hud button, .perf > *').evaluateAll((elements) =>
           elements.map((el) => {
             const { x, y, width, height } = el.getBoundingClientRect();
             return {

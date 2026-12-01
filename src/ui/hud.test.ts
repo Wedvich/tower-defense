@@ -80,6 +80,24 @@ describe('createHud', () => {
     expect(isDanger()).toBe(false);
   });
 
+  it('puts stats, buttons and the FPS/UPS readout in one interactive top bar, readout last', () => {
+    createHud(root, { send: () => undefined, restart: () => undefined, build: () => undefined }).update(base);
+
+    expect(root.children).toHaveLength(1);
+    const bar = byTestId(root, 'top-bar');
+    expect(bar.parentElement).toBe(root);
+    expect(bar.classList.contains('ui-interactive')).toBe(true);
+
+    const [hud, perf, ...rest] = bar.children;
+    expect(rest).toHaveLength(0);
+    expect(perf).toBe(byTestId(root, 'perf'));
+    expect(hud?.classList.contains('hud')).toBe(true);
+    const order = [...(hud?.querySelectorAll('[data-testid]') ?? [])].map((el) => el.getAttribute('data-testid'));
+    expect(order).toEqual(['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks', 'hud-gold', 'hud-pause', 'hud-build', 'hud-restart']);
+    expect(perf?.querySelector('[data-testid="perf-fps"]')).not.toBeNull();
+    expect(perf?.querySelector('[data-testid="perf-ups"]')).not.toBeNull();
+  });
+
   it('touches the DOM only when a value changes', () => {
     const view = mount();
     view.update(base);
