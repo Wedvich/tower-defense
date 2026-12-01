@@ -29,11 +29,12 @@ const TOWER = { x: 6.5, y: 6.5 } as const;
 const GRASS = { x: 14.5, y: 11.5 } as const;
 /**
  * Seed 1: at tick 200 the first enemy, a grunt, walks the top row a tile and a half short of the tower's range, the
- * next grunt over two tiles behind it. At tick 700 the first brute (the 8th spawn) has just entered, the grunt ahead
- * of it over two tiles away and the one after it not yet spawned.
+ * next grunt over two tiles behind it and the first brute just spawned. Seed 1's first brute is its 3rd spawn (tick
+ * 181; brutes come by seeded chance since #258), so at tick 250 it has just entered, the grunt ahead of it over two
+ * tiles away and the one after it not yet spawned.
  */
 const GRUNT_TICK = 200;
-const BRUTE_TICK = 700;
+const BRUTE_TICK = 250;
 /** Longer than any enemy takes to walk the whole U or die on it. */
 const LIFETIME_TICKS = 6_000;
 

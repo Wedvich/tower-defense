@@ -62,10 +62,10 @@ function eventsOf<T extends GameEvent['type']>(world: World, type: T): Extract<G
 }
 
 describe('gold (#207, #210)', () => {
-  it('pays 2 for a grunt and 8 for a brute, not the same', () => {
-    // Guards the table, so the scenario below can tell the two bounties apart.
-    expect(GRUNT.bounty).toBe(2);
-    expect(BRUTE.bounty).toBe(8);
+  it('pays 1 for a grunt and 4 for a brute, not the same (#258)', () => {
+    // Guards the table at Martin's numbers, so the scenario below can tell the two bounties apart.
+    expect(GRUNT.bounty).toBe(1);
+    expect(BRUTE.bounty).toBe(4);
     expect(STARTING_GOLD).toBe(TOWER_COST);
   });
 

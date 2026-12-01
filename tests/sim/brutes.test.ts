@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Health, LeakCost } from '../../src/sim/components.ts';
 import {
-  BRUTE_SPAWN_EVERY,
+  BRUTE_BAG_SIZE,
+  BRUTES_PER_BAG,
   ENEMY_TYPES,
   PATH_WAYPOINTS,
   SPAWN_INTERVAL_TICKS,
@@ -33,21 +34,50 @@ const BRUTE = ENEMY_TYPES.brute;
 /** Where the PR measured a second tower stopping every leak (#182); it keeps the first brute in range until it dies. */
 const SECOND_TOWER = { x: 9, y: 6 };
 
-/** `BRUTE_SPAWN_EVERY`, checked to be a real mix: a brute every few spawns, not never (which would also hang the loops). */
-function bruteEvery(): number {
-  if (!Number.isInteger(BRUTE_SPAWN_EVERY) || BRUTE_SPAWN_EVERY < 2) throw new Error(`BRUTE_SPAWN_EVERY is ${BRUTE_SPAWN_EVERY}`);
-  return BRUTE_SPAWN_EVERY;
+/**
+ * `BRUTE_BAG_SIZE`, checked to hold a real mix: some brutes and some grunts in every bag, not all of one (which would
+ * make the checks below vacuous or hang their loops).
+ */
+function bagSize(): number {
+  if (!Number.isInteger(BRUTE_BAG_SIZE) || BRUTE_BAG_SIZE < 2) throw new Error(`BRUTE_BAG_SIZE is ${BRUTE_BAG_SIZE}`);
+  if (!Number.isInteger(BRUTES_PER_BAG) || BRUTES_PER_BAG < 1 || BRUTES_PER_BAG >= BRUTE_BAG_SIZE) {
+    throw new Error(`BRUTES_PER_BAG is ${BRUTES_PER_BAG} of ${BRUTE_BAG_SIZE}`);
+  }
+  return BRUTE_BAG_SIZE;
 }
 
-function newGame(): World {
-  const world = createWorld({ seed: SEED });
+/** How many of `assetIds` fall in each run of `size`, counted from the first. */
+function brutesPerBag(assetIds: readonly string[], size: number): number[] {
+  return Array.from({ length: Math.floor(assetIds.length / size) }, (_, bag) =>
+    assetIds.slice(bag * size, (bag + 1) * size).filter((assetId) => assetId === BRUTE.assetId).length,
+  );
+}
+
+/** The model of each of a new game's first `count` enemies, in spawn order; the game has no tower, so none dies. */
+function spawnOrder(count: number, seed = SEED): string[] {
+  const world = newGameWithoutTower(seed);
+  const order: string[] = [];
+  const seen = new Set<Entity>();
+  while (order.length < count) {
+    step(world);
+    for (const [entity, assetId] of enemyAssets(world)) {
+      if (seen.has(entity)) continue;
+      seen.add(entity);
+      order.push(assetId);
+    }
+  }
+  return order;
+}
+
+function newGame(seed = SEED): World {
+  const world = createWorld({ seed });
   setupGame(world);
   return world;
 }
 
 /** A new game with its tower removed, so every enemy walks the whole U and leaks. */
-function newGameWithoutTower(): World {
-  const world = newGame();
+function newGameWithoutTower(seed = SEED): World {
+  const world = newGame(seed);
   const towers = [...world.query(Renderable)].filter(([, { assetId }]) => assetId === 'tower.basic');
   expect(towers).toHaveLength(1);
   for (const [tower] of towers) world.destroy(tower);
@@ -81,9 +111,9 @@ describe('brutes (#182, #183)', () => {
     expect(Math.ceil(BRUTE.health / TOWER_DAMAGE)).toBeGreaterThan(Math.ceil(GRUNT.health / TOWER_DAMAGE));
   });
 
-  it('spawns a brute as exactly every BRUTE_SPAWN_EVERY-th enemy (the 8th, 16th, …), with its row’s stats', () => {
-    const every = bruteEvery();
-    const count = 3 * every;
+  it('spawns BRUTES_PER_BAG brutes in each bag of BRUTE_BAG_SIZE enemies, at seeded places, each with its row’s stats', () => {
+    const size = bagSize();
+    const count = 6 * size;
     const world = newGameWithoutTower();
     type Spawned = { n: number; tick: number; assetId: string; health: unknown; tilesPerSecond: unknown; livesPerLeak: unknown };
     const spawned: Spawned[] = [];
@@ -105,29 +135,35 @@ describe('brutes (#182, #183)', () => {
       }
     }
 
-    const expected = spawned.map(({ n }) => {
-      const type = n % every === 0 ? BRUTE : GRUNT;
-      return {
-        n,
-        tick: 1 + (n - 1) * SPAWN_INTERVAL_TICKS,
-        assetId: type.assetId,
-        health: { current: type.health, max: type.health },
-        tilesPerSecond: type.tilesPerSecond,
-        livesPerLeak: type.livesPerLeak,
-      };
-    });
-    expect(spawned).toEqual(expected);
-    expect(spawned.filter(({ assetId }) => assetId === BRUTE.assetId)).toHaveLength(3);
+    // One enemy per spawn interval, each with the stats of the row its model comes from.
+    expect(spawned).toEqual(
+      spawned.map(({ n, assetId }) => {
+        const type = typeOf(assetId);
+        return {
+          n,
+          tick: 1 + (n - 1) * SPAWN_INTERVAL_TICKS,
+          assetId: type.assetId,
+          health: { current: type.health, max: type.health },
+          tilesPerSecond: type.tilesPerSecond,
+          livesPerLeak: type.livesPerLeak,
+        };
+      }),
+    );
+    const assetIds = spawned.map(({ assetId }) => assetId);
+    expect(new Set(assetIds)).toEqual(new Set([GRUNT.assetId, BRUTE.assetId]));
+    expect(brutesPerBag(assetIds, size)).toEqual(Array.from({ length: count / size }, () => BRUTES_PER_BAG));
+    // By chance, not by count: the brutes don't sit at the same place in every bag (#258).
+    const places = new Set(assetIds.flatMap((assetId, i) => (assetId === BRUTE.assetId ? [i % size] : [])));
+    expect(places.size).toBeGreaterThan(1);
   });
 
-  it('restarts the mix with a new world: its first brute is again the BRUTE_SPAWN_EVERY-th enemy', () => {
-    const firstBruteTick = 1 + (bruteEvery() - 1) * SPAWN_INTERVAL_TICKS;
-    for (const world of [newGameWithoutTower(), newGameWithoutTower()]) {
-      for (let i = 0; i < firstBruteTick - 1; i++) step(world);
-      expect([...enemyAssets(world).values()]).not.toContain(BRUTE.assetId);
-      step(world);
-      expect([...enemyAssets(world).values()].filter((assetId) => assetId === BRUTE.assetId)).toHaveLength(1);
-    }
+  it('restarts the mix with a new world: the same seed spawns the same sequence, and another seed a different one', () => {
+    const count = 6 * bagSize();
+    const first = spawnOrder(count);
+    expect(spawnOrder(count)).toEqual(first);
+    const order = spawnOrder(count, SEED + 1);
+    expect(order).not.toEqual(first);
+    expect(brutesPerBag(order, bagSize())).toEqual(brutesPerBag(first, bagSize()));
   });
 
   it('kills the first brute on exactly the bolt that takes its health to 0, and not one bolt sooner', () => {
@@ -164,13 +200,13 @@ describe('brutes (#182, #183)', () => {
   });
 
   it('costs a leaked brute its row’s lives and a leaked grunt 1, with lives going below zero', () => {
-    const every = bruteEvery();
+    const size = bagSize();
     const world = newGameWithoutTower();
     let assets = enemyAssets(world);
     let lives = selectHud(world).lives;
     const leaked: { assetId: string; cost: number }[] = [];
-    // Long enough for the 4th brute to spawn and walk the whole U, with a few ticks for float drift.
-    const ticks = 1 + (4 * every - 1) * SPAWN_INTERVAL_TICKS + Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
+    // Long enough for 4 bags' worth to spawn and the last to walk the whole U, with a few ticks for float drift.
+    const ticks = 1 + (4 * size - 1) * SPAWN_INTERVAL_TICKS + Math.ceil((pathLength(PATH_WAYPOINTS) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
     for (let i = 0; i < ticks; i++) {
       step(world);
       const leaks = eventsOf(world, 'enemyLeaked');
@@ -182,13 +218,11 @@ describe('brutes (#182, #183)', () => {
       assets = enemyAssets(world);
     }
 
-    expect(leaked.length).toBeGreaterThanOrEqual(4 * every);
-    for (const [i, { assetId, cost }] of leaked.entries()) {
-      // Enemies leak in spawn order, as none are killed.
-      expect(assetId).toBe((i + 1) % every === 0 ? BRUTE.assetId : GRUNT.assetId);
-      expect(cost).toBe(typeOf(assetId).livesPerLeak);
-    }
-    expect(leaked.filter(({ assetId }) => assetId === BRUTE.assetId)).toHaveLength(4);
+    expect(leaked.length).toBeGreaterThanOrEqual(4 * size);
+    // Enemies leak in spawn order, as none are killed.
+    expect(leaked.map(({ assetId }) => assetId)).toEqual(spawnOrder(leaked.length));
+    for (const { assetId, cost } of leaked) expect(cost).toBe(typeOf(assetId).livesPerLeak);
+    expect(brutesPerBag(leaked.map(({ assetId }) => assetId), size).slice(0, 4)).toEqual([1, 1, 1, 1].map(() => BRUTES_PER_BAG));
     expect(GRUNT.livesPerLeak).toBe(1);
     const { leaks } = selectHud(world);
     expect(leaks).toBe(leaked.length);
