@@ -25,6 +25,10 @@ export const Landing = defineComponent<LandingData>('Landing');
 export type LeakCostData = { lives: number };
 export const LeakCost = defineComponent<LeakCostData>('LeakCost');
 
+/** Gold an enemy's kill pays. An enemy without it still dies and pays nothing. */
+export type BountyData = { gold: number };
+export const Bounty = defineComponent<BountyData>('Bounty');
+
 /** Tag: the entity is an enemy. */
 export const Enemy = defineComponent<Record<string, never>>('Enemy');
 

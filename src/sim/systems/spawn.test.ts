@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
+import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Speed } from '../components.ts';
 import { ENEMY_HEALTH, ENEMY_SPEED, LIVES_PER_LEAK, SPAWN_INTERVAL_TICKS } from '../config.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
@@ -70,7 +70,7 @@ describe('Spawn', () => {
     expect(spawnedCount(world)).toBe(7);
   });
 
-  it('makes every 8th spawn a brute (the 8th, 16th, 24th), with the brute’s stats, and the rest grunts', () => {
+  it('makes every 8th spawn a brute (the 8th, 16th, 24th), with the brute’s stats and 8-gold bounty, and the rest 2-gold grunts', () => {
     // No tower, so nothing dies; each spawn is inspected on its spawn tick, before any can leak.
     const world = createWorld({ seed: 1 });
     world.singleton(Spawner).nextSpawnTick = 1;
@@ -80,15 +80,15 @@ describe('Spawn', () => {
       const newest = [...world.query(Enemy, Renderable)].at(-1);
       if (newest === undefined) throw new Error(`spawn ${n} missing`);
       const [entity, , { assetId }] = newest;
-      const stats = { health: world.get(entity, Health), speed: world.get(entity, Speed), leak: world.get(entity, LeakCost) };
+      const stats = { health: world.get(entity, Health), speed: world.get(entity, Speed), leak: world.get(entity, LeakCost), bounty: world.get(entity, Bounty) };
       spawned.push({ entity, assetId, stats });
     }
     expect(new Set(spawned.map(({ entity }) => entity)).size).toBe(24);
     expect(spawned.flatMap(({ assetId }, i) => (assetId === 'enemy.brute' ? [i + 1] : []))).toEqual([8, 16, 24]);
     expect(spawned.filter(({ assetId }) => assetId !== 'enemy.brute' && assetId !== 'enemy.grunt')).toEqual([]);
 
-    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 } };
-    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK } };
+    const brute = { health: { current: 40, max: 40 }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: 2 }, bounty: { gold: 8 } };
+    const grunt = { health: { current: ENEMY_HEALTH, max: ENEMY_HEALTH }, speed: { tilesPerSecond: ENEMY_SPEED }, leak: { lives: LIVES_PER_LEAK }, bounty: { gold: 2 } };
     for (const { assetId, stats } of spawned) expect(stats).toEqual(assetId === 'enemy.brute' ? brute : grunt);
   });
 

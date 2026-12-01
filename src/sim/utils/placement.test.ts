@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand } from '../commands.ts';
 import { Facing, Landing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
-import { EXTRA_TOWERS, MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, TOWER_TILE, type Point } from '../config.ts';
+import { MAP_HEIGHT, MAP_WIDTH, STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS, TOWER_TILE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPath, selectPlacement } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import { Spawner } from '../singletons.ts';
+import { Build, Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { checkPlacement } from './placement.ts';
 
@@ -61,11 +61,11 @@ describe('checkPlacement', () => {
     expect(checkPlacement(newGame(), { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
   });
 
-  it('rejects any tile as limit once no towers are left, but reports a worse reason first', () => {
+  it('rejects any tile as gold once gold is below the cost, but reports a worse reason first', () => {
     const world = newGame();
-    place(world, FREE_TILE);
+    world.singleton(Build).gold = TOWER_COST - 1;
 
-    expect(checkPlacement(world, { x: 8, y: 6 })).toEqual({ ok: false, reason: 'limit' });
+    expect(checkPlacement(world, { x: 8, y: 6 })).toEqual({ ok: false, reason: 'gold' });
     expect(checkPlacement(world, { x: 6, y: 6 })).toEqual({ ok: false, reason: 'occupied' });
   });
 
@@ -78,14 +78,28 @@ describe('checkPlacement', () => {
 });
 
 describe('placeTower', () => {
-  it('starts every new world with EXTRA_TOWERS left', () => {
+  it('starts every new world with 50 gold, and charges 50 per tower', () => {
     const world = newGame();
-    expect(EXTRA_TOWERS).toBe(1);
-    expect(selectHud(world).towersLeft).toBe(EXTRA_TOWERS);
+    expect(selectHud(world)).toMatchObject({ gold: 50, towerCost: 50, towersLeft: 1 });
     place(world, FREE_TILE);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world)).toMatchObject({ gold: 0, towersLeft: 0 });
 
-    expect(selectHud(newGame()).towersLeft).toBe(EXTRA_TOWERS);
+    expect(selectHud(newGame())).toMatchObject({ gold: STARTING_GOLD, towersLeft: 1 });
+  });
+
+  it('charges exactly the cost and places when gold equals it, rejects as gold one short and changes nothing', () => {
+    const exact = newGame();
+    exact.singleton(Build).gold = TOWER_COST;
+    place(exact, FREE_TILE);
+    expect(towers(exact)).toHaveLength(2);
+    expect(selectHud(exact).gold).toBe(0);
+
+    const short = newGame();
+    short.singleton(Build).gold = TOWER_COST - 1;
+    expect(selectPlacement(short, FREE_TILE)).toEqual({ ok: false, reason: 'gold' });
+    place(short, FREE_TILE);
+    expect(towers(short)).toHaveLength(1);
+    expect(selectHud(short).gold).toBe(TOWER_COST - 1);
   });
 
   it('builds a pending tower at the tile centre, with the starting tower’s components plus Landing and no Selectable', () => {
@@ -95,7 +109,7 @@ describe('placeTower', () => {
 
     place(world, FREE_TILE);
 
-    expect(selectHud(world).towersLeft).toBe(EXTRA_TOWERS - 1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD - TOWER_COST);
     const placed = towers(world).find((entity) => entity !== starting);
     if (placed === undefined) throw new Error('no tower placed');
     expect(world.get(placed, Position)).toEqual({ x: FREE_TILE.x + 0.5, y: FREE_TILE.y + 0.5 });
@@ -123,7 +137,7 @@ describe('placeTower', () => {
     expect(serialize(world)).toBe(serialize(before));
   });
 
-  it('changes nothing once the limit is reached', () => {
+  it('changes nothing once the gold is spent', () => {
     const world = newGame();
     place(world, FREE_TILE);
     const count = towers(world).length;
@@ -131,17 +145,39 @@ describe('placeTower', () => {
     place(world, { x: 8, y: 6 });
 
     expect(towers(world)).toHaveLength(count);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(0);
   });
 
-  it('builds only one tower from two placeTower commands in the same step', () => {
+  it('with gold for one, builds only one tower from two placeTower commands in the same step', () => {
     const world = newGame();
     enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
     enqueueCommand(world, { type: 'placeTower', x: 8, y: 6 });
     step(world);
 
     expect(towers(world)).toHaveLength(2);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(0);
+  });
+
+  it('with gold for two, builds and charges both from two placeTower commands on different tiles in one step', () => {
+    const world = newGame();
+    world.singleton(Build).gold = 2 * TOWER_COST;
+    enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
+    enqueueCommand(world, { type: 'placeTower', x: 8, y: 6 });
+    step(world);
+
+    expect(towers(world)).toHaveLength(3);
+    expect(selectHud(world).gold).toBe(0);
+  });
+
+  it('with gold for two, builds one tower and charges once from two placeTower commands on the same tile in one step', () => {
+    const world = newGame();
+    world.singleton(Build).gold = 2 * TOWER_COST;
+    enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
+    enqueueCommand(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
+    step(world);
+
+    expect(towers(world)).toHaveLength(2);
+    expect(selectHud(world).gold).toBe(TOWER_COST);
   });
 
   it('applies in a paused step without advancing the tick', () => {
@@ -179,23 +215,40 @@ describe('selectBuild', () => {
     if (starting === undefined) throw new Error('no starting tower');
 
     expect(selectBuild(world)).toEqual({
-      towersLeft: EXTRA_TOWERS,
+      gold: STARTING_GOLD,
+      towerCost: TOWER_COST,
+      towersLeft: 1,
       assetId: world.get(starting, Renderable)?.assetId,
       range: world.get(starting, Tower)?.range,
       pending: null,
     });
     place(world, FREE_TILE);
-    expect(selectBuild(world).towersLeft).toBe(0);
+    expect(selectBuild(world)).toMatchObject({ gold: 0, towersLeft: 0 });
+  });
+
+  it('counts the towers gold affords, rounded down, in both views', () => {
+    const world = newGame();
+    for (const [gold, towersLeft] of [
+      [0, 0],
+      [TOWER_COST - 1, 0],
+      [3 * TOWER_COST - 1, 2],
+      [3 * TOWER_COST, 3],
+    ] as const) {
+      world.singleton(Build).gold = gold;
+      expect(selectBuild(world)).toMatchObject({ gold, towerCost: TOWER_COST, towersLeft });
+      expect(selectHud(world)).toMatchObject({ gold, towerCost: TOWER_COST, towersLeft });
+    }
   });
 });
 
 describe('setupGame', () => {
-  it('keeps the starting tower at the centre of TOWER_TILE, landed and Selectable', () => {
+  it('keeps the starting tower at the centre of TOWER_TILE, landed, Selectable and free', () => {
     const world = newGame();
     const [starting] = towers(world);
     if (starting === undefined) throw new Error('no starting tower');
     expect(world.get(starting, Position)).toEqual({ x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5 });
     expect(world.has(starting, Landing)).toBe(false);
     expect(world.has(starting, Selectable)).toBe(true);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
   });
 });

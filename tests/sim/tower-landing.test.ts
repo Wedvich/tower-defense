@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -23,6 +23,8 @@ import {
 // Acceptance criteria from #99, seed 1 and the default map. The spec for the same-step pause case is PR #125's,
 // which the tech lead adopted over #99's last criterion.
 const SEED = 1;
+/** Gold left once the starting budget has bought a tower. */
+const SPENT = STARTING_GOLD - TOWER_COST;
 /** Beside the path's first tile, so the first grunt (tick 1) is in range for the whole drop. */
 const BY_THE_SPAWN: Point = { x: 1, y: 3 };
 /** Running steps from the first one that advances the drop to the one that lands it. */
@@ -120,7 +122,7 @@ describe('a placed tower landing (#99)', () => {
     expect(elapsed(world, tower)).toBe(11);
     send(world, { type: 'cancelTower', entity: tower });
     expect(world.exists(tower)).toBe(true);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(SPENT);
 
     send(world, { type: 'togglePause' }); // the resuming step is still paused
     expect(elapsed(world, tower)).toBe(11);
@@ -132,7 +134,7 @@ describe('a placed tower landing (#99)', () => {
 describe('a tower placed while paused (#99)', () => {
   it('waits as pending through thousands of paused steps, then drops after unpause', () => {
     const { world, tower } = placedWhilePaused();
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(SPENT);
 
     steps(world, 5_000);
     expect(elapsed(world, tower)).toBe(0);
@@ -150,21 +152,21 @@ describe('a tower placed while paused (#99)', () => {
     send(world, { type: 'cancelTower', entity: tower });
 
     expect(world.exists(tower)).toBe(false);
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
     expect(selectBuild(world).pending).toBeNull();
 
     send(world, { type: 'placeTower', ...BY_THE_SPAWN });
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(SPENT);
     expect(selectBuild(world).pending?.tile).toEqual(BY_THE_SPAWN);
   });
 
   it('refunds once when cancelled twice in one step, and not again in the next', () => {
     const { world, tower } = placedWhilePaused();
     send(world, { type: 'cancelTower', entity: tower }, { type: 'cancelTower', entity: tower });
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
 
     send(world, { type: 'cancelTower', entity: tower });
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
   });
 
   it('can still be cancelled in the step that unpauses, which is itself paused', () => {
@@ -172,7 +174,7 @@ describe('a tower placed while paused (#99)', () => {
     send(world, { type: 'togglePause' }, { type: 'cancelTower', entity: tower });
 
     expect(world.exists(tower)).toBe(false);
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
   });
 
   it('ignores cancelTower once the drop has started and after landing', () => {
@@ -187,7 +189,7 @@ describe('a tower placed while paused (#99)', () => {
     steps(world, DROP_STEPS);
     send(world, { type: 'cancelTower', entity: tower });
     expect(world.exists(tower)).toBe(true);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(SPENT);
   });
 });
 
@@ -201,7 +203,7 @@ describe('placing and pausing around the same step (#99, PR #125)', () => {
     expect(elapsed(world, tower)).toBe(0);
     send(world, { type: 'cancelTower', entity: tower });
     expect(world.exists(tower)).toBe(false);
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
   });
 
   it('freezes the tower one tick into its drop, not cancellable, when the pause applies one step later', () => {
@@ -213,6 +215,6 @@ describe('placing and pausing around the same step (#99, PR #125)', () => {
     expect(selectBuild(world).pending).toBeNull();
     send(world, { type: 'cancelTower', entity: tower });
     expect(world.exists(tower)).toBe(true);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world).gold).toBe(SPENT);
   });
 });

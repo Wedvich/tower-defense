@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from '../commands.ts';
 import { Landing as LandingComponent, Position, Selectable, Tower } from '../components.ts';
-import { TICK_RATE, TOWER_DROP_GRAVITY, TOWER_DROP_HEIGHT, TOWER_LANDING_TICKS, fallTicks, type Point } from '../config.ts';
+import { TICK_RATE, TOWER_COST, TOWER_DROP_GRAVITY, TOWER_DROP_HEIGHT, TOWER_LANDING_TICKS, fallTicks, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPlacement, selectSelection } from '../selectors.ts';
@@ -121,7 +121,7 @@ describe('a tower that is still landing', () => {
 
   it('counts as occupied, pending or dropping', () => {
     const world = newGame();
-    world.singleton(Build).towersLeft = 2;
+    world.singleton(Build).gold = 2 * TOWER_COST;
     pause(world);
     send(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
     expect(selectPlacement(world, FREE_TILE)).toEqual({ ok: false, reason: 'occupied' });
@@ -179,22 +179,22 @@ describe('a tower placed while paused', () => {
 });
 
 describe('cancelTower', () => {
-  it('destroys a pending tower and gives the build back', () => {
+  it('destroys a pending tower and refunds its full cost', () => {
     const world = newGame();
     pause(world);
     send(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });
     const tower = placedTower(world);
-    expect(selectHud(world).towersLeft).toBe(0);
+    expect(selectHud(world)).toMatchObject({ gold: 0, towersLeft: 0 });
 
     send(world, { type: 'cancelTower', entity: tower });
 
     expect(world.exists(tower)).toBe(false);
-    expect(selectHud(world).towersLeft).toBe(1);
+    expect(selectHud(world)).toMatchObject({ gold: TOWER_COST, towersLeft: 1 });
     expect(selectBuild(world).pending).toBeNull();
     expect(selectPlacement(world, FREE_TILE)).toEqual({ ok: true });
   });
 
-  it('gives the build back once when the same tower is cancelled twice in one step', () => {
+  it('refunds once when the same tower is cancelled twice in one step', () => {
     const world = newGame();
     pause(world);
     send(world, { type: 'placeTower', x: FREE_TILE.x, y: FREE_TILE.y });

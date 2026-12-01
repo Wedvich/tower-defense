@@ -43,22 +43,23 @@ export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
 
 /**
  * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, the lives its leak costs,
- * and the model it is drawn as. `Spawn` copies them onto the entity, so systems read components, never this table.
+ * the gold its kill pays, and the model it is drawn as. `Spawn` copies them onto the entity, so systems read components, never this table.
  */
 export type EnemyType = {
   readonly health: number;
   readonly tilesPerSecond: number;
   readonly livesPerLeak: number;
+  readonly bounty: number;
   readonly assetId: string;
 };
 
-const GRUNT = { health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, assetId: 'enemy.grunt' } as const satisfies EnemyType;
+const GRUNT = { health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 2, assetId: 'enemy.grunt' } as const satisfies EnemyType;
 
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
-  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives. */
-  brute: { health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, assetId: 'enemy.brute' },
+  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 8 gold. */
+  brute: { health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 8, assetId: 'enemy.brute' },
 } as const satisfies Record<string, EnemyType>;
 export type EnemyTypeName = keyof typeof ENEMY_TYPES;
 
@@ -123,7 +124,7 @@ export const TOWER_PITCH_TOLERANCE = Math.PI / 180;
 /*
  * Shot geometry: gameplay, because it decides when a tower may fire (#166). A tower may fire only with its barrel at the
  * pitch that launches the standard arc from its muzzle tip onto the aim, so the sim needs the barrel's shape. The
- * `tower.basic` model and the hit effect draw these same numbers; render tests fail if their copies drift.
+ * `tower.basic` model and the hit effect import these from the sim's public API and keep no copies (docs/ARCHITECTURE.md, "Rendering").
  */
 
 /** Height of the barrel's axis (its pivot) above the ground, in tiles. Bolts leave the muzzle around this height. */
@@ -140,8 +141,10 @@ export const HIT_HEIGHT = 0.6;
 /** How far a bolt's arc bulges above the straight muzzle-to-head line, as a fraction of its horizontal flight distance. */
 export const BOLT_ARC_APEX_RATIO = 0.12;
 
-/** Towers the player may build on top of the starting one. */
-export const EXTRA_TOWERS = 1;
+/** Gold at the start of a game: one tower's worth (#204). The starting tower is free. */
+export const STARTING_GOLD = 50;
+/** Gold a placed tower costs; cancelling it before its landing starts refunds all of it. */
+export const TOWER_COST = 50;
 /** Height in tiles a placed tower drops from; a pending tower hovers here. The drop's duration follows from it. */
 export const TOWER_DROP_HEIGHT = 0.75;
 /**

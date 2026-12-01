@@ -1,9 +1,9 @@
 import { Facing, Landing, Pitch, Position, PreviousFacing, PreviousPitch, Renderable, Tower, TowerStats } from '../components.ts';
-import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_RATE, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
+import { TOWER_COST, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_RATE, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
 import type { AddComponent, Entity, WorldReader } from '../ecs/world.ts';
 
 /** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */
-export const BASIC_TOWER = { assetId: 'tower.basic', range: TOWER_RANGE } as const;
+export const BASIC_TOWER = { assetId: 'tower.basic', range: TOWER_RANGE, cost: TOWER_COST } as const;
 
 /**
  * Adds a basic tower's components, standing at the centre of integer `tile`. The starting tower and placed

@@ -4,7 +4,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { createEffects } from './index.ts';
 
 const hit = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyHit', entity: id, x, y, damage: 1, tick: 10 });
-const killed = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, tick: 10 });
+const killed = (id: number, x = 2, y = 3): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, bounty: 2, tick: 10 });
 
 function sceneWithContent(): Scene {
   const scene = new Scene();

@@ -44,6 +44,7 @@ export {
   selectSelection,
   type BuildView,
   type Clock,
+  type GoldView,
   type Hud,
   type PathView,
   type SelectionView,
