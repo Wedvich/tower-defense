@@ -38,6 +38,18 @@ export const PreviousFacing = defineComponent<FacingData>('PreviousFacing');
 export type PathProgressData = { distance: number };
 export const PathProgress = defineComponent<PathProgressData>('PathProgress');
 
+/**
+ * A tower's barrel tilt in radians, positive nose up, and how fast it tilts. `Targeting` tilts it towards the launch
+ * pitch for the tower's aim (`launchPitch`) and holds it with no aim; `TowerFire` fires only once it is there. A tower
+ * without one has a fixed barrel and fires on its heading alone.
+ */
+export type PitchData = { angle: number; radiansPerSecond: number };
+export const Pitch = defineComponent<PitchData>('Pitch');
+
+/** Pitch angle at the end of the previous tick; render interpolates from here to Pitch. */
+export type PreviousPitchData = { angle: number };
+export const PreviousPitch = defineComponent<PreviousPitchData>('PreviousPitch');
+
 /** Movement speed in tiles per second. */
 export type SpeedData = { tilesPerSecond: number };
 export const Speed = defineComponent<SpeedData>('Speed');
@@ -64,7 +76,8 @@ export const Tower = defineComponent<TowerData>('Tower');
  * `source` is the tower that fired it; the renderer launches it from that tower's muzzle. It may be gone.
  * `launchAngle` is the tower's Facing and `launchTick` the tick it fired on: the tower may turn to a new target from the
  * next tick, so the renderer needs them to launch a bolt it first draws ticks later (at ×2 and ×4) along the heading
- * it was fired at.
+ * it was fired at. `launchPitch` is the barrel's Pitch on that tick (the launch pitch for the aim, within
+ * TOWER_PITCH_TOLERANCE), for the same reason.
  */
 export type ProjectileData = {
   source: Entity;
@@ -74,6 +87,7 @@ export type ProjectileData = {
   landX: number;
   landY: number;
   launchAngle: number;
+  launchPitch: number;
   launchTick: number;
 };
 export const Projectile = defineComponent<ProjectileData>('Projectile');

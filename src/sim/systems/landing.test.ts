@@ -53,9 +53,9 @@ function landedEvents(world: World): GameEvent[] {
 }
 
 describe('Landing', () => {
-  it('runs right after SnapshotFacings', () => {
+  it('runs right after the snapshots', () => {
     const names = GAMEPLAY_SYSTEMS.map((system) => system.name);
-    expect(names[names.indexOf('SnapshotFacings') + 1]).toBe('Landing');
+    expect(names[names.indexOf('SnapshotPitches') + 1]).toBe('Landing');
     expect(names.indexOf('Landing')).toBeLessThan(names.indexOf('Targeting'));
   });
 

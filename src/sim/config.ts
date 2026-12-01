@@ -77,13 +77,41 @@ export const PROJECTILE_SPEED = 8;
  */
 export const PROJECTILE_HIT_RADIUS = 0.1;
 /**
- * How fast a tower turns, in radians per second (720°/s: a half turn in 15 ticks). Towers fire only
- * once they face their target, so a retarget can delay a shot. The fire interval still dominates: with
- * seed 1 over 10 minutes, leaks stay ~19% and only the first leak comes earlier (#34).
+ * How fast a tower turns, in radians per second (240°/s: a 45° retarget in 11 ticks, so it reads as a swing, #166).
+ * Towers fire only once they face their aim and their barrel is at its launch pitch, so a retarget can delay a shot.
+ * Seed 1 over 10 minutes, one tower: 86 of 400 grunts leak (21.5%), first leak at tick 5363; at 720°/s it was 74
+ * (18.5%), first at 8063. The pitch gate alone changes neither count. With a second tower at (9, 6) nothing leaks.
  */
-export const TOWER_TURN_RATE = (720 * Math.PI) / 180;
+export const TOWER_TURN_RATE = (240 * Math.PI) / 180;
 /** How far off its target's heading a tower may still fire, in radians (1°). */
 export const TOWER_AIM_TOLERANCE = Math.PI / 180;
+/**
+ * How fast a tower's barrel tilts towards its launch pitch, in radians per second (120°/s, 2° a tick). Launch pitch
+ * runs from about -7° at 1 tile to 20° at 4.5, so a level barrel rises in about 10 ticks, while the head swings 45°.
+ */
+export const TOWER_PITCH_RATE = (120 * Math.PI) / 180;
+/** How far off its launch pitch a tower's barrel may be and still fire, in radians (1°). */
+export const TOWER_PITCH_TOLERANCE = Math.PI / 180;
+
+/*
+ * Shot geometry: gameplay, because it decides when a tower may fire (#166). A tower may fire only with its barrel at the
+ * pitch that launches the standard arc from its muzzle tip onto the aim, so the sim needs the barrel's shape. The
+ * `tower.basic` model and the hit effect draw these same numbers; render tests fail if their copies drift.
+ */
+
+/** Height of the barrel's axis (its pivot) above the ground, in tiles. Bolts leave the muzzle around this height. */
+export const MUZZLE_HEIGHT = 0.95;
+/** Tiles from the tower's vertical axis forward to the barrel's pivot, where the barrel leaves the housing. */
+export const BARREL_PIVOT_OFFSET = 0.17;
+/** Tiles from the barrel's pivot along its axis to the muzzle tip. */
+export const BARREL_LENGTH = 0.325;
+/** Barrel pitch range, in radians, positive nose up: the range the `tower.basic` barrel clears its housing in. */
+export const BARREL_PITCH_MIN = (-10 * Math.PI) / 180;
+export const BARREL_PITCH_MAX = (30 * Math.PI) / 180;
+/** Height above the ground where a bolt ends its arc, in tiles: a grunt's head centre. */
+export const HIT_HEIGHT = 0.6;
+/** How far a bolt's arc bulges above the straight muzzle-to-head line, as a fraction of its horizontal flight distance. */
+export const BOLT_ARC_APEX_RATIO = 0.12;
 
 /** Towers the player may build on top of the starting one. */
 export const EXTRA_TOWERS = 1;

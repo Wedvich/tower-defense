@@ -1,5 +1,5 @@
-import { Facing, Landing, Position, PreviousFacing, Renderable, Tower } from '../components.ts';
-import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
+import { Facing, Landing, Pitch, Position, PreviousFacing, PreviousPitch, Renderable, Tower } from '../components.ts';
+import { TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_RATE, TOWER_RANGE, TOWER_TURN_RATE, type Point } from '../config.ts';
 import type { AddComponent, Entity, WorldReader } from '../ecs/world.ts';
 
 /** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */
@@ -22,6 +22,8 @@ export function addTowerComponents(add: AddComponent, tile: Point): void {
   add(Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
   add(Facing, { angle: 0 });
   add(PreviousFacing, { angle: 0 });
+  add(Pitch, { angle: 0, radiansPerSecond: TOWER_PITCH_RATE });
+  add(PreviousPitch, { angle: 0 });
   add(Renderable, { assetId: BASIC_TOWER.assetId });
 }
 

@@ -7,10 +7,31 @@
 export type { Entity, World, WorldReader } from './ecs/world.ts';
 export { createWorld, serialize, step, type CreateWorldOptions } from './world.ts';
 export { setupGame } from './setup.ts';
-export { DT, GAME_SPEEDS, MAP_HEIGHT, MAP_WIDTH, TICK_RATE, TOWER_AIM_TOLERANCE, TOWER_DROP_HEIGHT, TOWER_TURN_RATE, type GameSpeed, type Point } from './config.ts';
-export { Facing, Health, Landing, PathProgress, Position, PreviousFacing, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
+export {
+  BARREL_LENGTH,
+  BARREL_PITCH_MAX,
+  BARREL_PITCH_MIN,
+  BARREL_PIVOT_OFFSET,
+  BOLT_ARC_APEX_RATIO,
+  DT,
+  GAME_SPEEDS,
+  HIT_HEIGHT,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  MUZZLE_HEIGHT,
+  TICK_RATE,
+  TOWER_AIM_TOLERANCE,
+  TOWER_DROP_HEIGHT,
+  TOWER_PITCH_RATE,
+  TOWER_PITCH_TOLERANCE,
+  TOWER_TURN_RATE,
+  type GameSpeed,
+  type Point,
+} from './config.ts';
+export { Facing, Health, Landing, PathProgress, Pitch, Position, PreviousFacing, PreviousPitch, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
 export type { LandingData, PathProgressData, ProjectileData, SpeedData } from './components.ts';
 export { lerpAngle } from './utils/angle.ts';
+export { launchPitch } from './utils/launch.ts';
 export { enqueueCommand, type Command } from './commands.ts';
 export type { GameEvent } from './events.ts';
 export {

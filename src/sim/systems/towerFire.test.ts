@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, Position, PreviousFacing, PreviousPosition, Projectile, Renderable } from '../components.ts';
-import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE } from '../config.ts';
+import { Facing, Health, Pitch, Position, PreviousFacing, PreviousPosition, Projectile, Renderable } from '../components.ts';
+import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE, TOWER_PITCH_TOLERANCE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { selectClock } from '../selectors.ts';
+import { setupGame } from '../setup.ts';
+import { angleDelta, headingTo } from '../utils/angle.ts';
+import { launchPitch } from '../utils/launch.ts';
+import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower, projectiles } from './testing.ts';
 
@@ -58,6 +62,7 @@ describe('TowerFire', () => {
       landX: 5,
       landY: 2.5,
       launchAngle: -Math.PI / 2,
+      launchPitch: launchPitch({ x: 5, y: 4.5 }, { x: 5, y: 2.5 }),
       launchTick: 1,
     });
   });
@@ -131,5 +136,97 @@ describe('TowerFire alignment', () => {
     expect(world.get(projectile, Projectile)).toMatchObject({ landX: expect.closeTo(4, 12), landY: 2.5, launchAngle: facing, launchTick: 1 });
     expect(world.get(projectile, Facing)?.angle).toBeCloseTo(Math.PI, 12);
     expect(world.get(projectile, PreviousFacing)).toEqual(world.get(projectile, Facing));
+  });
+});
+
+describe('TowerFire pitch gate (#166)', () => {
+  const DEG = Math.PI / 180;
+  const TOWER_AT = { x: 5, y: 2.5 };
+
+  /** Tower at (5, 2.5) already facing a tough enemy due west, its level barrel tilting `pitchRate` a tick. */
+  function facingTarget(pitchRate: number, pitch = 0): { world: World; tower: Entity; desired: number } {
+    const world = createWorld({ seed: 1 });
+    const tower = addTower(world, TOWER_AT.x, TOWER_AT.y, { range: 3 }, { angle: pitch, radiansPerSecond: pitchRate * TICK_RATE });
+    world.add(tower, Facing, { angle: Math.PI });
+    const enemy = addEnemy(world, 2.5, 0);
+    world.add(enemy, Health, { current: 1000, max: 1000 });
+    return { world, tower, desired: launchPitch(TOWER_AT, { x: 2.5, y: 2.5 }) };
+  }
+
+  /** The tick of each new projectile over `ticks` steps. */
+  function fireTicks(world: World, ticks: number): number[] {
+    const seen = new Set<number>();
+    const result: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      step(world);
+      for (const projectile of projectiles(world)) {
+        if (seen.has(projectile)) continue;
+        seen.add(projectile);
+        result.push(selectClock(world).tick);
+      }
+    }
+    return result;
+  }
+
+  it('holds fire while the barrel tilts, though the head faces the aim, and fires on the first tick it is on target', () => {
+    const { world, desired } = facingTarget(2 * DEG);
+    expect(desired).toBeGreaterThan(9 * DEG);
+    // The barrel rises 2° a tick from level and must come within 1°.
+    const onTarget = Math.ceil((desired - TOWER_PITCH_TOLERANCE) / (2 * DEG));
+    expect(fireTicks(world, onTarget + 1)).toEqual([onTarget]);
+  });
+
+  it('fires within the pitch tolerance, but not just outside it, and records the barrel pitch on the projectile', () => {
+    for (const [offset, fires] of [
+      [TOWER_PITCH_TOLERANCE * 0.99, true],
+      [-TOWER_PITCH_TOLERANCE * 0.99, true],
+      [TOWER_PITCH_TOLERANCE * 1.01, false],
+      [-TOWER_PITCH_TOLERANCE * 1.01, false],
+    ] as const) {
+      // A barrel that can't tilt stays exactly `offset` off the launch pitch.
+      const { world, tower, desired } = facingTarget(0);
+      world.add(tower, Pitch, { angle: desired + offset, radiansPerSecond: 0 });
+      step(world);
+      const [projectile] = projectiles(world);
+      expect(projectile !== undefined).toBe(fires);
+      if (projectile === undefined) continue;
+      expect(world.get(projectile, Projectile)?.launchPitch).toBe(desired + offset);
+    }
+  });
+
+  it('gates a tower without Pitch on its heading alone, recording the launch pitch for its aim', () => {
+    const { world, tower, desired } = facingTarget(0);
+    world.remove(tower, Pitch);
+    step(world);
+    const [projectile] = projectiles(world);
+    if (projectile === undefined) throw new Error('no projectile');
+    expect(world.get(projectile, Projectile)?.launchPitch).toBe(desired);
+  });
+
+  it('never fires off its launch pitch or heading, on seed 1 over 10 minutes with a second tower that idles between enemies', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    // (9, 6): the tile #166's log found every shot after an idle gap leaving up to 15.6° low.
+    const second = world.create();
+    addTowerComponents((def, data) => world.add(second, def, data), { x: 9, y: 6 });
+    const seen = new Set<Entity>();
+    const shots = new Map<Entity, number>();
+    for (let i = 0; i < 36_000; i++) {
+      step(world);
+      for (const [bolt, projectile] of world.query(Projectile)) {
+        if (seen.has(bolt)) continue;
+        seen.add(bolt);
+        const position = world.get(projectile.source, Position);
+        const pitch = world.get(projectile.source, Pitch);
+        const facing = world.get(projectile.source, Facing);
+        if (position === undefined || pitch === undefined || facing === undefined) throw new Error('no source');
+        const aim = { x: projectile.landX, y: projectile.landY };
+        expect(Math.abs(pitch.angle - launchPitch(position, aim))).toBeLessThanOrEqual(TOWER_PITCH_TOLERANCE);
+        expect(Math.abs(angleDelta(facing.angle, headingTo(position, aim)))).toBeLessThanOrEqual(TOWER_AIM_TOLERANCE);
+        expect(projectile.launchPitch).toBe(pitch.angle);
+        shots.set(projectile.source, (shots.get(projectile.source) ?? 0) + 1);
+      }
+    }
+    expect(shots.get(second)).toBeGreaterThan(300);
   });
 });

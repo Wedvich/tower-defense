@@ -1,5 +1,5 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Enemy, Facing, Health, PathProgress, Position, PreviousPosition, Projectile, Speed, Tower, type TowerData } from '../components.ts';
+import { Enemy, Facing, Health, PathProgress, Pitch, Position, PreviousPosition, Projectile, Speed, Tower, type PitchData, type TowerData } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { step } from '../world.ts';
 
@@ -20,8 +20,11 @@ export function addEnemy(world: World, distance: number, tilesPerSecond: number)
   return entity;
 }
 
-/** A tower at `(x, y)` with the immediate API; stats default to small round numbers that tests can reason about. */
-export function addTower(world: World, x: number, y: number, stats: Partial<TowerData> = {}): Entity {
+/**
+ * A tower at `(x, y)` with the immediate API; stats default to small round numbers that tests can reason about. Its
+ * barrel starts level and tilts effectively instantly, like its turn; tilting tests pass their own `pitch`.
+ */
+export function addTower(world: World, x: number, y: number, stats: Partial<TowerData> = {}, pitch: Partial<PitchData> = {}): Entity {
   const entity = world.create();
   world.add(entity, Tower, {
     range: 2,
@@ -36,6 +39,7 @@ export function addTower(world: World, x: number, y: number, stats: Partial<Towe
   });
   world.add(entity, Position, { x, y });
   world.add(entity, Facing, { angle: 0 });
+  world.add(entity, Pitch, { angle: 0, radiansPerSecond: 1000, ...pitch });
   return entity;
 }
 
