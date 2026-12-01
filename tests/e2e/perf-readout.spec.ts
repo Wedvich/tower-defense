@@ -166,54 +166,34 @@ interface Box {
   readonly height: number;
 }
 
-const WIDTHS = [1280, 1024, 1023, 768] as const;
+// Where the readout sits in the bar, and that it clears the HUD, is checked per item in top-bar.spec.ts.
 
-test('the readout sits inside the viewport and clear of the HUD from 1280 down to 768 wide', async ({ page }) => {
-  await page.setViewportSize({ width: WIDTHS[0], height: 720 });
-  await openGame(page);
-  await expect(page.getByTestId('perf-ups')).toHaveText(/^\d+$/);
+// 1280 has the one-line bar, 1023 the two-line one (#228).
+for (const width of [1280, 1023] as const) {
+  test.describe(`at ${width} wide`, () => {
+    test.use({ viewport: { width, height: 720 } });
 
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 720 });
-    const { perf, hud } = await page.evaluate(() => {
-      const box = (element: Element | null): Box | null => {
-        if (element === null) return null;
-        const { x, y, width: w, height: h } = element.getBoundingClientRect();
-        return { x, y, width: w, height: h };
-      };
-      return { perf: box(document.querySelector('.perf')), hud: box(document.querySelector('.hud')) };
+    test('the bar, the readout and the HUD buttons stay put as numbers change, on pause and on speed change', async ({ page }) => {
+      await openGame(page);
+      await expect(page.getByTestId('perf-ups')).toHaveText(/^\d+$/);
+
+      const measure = (): Promise<Box[]> =>
+        page.locator('.top-bar, .top-bar > *, .perf > *, .hud > *, .hud button').evaluateAll((elements) =>
+          elements.map((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          }),
+        );
+      const running = await measure();
+      const upsAtX1 = await page.getByTestId('perf-ups').textContent();
+
+      await page.getByRole('button', { name: 'Speed 4', exact: true }).click();
+      await expect(page.getByTestId('perf-ups')).not.toHaveText(upsAtX1 ?? '', { timeout: 5_000 });
+      expect(await measure()).toEqual(running);
+
+      await page.getByTestId('hud-pause').click();
+      await expect(page.getByTestId('perf-ups')).toHaveText('0', { timeout: 3_000 });
+      expect(await measure()).toEqual(running);
     });
-    if (perf === null || hud === null) throw new Error('readout or HUD missing');
-
-    expect.soft(perf.x, `readout left at ${width}`).toBeGreaterThanOrEqual(0);
-    expect.soft(perf.y, `readout top at ${width}`).toBeGreaterThanOrEqual(0);
-    expect.soft(perf.x + perf.width, `readout right at ${width}`).toBeLessThanOrEqual(width);
-    const overlaps =
-      perf.x < hud.x + hud.width && hud.x < perf.x + perf.width && perf.y < hud.y + hud.height && hud.y < perf.y + perf.height;
-    expect.soft(overlaps, `readout ${JSON.stringify(perf)} against HUD ${JSON.stringify(hud)} at ${width}`).toBe(false);
-    await page.screenshot({ path: `test-results/perf-readout-${width}.png` });
-  }
-});
-
-test('the readout and HUD buttons stay put as numbers change, on pause and on speed change', async ({ page }) => {
-  await openGame(page);
-  await expect(page.getByTestId('perf-ups')).toHaveText(/^\d+$/);
-
-  const measure = (): Promise<Box[]> =>
-    page.locator('.perf, .perf > *, .hud > *, .hud button').evaluateAll((elements) =>
-      elements.map((element) => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        return { x, y, width, height };
-      }),
-    );
-  const running = await measure();
-  const upsAtX1 = await page.getByTestId('perf-ups').textContent();
-
-  await page.getByRole('button', { name: 'Speed 4', exact: true }).click();
-  await expect(page.getByTestId('perf-ups')).not.toHaveText(upsAtX1 ?? '', { timeout: 5_000 });
-  expect(await measure()).toEqual(running);
-
-  await page.getByTestId('hud-pause').click();
-  await expect(page.getByTestId('perf-ups')).toHaveText('0', { timeout: 3_000 });
-  expect(await measure()).toEqual(running);
-});
+  });
+}
