@@ -25,6 +25,7 @@ export {
   TOWER_PITCH_RATE,
   TOWER_PITCH_TOLERANCE,
   TOWER_TURN_RATE,
+  type EnemyTypeName,
   type GameSpeed,
   type Point,
 } from './config.ts';
@@ -43,6 +44,7 @@ export {
   selectPlacement,
   selectSelection,
   type BuildView,
+  type EnemyView,
   type Clock,
   type GoldView,
   type Hud,

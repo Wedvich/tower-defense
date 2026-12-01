@@ -41,11 +41,16 @@ export const PATH_CORNER_RADIUS = 0.25;
 /** Ticks between enemy spawns (1.5 s). */
 export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
 
+/** Every enemy type's key. `ENEMY_TYPES` must have exactly these keys, each row naming its own. */
+export type EnemyTypeName = 'grunt' | 'brute';
+
 /**
  * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, the lives its leak costs,
  * the gold its kill pays, and the model it is drawn as. `Spawn` copies them onto the entity, so systems read components, never this table.
  */
 export type EnemyType = {
+  /** Its key in `ENEMY_TYPES`; `addEnemyComponents` records it on the entity, since a row can be a modified copy. */
+  readonly name: EnemyTypeName;
   readonly health: number;
   readonly tilesPerSecond: number;
   readonly livesPerLeak: number;
@@ -53,15 +58,14 @@ export type EnemyType = {
   readonly assetId: string;
 };
 
-const GRUNT = { health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 2, assetId: 'enemy.grunt' } as const satisfies EnemyType;
+const GRUNT = { name: 'grunt', health: 10, tilesPerSecond: 1.5, livesPerLeak: 1, bounty: 2, assetId: 'enemy.grunt' } as const satisfies EnemyType;
 
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
   /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 8 gold. */
-  brute: { health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 8, assetId: 'enemy.brute' },
-} as const satisfies Record<string, EnemyType>;
-export type EnemyTypeName = keyof typeof ENEMY_TYPES;
+  brute: { name: 'brute', health: 40, tilesPerSecond: GRUNT.tilesPerSecond, livesPerLeak: 2, bounty: 8, assetId: 'enemy.brute' },
+} as const satisfies { readonly [K in EnemyTypeName]: EnemyType & { readonly name: K } };
 
 /** Every this-many-th spawn (the 8th, 16th, …) is a brute; the rest are grunts. */
 export const BRUTE_SPAWN_EVERY = 8;
