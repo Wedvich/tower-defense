@@ -321,7 +321,7 @@ describe('placement mode', () => {
     // detection by gold or towersLeft would miss this placement.
     const target = findHidingStep(free);
     const fresh = createWorld({ seed: 1 });
-    setupGame(fresh);
+    setupWithSecondTower(fresh, free);
     for (let i = 0; i < target; i += 1) step(fresh);
     world = fresh;
     input.update(world);
@@ -527,12 +527,22 @@ describe('placement mode', () => {
 });
 
 /**
+ * `setupGame` plus a second tower on the first tower tile other than `free`, placed on tick 1. Under the waves' health
+ * ramp the starting tower alone stalls below twice the tower cost, so no bounty would ever hide a spend.
+ */
+function setupWithSecondTower(world: World, free: Point): void {
+  setupGame(world);
+  const tile = firstTile(world, 'tower', free);
+  enqueueCommand(world, { type: 'placeTower', x: tile.x, y: tile.y });
+}
+
+/**
  * Steps before which placing on `tile` hides the spend: the next step pays a bounty that keeps `floor(gold / cost)`
  * unchanged after the tower's cost. Searched in a twin world without the tower; seed 1 is deterministic.
  */
 function findHidingStep(tile: Point): number {
   const world = createWorld({ seed: 1 });
-  setupGame(world);
+  setupWithSecondTower(world, tile);
   for (let steps = 0; steps < 60 * 60 * 60; steps += 1) {
     const { gold, towerCost } = selectBuild(world);
     step(world);
@@ -543,10 +553,11 @@ function findHidingStep(tile: Point): number {
   return fail('no step where a bounty hides the spend');
 }
 
-/** First tile where `kind` may be built: grass for a tower, a free deposit for a mine. */
-function firstTile(world: World, kind: BuildKind): Point {
+/** First tile where `kind` may be built, other than `except`: grass for a tower, a free deposit for a mine. */
+function firstTile(world: World, kind: BuildKind, except?: Point): Point {
   for (let y = 0; y < MAP_HEIGHT; y += 1) {
     for (let x = 0; x < MAP_WIDTH; x += 1) {
+      if (x === except?.x && y === except.y) continue;
       if (selectPlacement(world, { x, y }, kind).ok) return { x, y };
     }
   }
