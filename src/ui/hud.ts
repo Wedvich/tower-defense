@@ -1,26 +1,15 @@
 import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
+import { createBuildMenu, type BuildControls } from './build-menu.ts';
 import { createRateMeter } from './rate-meter.ts';
 
+export type { BuildControls } from './build-menu.ts';
+
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
-
-/** One button per kind, in this order. `hud-build` stays the tower's test id, as before there was a choice. */
-const BUILD_BUTTONS = [
-  { kind: 'tower', label: 'Tower', testId: 'hud-build' },
-  { kind: 'mine', label: 'Gold mine', testId: 'hud-build-mine' },
-] as const satisfies readonly { readonly kind: BuildKind; readonly label: string; readonly testId: string }[];
-
-/** What the build buttons show; `main.ts` builds it each frame. */
-export interface BuildControls {
-  /** `InputController.placing`. */
-  readonly placing: BuildKind | null;
-  /** `selectBuild(world, kind).cost` for each kind. */
-  readonly costs: { readonly [K in BuildKind]: number };
-}
 
 export interface HudView {
   /**
    * Call once per frame; touches the DOM only when something changed.
-   * Without `build` the build buttons keep what they last showed: callers without them need not pass it.
+   * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
    */
   update(hud: Hud, build?: BuildControls): void;
 }
@@ -29,14 +18,14 @@ export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
-  /** Enters placement mode for `kind`. Without it the HUD has no build buttons. */
+  /** Enters placement mode for `kind`. Without it the HUD has no build menu. */
   readonly build?: (kind: BuildKind) => void;
   /** Real milliseconds for the FPS/UPS readout; Time is game time from `Hud.tick`. Defaults to `performance.now`. */
   readonly now?: () => number;
 }
 
 /**
- * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the build buttons;
+ * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the Build menu;
  * FPS/UPS readout on the right. Never touches the world.
  */
 export function createHud(
@@ -81,16 +70,7 @@ export function createHud(
   restartButton.textContent = 'Restart';
   restartButton.setAttribute('data-testid', 'hud-restart');
 
-  const buildButtons = build
-    ? BUILD_BUTTONS.map(({ kind, label, testId }) => {
-        const button = createButton(() => build(kind));
-        button.setAttribute('data-testid', testId);
-        button.setAttribute('aria-pressed', 'false');
-        button.disabled = true;
-        button.textContent = label;
-        return { kind, label, button };
-      })
-    : [];
+  const buildMenu = build ? createBuildMenu(build) : null;
 
   panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup, restartButton);
   // Separate group from the panel: the bar's flex layout pushes it to the right end.
@@ -105,7 +85,7 @@ export function createHud(
   const meter = createRateMeter();
 
   bar.append(panel);
-  if (buildButtons.length > 0) bar.append(createBuildGroup(buildButtons.map(({ button }) => button)));
+  if (buildMenu) bar.append(buildMenu.element);
   bar.append(perf);
   root.append(bar);
 
@@ -124,16 +104,9 @@ export function createHud(
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
       if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
-      if (controls) {
-        for (const { kind, label, button } of buildButtons) {
-          const cost = controls.costs[kind];
-          const placing = controls.placing === kind;
-          setText(button, `${label} · ${cost}`);
-          // The kind being placed is pressed and disabled; the other stays enabled, if affordable, to switch to it.
-          setDisabled(button, placing || hud.gold < cost);
-          setAttribute(button, 'aria-pressed', String(placing));
-        }
-      }
+      // Tick running backwards is a restart, from the button or the debug hook: a menu left open would offer the old game.
+      if (shown !== undefined && hud.tick < shown.tick) buildMenu?.close();
+      if (controls) buildMenu?.update(hud.gold, controls);
       shown = hud;
 
       const rates = meter.sample(now(), hud.tick);
@@ -147,31 +120,6 @@ export function createHud(
 /** Writes only on a visible change: these run every frame. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
-}
-
-/**
- * Own flex item in the bar, not part of the HUD group: on a narrow window it wraps to the second line, beside FPS/UPS,
- * instead of pushing Restart off the right edge.
- */
-function createBuildGroup(buttons: readonly HTMLButtonElement[]): HTMLElement {
-  const group = document.createElement('div');
-  group.className = 'hud hud-builds';
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', 'Build');
-  const label = document.createElement('span');
-  label.className = 'hud-stat-label';
-  label.setAttribute('aria-hidden', 'true');
-  label.textContent = 'Build';
-  group.append(label, ...buttons);
-  return group;
-}
-
-function setDisabled(button: HTMLButtonElement, disabled: boolean): void {
-  if (button.disabled !== disabled) button.disabled = disabled;
-}
-
-function setAttribute(element: HTMLElement, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
 /** `mm:ss`; minutes keep counting past 59. */
