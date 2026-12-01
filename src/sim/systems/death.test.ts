@@ -3,7 +3,7 @@ import { Health, Position } from '../components.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { PendingHits } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, stepN } from './testing.ts';
+import { addEnemy, NO_SOURCE, stepN } from './testing.ts';
 
 describe('ApplyDamage and Death', () => {
   it('a hit takes health and emits enemyHit; a hit to zero kills, counts one kill and emits enemyKilled', () => {
@@ -11,13 +11,13 @@ describe('ApplyDamage and Death', () => {
     const enemy = addEnemy(world, 3, 0);
     const hits = world.singleton(PendingHits).list;
 
-    hits.push({ target: enemy, damage: 4 });
+    hits.push({ source: NO_SOURCE, target: enemy, damage: 4 });
     step(world);
     expect(world.get(enemy, Health)).toEqual({ current: 6, max: 10 });
     expect(selectEvents(world)).toEqual([{ type: 'enemyHit', entity: enemy, x: 3, y: 2.5, damage: 4, tick: 1 }]);
     expect(selectHud(world).kills).toBe(0);
 
-    hits.push({ target: enemy, damage: 6 });
+    hits.push({ source: NO_SOURCE, target: enemy, damage: 6 });
     step(world);
     expect(world.exists(enemy)).toBe(false);
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0 });
@@ -33,7 +33,7 @@ describe('ApplyDamage and Death', () => {
   it('several lethal hits in one tick all hit, with full damage, and kill once', () => {
     const world = createWorld({ seed: 1 });
     const enemy = addEnemy(world, 3, 0);
-    world.singleton(PendingHits).list.push({ target: enemy, damage: 10 }, { target: enemy, damage: 10 });
+    world.singleton(PendingHits).list.push({ source: NO_SOURCE, target: enemy, damage: 10 }, { source: NO_SOURCE, target: enemy, damage: 10 });
     step(world);
     expect(selectHud(world).kills).toBe(1);
     expect(selectEvents(world)).toEqual([
@@ -51,7 +51,7 @@ describe('ApplyDamage and Death', () => {
     world.add(prop, Position, { x: 1, y: 1 });
     const gone = addEnemy(world, 3, 0);
     world.destroy(gone);
-    world.singleton(PendingHits).list.push({ target: prop, damage: 5 }, { target: gone, damage: 5 });
+    world.singleton(PendingHits).list.push({ source: NO_SOURCE, target: prop, damage: 5 }, { source: NO_SOURCE, target: gone, damage: 5 });
     step(world);
     expect(world.exists(prop)).toBe(true);
     expect(selectEvents(world)).toEqual([]);

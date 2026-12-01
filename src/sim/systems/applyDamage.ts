@@ -5,6 +5,6 @@ import { applyDamage } from '../utils/damage.ts';
 /** Applies this tick's recorded hits in the order they were recorded, then clears them. */
 export const ApplyDamage = defineSystem('ApplyDamage', (world) => {
   const hits = world.singleton(PendingHits);
-  for (const { target, damage } of hits.list) applyDamage(world, target, damage);
+  for (const { source, target, damage } of hits.list) applyDamage(world, source, target, damage);
   hits.list.length = 0;
 });

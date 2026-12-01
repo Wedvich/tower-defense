@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
-import { Enemy, Selectable, Tower } from './components.ts';
-import { TOWER_RANGE, TOWER_TILE } from './config.ts';
+import { Enemy, Selectable, Tower, TowerStats } from './components.ts';
+import { TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
@@ -51,7 +51,7 @@ describe('selection', () => {
 
     select(world, tower);
 
-    expect(selectSelection(world)).toEqual({ entity: tower, x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5, range: TOWER_RANGE });
+    expect(selectSelection(world)).toMatchObject({ entity: tower, x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5, range: TOWER_RANGE });
     expect(selectEvents(world)).toEqual([]);
   });
 
@@ -65,7 +65,7 @@ describe('selection', () => {
     select(world, first);
     expect(selectSelection(world)?.entity).toBe(first);
     select(world, second);
-    expect(selectSelection(world)).toEqual({ entity: second, x: 3.5, y: 4.5, range: 5 });
+    expect(selectSelection(world)).toMatchObject({ entity: second, x: 3.5, y: 4.5, range: 5 });
     select(world, null);
     expect(selectSelection(world)).toBeNull();
   });
@@ -124,7 +124,27 @@ describe('selection', () => {
 
     select(world, enemy);
 
-    expect(selectSelection(world)).toMatchObject({ entity: enemy, range: null });
+    expect(selectSelection(world)).toMatchObject({ entity: enemy, range: null, stats: null });
+  });
+
+  it("gives a selected tower's stats: its record, and its numbers from its own Tower data", () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const tower = startingTower(world);
+    select(world, tower);
+    expect(selectSelection(world)?.stats).toEqual({
+      kills: 0,
+      damageDealt: 0,
+      damage: TOWER_DAMAGE,
+      shotsPerSecond: TICK_RATE / TOWER_FIRE_INTERVAL_TICKS,
+      range: TOWER_RANGE,
+    });
+
+    const other = addTower(world, 3.5, 4.5, { damage: 7, fireIntervalTicks: 20, range: 3 });
+    world.add(other, Selectable, {});
+    world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
+    select(world, other);
+    expect(selectSelection(world)?.stats).toEqual({ kills: 2, damageDealt: 25, damage: 7, shotsPerSecond: 3, range: 3 });
   });
 
   it('has no gameplay effect: a seeded run gives the same events with select commands mixed in', () => {

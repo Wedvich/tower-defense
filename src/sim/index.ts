@@ -47,5 +47,6 @@ export {
   type Hud,
   type PathView,
   type SelectionView,
+  type TowerStatsView,
 } from './selectors.ts';
 export type { PlacementCheck } from './utils/placement.ts';
