@@ -13,6 +13,13 @@ pnpm dev
 
 Open the printed URL. Add `?debug=1&seed=1` for the debug hook and a fixed seed.
 
+## Editors and language servers
+
+The project typechecks with TypeScript 7, the native compiler. Its package has no `tsserver`; the language server is `tsc --lsp --stdio`, speaking standard LSP. So:
+
+- **VS Code:** install the TypeScript 7 extension from Microsoft (or use the built-in support once VS Code ships it). Picking "Use Workspace Version" for the built-in TypeScript extension doesn't work, because it looks for `tsserver`.
+- **Other editors and agents' LSP tools:** point the TypeScript language server at `node_modules/.bin/tsc --lsp --stdio`, run from the repo root. Wrappers around `tsserver`, such as `typescript-language-server`, can't use the project's TypeScript and fall back to whatever other TypeScript they find, which then checks with different rules than `pnpm typecheck`.
+
 ## How it's built
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): layers, ECS rules, coordinates, rendering and testing

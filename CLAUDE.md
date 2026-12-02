@@ -12,7 +12,7 @@ A browser tower defense game with RPG elements, and later a tech tree and constr
 
 ## Stack
 
-TypeScript (strict), Vite, Three.js (3D with an orthographic isometric camera), plain HTML/CSS for all UI, Vitest, Playwright, oxlint, pnpm, Node 22+.
+TypeScript 7 (strict, the native compiler), Vite, Three.js (3D with an orthographic isometric camera), plain HTML/CSS for all UI, Vitest, Playwright, oxlint, pnpm, Node 22+.
 
 ## Commands
 
