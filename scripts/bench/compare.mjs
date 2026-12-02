@@ -28,7 +28,7 @@ import { markdownTable, summarize } from './stats.mjs';
 
 /**
  * Noise floors per engine and metric kind (sim median, frame p50, frame p99 of sim + input + HUD, Chromium bytes
- * allocated): the largest change between identical interleaved runs (`run.mjs --base HEAD`) on an Apple M4 Pro with
+ * allocated): the largest change between identical interleaved runs (`run.mjs --base HEAD`) on the reference machine (a laptop with a GPU) with
  * other agents running (#148), about 1.5× with margin, and never below the earlier floors for sim and alloc.
  * Largest seen: Chromium sim 2.5%, p50 3.7%; Firefox 9.1%, 5.5%; WebKit 2.9%, 5.6% (#148, six runs).
  * p99 is sim + input + HUD per frame, with frames padded to a fixed duty cycle (#198, three runs): Chromium 4.6%,

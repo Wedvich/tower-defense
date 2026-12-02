@@ -126,7 +126,7 @@ example before queueing a run), use `pgrep -fl '^[^ ]*node .*scripts/bench/run[.
 command is node, so not a shell (or the `pgrep` itself) whose command line mentions the script.
 
 **Firefox sim: mode against mode** (#195). Firefox's sim runs in one of two modes about 15% apart (~0.27 and
-~0.23 ms/tick on the M4 Pro; the gap has reached 17%). The mode is set per page load. In default runs most sides mix the modes,
+~0.23 ms/tick on the reference machine (a laptop with a GPU); the gap has reached 17%). The mode is set per page load. In default runs most sides mix the modes,
 but a side can stick in one mode, slow or fast, for every block. An interleaved
 run loads each side four times, so the sides' medians can land a whole mode gap apart on identical code (−13.1% in one
 run). A longer warm-up doesn't help, because the mode doesn't change within a load (#186).

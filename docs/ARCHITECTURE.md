@@ -46,7 +46,7 @@ These rules are enforced, not just documented:
 
 ## ECS rules
 
-Inspired by Timothy Ford's GDC 2017 talk on Overwatch's gameplay architecture. Each rule has a reason; if a rule gets in your way, raise an `architecture` issue rather than working around it.
+Each rule has a reason; if a rule gets in your way, raise an `architecture` issue rather than working around it.
 
 1. **Components are plain data.** No methods, no classes with behaviour, no references to other objects (refer to other entities by `Entity` id). Everything in a component must survive `JSON.stringify`/`JSON.parse`. *Why:* saving becomes trivial, and state is inspectable in tests and in the debug hook.
 2. **Systems have no state.** A system is a function of the world. Anything it needs to remember between ticks lives in a component or a singleton. *Why:* systems can be reordered, tested in isolation and re-run deterministically.

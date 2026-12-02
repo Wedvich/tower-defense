@@ -71,7 +71,7 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
 - Nobody pushes to `main`. Nobody merges their own PR. You may force-push your own task branch with `--force-with-lease` (`CLAUDE.md` hard rule 6).
 - **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them.
-- **Waiting for CI.** After pushing to a PR, wait for CI with `mcp__seance__watch_github` (the PR URL plus `head` = the sha you pushed) and end your turn; it wakes you when checks pass or fail. On `checks fail`, fix it, push, and watch again. If the tool is missing or refuses, run `gh pr checks <n> --watch -i 30 --fail-fast` as a background job instead. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
+- **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one, otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
 
 ## Starting agents
 
@@ -91,7 +91,7 @@ When the PM ends a worker's session, it also removes that worker's worktree (`gi
 How these commands get run is the runtime, and it can change without changing anything else in this document:
 
 - **Manual:** the PM posts the dispatch list on the status board; Martin runs the commands.
-- **Séance:** the PM queues each dispatch line as a Séance task on one of Martin's machines.
+- **Task queue:** the PM queues each dispatch line as a task on a scheduler that places it on one of Martin's machines.
 - **Background sessions:** `claude --bg --agent <role> "..."` from the PM's machine.
 
 The PM wakes up when Martin talks to it, or when `scripts/watch-github.mjs` reports activity. The PM runs that script itself with `--exit-on-event`, as a background job: it exits as soon as it has something to report, printing a `[resume] --since <time> --skip <keys>` line, and the PM restarts it from there after each cycle, so no event is missed or repeated. With that flag it also exits non-zero after repeated failed polls or a rate limit that resets more than 15 minutes out (shorter ones it waits out), so the PM can tell Martin. It polls the GitHub REST API with conditional requests, so a quiet repo costs nothing, and the PM's session stays idle (no tokens) until the script prints a line. It reports:

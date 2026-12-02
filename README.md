@@ -2,7 +2,7 @@
 
 A browser tower defense game with RPG elements, built in TypeScript and Three.js by a team of Claude agents.
 
-The simulation is an entity-component-system in the style Blizzard described for Overwatch (GDC 2017): plain-data components, stateless systems, singleton components for global state, and a deterministic fixed-timestep simulation that runs headless in tests.
+The simulation is an entity-component-system: plain-data components, stateless systems, singleton components for global state, and a deterministic fixed-timestep sim that runs headless in tests.
 
 ## Run it
 
@@ -27,3 +27,7 @@ To ask for something, open an issue with the **Idea / request** template. The PM
 ```sh
 ./scripts/setup-labels.sh   # creates the labels the workflow uses (needs gh, authenticated)
 ```
+
+## License
+
+The code is under the MIT License (`LICENSE`). The font in `assets/fonts/` is under the SIL Open Font License (`assets/fonts/LilitaOne-OFL.txt`).
