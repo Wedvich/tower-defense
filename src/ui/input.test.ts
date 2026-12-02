@@ -15,6 +15,7 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
+import { createCameraController, type CameraController, type CameraView } from './camera.ts';
 import { createInput, type InputController, type PickResult } from './input.ts';
 
 const TOWER: Entity = 7;
@@ -36,14 +37,15 @@ describe('createInput', () => {
     sent = [];
     picks = [];
     under = NOTHING;
+    world = createWorld({ seed: 1 });
     input = createInput(canvas, {
       send: (command) => sent.push(command),
       pick: (clientX, clientY) => {
         picks.push({ clientX, clientY });
         return under;
       },
+      camera: cameraFor(world),
     });
-    world = createWorld({ seed: 1 });
     // The first update meets a new world; get past it so tests start from a steady frame.
     input.update(world);
   });
@@ -207,6 +209,7 @@ describe('placement mode', () => {
         enqueueCommand(world, command);
       },
       pick: () => under,
+      camera: cameraFor(world),
     });
     input.update(world);
     free = firstTile(world, 'tower');
@@ -549,6 +552,146 @@ function findHidingStep(tile: Point): number {
     if (hides && selectPlacement(world, tile).ok) return steps;
   }
   return fail('no step where a bounty hides the spend');
+}
+
+describe('camera input', () => {
+  let canvas: HTMLElement;
+  let sent: Command[];
+  let input: InputController;
+  let camera: CameraController;
+  let home: CameraView;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    sent = [];
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    camera = cameraFor(world);
+    home = camera.view();
+    input = createInput(canvas, { send: (command) => sent.push(command), pick: () => NOTHING, camera });
+    input.update(world);
+  });
+
+  afterEach(() => input.dispose());
+
+  function key(
+    type: 'keydown' | 'keyup',
+    code: string,
+    init: KeyboardEventInit = {},
+    target: EventTarget = window,
+  ): void {
+    target.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true, ...init }));
+  }
+
+  function pointer(type: string, clientX: number, clientY: number, init: PointerEventInit = {}): PointerEvent {
+    const event = new PointerEvent(type, { clientX, clientY, bubbles: true, cancelable: true, ...init });
+    canvas.dispatchEvent(event);
+    return event;
+  }
+
+  /** One frame's camera step; the fake `groundAt` reads the view the step leaves. */
+  function frame(): CameraView {
+    camera.update(0.1);
+    return camera.view();
+  }
+
+  it.each([
+    ['KeyW', 'y', -1],
+    ['ArrowUp', 'y', -1],
+    ['KeyS', 'y', 1],
+    ['ArrowDown', 'y', 1],
+    ['KeyA', 'x', -1],
+    ['ArrowLeft', 'x', -1],
+    ['KeyD', 'x', 1],
+    ['ArrowRight', 'x', 1],
+  ] as const)('pans while %s is held', (code, axis, sign) => {
+    key('keydown', code);
+    const moved = frame();
+    expect(Math.sign(moved.center[axis] - home.center[axis])).toBe(sign);
+    key('keyup', code);
+    expect(frame()).toEqual(moved);
+  });
+
+  it('leaves pan keys alone in a text field, with a modifier, or once something else handled them', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    key('keydown', 'KeyW', {}, field);
+    key('keydown', 'KeyA', { ctrlKey: true });
+    const handled = new KeyboardEvent('keydown', { code: 'ArrowDown', bubbles: true, cancelable: true });
+    handled.preventDefault();
+    window.dispatchEvent(handled);
+    expect(frame()).toEqual(home);
+  });
+
+  it('lets go of held keys when the window loses focus', () => {
+    key('keydown', 'KeyD');
+    window.dispatchEvent(new Event('blur'));
+    expect(frame()).toEqual(home);
+  });
+
+  it('recentres on Home', () => {
+    key('keydown', 'KeyD');
+    frame();
+    key('keyup', 'KeyD');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', code: 'Home' }));
+    expect(camera.view()).toEqual(home);
+  });
+
+  it('edge-scrolls with the pointer at a canvas edge until it leaves', () => {
+    pointer('pointermove', 0, 300);
+    const moved = frame();
+    expect(moved.center.x).toBeLessThan(home.center.x);
+    canvas.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(frame()).toEqual(moved);
+  });
+
+  it('drags the map with the middle button, which never selects', () => {
+    const down = pointer('pointerdown', 500, 300, { button: 1, buttons: 4 });
+    expect(down.defaultPrevented).toBe(true);
+    pointer('pointermove', 540, 300, { buttons: 4 });
+    const dragged = frame();
+    expect(dragged.center.x).toBeLessThan(home.center.x);
+    pointer('pointerup', 540, 300, { button: 1 });
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: 540, clientY: 300, button: 1 }));
+    pointer('pointermove', 600, 300);
+    expect(frame()).toEqual(dragged);
+    expect(sent).toEqual([]);
+  });
+
+  it('ends a drag whose middle button went up unseen', () => {
+    pointer('pointerdown', 500, 300, { button: 1, buttons: 4 });
+    pointer('pointermove', 500, 300, { buttons: 1 });
+    pointer('pointermove', 560, 300, { buttons: 1 });
+    expect(frame()).toEqual(home);
+  });
+
+  it('zooms with the wheel instead of scrolling the page', () => {
+    const wheel = new WheelEvent('wheel', { deltaY: -100, clientX: 500, clientY: 300, cancelable: true });
+    canvas.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(frame().zoom).toBeGreaterThan(1);
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, clientX: 500, clientY: 300 }));
+    expect(frame().zoom).toBeCloseTo(2 ** (100 / 500 - 120 / 500), 9);
+  });
+});
+
+/**
+ * A real camera controller over a 1000 × 600 canvas at the origin, with a fake `groundAt`: 40 px a tile, screen axes
+ * on ground axes, read from the current view (what render would have drawn after the last update).
+ */
+function cameraFor(world: World): CameraController {
+  const camera: CameraController = createCameraController({
+    world: () => world,
+    groundAt: (clientX, clientY) => {
+      const { center, zoom } = camera.view();
+      return { x: center.x + (clientX - 500) / (40 * zoom), y: center.y + (clientY - 300) / (40 * zoom) };
+    },
+    viewport: () => ({ left: 0, top: 0, width: 1000, height: 600 }),
+    home: { center: { x: 30, y: 30 }, zoom: 1 },
+  });
+  return camera;
 }
 
 /**
