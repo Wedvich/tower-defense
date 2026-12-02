@@ -94,7 +94,7 @@ describe('PathMovement', () => {
     const world = createWorld({ seed: 1 });
     // A 3-4-5 diagonal: no corners, length 5, nothing like the U.
     Object.assign(world.singleton(GameMap), { lanes: [{ region: 0, geometry: buildPath([{ x: 1, y: 1 }, { x: 4, y: 5 }]) }] });
-    const enemy = addEnemy(world, 0, 2.5 * TICK_RATE);
+    const enemy = addEnemy(world, 0, 2.5 * TICK_RATE, 1, 0);
     step(world);
     expect(world.get(enemy, Position)?.x).toBeCloseTo(2.5, 12);
     expect(world.get(enemy, Position)?.y).toBeCloseTo(3, 12);

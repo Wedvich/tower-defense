@@ -65,6 +65,12 @@ describe('FIRST_MAP', () => {
     expect(map.height).toBe(MAP_REGIONS_Y * REGION_SIZE);
     expect(map.regions[map.start]).toEqual({ x: REGION_SIZE, y: REGION_SIZE, size: REGION_SIZE });
   });
+
+  it('has a lane in every region', () => {
+    // Walkable and inside each region's core is checked for every map above.
+    const map = buildMap(FIRST_MAP);
+    expect(new Set(map.lanes.map(({ region }) => region))).toEqual(new Set(map.regions.keys()));
+  });
 });
 
 describe('buildMap', () => {

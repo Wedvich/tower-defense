@@ -4,7 +4,7 @@ import { ENEMY_TYPES } from '../config.ts';
 import { setupGame } from '../setup.ts';
 import { createWorld } from '../world.ts';
 import { addEnemyComponents } from './enemy.ts';
-import { laneGeometry, spawnLane } from './lane.ts';
+import { spawnLane } from './lane.ts';
 
 describe('addEnemyComponents', () => {
   it.each(['grunt', 'brute'] as const)('builds a selectable %s that records its type and its own stats', (name) => {
@@ -13,7 +13,7 @@ describe('addEnemyComponents', () => {
     const type = ENEMY_TYPES[name];
     const entity = world.create();
 
-    addEnemyComponents((def, data) => world.add(entity, def, data), laneGeometry(world, spawnLane(world)), type, 0);
+    addEnemyComponents((def, data) => world.add(entity, def, data), world, spawnLane(world, 1), type, 0);
 
     expect(world.get(entity, Enemy)).toEqual({ type: name });
     expect(world.has(entity, Selectable)).toBe(true);
@@ -29,7 +29,7 @@ describe('addEnemyComponents', () => {
     setupGame(world);
     const entity = world.create();
 
-    addEnemyComponents((def, data) => world.add(entity, def, data), laneGeometry(world, spawnLane(world)), { ...ENEMY_TYPES.brute, health: 99 }, 0);
+    addEnemyComponents((def, data) => world.add(entity, def, data), world, spawnLane(world, 1), { ...ENEMY_TYPES.brute, health: 99 }, 0);
 
     expect(world.get(entity, Enemy)).toEqual({ type: 'brute' });
     expect(world.get(entity, Health)).toEqual({ current: 99, max: 99 });

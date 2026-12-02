@@ -1,12 +1,11 @@
 import { PathProgress, Position, Speed } from '../components.ts';
 import { DT, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { enemyLane } from './lane.ts';
-import { samplePath, type PathGeometry } from './path.ts';
+import { laneSample, type LaneSample } from './lane.ts';
 
 /**
- * Where a shot fired from `from` this tick, flying `shotTilesPerSecond`, meets `target`: the target's point on the
- * path when the shot gets there. A target that doesn't walk the path is aimed at where it stands. Undefined without
+ * Where a shot fired from `from` this tick, flying `shotTilesPerSecond`, meets `target`: the target's point on its own
+ * lane when the shot gets there. A target that walks no lane is aimed at where it stands. Undefined without
  * a target position.
  */
 export function leadPoint(world: World, from: Point, target: Entity, shotTilesPerSecond: number): Point | undefined {
@@ -16,13 +15,16 @@ export function leadPoint(world: World, from: Point, target: Entity, shotTilesPe
   const speed = world.get(target, Speed);
   if (progress === undefined || speed === undefined) return { x: position.x, y: position.y };
   return interceptOnPath(
-    enemyLane(world, target),
+    (distance) => laneSample(world, progress.lane, distance),
     from,
     progress.distance,
     speed.tilesPerSecond * DT,
     shotTilesPerSecond * DT,
   );
 }
+
+/** A path to intercept on, sampled `distance` tiles along it and clamped to its ends, like `laneSample`. */
+export type PathSampler = (distance: number) => LaneSample;
 
 /**
  * The path point of a walker `distance` tiles along it, stepping `walkerStep` tiles a tick, that a shot from `from`
@@ -31,16 +33,17 @@ export function leadPoint(world: World, from: Point, target: Entity, shotTilesPe
  * it exact around corners. A walker that reaches the end waits there, so there is always an answer.
  */
 export function interceptOnPath(
-  path: PathGeometry,
+  sample: PathSampler,
   from: Point,
   distance: number,
   walkerStep: number,
   shotStep: number,
 ): Point {
   if (shotStep <= 0) throw new Error('interceptOnPath: the shot must move');
-  const { length } = path;
+  // Sampling past the end clamps to it, so this is the path's length.
+  const length = sample(Infinity).distance;
   const at = (ticks: number): Point => {
-    const { x, y } = samplePath(path, Math.min(length, distance + walkerStep * ticks));
+    const { x, y } = sample(Math.min(length, distance + walkerStep * ticks));
     return { x, y };
   };
   // From `settled` ticks on the walker stands still, so the shot reaches it by `last` at the latest.
