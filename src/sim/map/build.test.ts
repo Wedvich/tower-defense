@@ -23,7 +23,7 @@ describe.each(MAPS)('%s', (_name, def) => {
         expect(region.terrain).toHaveLength(REGION_SIZE);
         for (const line of region.terrain) {
           expect(line).toHaveLength(REGION_SIZE);
-          expect([...line].filter((char) => !CHARS.has(char))).toEqual([]);
+          expect(Array.from(line).filter((char) => !CHARS.has(char))).toEqual([]);
         }
       }
     }
