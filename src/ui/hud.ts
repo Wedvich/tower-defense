@@ -1,6 +1,7 @@
 import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
 import { createRateMeter } from './rate-meter.ts';
+import { isTextEntry } from './text-entry.ts';
 
 export type { BuildControls } from './build-menu.ts';
 
@@ -165,12 +166,6 @@ function setText(element: HTMLElement, text: string): void {
 /** Whole game seconds, rounded up, so it reads 1 s until the wave starts rather than 0 s for most of the last second. */
 function waveStatusText({ wavePhase, breakSecondsLeft }: Pick<Hud, 'wavePhase' | 'breakSecondsLeft'>): string {
   return wavePhase === 'break' ? `Next wave in ${Math.ceil(breakSecondsLeft)} s` : 'Spawning';
-}
-
-/** N typed into a field is text, not a shortcut. */
-function isTextEntry(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
 /** `mm:ss`; minutes keep counting past 59. */

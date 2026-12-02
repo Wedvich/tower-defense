@@ -7,6 +7,8 @@ import {
   type Point,
   type WorldReader,
 } from '../sim/index.ts';
+import type { CameraInput, PanKey } from './camera.ts';
+import { isTextEntry } from './text-entry.ts';
 
 /** What is under a client-pixel position. `main.ts` passes render's `Pick`, which has this shape. */
 export interface PickResult {
@@ -18,6 +20,8 @@ export interface InputOptions {
   readonly send: (command: Command) => void;
   /** Read-only query; answers from the objects drawn last frame. */
   readonly pick: (clientX: number, clientY: number) => PickResult;
+  /** Gets every pan and zoom input; none of it reaches hover, click or placement. */
+  readonly camera: CameraInput;
 }
 
 /** UI view state render draws on top of the world. `main.ts` passes it to render as `Overlay`. */
@@ -44,9 +48,10 @@ const IDLE: InputView = { hovered: null, ghost: null };
 
 /**
  * Owns the pointer on the game canvas: hover, click to select or deselect, placement mode, Escape, cursor.
- * Hover and the ghost never enter the sim.
+ * Hover and the ghost never enter the sim. Routes pan keys, edge scroll, middle-button drags and the wheel to
+ * `camera`.
  */
-export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): InputController {
+export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOptions): InputController {
   const listeners = new AbortController();
   const { signal } = listeners;
   let pointer: { readonly clientX: number; readonly clientY: number } | null = null;
@@ -55,6 +60,7 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
   let placing: BuildKind | null = null;
   /** Tile of a sent `placeTower` or `placeMine` the sim hasn't applied yet. */
   let placed: Point | null = null;
+  let dragging = false;
 
   function stopPlacement(): void {
     placing = null;
@@ -66,10 +72,66 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
     // Only records: picking once per frame in `update` keeps hover right under a still cursor too.
     (event) => {
       pointer = { clientX: event.clientX, clientY: event.clientY };
+      if (!dragging) return;
+      // The middle button can go up without a pointerup while another button is still down.
+      if ((event.buttons & MIDDLE_BUTTONS_BIT) === 0) endDrag();
+      else camera.dragMove(pointer);
     },
     { signal },
   );
-  canvas.addEventListener('pointerleave', () => (pointer = null), { signal });
+  canvas.addEventListener(
+    'pointerleave',
+    () => {
+      pointer = null;
+    },
+    { signal },
+  );
+  // Edge scroll listens on the window: the full-width top bar covers the canvas's top edge, so canvas events never
+  // reach it there. Hover and clicks stay on the canvas, so nothing under the bar hovers.
+  window.addEventListener(
+    'pointermove',
+    (event) => camera.pointer({ clientX: event.clientX, clientY: event.clientY }),
+    { signal },
+  );
+  // A null `relatedTarget` means the pointer left the page; stop scrolling instead of panning while it is elsewhere.
+  window.addEventListener(
+    'pointerout',
+    (event) => {
+      if (event.relatedTarget === null) camera.pointer(null);
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.button !== MIDDLE_BUTTON) return;
+      // Stops the browser's middle-click autoscroll.
+      event.preventDefault();
+      // Keeps the drag's moves and its release coming while the cursor is off the canvas.
+      canvas.setPointerCapture(event.pointerId);
+      dragging = true;
+      camera.dragStart({ clientX: event.clientX, clientY: event.clientY });
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    'pointerup',
+    (event) => {
+      if (event.button === MIDDLE_BUTTON) endDrag();
+    },
+    { signal },
+  );
+  canvas.addEventListener('pointercancel', endDrag, { signal });
+  canvas.addEventListener('lostpointercapture', endDrag, { signal });
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      const pixels = event.deltaY * (WHEEL_MODE_PIXELS[event.deltaMode] ?? 1);
+      camera.wheel(pixels, { clientX: event.clientX, clientY: event.clientY });
+    },
+    { signal, passive: false },
+  );
   canvas.addEventListener(
     'click',
     (event) => {
@@ -99,16 +161,52 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape') return;
-      if (placing !== null) {
-        stopPlacement();
+      if (event.key === 'Escape') {
+        escape();
         return;
       }
-      const pending = world === null ? null : selectBuild(world).pending;
-      send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
+      if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(event.target)) return;
+      // Already handled, like the build menu's arrow keys moving between its items.
+      if (event.defaultPrevented) return;
+      const pan = PAN_KEYS[event.code];
+      if (pan !== undefined) {
+        event.preventDefault();
+        camera.key(pan, true);
+        return;
+      }
+      if (event.key !== 'Home') return;
+      event.preventDefault();
+      camera.home();
     },
     { signal },
   );
+
+  function escape(): void {
+    if (placing !== null) {
+      stopPlacement();
+      return;
+    }
+    const pending = world === null ? null : selectBuild(world).pending;
+    send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
+  }
+
+  // Releases even inside a text field or with a modifier: a key held as focus moved must not stay stuck.
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      const pan = PAN_KEYS[event.code];
+      if (pan !== undefined) camera.key(pan, false);
+    },
+    { signal },
+  );
+  // Keyups never arrive once the window loses focus.
+  window.addEventListener('blur', () => camera.releaseKeys(), { signal });
+
+  function endDrag(): void {
+    if (!dragging) return;
+    dragging = false;
+    camera.dragEnd();
+  }
 
   function show(next: InputView): InputView {
     const cursor = cursorFor(next);
@@ -176,10 +274,31 @@ export function createInput(canvas: HTMLElement, { send, pick }: InputOptions): 
     },
     dispose() {
       listeners.abort();
+      endDrag();
+      camera.releaseKeys();
       canvas.style.cursor = '';
     },
   };
 }
+
+const MIDDLE_BUTTON = 1;
+/** `MouseEvent.buttons` bit for the middle button. */
+const MIDDLE_BUTTONS_BIT = 4;
+
+/** By `KeyboardEvent.code`, so WASD sits in the same place on every layout. */
+const PAN_KEYS: Partial<Record<string, PanKey>> = {
+  KeyW: 'up',
+  KeyA: 'left',
+  KeyS: 'down',
+  KeyD: 'right',
+  ArrowUp: 'up',
+  ArrowLeft: 'left',
+  ArrowDown: 'down',
+  ArrowRight: 'right',
+};
+
+/** Wheel delta to pixels, by `WheelEvent.deltaMode`: pixels, lines, pages. */
+const WHEEL_MODE_PIXELS: Partial<Record<number, number>> = { 0: 1, 1: 40, 2: 800 };
 
 const PLACE_COMMAND = { tower: 'placeTower', mine: 'placeMine' } as const satisfies Record<BuildKind, Command['type']>;
 
