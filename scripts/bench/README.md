@@ -100,8 +100,9 @@ origin/main)`): otherwise "before" includes other PRs' changes.
 measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
 reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
 warm-up. It takes about twice as long as a plain run.
-The oldest `<ref>` it builds is `fe10459` (#338, lanes): the bench page imports the map data (#285) and the lane
-utilities (#338) from `src/`. That's #331's baseline base, so no big-map step needs an older one.
+The oldest `<ref>` it builds is `338884b` (#332, camera): the bench page imports the map data (#285), the lane
+utilities (#338) and the camera's default view (`src/cameraHolder.ts`, #332) from `src/`, and an older `src/`
+lacks the last. #331's baseline used `fe10459`, from before #332; compare against a newer `main` instead.
 
 Why interleave: frame times drift between invocations by more than the effects we look for (up to ~16% in Firefox
 on a Mac with other agents running, #148), while each invocation's own run-to-run noise stays low. Two separate runs
@@ -159,6 +160,22 @@ Each side's own run-to-run spread isn't used here: it includes the drift between
 so it would overstate the noise. Re-measure `FLOORS` (several `--base HEAD` runs, the largest change per engine and
 kind) if the machine, the scenario or the run counts change.
 
+**`bigmap` uses the same floors** (#353). Four `--base HEAD --scenarios bigmap` runs on the GPU machine, one bench at
+a time, gave these largest changes (Firefox sim: plain medians; see below):
+
+| engine | sim | p50 | p99 sim + input + HUD | alloc |
+|---|---|---|---|---|
+| Chromium | 1.6% (7%) | 3.2% (6%); 7.9% loaded | 3.7% (6%) | 0.3% (2%) |
+| Firefox | 3.9% (10%) | 2.7% (9%) | 2.4% (15%); 6.5% loaded | – |
+| WebKit | 1.7% (6%) | 3.2% (9%) | 4.4% (17%) | – |
+
+Today's floor in brackets. Three runs started and ended with a 1-minute load between 2.9 and 5.9. The other
+("loaded") started at 3.0 but ended at 20.3 as other work started, and its absolute times were up to ~20% higher; its
+Chromium ×4 p50 read −7.9%, past the 6% floor, so a quiet run was added. Every quiet change is under its floor, most by
+half, so no floor changed. A fifth run on a busy machine (load 15–33, other browsers running) was dropped: its Firefox
+sim + input + HUD p99 read −23%, the size of #331's +22.8% A/A flag, so that flag was most likely load rather than the
+scene. `bigmap`'s tails need the quiet machine the floors assume.
+
 `run.mjs --base` and `compare.mjs` exit 1 on any regression (or noisy metric, or a Firefox sim "one mode: rerun"), since both need action before the table
 goes in a PR. `compare.mjs` also takes two separate result files (`before.json after.json`), for example a
 `--sim-only` run against a full one. Frame rows then get "unpaired" instead of a verdict, because separate invocations
@@ -198,6 +215,11 @@ change only if both changes pass 10% the same way (#148's spin: +96%, a regressi
 (exit 1, like "noisy: rerun") if only one does. A stuck A/A with the full 17% gap reads about ±15% in one comparison,
 so it asks for a rerun rather than giving a false verdict. When **both** sides show one mode, the two comparisons are
 one number, and a change the size of the gap looks just like a mode swap, so the row always reads "one mode: rerun".
+
+**On `bigmap`, Firefox's sim is judged on the plain medians** (#353, `SCENARIO_MODAL_SIM`). There each side's blocks
+sat at one level, within 3–7% of each other on a quiet machine, so every one of the four A/A runs above read "one mode:
+rerun". The plain medians moved by at most 3.9%, under the 10% sim floor, which also covers a rare slow block (one of
+32 read 13% above its side). If `bigmap`'s Firefox sim starts showing two modes, this needs measuring again.
 
 After "one mode: rerun", run the `--base` bench again. If a side sticks again, compare two `--sim-only` runs with
 `compare.mjs before.json after.json` (unpaired, 5%).

@@ -283,6 +283,34 @@ describe('Firefox sim in a paired comparison', () => {
   });
 });
 
+describe('bigmap', () => {
+  // Firefox's bigmap sim in #353's A/A runs: one level per side, blocks within a few percent of each other.
+  const level = [0.41, 0.42, 0.405, 0.415];
+  const frameBlocks = ['fast', 'fast', 'fast', 'fast'];
+  const file = (scenario, sim = 1) => result(frameBlocks, { simModes: level, sim, config: { scenario } });
+  const judge = (scenario, sim) => formatComparison(file(scenario), file(scenario, sim), { paired: true });
+
+  it('judges Firefox sim on the plain medians against a 10% floor, where stress asks for a rerun', () => {
+    expect(row(judge('bigmap', 1).text, 'firefox', 'sim ms/tick')).toMatchObject({ metric: 'sim ms/tick', change: '+0.0%', verdict: 'neutral' });
+    expect(judge('bigmap', 1).failing).toBe(0);
+    expect(verdict(judge('bigmap', 1.09).text, 'firefox', 'sim ms/tick')).toBe('neutral');
+    expect(row(judge('bigmap', 1.11).text, 'firefox', 'sim ms/tick')).toMatchObject({ threshold: '±10.0%', verdict: '**regression**' });
+    expect(verdict(judge('bigmap', 0.89).text, 'firefox', 'sim ms/tick')).toBe('win');
+    // The same sides on stress, and in a file from before scenarios, which is a stress run.
+    expect(verdict(judge('stress', 1).text, 'firefox', 'sim ms/tick')).toBe('one mode: rerun');
+    expect(verdict(judge(undefined, 1).text, 'firefox', 'sim ms/tick')).toBe('one mode: rerun');
+  });
+
+  it("keeps stress's floors for every other row", () => {
+    const thresholds = (scenario) =>
+      rows(judge(scenario, 1).text)
+        .filter((r) => !(r.engine === 'firefox' && r.metric.startsWith('sim')))
+        .map((r) => [r.engine, r.metric, r.threshold]);
+    expect(thresholds('bigmap')).toEqual(thresholds('stress'));
+    expect(thresholds('bigmap')).toContainEqual(['firefox', 'frame ×4 p99 sim+input+hud ms', '±15.0%']);
+  });
+});
+
 describe('fewRunsWarning', () => {
   it('warns below the default runs per block or rounds, and not at them', () => {
     expect(fewRunsWarning({ runs: DEFAULT_RUNS.paired, rounds: DEFAULT_ROUNDS }, { paired: true })).toBeUndefined();
