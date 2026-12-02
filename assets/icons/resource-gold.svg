@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-48 -48 96 96">
+  <!-- Gold coin (#389): drawCoin in src/render/effects/worldText.ts, in its atlas pixels (radius 40, outline 8). Change both together. -->
+  <defs>
+    <linearGradient id="resource-gold-face" gradientUnits="userSpaceOnUse" x1="-40" y1="-40" x2="40" y2="40">
+      <stop offset="0" stop-color="#fff1b8"/>
+      <stop offset="0.45" stop-color="#ffc83d"/>
+      <stop offset="1" stop-color="#d99a1c"/>
+    </linearGradient>
+  </defs>
+  <circle r="48" fill="#14110f"/>
+  <circle r="40" fill="url(#resource-gold-face)"/>
+  <circle r="29.6" fill="none" stroke="#b87a10" stroke-width="4.8"/>
+  <path d="M0-15.2 10.64 0 0 15.2-10.64 0Z" fill="#b87a10"/>
+</svg>
