@@ -16,7 +16,7 @@ You don't touch `src/sim/`, `src/render/`, `src/main.ts`, `assets/` or `tests/`.
 
 - **Read** game state only through selectors exported from `src/sim/index.ts` (for example `selectHud(world)`), and react to events the driver hands you.
 - **Change** game state only by calling `enqueueCommand(world, command)`.
-- Never import `three`, anything from `src/render`, or sim internals. ESLint enforces this.
+- Never import `three`, anything from `src/render`, or sim internals. oxlint enforces this.
 - The UI layer gets the world and an event stream from `src/main.ts`; export a small mount function such as `mountUi(root, { world, onEvents })` from `src/ui/index.ts`.
 
 ## How you build UI
