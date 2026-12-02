@@ -313,6 +313,91 @@ test('a click on the open menu never reaches the canvas under it', async ({ page
   expect(errors).toEqual([]);
 });
 
+interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+interface MenuLayout {
+  readonly menu: Edges;
+  readonly trigger: Edges;
+  readonly viewport: { readonly width: number; readonly height: number };
+}
+
+/** The open menu, its trigger and the viewport, in one round trip (#352). */
+const menuLayout = (page: Page): Promise<MenuLayout> =>
+  page.evaluate(() => {
+    const edges = (selector: string): Edges => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`${selector} missing`);
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { left, top, right, bottom };
+    };
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    return { menu: edges('#hud-build-menu-items'), trigger: edges('[data-testid="hud-build-menu"]'), viewport: { width, height } };
+  });
+
+/** Opens the menu, checks it lies fully inside the viewport, closes it again, and returns where it opened. */
+async function openInside(page: Page, when: string): Promise<MenuLayout> {
+  await openBuildMenu(page);
+  const layout = await menuLayout(page);
+  const { menu, viewport } = layout;
+  const label = `${when}: menu ${JSON.stringify(menu)} in ${JSON.stringify(viewport)}`;
+  expect.soft(menu.left, `${label}: left edge`).toBeGreaterThanOrEqual(0);
+  expect.soft(menu.top, `${label}: top edge`).toBeGreaterThanOrEqual(0);
+  expect.soft(menu.right, `${label}: right edge`).toBeLessThanOrEqual(viewport.width);
+  expect.soft(menu.bottom, `${label}: bottom edge`).toBeLessThanOrEqual(viewport.height);
+  await page.screenshot({ path: `test-results/build-menu-768-${when.replaceAll(' ', '-')}.png` });
+  await page.keyboard.press('Escape');
+  await expectClosed(page);
+  return layout;
+}
+
+/**
+ * Widens the stats HUD's right margin by just more than line one has to spare, so `Build ▾` wraps to the start of the
+ * next line, as a wider HUD would push it (QA on PR #404); `false` takes the margin away again.
+ */
+const wrapBuild = (page: Page, wrap: boolean): Promise<void> =>
+  page.evaluate((wrap) => {
+    const bar = document.querySelector('[data-testid="top-bar"]');
+    const hud = bar?.querySelector<HTMLElement>(':scope > .hud:not(.hud-builds)');
+    const builds = bar?.querySelector(':scope > .hud-builds');
+    if (bar === null || hud === null || hud === undefined || builds === null || builds === undefined) {
+      throw new Error('top bar, stats HUD or Build group missing');
+    }
+    if (!wrap) {
+      hud.style.marginRight = '';
+      return;
+    }
+    const lineEnd = bar.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(bar).paddingRight);
+    hud.style.marginRight = `${lineEnd - builds.getBoundingClientRect().right + 1}px`;
+  }, wrap);
+
+test.describe('the Build menu at 768 wide', () => {
+  // The narrowest supported width, where the top bar takes two lines. Width only: layout has no height queries.
+  test.use({ viewport: { width: 768, height: 432 } });
+
+  test('the open menu lies fully inside the viewport, also with the trigger wrapped to the left, and reopens back under its trigger', async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await openPaused(page);
+    const first = await openInside(page, 'as laid out');
+
+    await wrapBuild(page, true);
+    const { trigger, menu } = await openInside(page, 'wrapped');
+    expect(trigger.top, 'the trigger wrapped to a lower line').toBeGreaterThanOrEqual(first.trigger.bottom);
+    expect(trigger.right - (menu.right - menu.left), 'right-aligned to the wrapped trigger, the menu would open off the left edge').toBeLessThan(0);
+
+    // A shift left over from the wrapped layout would move the menu away from its trigger here.
+    await wrapBuild(page, false);
+    expect((await openInside(page, 'unwrapped again')).menu, 'reopened where it first opened').toEqual(first.menu);
+    expect(errors).toEqual([]);
+  });
+});
+
 const centreY = (box: Box): number => box.y + box.height / 2;
 const rightOf = (box: Box): number => box.x + box.width;
 

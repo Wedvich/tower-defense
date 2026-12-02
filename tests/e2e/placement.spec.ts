@@ -4,14 +4,10 @@ import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/co
 import type { Point } from '../../src/sim/index.ts';
 import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
-import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, hoverTile, nextFrames } from './tiles.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
-
-// Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
-test.use({ viewport: CHEAP_VIEWPORT });
 
 /** Tile centres: a free tile inside the U, and a tile on the path's first leg. */
 const FREE = field({ x: 9.5, y: 6.5 });
