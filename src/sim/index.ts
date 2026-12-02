@@ -37,6 +37,7 @@ export type { GameEvent, ResourceProducedEvent } from './events.ts';
 export type { WaveStartedEvent } from './events.ts';
 export {
   selectBuild,
+  selectBuildSites,
   selectClock,
   selectEvents,
   selectHud,

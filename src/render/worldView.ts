@@ -7,6 +7,7 @@ import { createGround, disposeGround } from './ground.ts';
 import { createModel, healthBarFill, instanced, isInstanced } from './models/index.ts';
 import { OverlayView, lookedAt, type Overlay } from './overlay.ts';
 import { createPathTiles } from './path.ts';
+import { SiteMarkers } from './siteMarkers.ts';
 import { EntitySync } from './sync.ts';
 
 export interface RenderFrame {
@@ -18,6 +19,8 @@ export interface RenderFrame {
   readonly overlay: Overlay;
   /** Where the camera looks and how far it's zoomed, from the UI's camera. The renderer draws from it. */
   readonly view: View;
+  /** Real time in seconds, from any fixed origin: for placement aids that move while the game is paused. */
+  readonly realTime: number;
 }
 
 /** The asset registry, as enemy instances draw from it. */
@@ -32,6 +35,8 @@ export class WorldView {
   /** Kept across worlds: a new world empties it and disposes nothing (docs/ARCHITECTURE.md, "Instanced enemies"). */
   readonly instances: EnemyInstances;
   private readonly overlay: OverlayView;
+  /** Drawn after the overlay, so a marker sits above the placement ghost. */
+  readonly siteMarkers: SiteMarkers;
   private readonly scene: Scene;
   private readonly effects: Effects;
   private world: WorldReader | undefined;
@@ -46,6 +51,7 @@ export class WorldView {
     this.instances = new EnemyInstances(scene, art);
     this.sync = new EntitySync(scene, this.instances);
     this.overlay = new OverlayView(scene);
+    this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;
   }
 
@@ -58,6 +64,7 @@ export class WorldView {
     if (selection !== null) this.looked.add(selection.entity);
     this.sync.update(world, frame.alpha, this.looked);
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
+    this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
     this.effects.handle(frame.events);
     this.effects.update(this.advanceGameSeconds(world, frame.alpha));
   }
@@ -76,6 +83,7 @@ export class WorldView {
   private bind(world: WorldReader): void {
     this.sync.clear();
     this.overlay.clear();
+    this.siteMarkers.clear();
     this.effects.clear();
     if (this.ground !== undefined) {
       this.scene.remove(this.ground);

@@ -10,6 +10,7 @@ import {
   Selectable,
   createWorld,
   enqueueCommand,
+  selectBuildSites,
   selectMap,
   setupGame,
   step,
@@ -65,9 +66,9 @@ function worldWithEnemies(count: number): { world: World; first: Entity } {
   return { world, first };
 }
 
-const NO_OVERLAY = { hovered: null, ghost: null } as const;
+const NO_OVERLAY = { hovered: null, ghost: null, placing: null } as const;
 const VIEW = { center: { x: 0, y: 0 }, zoom: 1 } as const;
-const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW });
+const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -81,7 +82,7 @@ function playedGame(view: WorldView, speed = 1): { world: World; play: (frames: 
   }
   const driver = createFixedStepDriver(world);
   const play = (frames: number): void => {
-    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY, view: VIEW });
+    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
   };
   return { world, play };
 }
@@ -170,8 +171,8 @@ describe('WorldView', () => {
     const ahead = playedGame(new WorldView(new Scene(), recordingEffects()), 4);
     ahead.play(30);
     effects.updates.length = 0;
-    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
-    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
+    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
+    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
 
     expect(effects.updates).toEqual([0, 0]);
   });
@@ -219,7 +220,7 @@ describe('WorldView enemy instances', () => {
     view.update(world, frame());
     expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
 
-    view.update(world, withOverlay({ hovered: enemy, ghost: null }));
+    view.update(world, withOverlay({ hovered: enemy, ghost: null, placing: null }));
     expect(view.sync.objectFor(enemy)).toBeDefined();
     expect(view.instances.has(enemy)).toBe(false);
 
@@ -234,7 +235,27 @@ describe('WorldView enemy instances', () => {
     const { view, world, enemy } = game();
     enqueueCommand(world, { type: 'select', entity: enemy });
     step(world);
-    view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true } }));
+    view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true }, placing: 'tower' }));
     expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
+  });
+});
+
+describe('WorldView site markers', () => {
+  it('marks the free deposits while the overlay says a mine is being placed, and drops them for a new world', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const view = new WorldView(new Scene(), recordingEffects());
+    const placing = (kind: 'mine' | 'tower' | null): RenderFrame => ({ ...frame(), overlay: { ...NO_OVERLAY, placing: kind } });
+    const sites = selectBuildSites(world, 'mine');
+    expect(sites).not.toEqual([]);
+
+    view.update(world, placing('mine'));
+    expect(view.siteMarkers.tiles()).toEqual(sites);
+    view.update(world, placing('tower'));
+    expect(view.siteMarkers.tiles()).toEqual([]);
+
+    view.update(world, placing('mine'));
+    view.update(createWorld({ seed: 1 }), frame());
+    expect(view.siteMarkers.tiles()).toEqual([]);
   });
 });
