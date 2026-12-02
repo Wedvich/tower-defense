@@ -18,7 +18,7 @@ import type { CanvasRect } from './camera.ts';
 export interface MinimapOptions {
   /** Render's `groundAt`: unbounded ground point under a client pixel, as last drawn; null before the first frame. */
   readonly groundAt: (clientX: number, clientY: number) => Point | null;
-  /** The camera controller's `lookAt`: centres the view on a ground point. */
+  /** The camera controller's `lookAt`: centres the view on a ground point. The point is reused; copy it to keep it. */
   readonly lookAt: (point: Point) => void;
   /** The game canvas's client rect, whose corners the view outline is. */
   readonly viewport: () => CanvasRect;
@@ -131,12 +131,12 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   function look(event: PointerEvent): void {
     const rect = canvas.getBoundingClientRect();
     if (map === null || rect.width === 0) return;
-    const at = minimapProjection(map.width, map.height, pitch, rect.width).toTile(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-      { x: 0, y: 0 },
-    );
-    lookAt(at);
+    // The drawn projection unless the layout moved on since the last frame (or nothing has been drawn yet).
+    const fitted =
+      projection !== null && projection.width === rect.width
+        ? projection
+        : minimapProjection(map.width, map.height, pitch, rect.width);
+    lookAt(fitted.toTile(event.clientX - rect.left, event.clientY - rect.top, scratch));
   }
 
   canvas.addEventListener(
@@ -184,9 +184,10 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
 
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, canvas.width, canvas.height);
-      const [a, b, c, d, e, f] = fitted.transform;
+      // Indexed reads, not destructuring: an iterator per frame is an allocation in some engines' tiers.
+      const t = fitted.transform;
       const r = pixelRatio;
-      context.setTransform(a * r, b * r, c * r, d * r, e * r, f * r);
+      context.setTransform(t[0] * r, t[1] * r, t[2] * r, t[3] * r, t[4] * r, t[5] * r);
       context.imageSmoothingEnabled = false;
       context.drawImage(terrain, 0, 0);
       context.setTransform(r, 0, 0, r, 0, 0);
@@ -216,26 +217,33 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   function outline(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string): void {
     const { left, top, width, height } = viewport();
     target.beginPath();
-    for (const [cx, cy] of VIEW_CORNERS) {
-      const ground = groundAt(left + cx * width, top + cy * height);
-      if (ground === null) return;
-      fitted.toMinimap(ground.x, ground.y, scratch);
-      target.lineTo(scratch.x, scratch.y);
-    }
+    // Clockwise from the top left, unrolled so no iterator is made per frame.
+    const drawn =
+      lineToGround(target, fitted, left, top) &&
+      lineToGround(target, fitted, left + width, top) &&
+      lineToGround(target, fitted, left + width, top + height) &&
+      lineToGround(target, fitted, left, top + height);
+    if (!drawn) return;
     target.closePath();
     target.strokeStyle = color;
     target.lineWidth = 1;
     target.stroke();
   }
-}
 
-/** Fractions of the game canvas, clockwise from the top left. */
-const VIEW_CORNERS = [
-  [0, 0],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-] as const;
+  /** Extends the path to the ground under a client pixel; false before render has drawn a frame. */
+  function lineToGround(
+    target: CanvasRenderingContext2D,
+    fitted: MinimapProjection,
+    clientX: number,
+    clientY: number,
+  ): boolean {
+    const ground = groundAt(clientX, clientY);
+    if (ground === null) return false;
+    fitted.toMinimap(ground.x, ground.y, scratch);
+    target.lineTo(scratch.x, scratch.y);
+    return true;
+  }
+}
 
 function dotColor(colors: Colors, kind: number): string {
   if (kind === MINIMAP_DOT_KINDS.tower) return colors.tower;

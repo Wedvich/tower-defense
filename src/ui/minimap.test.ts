@@ -87,7 +87,7 @@ describe('createMinimap pointer input', () => {
     const looked: Point[] = [];
     minimap = createMinimap(root, {
       groundAt: () => null,
-      lookAt: (point) => looked.push(point),
+      lookAt: (point) => looked.push({ x: point.x, y: point.y }),
       viewport: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
       pitch: PITCH,
     });
