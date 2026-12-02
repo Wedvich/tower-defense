@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES } from '../../src/sim/config.ts';
+import { parkMouse } from './mouse.ts';
 
 /** The most lives one leak can cost (#182: a brute's 2). */
 const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak));
@@ -48,6 +49,7 @@ test('restart with ?seed=1 starts over at tick 0 and replays the same game exact
   const seeds = collectSeeds(page);
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
 
   // Not from tick 0: the page ran a few frames before we paused, so compare restarted games only.
   await restartPaused(page);
@@ -69,6 +71,7 @@ test('restart without ?seed logs a new seed and keeps the game running', async (
   const seeds = collectSeeds(page);
   await page.goto('/?debug=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await stepAndSerialize(page, 600);
 
   await restartPaused(page);
@@ -98,6 +101,7 @@ test('the HUD marks lives at 0 and below, and its Restart button works by mouse 
   await page.setViewportSize({ width: 768, height: 432 });
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
 
   const lives = page.getByTestId('hud-lives');
   const leaks = page.getByTestId('hud-leaks');

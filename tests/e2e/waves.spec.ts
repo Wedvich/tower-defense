@@ -3,6 +3,7 @@ import type {} from '../../src/debug.ts';
 import { TICK_RATE, WAVE_BREAK_TICKS } from '../../src/sim/config.ts';
 import type { Hud } from '../../src/sim/index.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
+import { parkMouse } from './mouse.ts';
 
 // Wave HUD (#276, checked by #277), production build, seed 1, driven by stepping ticks through the debug hook.
 
@@ -47,6 +48,7 @@ const hudEachFrame = (page: Page, frames: number): Promise<Hud[]> =>
 async function openPaused(page: Page): Promise<Hud> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   return page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');

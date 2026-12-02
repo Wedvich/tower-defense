@@ -5,6 +5,7 @@ import type { Point } from '../../src/sim/index.ts';
 import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
@@ -61,6 +62,7 @@ const nextFrames = (page: Page, frames = 2): Promise<void> =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -173,7 +175,7 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
   // Many frames later it is still pending: a paused game never starts the drop.
   await nextFrames(page, 20);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/placement-pending.png' });
 
@@ -256,7 +258,7 @@ test('gold starts at 50, the first tower spends it all, and the Tower item enabl
   await expect(button).toBeEnabled();
   await expect(button).toHaveText(BUILD_LABEL);
   await nextFrames(page);
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await page.screenshot({ path: 'test-results/placement-gold-affordable.png' });
   expect(errors).toEqual([]);
 });
