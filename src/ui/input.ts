@@ -72,7 +72,6 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
     // Only records: picking once per frame in `update` keeps hover right under a still cursor too.
     (event) => {
       pointer = { clientX: event.clientX, clientY: event.clientY };
-      camera.pointer(pointer);
       if (!dragging) return;
       // The middle button can go up without a pointerup while another button is still down.
       if ((event.buttons & MIDDLE_BUTTONS_BIT) === 0) endDrag();
@@ -84,7 +83,21 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
     'pointerleave',
     () => {
       pointer = null;
-      camera.pointer(null);
+    },
+    { signal },
+  );
+  // Edge scroll listens on the window: the full-width top bar covers the canvas's top edge, so canvas events never
+  // reach it there. Hover and clicks stay on the canvas, so nothing under the bar hovers.
+  window.addEventListener(
+    'pointermove',
+    (event) => camera.pointer({ clientX: event.clientX, clientY: event.clientY }),
+    { signal },
+  );
+  // A null `relatedTarget` means the pointer left the page; stop scrolling instead of panning while it is elsewhere.
+  window.addEventListener(
+    'pointerout',
+    (event) => {
+      if (event.relatedTarget === null) camera.pointer(null);
     },
     { signal },
   );
@@ -148,6 +161,10 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
   window.addEventListener(
     'keydown',
     (event) => {
+      if (event.key === 'Escape') {
+        escape();
+        return;
+      }
       if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(event.target)) return;
       // Already handled, like the build menu's arrow keys moving between its items.
       if (event.defaultPrevented) return;
@@ -157,21 +174,21 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
         camera.key(pan, true);
         return;
       }
-      if (event.key === 'Home') {
-        event.preventDefault();
-        camera.home();
-        return;
-      }
-      if (event.key !== 'Escape') return;
-      if (placing !== null) {
-        stopPlacement();
-        return;
-      }
-      const pending = world === null ? null : selectBuild(world).pending;
-      send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
+      if (event.key !== 'Home') return;
+      event.preventDefault();
+      camera.home();
     },
     { signal },
   );
+
+  function escape(): void {
+    if (placing !== null) {
+      stopPlacement();
+      return;
+    }
+    const pending = world === null ? null : selectBuild(world).pending;
+    send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
+  }
 
   // Releases even inside a text field or with a modifier: a key held as focus moved must not stay stuck.
   window.addEventListener(

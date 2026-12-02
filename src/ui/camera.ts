@@ -47,7 +47,7 @@ export interface CameraInput {
   key(key: PanKey, held: boolean): void;
   /** Releases every pan key, for when the window loses focus and keyups never arrive. */
   releaseKeys(): void;
-  /** Where the pointer is over the canvas, for edge scroll; null once it leaves. */
+  /** Where the pointer is on the page, for edge scroll; null once it leaves the page. */
   pointer(point: ClientPoint | null): void;
   /** Anchors a middle-button drag at the ground under `point`. */
   dragStart(point: ClientPoint): void;

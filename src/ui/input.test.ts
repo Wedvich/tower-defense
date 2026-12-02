@@ -639,12 +639,57 @@ describe('camera input', () => {
     expect(camera.view()).toEqual(home);
   });
 
-  it('edge-scrolls with the pointer at a canvas edge until it leaves', () => {
+  it('edge-scrolls with the pointer at a canvas edge until it leaves the page', () => {
     pointer('pointermove', 0, 300);
     const moved = frame();
     expect(moved.center.x).toBeLessThan(home.center.x);
+    // Onto UI: still on the page, so it keeps scrolling.
     canvas.dispatchEvent(new PointerEvent('pointerleave'));
-    expect(frame()).toEqual(moved);
+    expect(frame().center.x).toBeLessThan(moved.center.x);
+    const left = camera.view();
+    document.body.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: null }));
+    expect(frame()).toEqual(left);
+  });
+
+  it('edge-scrolls at the top edge with the pointer over the top bar, which covers it', () => {
+    const bar = document.createElement('div');
+    document.body.append(bar);
+    // The canvas sees the pointer go into the bar as a leave, then nothing.
+    pointer('pointermove', 500, 50);
+    canvas.dispatchEvent(new PointerEvent('pointerleave'));
+    bar.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 4, bubbles: true }));
+    const moved = frame();
+    expect(moved.center.y).toBeLessThan(home.center.y);
+    expect(moved.center.x).toBe(home.center.x);
+  });
+
+  it('does not hover what is under UI over the canvas', () => {
+    let picked = 0;
+    input.dispose();
+    input = createInput(canvas, {
+      send: (command) => sent.push(command),
+      pick: () => {
+        picked += 1;
+        return { entity: TOWER, tile: null };
+      },
+      camera,
+    });
+    const world = createWorld({ seed: 2 });
+    input.update(world);
+    document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 4, bubbles: true }));
+    expect(input.update(world).hovered).toBeNull();
+    expect(picked).toBe(0);
+  });
+
+  it('cancels with Escape even with a modifier or in a text field, unlike the pan keys', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    key('keydown', 'Escape', { key: 'Escape', ctrlKey: true });
+    key('keydown', 'Escape', { key: 'Escape' }, field);
+    expect(sent).toEqual([
+      { type: 'select', entity: null },
+      { type: 'select', entity: null },
+    ]);
   });
 
   it('drags the map with the middle button, which never selects', () => {
