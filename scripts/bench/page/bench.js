@@ -124,8 +124,11 @@ function padFrame(t0) {
  * return a function to run before each frame. `run.mjs` runs `frames` and `drawStats` once per view.
  * - `default`: the view a new game starts at (the camera's home).
  * - `zoomedOut`: `ZOOM_MIN`, centred on the map: the most the camera shows, for §9's zoomed-out rows.
- * - `panning`: default zoom from the map's centre, panning along its middle row with the right arrow key held, so
- *   the controller's `update` pans every frame. It turns at each edge of the map and keeps going.
+ * - `panning`: default zoom from the map's centre, with the right arrow key held, so the controller's `update` pans
+ *   every frame, as a player's key pan does. The camera's 45° yaw makes that a diagonal on the ground (+x, −y) toward
+ *   the `(width, 0)` corner, sliding along an edge once one axis is clamped. When x reaches the map's edge it holds left
+ *   instead, back across to `(0, height)`, and so on. Part of the pass is near the corners, with less map in view, so
+ *   its draw counts aren't one fixed scene.
  */
 const VIEWS = {
   default(camera) {
@@ -169,7 +172,7 @@ function runFrame(world, scenario, driver, { renderer, camera, input, hud, selec
   const t0 = now();
   const { alpha, events } = driver.frame(DT);
   const t1 = now();
-  const overlay = input.update(world);
+  const overlay = { ...input.update(world), placing: input.placing };
   const t2 = now();
   camera.update(DT);
   const t3 = now();

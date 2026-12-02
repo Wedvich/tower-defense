@@ -61,9 +61,12 @@ sets each view through it, so `frames` and `drawStats` take a `view`:
 
 - `default`: the camera's home, the view a new game starts at.
 - `zoomedOut`: `ZOOM_MIN`, centred on the map: the §9 budget's zoomed-out rows.
-- `panning`: default zoom, panning along the map's middle row with the right arrow key held, turning at each edge. The
+- `panning`: default zoom, from the map's centre with the right arrow key held, as a player's key pan. The camera's
+  45° yaw makes that a diagonal on the ground (+x, −y), toward the `(width, 0)` corner, sliding along an edge once one
+  axis is clamped. When x reaches the edge it holds left instead, back across to `(0, height)`, and so on. The
   controller's `update` moves the view every frame, so its camera phase is the controller's cost while panning, and
-  render draws a scene whose culling changes every frame.
+  render draws a scene whose culling changes every frame. Part of the pass is near the corners, with less map in
+  view, so its draw counts aren't one fixed scene.
 
 `run.mjs` runs `frames` ×1 and `drawStats` once per view besides the default: ×4 adds only sim steps, which no view
 changes. Result files keep the default view in `frames` and `draws` as before, and the others under
