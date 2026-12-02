@@ -76,15 +76,16 @@ let last: number | undefined;
 function frame(now: number): void {
   const realSeconds = last === undefined ? 0 : (now - last) / 1000;
   last = now;
+  const realTime = now / 1000;
   const { alpha, events } = session.frame(realSeconds);
   const overlay = { ...input.update(session.world), placing: input.placing };
   camera.update(realSeconds);
-  renderer.render(session.world, { alpha, events, overlay, view: camera.view(), realTime: now / 1000 });
+  renderer.render(session.world, { alpha, events, overlay, view: camera.view(), realTime });
   const drawn = afterDraw;
   afterDraw = [];
   for (const resolve of drawn) resolve();
   // After render, so the view outline's `groundAt` sees this frame's camera.
-  minimap.update(session.world);
+  minimap.update(session.world, { events, realTime });
   const hudView = selectHud(session.world);
   const mineCost = selectBuild(session.world, 'mine').cost;
   hud.update(hudView, {

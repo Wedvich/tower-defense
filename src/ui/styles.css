@@ -386,4 +386,5 @@ body {
   --minimap-tower: #7ff3ff;
   --minimap-mine: var(--ui-gold);
   --minimap-view: var(--ui-fg);
+  --minimap-ping: var(--ui-danger);
 }
