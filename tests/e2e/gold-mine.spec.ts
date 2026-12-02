@@ -3,8 +3,12 @@ import type {} from '../../src/debug.ts';
 import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
+import { CHEAP_VIEWPORT } from './viewport.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
+
+// Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
+test.use({ viewport: CHEAP_VIEWPORT });
 
 interface ClientPoint {
   readonly clientX: number;
