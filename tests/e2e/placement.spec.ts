@@ -6,7 +6,7 @@ import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
-import { clickTile, hoverTile } from './tiles.ts';
+import { clickTile, hoverTile, nextFrames } from './tiles.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
@@ -47,15 +47,6 @@ const pauseAndBuild = (page: Page) =>
   });
 
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
-
-/**
- * Two frames by default, so input has re-picked under the pointer and the renderer has drawn the result. Longer waits
- * stay one round trip: under software WebGL each round trip waits out a rendered frame of its own (#352).
- */
-const nextFrames = (page: Page, frames = 2): Promise<void> =>
-  page.evaluate(async (n) => {
-    for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
-  }, frames);
 
 /** A fresh seed-1 game, paused at a fixed tick with nothing under the pointer. */
 async function openPaused(page: Page): Promise<void> {

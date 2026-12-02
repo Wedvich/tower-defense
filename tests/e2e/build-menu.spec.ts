@@ -4,7 +4,7 @@ import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
-import { showTile } from './tiles.ts';
+import { nextFrames, showTile } from './tiles.ts';
 
 // The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
 
@@ -26,11 +26,6 @@ function collectErrors(page: Page): string[] {
   });
   return errors;
 }
-
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
 
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');

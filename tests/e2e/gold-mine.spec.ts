@@ -5,7 +5,7 @@ import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
-import { clickTile, hoverTile } from './tiles.ts';
+import { clickTile, hoverTile, nextFrames } from './tiles.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
@@ -29,12 +29,6 @@ function collectErrors(page: Page): string[] {
   });
   return errors;
 }
-
-/** Two frames, so input has re-picked under the pointer and the renderer has drawn the result. */
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
 
 const hud = (page: Page) =>
   page.evaluate(() => {

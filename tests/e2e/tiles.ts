@@ -53,7 +53,10 @@ export function showTile(page: Page, point: Point): Promise<ClientPoint> {
   }, [point.x, point.y] as const);
 }
 
-/** Two frames, so input has re-picked under the pointer and render has drawn the result. */
+/**
+ * Two frames by default, so input has re-picked under the pointer and render has drawn the result. Longer waits stay
+ * one round trip: under software WebGL each round trip waits out a rendered frame of its own (#352).
+ */
 export function nextFrames(page: Page, frames = 2): Promise<void> {
   return page.evaluate(async (n) => {
     for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve));

@@ -21,6 +21,8 @@ if (START === undefined) throw new Error('map has no start region');
 /** The start region's south-west tile: off screen in the start view zoomed in, but buildable. */
 const FAR_TILE: Point = { x: START.x + 1, y: START.y + START.size - 2 };
 const FAR: Point = { x: FAR_TILE.x + 0.5, y: FAR_TILE.y + 0.5 };
+/** The far-tile test's drag: well clear of the centre, and of the canvas edges at the cheap viewport. */
+const DRAG_PX = { x: -120, y: 40 } as const;
 
 /** One key per pan direction, arrows and WASD, with the screen direction the ground moves the other way. */
 const PAN_KEYS = [
@@ -78,7 +80,10 @@ async function openPaused(page: Page): Promise<void> {
 async function panBy(page: Page, key: string, tiles: number): Promise<void> {
   const from = (await camera(page)).center;
   await page.keyboard.down(key);
-  await expect.poll(async () => distance((await camera(page)).center, from)).toBeGreaterThanOrEqual(tiles);
+  // Every poll is a round trip that waits out a frame, so polling back to back adds no load and keeps overshoot small.
+  await expect
+    .poll(async () => distance((await camera(page)).center, from), { intervals: [16] })
+    .toBeGreaterThanOrEqual(tiles);
   await page.keyboard.up(key);
   await expectSettled(page);
 }
@@ -145,12 +150,16 @@ const startTrace = (page: Page): Promise<void> =>
 
 const traced = (page: Page): Promise<CameraView[]> => page.evaluate(() => window.cameraTrace ?? []);
 
-/** The trace's last `frames` views are all the same: the view stopped moving while input still pushes it. */
+/**
+ * The view moved since the trace began and its last `frames` views are all the same: it stopped while input still
+ * pushes it. Moving first rules out frames recorded before the input arrived.
+ */
 const stuckFor = (page: Page, frames: number): Promise<boolean> =>
   page.evaluate((n) => {
     const trace = window.cameraTrace ?? [];
     if (trace.length < n) return false;
     const last = JSON.stringify(trace[trace.length - 1]);
+    if (JSON.stringify(trace[0]) === last) return false;
     return trace.slice(-n).every((view) => JSON.stringify(view) === last);
   }, frames);
 
@@ -168,6 +177,8 @@ function expectInsideMap(views: readonly CameraView[]): void {
 test('pan keys move the view centre, and the ground slides the other way on screen, while the game stays paused', async ({
   page,
 }) => {
+  // Eight held-key pans, each waiting on real-time frames: slow under software WebGL with many workers.
+  test.slow();
   const errors = collectErrors(page);
   await openPaused(page);
   const pausedAt = await tick(page);
@@ -303,21 +314,25 @@ test('with the view panned and zoomed, a far tile is built on and then selected 
   expect((await camera(page)).zoom).toBe(ZOOM_MAX);
   await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
 
-  // Pan with the keys and click where the tower is drawn now, without recentring: the click comes from a view only the
-  // keys set. Keys pan on real time, so one slow frame can move several tiles: zoom 1 leaves room for that.
-  await lookAt(page, FAR, HOME.zoom);
-  await panBy(page, 'ArrowRight', 2);
+  // Pan with a middle-button drag and click where the tower is drawn now, without recentring: the click comes from a view
+  // only the drag set. A drag keeps the ground it grabbed under the cursor, so it pans exactly the pixels moved whatever
+  // the frame time, where a held key's pan grows with real time (#387 review).
+  const grabbed = await screenOf(page, FAR);
+  const dropped = { clientX: grabbed.clientX + DRAG_PX.x, clientY: grabbed.clientY + DRAG_PX.y };
+  await page.mouse.move(grabbed.clientX, grabbed.clientY);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(dropped.clientX, dropped.clientY);
+  // A held drag re-anchors every frame, so the view can shift by rounding error and never stands exactly still: wait
+  // for the tower to be drawn under the cursor, then release. Releasing before a frame applied the move would drop it.
+  const offDrop = async (): Promise<number> => {
+    const at = await screenOf(page, FAR);
+    return Math.max(Math.abs(at.clientX - dropped.clientX), Math.abs(at.clientY - dropped.clientY));
+  };
+  await expect.poll(offDrop).toBeLessThan(1.5);
+  await page.mouse.up({ button: 'middle' });
+  await expectSettled(page);
+  expect(await offDrop(), 'tower drawn under the drop point').toBeLessThan(1.5);
   const panned = await screenOf(page, FAR);
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  expect(distance({ x: panned.clientX, y: panned.clientY }, centre), 'tower off the centre').toBeGreaterThan(20);
-  const margin = 40;
-  const inside =
-    panned.clientX > box.x + margin &&
-    panned.clientX < box.x + box.width - margin &&
-    panned.clientY > box.y + margin &&
-    panned.clientY < box.y + box.height - margin;
-  expect(inside, `tower drawn at ${JSON.stringify(panned)}, view ${JSON.stringify(await camera(page))}`).toBe(true);
-  await page.mouse.move(panned.clientX, panned.clientY);
   await nextFrames(page);
   await page.mouse.click(panned.clientX, panned.clientY);
   await expect.poll(() => page.evaluate(() => window.__game?.selection() ?? null)).toMatchObject(FAR);

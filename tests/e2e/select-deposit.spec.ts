@@ -3,7 +3,7 @@ import type {} from '../../src/debug.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
-import { clickTile, lookAt, screenOf } from './tiles.ts';
+import { clickTile, lookAt, nextFrames, screenOf } from './tiles.ts';
 
 // Acceptance criteria from #295 (panel: #294, picking: #293, Build menu: #254), production build, seed 1, paused.
 
@@ -27,12 +27,6 @@ function collectErrors(page: Page): string[] {
   });
   return errors;
 }
-
-/** Two frames, so input has re-picked under the pointer and the renderer and panel show the result. */
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
 
 async function click(page: Page, tile: Tile): Promise<void> {
   await clickTile(page, tile);
