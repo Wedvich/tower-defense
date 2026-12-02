@@ -2,6 +2,7 @@
  * `?debug=1` hook for Playwright and humans (docs/ARCHITECTURE.md, "Testing and debugging").
  * Owner: gameplay dev.
  */
+import type { CameraHolder, CameraView } from './cameraHolder.ts';
 import type { ClientPoint } from './render/index.ts';
 import type { GameSession } from './session.ts';
 import {
@@ -33,8 +34,15 @@ export interface DebugApi {
   /** Queues a speed change; applied on the next step. */
   setSpeed(speed: number): void;
   hud(): Hud;
-  /** Client pixels of sim ground point (x, y), as drawn last frame: where to click a tile or tower. */
+  /**
+   * Client pixels of sim ground point (x, y), as drawn last frame: where to click a tile or tower. Only meaningful for
+   * a point on screen, so `await lookAt` it first.
+   */
   screenOf(x: number, y: number): ClientPoint;
+  /** Centres the camera on (x, y), at `zoom` if given. Resolves once a frame has been drawn with that view. */
+  lookAt(x: number, y: number, zoom?: number): Promise<void>;
+  /** The current camera view. */
+  camera(): CameraView;
   selection(): SelectionView | null;
   /** Towers left to build, what building makes, and the pending tower, if any. */
   build(): BuildView;
@@ -43,6 +51,10 @@ export interface DebugApi {
 export interface DebugOptions {
   /** Sim ground point to client pixels; `Renderer.project` in the game. */
   readonly project: (x: number, y: number) => ClientPoint;
+  /** The camera `main.ts` draws from. */
+  readonly camera: Pick<CameraHolder, 'view' | 'lookAt'>;
+  /** Resolves after the next frame is drawn. */
+  readonly nextFrame: () => Promise<void>;
 }
 
 declare global {
@@ -81,6 +93,11 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>,
     setSpeed: (speed) => enqueueCommand(session.world, { type: 'setSpeed', speed }),
     hud: () => selectHud(session.world),
     screenOf: (x, y) => options.project(x, y),
+    lookAt(x, y, zoom) {
+      options.camera.lookAt({ x, y }, zoom);
+      return options.nextFrame();
+    },
+    camera: () => options.camera.view(),
     selection: () => selectSelection(session.world),
     build: () => selectBuild(session.world),
   };

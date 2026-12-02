@@ -61,7 +61,8 @@ function worldWithEnemies(count: number): { world: World; first: Entity } {
 }
 
 const NO_OVERLAY = { hovered: null, ghost: null } as const;
-const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY });
+const VIEW = { center: { x: 0, y: 0 }, zoom: 1 } as const;
+const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW });
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -75,7 +76,7 @@ function playedGame(view: WorldView, speed = 1): { world: World; play: (frames: 
   }
   const driver = createFixedStepDriver(world);
   const play = (frames: number): void => {
-    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY });
+    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY, view: VIEW });
   };
   return { world, play };
 }
@@ -164,8 +165,8 @@ describe('WorldView', () => {
     const ahead = playedGame(new WorldView(new Scene(), recordingEffects()), 4);
     ahead.play(30);
     effects.updates.length = 0;
-    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY });
-    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY });
+    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
+    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
 
     expect(effects.updates).toEqual([0, 0]);
   });

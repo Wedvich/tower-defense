@@ -1,8 +1,18 @@
-import { AmbientLight, Color, DirectionalLight, type Object3D, PCFShadowMap, Scene, WebGLRenderer } from 'three';
-import { selectMap, type Entity, type WorldReader } from '../sim/index.ts';
-import { createIsoCamera, type GroundRect } from './camera.ts';
+import {
+  AmbientLight,
+  Color,
+  DirectionalLight,
+  type Object3D,
+  type OrthographicCamera,
+  PCFShadowMap,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
+import { CAMERA_YAW, createIsoCamera } from './camera.ts';
 import { toScene } from './coords.ts';
-import { pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
+import { groundAt, groundAtNdc, pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 const BACKGROUND = 0x101218;
@@ -17,8 +27,13 @@ export interface Renderer {
   render(world: WorldReader, frame: RenderFrame): void;
   /** Read-only: picks against the world and objects drawn last frame. */
   pick(clientX: number, clientY: number): Pick;
-  /** Sim ground point → client pixels. For the debug hook, so Playwright can click tiles and towers. */
+  /** Sim ground point → client pixels, as drawn last frame. For the debug hook, so Playwright can click tiles and towers. */
   project(x: number, y: number, elevation?: number): ClientPoint;
+  /**
+   * Read-only: the ground point under a client pixel, in sim tiles, using the camera of the last drawn frame. Not
+   * bounded by the map. Null before the first frame.
+   */
+  groundAt(clientX: number, clientY: number): Point | null;
   dispose(): void;
 }
 
@@ -36,14 +51,15 @@ export function createRenderer(container: HTMLElement): Renderer {
   const sun = createSun();
   scene.add(sun, sun.target);
 
-  // Placeholder until the first world: each world reframes on the start region's core.
-  const iso = createIsoCamera(1, 1);
+  const iso = createIsoCamera();
   const view = new WorldView(scene);
+  let viewport = { width: 1, height: 1 };
 
+  // The camera changes only in `render`, so the read-only queries always see the camera of the last drawn frame.
   const resize = (): void => {
     const { clientWidth: width, clientHeight: height } = container;
     renderer.setSize(width, height);
-    iso.resize(width, height);
+    viewport = { width, height };
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -58,12 +74,10 @@ export function createRenderer(container: HTMLElement): Renderer {
       if (world !== drawn) {
         const { regions, start } = selectMap(world);
         const core = regions[start]?.core;
-        if (core !== undefined) {
-          const area = { x: core.x, y: core.y, width: core.size, height: core.size };
-          iso.frame(area);
-          aimSun(sun, area);
-        }
+        if (core !== undefined) iso.fit(core.size);
       }
+      iso.apply(frame.view, viewport.width, viewport.height);
+      aimSun(sun, iso.camera, frame.view.center);
       view.update(world, frame);
       renderer.render(scene, iso.camera);
       drawn = world;
@@ -75,6 +89,10 @@ export function createRenderer(container: HTMLElement): Renderer {
     project(x, y, elevation = 0) {
       return projectTo(iso.camera, renderer.domElement.getBoundingClientRect(), x, y, elevation);
     },
+    groundAt(clientX, clientY) {
+      if (drawn === undefined) return null;
+      return groundAt(iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
+    },
     dispose() {
       observer.disconnect();
       renderer.dispose();
@@ -83,27 +101,68 @@ export function createRenderer(container: HTMLElement): Renderer {
   };
 }
 
-/** Sun position from the centre of the area it lights, in tiles: high, from the north-west. */
+/** Sun position from the centre of the view, in tiles: high, from the north-west. */
 const SUN_OFFSET = { x: -6, y: -4, height: 14 } as const;
-/** Half the side of the sun's shadow box, in tiles: covers a region's core with room to spare. */
-const SHADOW_REACH = 16;
+const SHADOW_MAP_SIZE = 2048;
+/** Ground beyond the screen edge the shadow box also covers, in tiles, so casters just off screen still shade it. */
+const SHADOW_PAD = 1.5;
+/**
+ * The ground direction that points up the screen. The shadow camera uses it as its up, so its box lines up with the
+ * visible ground and wastes few texels.
+ */
+const SCREEN_UP = new Vector3(-Math.sin(CAMERA_YAW), 0, -Math.cos(CAMERA_YAW));
 
 function createSun(): DirectionalLight {
   const sun = new DirectionalLight(0xffffff, 2.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -SHADOW_REACH;
-  sun.shadow.camera.right = SHADOW_REACH;
-  sun.shadow.camera.top = SHADOW_REACH;
-  sun.shadow.camera.bottom = -SHADOW_REACH;
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   sun.shadow.camera.far = 50;
+  sun.shadow.camera.up.copy(SCREEN_UP);
   return sun;
 }
 
-/** Points the sun, and so its shadow box, at the centre of `area`. The camera task makes it follow the view instead. */
-function aimSun(sun: DirectionalLight, { x, y, width, height }: GroundRect): void {
-  const cx = x + width / 2;
-  const cy = y + height / 2;
-  toScene(cx + SUN_OFFSET.x, cy + SUN_OFFSET.y, SUN_OFFSET.height, sun.position);
-  toScene(cx, cy, 0, sun.target.position);
+const corner = new Vector3();
+const axis = new Vector3();
+
+/**
+ * Points the sun at `center` and fits its shadow box to the ground `camera` shows, so shadows stay as sharp at any
+ * map size and follow the view. The box moves in whole shadow texels, so shadow edges don't shimmer while panning.
+ */
+function aimSun(sun: DirectionalLight, camera: OrthographicCamera, center: Point): void {
+  const shadow = sun.shadow.camera;
+  toScene(center.x, center.y, 0, sun.target.position);
+  toScene(center.x + SUN_OFFSET.x, center.y + SUN_OFFSET.y, SUN_OFFSET.height, sun.position);
+  shadow.position.copy(sun.position);
+  shadow.lookAt(sun.target.position);
+  shadow.updateMatrixWorld();
+
+  // The visible ground is symmetric about the target, so the box is too.
+  let halfWidth = 0;
+  let halfHeight = 0;
+  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const ground = groundAtNdc(camera, x, y);
+    if (ground === null) continue;
+    toScene(ground.x, ground.y, 0, corner).applyMatrix4(shadow.matrixWorldInverse);
+    halfWidth = Math.max(halfWidth, Math.abs(corner.x));
+    halfHeight = Math.max(halfHeight, Math.abs(corner.y));
+  }
+  halfWidth += SHADOW_PAD;
+  halfHeight += SHADOW_PAD;
+  shadow.left = -halfWidth;
+  shadow.right = halfWidth;
+  shadow.top = halfHeight;
+  shadow.bottom = -halfHeight;
+  shadow.updateProjectionMatrix();
+
+  // Snap the target to the shadow map's texel grid in light space; sun and target move together, so the light's
+  // direction stays put.
+  for (const [column, half] of [[0, halfWidth], [1, halfHeight]] as const) {
+    axis.setFromMatrixColumn(shadow.matrixWorld, column);
+    const texel = (2 * half) / SHADOW_MAP_SIZE;
+    const along = sun.target.position.dot(axis);
+    const offset = along - Math.round(along / texel) * texel;
+    axis.multiplyScalar(-offset);
+    sun.target.position.add(axis);
+    sun.position.add(axis);
+  }
 }

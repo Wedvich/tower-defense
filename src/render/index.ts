@@ -8,4 +8,5 @@
 export { createRenderer, type Renderer } from './renderer.ts';
 export type { ClientPoint, Pick } from './pick.ts';
 export type { Overlay } from './overlay.ts';
+export type { View } from './camera.ts';
 export type { RenderFrame } from './worldView.ts';
