@@ -1,4 +1,5 @@
 /** Statistics and table formatting shared by run.mjs and compare.mjs. */
+import { drawCalls, TERRAIN_OWNERS, terrainDrawCalls } from './page/draws.js';
 
 export function quantile(sorted, q) {
   if (sorted.length === 0) return Number.NaN;
@@ -30,13 +31,13 @@ export function summarize(values) {
 }
 
 /**
- * A run's per-frame times for each phase, plus `nonRender` (sim + input + hud): the part of the frame the game's own
- * CPU work decides. Render also holds WebGL calls that block on GPU back-pressure, so its tail can rise when the work
- * before it gets cheaper (#198).
+ * A run's per-frame times for each phase, plus `nonRender` (every phase but render: sim, input, camera and HUD since
+ * #406): the part of the frame the game's own CPU work decides. Render also holds WebGL calls that block on GPU
+ * back-pressure, so its tail can rise when the work before it gets cheaper (#198).
  */
 function phaseTimes(run) {
-  const { sim, input, render, hud } = run.phases;
-  return { sim, input, hud, render, nonRender: sim.map((ms, i) => ms + input[i] + hud[i]) };
+  const others = Object.entries(run.phases).filter(([phase]) => phase !== 'render').map(([, ms]) => ms);
+  return { ...run.phases, nonRender: run.phases.sim.map((_, i) => others.reduce((sum, ms) => sum + ms[i], 0)) };
 }
 
 /** Frame runs from `__bench.frames`: pooled and per-run percentiles, for the whole frame and per phase. */
@@ -46,7 +47,7 @@ export function summarizeFrames(runs) {
   const perRun = runs.map(phaseTimes);
   const phaseNames = Object.keys(perRun[0]);
   const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
-  const phasesMsPerFrame = Object.fromEntries(['sim', 'input', 'render', 'hud'].map((phase) => [phase, mean(perRun.flatMap((run) => run[phase]))]));
+  const phasesMsPerFrame = Object.fromEntries(Object.keys(runs[0].phases).map((phase) => [phase, mean(perRun.flatMap((run) => run[phase]))]));
   const p99 = (values) => percentiles(values, [99]).p99;
   return {
     ...percentiles(pooled, [50, 95, 99]),
@@ -74,29 +75,47 @@ export function markdownTable(header, rows) {
   return [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`, ...rows.map((row) => `| ${row.join(' | ')} |`)].join('\n');
 }
 
+/** A frame's phases as the table shows them; `camera` is missing (–) in files from before #406. */
+const PHASE_COLUMNS = ['sim', 'input', 'camera', 'render', 'hud'];
+
+/** formatTable rows for one view's frames (`framesOf(engine)`) at `speeds`, labels starting with `prefix`. */
+function frameRows(prefix, framesOf, speeds) {
+  const phases = (values) => PHASE_COLUMNS.map((phase) => ms(values[phase])).join(' / ');
+  return speeds.flatMap((speed) => {
+    const label = `${prefix}frame ×${speed.slice(1)}`;
+    const of = (e) => framesOf(e)[speed];
+    return [
+      [`${label} p50 / p95 / p99 ms`, (e) => `${ms(of(e).p50)} / ${ms(of(e).p95)} / ${ms(of(e).p99)}`],
+      [`${label} noise (p50 IQR/median)`, (e) => pct(of(e).p50PerRun.noise)],
+      [`${label} phases mean ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesMsPerFrame)],
+      [`${label} phases p99 ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesP99)],
+      [`${label} p99 sim + input + camera + hud ms`, (e) => ms(of(e).phasesP99.nonRender)],
+    ];
+  });
+}
+
+/** formatTable rows for one view's `drawStats` (`drawsOf(engine)`), labels starting with `prefix`. */
+function drawRows(prefix, drawsOf) {
+  return [
+    [`${prefix}WebGL draw calls (instanced included) / program switches per frame`, (e) => `${drawCalls(drawsOf(e).perFrame)} / ${Math.round(drawsOf(e).perFrame.useProgram)}`],
+    // Missing (–) in files from before #406.
+    [`${prefix}terrain draw calls (${TERRAIN_OWNERS.join(' + ')}) per frame`, (e) => String(terrainDrawCalls(drawsOf(e).ownersPerFrame))],
+    // Missing (–) in files from before #331.
+    [`${prefix}triangles per frame`, (e) => thousands(drawsOf(e).trianglesPerFrame)],
+  ];
+}
+
 /** The bench's headline table, as Markdown so it pastes into a PR. */
 export function formatTable(result) {
   const names = Object.keys(result.engines);
   const engine = (name) => result.engines[name];
+  const views = [...new Set(names.flatMap((name) => Object.keys(engine(name).views ?? {})))];
   const rows = [
     ['sim ms/tick (median)', (e) => ms(e.sim.msPerTick.median, 3)],
     ['sim noise (IQR/median)', (e) => pct(e.sim.msPerTick.noise)],
-    ['frame ×1 p50 / p95 / p99 ms', (e) => `${ms(e.frames.x1.p50)} / ${ms(e.frames.x1.p95)} / ${ms(e.frames.x1.p99)}`],
-    ['frame ×1 noise (p50 IQR/median)', (e) => pct(e.frames.x1.p50PerRun.noise)],
-    ['frame ×4 p50 / p95 / p99 ms', (e) => `${ms(e.frames.x4.p50)} / ${ms(e.frames.x4.p95)} / ${ms(e.frames.x4.p99)}`],
-    ['frame ×4 noise (p50 IQR/median)', (e) => pct(e.frames.x4.p50PerRun.noise)],
-    ...['x1', 'x4'].flatMap((speed) => {
-      const label = `frame ×${speed.slice(1)}`;
-      const phases = (values) => ['sim', 'input', 'render', 'hud'].map((phase) => ms(values[phase])).join(' / ');
-      return [
-        [`${label} phases mean sim / input / render / hud ms`, (e) => phases(e.frames[speed].phasesMsPerFrame)],
-        [`${label} phases p99 sim / input / render / hud ms`, (e) => phases(e.frames[speed].phasesP99)],
-        [`${label} p99 sim + input + hud ms`, (e) => ms(e.frames[speed].phasesP99.nonRender)],
-      ];
-    }),
-    ['WebGL draw calls / program switches per frame', (e) => `${Math.round(e.draws.perFrame.drawElements + e.draws.perFrame.drawArrays)} / ${Math.round(e.draws.perFrame.useProgram)}`],
-    // Missing (–) in files from before #331.
-    ['triangles per frame', (e) => thousands(e.draws.trianglesPerFrame)],
+    ...frameRows('', (e) => e.frames, ['x1', 'x4']),
+    ...drawRows('', (e) => e.draws),
+    ...views.flatMap((view) => [...frameRows(`${view}: `, (e) => e.views[view].frames, ['x1']), ...drawRows(`${view}: `, (e) => e.views[view].draws)]),
     ['render scene sync ms/frame (no WebGL)', (e) => ms(e.sceneSyncMsPerFrame.median, 3)],
     ['alloc per tick (sim)', (e) => (e.chromium ? kb(e.chromium.sim.alloc.bytesPerUnit) : 'n/a')],
     ['alloc per frame (×4)', (e) => (e.chromium ? kb(e.chromium.framesX4.alloc.bytesPerUnit) : 'n/a')],

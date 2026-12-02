@@ -50,11 +50,29 @@ imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 | Metric | How |
 |---|---|
 | sim | `ticks` scenario steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
-| frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, render, HUD), with a mean and a p99 per phase and for sim + input + HUD. |
+| frame | Frames as `src/main.ts` runs them (driver, input, camera controller, renderer, HUD and selection panel), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4; the camera's `update` gets the same 1/60 s. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, camera, render, HUD), with a mean and a p99 per phase and for every phase but render (sim + input + camera + HUD). ×1 and ×4 in the default view, then ×1 in each other camera view (below). |
 | scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
-| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). Shadow pass included. |
+| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass, in every camera view). Shadow pass included. The draw-call row adds up all four draw methods, instanced ones included (#372: without them `bigmap` read 676 for 682). The same pass counts draws per owner (`ownersPerFrame` in the result file): each drawn object's top-level scene object by name (`ownerOf` in `page/draws.js`), from `Material.onBeforeRender` (main pass) and `Object3D.onBeforeShadow` (shadow pass). Its total matches the GL count. The terrain row adds up the `ground` and `path` owners; deposits are entities, so they aren't in it. |
 | triangles | Triangles per frame, in the same pass: each draw call's count as Three.js counts `renderer.info.render.triangles` (`count / 3` times instances for `TRIANGLES` draws; like Three.js, other modes count none). The renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts at the context. Shadow pass included, as in `renderer.info`. |
 | alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
+
+**Camera views** (`VIEWS` in `page/bench.js`, #406). The page mounts the camera controller as `src/main.ts` does and
+sets each view through it, so `frames` and `drawStats` take a `view`:
+
+- `default`: the camera's home, the view a new game starts at.
+- `zoomedOut`: `ZOOM_MIN`, centred on the map: the §9 budget's zoomed-out rows.
+- `panning`: default zoom, panning along the map's middle row with the right arrow key held, turning at each edge. The
+  controller's `update` moves the view every frame, so its camera phase is the controller's cost while panning, and
+  render draws a scene whose culling changes every frame.
+
+`run.mjs` runs `frames` ×1 and `drawStats` once per view besides the default: ×4 adds only sim steps, which no view
+changes. Result files keep the default view in `frames` and `draws` as before, and the others under
+`views.<name>.frames.x1` and `views.<name>.draws`. The table prints each view's rows prefixed with its name, and
+`compare.mjs` judges each view's ×1 rows like the default's, against the same floors (see "Judging a fix").
+
+**Page errors fail the run** (#405). An uncaught error in the page, such as an input listener that throws, means it
+isn't running frames as the game does. `run.mjs` logs each one and stops with exit 1 after the page loads or after the
+block in which it happened, rather than reporting numbers from a broken page.
 
 Playwright's Firefox is a patched build and its WebKit is close to, not the same as, Safari's JSC. Fine for relative
 before/after comparisons on one machine; don't compare absolute numbers across machines or browser versions.
@@ -78,14 +96,15 @@ baseline is #331's run. "Today" is `stress` on `main` at `8379d1c`, from the des
 Firefox and WebKit get the same budgets, relative to their own `stress` numbers from the same run. If the zoomed-out
 draw calls or the whole-frame p95 break it, the next step is instancing enemy models and health bars (§11 step 8a).
 
+The zoomed-out rows are the `zoomedOut` view's draw-call and triangle rows. Until the terrain step's no-entity pass,
+the terrain row stands in for "terrain + fog": it counts the same ground and path draws in a full scene, and there is
+no fog yet.
+
 Not in the bench yet; each comes with its own step, and the hook for it is in place:
 
-- **Camera passes** (camera step): frames run in one view, the one the renderer frames on a new world. `frames` takes
-  a `view`, looked up in `VIEWS` in `page/bench.js`, which has only `default`. The camera step adds `zoomedOut`
-  (`ZOOM_MIN`) and `panning` (a pan every frame) there, and has `run.mjs` run frames once per view. Until then the
-  zoomed-out rows have no number.
-- **Minimap phase** (minimap step): a phase of its own in `runFrame` (`page/bench.js`), between render and HUD, added to
-  the judged tail (`nonRender` in `stats.mjs`) and to the phase rows. `drawStats` counts every WebGL context on the
+- **Minimap phase** (minimap step): a phase of its own in `PHASES` and `runFrame` (`page/bench.js`), between render and
+  HUD. The judged tail (`nonRender` in `stats.mjs`) adds up every phase but render, so it takes it in; add it to the
+  table's phase columns (`PHASE_COLUMNS` in `stats.mjs`). `drawStats` counts every WebGL context on the
   page, so if the minimap draws with WebGL, its draw calls and triangles land in the draw-call and triangle rows too.
 - **Fog timer** (fog step): its own timer inside the render phase, shown but not judged (#198).
 - **Terrain and fog draw calls with no entities** (terrain step): a `drawStats` pass on a world without enemies,
@@ -100,9 +119,10 @@ origin/main)`): otherwise "before" includes other PRs' changes.
 measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
 reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
 warm-up. It takes about twice as long as a plain run.
-The oldest `<ref>` it builds is `338884b` (#332, camera): the bench page imports the map data (#285), the lane
-utilities (#338) and the camera's default view (`src/cameraHolder.ts`, #332) from `src/`, and an older `src/`
-lacks the last. #331's baseline used `fe10459`, from before #332; compare against a newer `main` instead.
+The oldest `<ref>` it builds is `19c15e2` (#357, the camera controller): the bench page imports the map data (#285),
+the lane utilities (#338), the camera's default view (`src/cameraHolder.ts`, #332) and the camera controller with
+`ZOOM_MIN` (`src/ui/camera.ts`, #357) from `src/`, and an older `src/` lacks the last. #331's baseline used `fe10459`
+and #372's "before" `8433f31`; neither builds with today's page, so compare against `19c15e2` or newer instead.
 
 Why interleave: frame times drift between invocations by more than the effects we look for (up to ~16% in Firefox
 on a Mac with other agents running, #148), while each invocation's own run-to-run noise stays low. Two separate runs
@@ -125,6 +145,12 @@ player's machine with light frames and idle time to clock down in would show: us
 what players get. Result files record the pad as `info.framePadMs`; files without it weren't padded.
 
 **Tail rows: p99 of sim + input + HUD is judged; whole-frame p99, render p99 and p95 are shown but "not judged".**
+Since #406 the judged tail also holds the camera phase (`sim+input+camera+hud` in the table), and the HUD phase the
+selection panel. The camera's `update` costs about 0.01 ms per frame at rest; the floors below were measured without
+it.
+
+**Camera views use the default view's floors.** Nobody has measured A/A floors for `zoomedOut` and `panning`; #406's
+run is the first check. If a view's rows read past a floor on identical code, measure its own floors.
 
 - **Render isn't judged** (#198). The render phase includes WebGL calls that block when the GPU's queue is full. When
   the work before render gets cheaper, more frames reach render while the GPU is still busy, so they block and the tail
