@@ -3,7 +3,6 @@ import {
   BufferGeometry,
   Color,
   Group,
-  InstancedMesh,
   type Material,
   Matrix4,
   Mesh,
@@ -12,11 +11,11 @@ import {
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapRegion, MapView } from '../sim/index.ts';
 import { toScene } from './coords.ts';
 import { tileHash } from './hash.ts';
-import { instanced, MOUNTAIN_IDS, TERRAIN_LOOK, type InstancedPart } from './models/index.ts';
+import { instanced, MOUNTAIN_IDS, TERRAIN_LOOK } from './models/index.ts';
+import { mergeStatic, type PartPlacement } from './staticMerge.ts';
 
 /*
  * Where props go. Placement, not looks: the artist owns the props themselves and every colour (`TERRAIN_LOOK`).
@@ -58,27 +57,24 @@ export interface Terrain {
 
 /**
  * The map's terrain as one static chunk per region (ARCHITECTURE.md, "Rendering"): a ground mesh with the lanes baked
- * in as dirt and the grid in its shader, the region's mountains merged into one mesh, and an `InstancedMesh` per prop
- * part. Every variation comes from `tileHash`, so the same map always builds the same terrain. Built once per world.
+ * in as dirt and the grid in its shader, and the region's mountains, trees, rocks and tufts merged into static meshes,
+ * one per material and shadow flags. Every variation comes from `tileHash`, so the same map always builds the same
+ * terrain. Built once per world.
  */
 export function createTerrain(map: MapView): Terrain {
   const object = new Group();
   object.name = 'terrain';
   const groundMaterial = createGroundMaterial();
-  const owned: (BufferGeometry | Material | InstancedMesh)[] = [groundMaterial];
+  const owned: (BufferGeometry | Material)[] = [groundMaterial];
   for (const [index, region] of map.regions.entries()) {
     const chunk = new Group();
     chunk.name = `terrain.region.${index}`;
     const ground = createGround(map, region, groundMaterial);
-    owned.push(ground.geometry);
     chunk.add(ground);
-    for (const mountain of createMountains(map, region)) {
-      owned.push(mountain.geometry);
-      chunk.add(mountain);
-    }
-    for (const props of createProps(map, region)) {
-      owned.push(props);
-      chunk.add(props);
+    owned.push(ground.geometry);
+    for (const mesh of mergeStatic(placeParts(map, region), 'terrain')) {
+      chunk.add(mesh);
+      owned.push(mesh.geometry);
     }
     object.add(chunk);
   }
@@ -176,45 +172,27 @@ function createGroundMaterial(): MeshStandardMaterial {
   return material;
 }
 
-/** The region's mountain tiles, each a variant picked by hash, merged into one mesh per material. */
-function createMountains(map: MapView, region: MapRegion): Mesh[] {
-  const byMaterial = new Map<Material, { parts: InstancedPart[]; geometries: BufferGeometry[] }>();
-  const offset = new Matrix4();
-  for (const { x, y, index } of regionTiles(region, map)) {
-    if (map.terrain[index] !== 'mountain') continue;
-    const id = MOUNTAIN_IDS[Math.floor(tileHash(x, y, SALT.mountain) * MOUNTAIN_IDS.length)];
-    if (id === undefined) continue;
-    const center = toScene(x + 0.5, y + 0.5, 0, new Vector3());
-    offset.makeTranslation(center);
-    for (const part of instanced(id)) {
-      const entry = byMaterial.get(part.material) ?? { parts: [], geometries: [] };
-      entry.parts.push(part);
-      entry.geometries.push(part.geometry.clone().applyMatrix4(offset));
-      byMaterial.set(part.material, entry);
-    }
-  }
-  return [...byMaterial].map(([material, { parts, geometries }]) => {
-    const geometry = mergeGeometries(geometries);
-    for (const piece of geometries) piece.dispose();
-    if (geometry === null) throw new Error('createTerrain: mountain parts with one material must share attributes');
-    geometry.computeBoundingSphere();
-    const mesh = new Mesh(geometry, material);
-    mesh.name = 'terrain.mountain';
-    mesh.castShadow = parts.some((part) => part.castShadow);
-    mesh.receiveShadow = parts.some((part) => part.receiveShadow);
-    return mesh;
-  });
+/** An asset placed on the map, by asset id, before its parts are looked up. */
+export interface Placement {
+  readonly assetId: string;
+  readonly matrix: Matrix4;
 }
 
-/** Trees on forest tiles, rocks and tufts on forest and grass, as one `InstancedMesh` per prop part. */
-function createProps(map: MapView, region: MapRegion): InstancedMesh[] {
-  const placements = new Map<string, Matrix4[]>([['prop.tree', []], ['prop.rock', []], ['prop.tuft', []]]);
-  const add = (assetId: string, matrix: Matrix4): void => {
-    placements.get(assetId)?.push(matrix);
-  };
+/**
+ * Where the region's static props stand: a mountain variant (picked by hash) on each mountain tile, 2–4 trees on each
+ * forest tile, and rocks and tufts by chance on grass and forest. Lanes get none.
+ */
+export function placeProps(map: MapView, region: MapRegion): Placement[] {
+  const placements: Placement[] = [];
   for (const { x, y, index } of regionTiles(region, map)) {
     const kind = map.terrain[index];
-    if (map.laneTile[index] === true || (kind !== 'grass' && kind !== 'forest')) continue;
+    if (map.laneTile[index] === true) continue;
+    if (kind === 'mountain') {
+      const assetId = MOUNTAIN_IDS[Math.floor(tileHash(x, y, SALT.mountain) * MOUNTAIN_IDS.length)];
+      if (assetId !== undefined) placements.push({ assetId, matrix: placement(x + 0.5, y + 0.5, 1, 0) });
+      continue;
+    }
+    if (kind !== 'grass' && kind !== 'forest') continue;
     if (kind === 'forest') {
       const count = TREES_MIN + Math.floor(tileHash(x, y, SALT.treeCount) * (TREES_MAX - TREES_MIN + 1));
       const first = Math.floor(tileHash(x, y, SALT.treeSlot) * TREE_SLOTS.length);
@@ -224,27 +202,18 @@ function createProps(map: MapView, region: MapRegion): InstancedMesh[] {
         const jx = (tileHash(x, y, salt) * 2 - 1) * TREE_JITTER;
         const jy = (tileHash(x, y, salt + 1) * 2 - 1) * TREE_JITTER;
         const scale = TREE_SCALE_MIN + tileHash(x, y, salt + 2) * (TREE_SCALE_MAX - TREE_SCALE_MIN);
-        add('prop.tree', placement(x + sx + jx, y + sy + jy, scale, tileHash(x, y, salt + 3)));
+        placements.push({ assetId: 'prop.tree', matrix: placement(x + sx + jx, y + sy + jy, scale, tileHash(x, y, salt + 3)) });
       }
     }
-    if (tileHash(x, y, SALT.rock) < ROCK_CHANCE[kind]) add('prop.rock', decor(x, y, SALT.rock));
-    if (tileHash(x, y, SALT.tuft) < TUFT_CHANCE[kind]) add('prop.tuft', decor(x, y, SALT.tuft));
+    if (tileHash(x, y, SALT.rock) < ROCK_CHANCE[kind]) placements.push({ assetId: 'prop.rock', matrix: decor(x, y, SALT.rock) });
+    if (tileHash(x, y, SALT.tuft) < TUFT_CHANCE[kind]) placements.push({ assetId: 'prop.tuft', matrix: decor(x, y, SALT.tuft) });
   }
+  return placements;
+}
 
-  const meshes: InstancedMesh[] = [];
-  for (const [assetId, matrices] of placements) {
-    if (matrices.length === 0) continue;
-    for (const part of instanced(assetId)) {
-      const mesh = new InstancedMesh(part.geometry, part.material, matrices.length);
-      mesh.name = `${assetId}.${part.name}`;
-      for (const [i, matrix] of matrices.entries()) mesh.setMatrixAt(i, matrix);
-      mesh.castShadow = part.castShadow;
-      mesh.receiveShadow = part.receiveShadow;
-      mesh.computeBoundingSphere();
-      meshes.push(mesh);
-    }
-  }
-  return meshes;
+/** Every part of every prop in the region, placed. */
+function placeParts(map: MapView, region: MapRegion): PartPlacement[] {
+  return placeProps(map, region).flatMap(({ assetId, matrix }) => instanced(assetId).map((part) => ({ part, matrix })));
 }
 
 /** A rock or tuft somewhere inside tile `(x, y)`, clear of its edges, turned by hash. */
