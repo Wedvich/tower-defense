@@ -92,6 +92,10 @@ const stepUntilLives = (page: Page, target: number) =>
 
 test('the HUD marks lives at 0 and below, and its Restart button works by mouse and keyboard', async ({ page }) => {
   const errors = collectErrors(page);
+  // Software WebGL is fill-bound and each of this test's ~40 round trips waits out a frame: at the default 1280×720
+  // it ran close to its 30s timeout on CI (#347). Smallest supported HUD width at 16:9 has 36% of the pixels; HUD
+  // layout is hud-pause-layout.spec.ts's job.
+  await page.setViewportSize({ width: 768, height: 432 });
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
 
@@ -134,7 +138,10 @@ test('the HUD marks lives at 0 and below, and its Restart button works by mouse 
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
-  for (let i = 0; i < 20 && !(await restart.evaluate((el) => el === document.activeElement)); i++) {
+  // One plain evaluate per Tab: a locator evaluate resolves its selector first, which cost two frames per press on CI.
+  const restartFocused = () =>
+    page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'hud-restart');
+  for (let i = 0; i < 20 && !(await restartFocused()); i++) {
     await page.keyboard.press('Tab');
   }
   await expect(restart).toBeFocused();
