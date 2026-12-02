@@ -19,7 +19,7 @@ TypeScript 7 (strict, the native compiler), Vite, Three.js (3D with an orthograp
 ```sh
 pnpm install        # dependencies
 pnpm dev            # dev server; add ?debug=1&seed=1 to the URL for the debug hook and a fixed seed
-pnpm check          # typecheck + lint + unit/scenario tests: must pass before every PR
+pnpm check          # typecheck and type-aware lint (one oxlint pass) + unit/scenario tests: must pass before every PR
 pnpm test           # Vitest only
 pnpm test:e2e       # Playwright against the production build
 pnpm build          # production build
