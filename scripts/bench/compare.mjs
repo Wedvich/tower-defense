@@ -15,6 +15,8 @@
  *   change < -threshold  → win
  *   otherwise            → neutral
  * Frame p95, whole-frame p99 and render p99 rows are shown without a verdict (see NOT_JUDGED below).
+ * Each camera view other than the default (`views` in a result file, #406) gets its own ×1 frame rows, prefixed with
+ * the view's name and judged against the same floors.
  * A paired Firefox sim row on `stress` compares its page-load modes separately and takes the smaller change, or reads
  * "one mode: rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that
  * exits 1 too. On `bigmap` it compares plain medians (SCENARIO_MODAL_SIM).
@@ -147,32 +149,41 @@ export function modalSimChange(before, after, floor) {
 /** A file whose own run-to-run noise is above this for a metric was taken on a busy machine: rerun it. */
 const NOISY = 0.05;
 
-/** A speed's p99 rows: the whole frame and render shown, sim + input + HUD judged (NOT_JUDGED). */
-function phaseTailMetrics(speed) {
-  const label = `frame ×${speed.slice(1)} p99`;
-  const phase = (name) => (e, paired) => (paired ? e.frames?.[speed].phasesP99PerRun?.[name].median : e.frames?.[speed].phasesP99?.[name]);
-  return [
-    [`${label} ms`, 'p99Frame', (e, paired) => (paired ? e.frames?.[speed].p99PerRun?.median : e.frames?.[speed].p99), () => 0],
-    [`${label} sim+input+hud ms`, 'p99', phase('nonRender'), () => 0],
-    [`${label} render ms`, 'p99Render', phase('render'), () => 0],
-  ];
+/**
+ * A view's frame rows at `speeds`, labels starting with `prefix`; `framesOf(engine)` is its `frames`. Per speed: p50
+ * judged, p95 shown, and the p99 rows: whole frame and render shown, every phase but render judged (NOT_JUDGED).
+ */
+function frameMetrics(prefix, framesOf, speeds) {
+  return speeds.flatMap((speed) => {
+    const label = `${prefix}frame ×${speed.slice(1)}`;
+    const of = (e) => framesOf(e)?.[speed];
+    const perRun = (key, pooled) => (e, paired) => (paired ? of(e)?.[`${key}PerRun`]?.median : of(e)?.[pooled ?? key]);
+    const phase = (name) => (e, paired) => (paired ? of(e)?.phasesP99PerRun?.[name].median : of(e)?.phasesP99?.[name]);
+    return [
+      [`${label} p50 ms`, 'p50', perRun('p50'), (e) => of(e)?.p50PerRun.noise ?? 0],
+      [`${label} p95 ms`, 'p95', perRun('p95'), () => 0],
+      [`${label} p99 ms`, 'p99Frame', perRun('p99'), () => 0],
+      // `nonRender`: sim + input + HUD before #406 added the camera phase.
+      [`${label} p99 sim+input+camera+hud ms`, 'p99', phase('nonRender'), () => 0],
+      [`${label} p99 render ms`, 'p99Render', phase('render'), () => 0],
+    ];
+  });
 }
 
 /**
- * [label, kind, value, noise] for every compared metric. Interleaved (paired) frame rows use the median of the runs'
- * own percentiles; separate files only have the pooled ones.
+ * [label, kind, value, noise] for every compared metric: the default view's, then each other camera view's (`views`,
+ * ×1 only, as `run.mjs` runs them). Interleaved (paired) frame rows use the median of the runs' own percentiles;
+ * separate files only have the pooled ones.
  */
-const METRICS = [
-  ['sim ms/tick', 'sim', (e) => e.sim?.msPerTick.median, (e) => e.sim?.msPerTick.noise ?? 0],
-  ['frame ×1 p50 ms', 'p50', (e, paired) => (paired ? e.frames?.x1.p50PerRun.median : e.frames?.x1.p50), (e) => e.frames?.x1.p50PerRun.noise ?? 0],
-  ['frame ×1 p95 ms', 'p95', (e, paired) => (paired ? e.frames?.x1.p95PerRun?.median : e.frames?.x1.p95), () => 0],
-  ...phaseTailMetrics('x1'),
-  ['frame ×4 p50 ms', 'p50', (e, paired) => (paired ? e.frames?.x4.p50PerRun.median : e.frames?.x4.p50), (e) => e.frames?.x4.p50PerRun.noise ?? 0],
-  ['frame ×4 p95 ms', 'p95', (e, paired) => (paired ? e.frames?.x4.p95PerRun?.median : e.frames?.x4.p95), () => 0],
-  ...phaseTailMetrics('x4'),
-  ['alloc KB/tick (sim)', 'alloc', (e) => e.chromium?.sim.alloc.bytesPerUnit / 1024, () => 0],
-  ['alloc KB/frame (×4)', 'alloc', (e) => e.chromium?.framesX4.alloc.bytesPerUnit / 1024, () => 0],
-];
+function metrics(views) {
+  return [
+    ['sim ms/tick', 'sim', (e) => e.sim?.msPerTick.median, (e) => e.sim?.msPerTick.noise ?? 0],
+    ...frameMetrics('', (e) => e.frames, ['x1', 'x4']),
+    ...views.flatMap((view) => frameMetrics(`${view}: `, (e) => e.views?.[view]?.frames, ['x1'])),
+    ['alloc KB/tick (sim)', 'alloc', (e) => e.chromium?.sim.alloc.bytesPerUnit / 1024, () => 0],
+    ['alloc KB/frame (×4)', 'alloc', (e) => e.chromium?.framesX4.alloc.bytesPerUnit / 1024, () => 0],
+  ];
+}
 
 /** Metric kinds that only mean something when both sides ran interleaved in one invocation (`run.mjs --base`). */
 const PAIRED_ONLY = new Set(['p50', 'p99']);
@@ -212,7 +223,8 @@ export function formatComparison(before, after, { paired }) {
     const b = before.engines[engine];
     const a = after.engines[engine];
     if (!b) continue;
-    for (const [label, kind, value, noise] of METRICS) {
+    // A view missing from "before" (a file from before #406) has no values there, so its rows are skipped below.
+    for (const [label, kind, value, noise] of metrics(Object.keys(a.views ?? {}))) {
       let vb = value(b, paired);
       let va = value(a, paired);
       if (!Number.isFinite(vb) || !Number.isFinite(va)) continue;

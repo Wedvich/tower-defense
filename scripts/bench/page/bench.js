@@ -6,16 +6,18 @@
  * identical; the JIT stays warm.
  */
 import '../../../src/ui/styles.css';
-import { Scene } from 'three';
+import { Material, Object3D, Scene } from 'three';
 import { defaultView } from '../../../src/cameraHolder.ts';
 import { createFixedStepDriver } from '../../../src/driver.ts';
 import { createRenderer } from '../../../src/render/index.ts';
 import { WorldView } from '../../../src/render/worldView.ts';
 import { Enemy, Projectile } from '../../../src/sim/components.ts';
-import { DT, enqueueCommand, selectEvents, selectHud, serialize } from '../../../src/sim/index.ts';
+import { DT, enqueueCommand, selectBuild, selectEvents, selectHud, selectMap, selectSelection, serialize } from '../../../src/sim/index.ts';
 import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from '../../../src/sim/systems/order.ts';
-import { createHud, createInput } from '../../../src/ui/index.ts';
+import { ZOOM_MIN } from '../../../src/ui/camera.ts';
+import { createCameraController, createHud, createInput, createSelectionPanel } from '../../../src/ui/index.ts';
 import { bigmap } from './bigmap.js';
+import { DRAWS, GL_CALLS, ownerOf, trianglesOf } from './draws.js';
 import { stress } from './stress.js';
 
 /** Every scenario `prepare` can build, by name (`run.mjs --scenarios`). */
@@ -68,20 +70,40 @@ function webglRenderer() {
   return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 }
 
-/** Renderer, input and HUD, wired as in `src/main.ts`, created once per page. */
+/**
+ * Renderer, camera, input and HUD, wired as in `src/main.ts`, created once per page by `mount`. `holder.world` starts
+ * as an unprimed `scenario` world, for the camera's home view, and each timed call swaps in its own.
+ */
 let game;
-function mountGame() {
+function mountGame(scenario) {
   if (game !== undefined) return game;
-  const holder = { world: undefined };
+  const world = scenario.create(scenario.params.seed);
+  const holder = { world };
   const send = (command) => enqueueCommand(holder.world, command);
   const renderer = createRenderer(document.querySelector('#game'));
-  const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y) });
-  const hud = createHud(document.querySelector('#ui'), { send, restart: () => {}, build: () => input.startPlacement() });
-  game = { holder, renderer, input, hud };
+  const camera = createCameraController({
+    world: () => holder.world,
+    groundAt: (x, y) => renderer.groundAt(x, y),
+    viewport: () => renderer.canvas.getBoundingClientRect(),
+    home: defaultView(world),
+  });
+  const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
+  const uiRoot = document.querySelector('#ui');
+  const hud = createHud(uiRoot, { send, restart: () => {}, build: (kind) => input.startPlacement(kind) });
+  const selectionPanel = createSelectionPanel(uiRoot);
+  game = { holder, renderer, camera, input, hud, selectionPanel };
+  return game;
+}
+
+function mounted() {
+  if (game === undefined) throw new Error('call __bench.mount() first');
   return game;
 }
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** A frame's phases, in the order `runFrame` runs them. */
+const PHASES = ['sim', 'input', 'camera', 'render', 'hud'];
 
 /**
  * Each timed frame busy-waits, untimed, until this long after it started (#198). With lighter frames the main thread
@@ -98,49 +120,96 @@ function padFrame(t0) {
 }
 
 /**
- * Camera passes (#262 §9): what each frame does to the view before it runs, by name. Only `default` exists, the view
- * the renderer frames on a new world. The camera step (#262 §11 step 4) adds `zoomedOut` (`ZOOM_MIN`) and `panning`
- * (a pan every frame) here, and `run.mjs` runs `frames` once per pass.
+ * Camera passes (#262 §9), by name: each sets the view through the camera controller before a pass's frames and may
+ * return a function to run before each frame. `run.mjs` runs `frames` and `drawStats` once per view.
+ * - `default`: the view a new game starts at (the camera's home).
+ * - `zoomedOut`: `ZOOM_MIN`, centred on the map: the most the camera shows, for §9's zoomed-out rows.
+ * - `panning`: default zoom from the map's centre, with the right arrow key held, so the controller's `update` pans
+ *   every frame, as a player's key pan does. The camera's 45° yaw makes that a diagonal on the ground (+x, −y) toward
+ *   the `(width, 0)` corner, sliding along an edge once one axis is clamped. When x reaches the map's edge it holds left
+ *   instead, back across to `(0, height)`, and so on. Part of the pass is near the corners, with less map in view, so
+ *   its draw counts aren't one fixed scene.
  */
-const VIEWS = { default: () => {} };
+const VIEWS = {
+  default(camera) {
+    camera.home();
+  },
+  zoomedOut(camera, world) {
+    const { width, height } = selectMap(world);
+    camera.lookAt({ x: width / 2, y: height / 2 }, ZOOM_MIN);
+  },
+  panning(camera, world) {
+    const { width, height } = selectMap(world);
+    camera.lookAt({ x: width / 2, y: height / 2 }, 1);
+    let key = 'right';
+    camera.key(key, true);
+    return () => {
+      // The controller clamps the centre to the map, so it comes to rest on the edge.
+      const { x } = camera.view().center;
+      if (key === 'right' ? x < width : x > 0) return;
+      camera.key(key, false);
+      key = key === 'right' ? 'left' : 'right';
+      camera.key(key, true);
+    };
+  },
+};
+
+/** Puts the camera in `view` for a pass, with no key held from an earlier pass; returns the per-frame step. */
+function enterView(camera, world, view) {
+  const setView = VIEWS[view];
+  if (setView === undefined) throw new Error(`unknown view '${view}'`);
+  camera.releaseKeys();
+  return setView(camera, world) ?? (() => {});
+}
 
 /**
- * One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns phase stamps.
+ * One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns PHASES' stamps:
+ * one before each phase and one after the last. The HUD phase includes the selection panel.
  * The minimap step (#262 §11 step 6) adds its update here as a phase of its own, between render and HUD, and the
  * judged tail (`nonRender` in `stats.mjs`) takes it in; the fog step times its pass inside render the same way.
  */
-function runFrame(world, scenario, driver, { renderer, input, hud }) {
+function runFrame(world, scenario, driver, { renderer, camera, input, hud, selectionPanel }) {
   const t0 = now();
   const { alpha, events } = driver.frame(DT);
   const t1 = now();
-  const overlay = input.update(world);
+  const overlay = { ...input.update(world), placing: input.placing };
   const t2 = now();
-  renderer.render(world, { alpha, events, overlay, view: defaultView(world) });
+  camera.update(DT);
   const t3 = now();
-  hud.update(selectHud(world), input.placing);
+  renderer.render(world, { alpha, events, overlay, view: camera.view(), realTime: t0 / 1000 });
   const t4 = now();
+  hud.update(selectHud(world), {
+    placing: input.placing,
+    costs: { tower: selectBuild(world, 'tower').cost, mine: selectBuild(world, 'mine').cost },
+  });
+  selectionPanel.update(selectSelection(world));
+  const t5 = now();
   scenario.topUp(world, events);
-  return [t0, t1, t2, t3, t4];
+  return [t0, t1, t2, t3, t4, t5];
 }
 
-/** WebGL calls counted per frame by wrapping the context's prototype; only while `drawStats` runs. */
-const GL_CALLS = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'useProgram', 'bindVertexArray', 'bindTexture', 'bufferData', 'bufferSubData', 'uniformMatrix4fv', 'uniformMatrix3fv', 'uniform3fv', 'uniform4fv', 'uniform1f', 'uniform1i'];
-
-/** The draw calls' `count` and `instanceCount` arguments, by method. */
-const DRAWS = {
-  drawElements: (mode, count) => [mode, count, 1],
-  drawArrays: (mode, _first, count) => [mode, count, 1],
-  drawElementsInstanced: (mode, count, _type, _offset, instances) => [mode, count, instances],
-  drawArraysInstanced: (mode, _first, count, instances) => [mode, count, instances],
-};
-
 /**
- * Triangles one draw call draws, counted as Three.js counts `renderer.info.render.triangles` (`WebGLInfo.update`):
- * the renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts the same thing at the context.
- * Like Three.js, only `TRIANGLES` draws count; Three.js issues no strip or fan draws.
+ * Counts draws per owner (`ownerOf`) into `owners` until the returned function is called: the main pass through
+ * `Material.onBeforeRender`, which Three.js calls for every object it draws, and the shadow pass through
+ * `Object3D.onBeforeShadow`. Hooked on the prototypes; nothing in `src/` overrides either of these two.
  */
-function trianglesOf(gl, mode, count, instances) {
-  return mode === gl.TRIANGLES ? (count / 3) * instances : 0;
+function countOwners(owners) {
+  const material = Object.getOwnPropertyDescriptor(Material.prototype, 'onBeforeRender');
+  const shadow = Object.getOwnPropertyDescriptor(Object3D.prototype, 'onBeforeShadow');
+  const add = (object) => {
+    const owner = ownerOf(object);
+    owners[owner] = (owners[owner] ?? 0) + 1;
+  };
+  Material.prototype.onBeforeRender = function counted(_renderer, _scene, _camera, _geometry, object) {
+    add(object);
+  };
+  Object3D.prototype.onBeforeShadow = function counted() {
+    add(this);
+  };
+  return () => {
+    Object.defineProperty(Material.prototype, 'onBeforeRender', material);
+    Object.defineProperty(Object3D.prototype, 'onBeforeShadow', shadow);
+  };
 }
 
 window.__bench = {
@@ -158,9 +227,16 @@ window.__bench = {
     };
   },
 
-  /** Mounts the canvas, HUD and input listeners, so the pointer can be put over the canvas before frames run. */
-  mount() {
-    mountGame();
+  views: Object.keys(VIEWS),
+
+  /**
+   * Mounts the canvas, camera, HUD and input listeners, so the pointer can be put over the canvas before frames run.
+   * `scenario` gives the camera a world until the first timed call.
+   */
+  mount({ scenario: name = 'stress' } = {}) {
+    const scenario = SCENARIOS[name];
+    if (scenario === undefined) throw new Error(`unknown scenario '${name}'`);
+    mountGame(scenario);
   },
 
   /** Builds and primes a `scenario` world for the next timed call; `speed` is queued for frame runs. */
@@ -227,35 +303,33 @@ window.__bench = {
    * Full frames (sim, render, UI) as `src/main.ts` runs them, one per animation frame, each fed exactly 1/60 s of real
    * time so the number of steps per frame is deterministic (1 at ×1, 4 at ×4). Times the CPU side of each frame; the
    * GPU shows up only when it makes WebGL calls block. The pointer sits over the field, so input picks every frame.
-   * `phases` holds each frame's time per phase (sim, input, render, hud), so tails can be judged without render, and
-   * every frame is padded to FRAME_PAD_MS so the CPU's duty cycle doesn't depend on the code (#198).
+   * `view` is a camera pass from VIEWS; the camera controller's `update` gets the same 1/60 s. `phases` holds each
+   * frame's time per phase (PHASES), so tails can be judged without render, and every frame is padded to FRAME_PAD_MS
+   * so the CPU's duty cycle doesn't depend on the code (#198).
    */
   async frames({ frames, warmup = 30, view = 'default' }) {
-    const parts = mountGame();
+    const parts = mounted();
     const { world, scenario } = take();
-    const moveView = VIEWS[view];
-    if (moveView === undefined) throw new Error(`unknown view '${view}'`);
     parts.holder.world = world;
+    const moveView = enterView(parts.camera, world, view);
     const driver = createFixedStepDriver(world);
     const times = new Float64Array(frames);
     const intervals = new Float64Array(frames);
-    const phases = { sim: new Float64Array(frames), input: new Float64Array(frames), render: new Float64Array(frames), hud: new Float64Array(frames) };
+    const phases = Object.fromEntries(PHASES.map((phase) => [phase, new Float64Array(frames)]));
     let last = await nextFrame();
     for (let i = -warmup; i < frames; i++) {
       const stamp = await nextFrame();
-      moveView(parts, i);
-      const [t0, t1, t2, t3, t4] = runFrame(world, scenario, driver, parts);
-      padFrame(t0);
+      moveView();
+      const stamps = runFrame(world, scenario, driver, parts);
+      padFrame(stamps[0]);
       if (i >= 0) {
-        times[i] = t4 - t0;
+        times[i] = stamps.at(-1) - stamps[0];
         intervals[i] = stamp - last;
-        phases.sim[i] = t1 - t0;
-        phases.input[i] = t2 - t1;
-        phases.render[i] = t3 - t2;
-        phases.hud[i] = t4 - t3;
+        for (const [p, phase] of PHASES.entries()) phases[phase][i] = stamps[p + 1] - stamps[p];
       }
       last = stamp;
     }
+    parts.camera.releaseKeys();
     return {
       times: Array.from(times),
       intervals: Array.from(intervals),
@@ -284,13 +358,18 @@ window.__bench = {
     return { ms: total };
   },
 
-  /** WebGL calls and triangles per frame over `frames` frames, shadow pass included. Not timed. */
-  async drawStats({ frames = 30 }) {
-    const parts = mountGame();
+  /**
+   * WebGL calls, triangles and draws per owner (`ownerOf` in `draws.js`) per frame over `frames` frames in `view`,
+   * shadow pass included. Not timed.
+   */
+  async drawStats({ frames = 30, view = 'default' }) {
+    const parts = mounted();
     const { world, scenario } = take();
     parts.holder.world = world;
+    const moveView = enterView(parts.camera, world, view);
     const driver = createFixedStepDriver(world);
     const counts = Object.fromEntries(GL_CALLS.map((name) => [name, 0]));
+    const owners = {};
     let triangles = 0;
     const proto = WebGL2RenderingContext.prototype;
     const originals = GL_CALLS.map((name) => [name, proto[name]]);
@@ -302,16 +381,22 @@ window.__bench = {
         return original.apply(this, args);
       };
     }
+    const stopOwners = countOwners(owners);
     try {
       for (let i = 0; i < frames; i++) {
         await nextFrame();
+        moveView();
         runFrame(world, scenario, driver, parts);
       }
     } finally {
       for (const [name, original] of originals) proto[name] = original;
+      stopOwners();
+      parts.camera.releaseKeys();
     }
+    const perFrame = (record) => Object.fromEntries(Object.entries(record).map(([name, n]) => [name, n / frames]));
     return {
-      perFrame: Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, n / frames])),
+      perFrame: perFrame(counts),
+      ownersPerFrame: perFrame(owners),
       trianglesPerFrame: triangles / frames,
       enemies: count(world, Enemy),
       projectiles: count(world, Projectile),

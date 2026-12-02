@@ -12,7 +12,7 @@
  * Needs the browsers once: `pnpm exec playwright install chromium firefox webkit`.
  * Not part of CI: timing there is too noisy. Run it on an idle machine, plugged in, with nothing else heavy running.
  *
- * Options: --scenarios LIST (the scenes to bench, in order, from `page/`: stress, bigmap; default stress), --base REF (also bench REF's src/, at 338884b (#332) or later, interleaved with this checkout's in one browser per engine, and print
+ * Options: --scenarios LIST (the scenes to bench, in order, from `page/`: stress, bigmap; default stress), --base REF (also bench REF's src/, at 19c15e2 (#357) or later, interleaved with this checkout's in one browser per engine, and print
  * compare.mjs's verdicts; see README), --runs N (timed runs per metric and side, default 9, or 8 with --base),
  * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
  * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
@@ -21,8 +21,10 @@
  *
  * What it measures, per engine (see scripts/bench/README.md for the scenario and how to read the numbers):
  *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
- *   frame   full frames (sim, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the runs, and each
- *           phase's p99 (sim, input, render, hud, and sim + input + hud).
+ *   frame   full frames (sim, input, camera, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the
+ *           runs, and each phase's p99 (and of every phase but render). Then ×1 again in each other camera view
+ *           (`VIEWS` in page/bench.js: zoomedOut, panning).
+ *   draws   WebGL calls, triangles and draw calls per owner per frame, untimed, in every camera view.
  *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
  *           Firefox and WebKit expose neither to Playwright.
  */
@@ -210,16 +212,28 @@ function blockOrder() {
 async function benchEngine(name, scenario) {
   const browser = await ENGINES[name].launch(launchOptions(name));
   const runsPerBlock = config.runs / config.rounds;
-  const acc = Object.fromEntries(sides.map((side) => [side.name, { sim: [], breakdowns: [], sync: [], x1: [], x4: [] }]));
+  const acc = Object.fromEntries(sides.map((side) => [side.name, { sim: [], breakdowns: [], sync: [], x1: [], x4: [], views: {} }]));
   const out = {};
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
-    page.on('pageerror', (error) => console.error(`[${name}] page error: ${error.message}`));
+    // An error in the page (a listener that throws, #405) means it isn't running frames as the game does: stop the run
+    // rather than report numbers from it.
+    const pageErrors = [];
+    page.on('pageerror', (error) => {
+      console.error(`[${name}] page error: ${error.message}`);
+      pageErrors.push(error.message);
+    });
+    const failOnPageErrors = () => {
+      if (pageErrors.length > 0) throw new Error(`[${name}] ${pageErrors.length} page error(s), first: ${pageErrors[0]}; the bench page is broken, so this run measures nothing`);
+    };
     const order = blockOrder();
     for (const [index, side] of order.entries()) {
-      await open(page, side.url);
+      await open(page, side.url, scenario);
+      failOnPageErrors();
       const runs = acc[side.name];
+      // The camera passes besides the default (`VIEWS` in page/bench.js): frames ×1 and drawStats each.
+      const views = (await page.evaluate(() => window.__bench.views)).filter((view) => view !== 'default');
       const call = (fn, args, speed = 1) => async () => {
         await page.evaluate((args) => window.__bench.prepare(args), { scenario, speed });
         return page.evaluate(([fn, args]) => window.__bench[fn](args), [fn, args]);
@@ -229,7 +243,10 @@ async function benchEngine(name, scenario) {
       if (!config.simOnly) {
         runs.sync.push(...(await repeat(call('sceneSync', { frames: config.frames }), runsPerBlock)));
         for (const speed of [1, 4]) runs[`x${speed}`].push(...(await repeat(call('frames', { frames: config.frames }, speed), runsPerBlock)));
+        // ×1 only: ×4 adds sim steps, which no view changes.
+        for (const view of views) (runs.views[view] ??= []).push(...(await repeat(call('frames', { frames: config.frames, view }), runsPerBlock)));
       }
+      failOnPageErrors();
       console.error(`[${name}] ${side.name}: block ${index + 1}/${order.length}`);
       if (order.indexOf(side, index + 1) !== -1) continue;
 
@@ -253,8 +270,13 @@ async function benchEngine(name, scenario) {
         engine.sceneSyncMsPerFrame = summarize(runs.sync.map((run) => run.ms / config.frames));
         engine.frames = { x1: summarizeFrames(runs.x1), x4: summarizeFrames(runs.x4) };
         engine.draws = await call('drawStats', { frames: 30 })();
+        engine.views = {};
+        for (const view of views) {
+          engine.views[view] = { frames: { x1: summarizeFrames(runs.views[view]) }, draws: await call('drawStats', { frames: 30, view })() };
+        }
         if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page, side.sourceMaps, scenario);
       }
+      failOnPageErrors();
       out[side.name] = engine;
     }
     await context.close();
@@ -264,11 +286,14 @@ async function benchEngine(name, scenario) {
   }
 }
 
-/** Loads a side's page and mounts it. The pointer rests over the field (on the path, between towers), so input re-picks every frame as in play. */
-async function open(page, url) {
+/**
+ * Loads a side's page and mounts it for `scenario`. The pointer rests over the field (on the path, between towers,
+ * clear of the edge-scroll band), so input re-picks every frame as in play.
+ */
+async function open(page, url, scenario) {
   await page.goto(url);
   await page.waitForFunction(() => window.__bench !== undefined);
-  await page.evaluate(() => window.__bench.mount());
+  await page.evaluate((scenario) => window.__bench.mount({ scenario }), scenario);
   await page.mouse.move(600, 380);
   await page.mouse.move(640, 400);
 }
