@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { Enemy, TowerStats } from '../../src/sim/components.ts';
+import { ENEMY_TYPES, STARTING_LIVES, TOWER_RANGE } from '../../src/sim/config.ts';
+import type { MapDef } from '../../src/sim/map/types.ts';
+import { grassRegion, useMap } from '../../src/sim/systems/testing.ts';
+import {
+  createWorld,
+  enqueueCommand,
+  PathProgress,
+  Position,
+  Renderable,
+  selectEvents,
+  selectHud,
+  selectMap,
+  setupGame,
+  step,
+  Tower,
+  type Entity,
+  type Point,
+  type World,
+} from '../../src/sim/index.ts';
+
+// Two live lanes (#337, design #262 §11 step 7), seed 1. Both lanes are in the start region of a one-region test map,
+// so both are live through the map alone. They run in opposite directions 10 tiles apart, so each has its own exit and
+// a tower near one is out of range of the other. Numbers are pinned from the first run on `main` after #336.
+const SEED = 1;
+const NORTH = 0;
+const SOUTH = 1;
+/** Each lane's row: it walks along `y`, in world tiles (the map's one region sits at the origin). */
+const LANE_Y = { [NORTH]: 4.5, [SOUTH]: 14.5 } as const;
+const TWO_LANES: MapDef = {
+  regions: [
+    [
+      grassRegion([
+        { waypoints: [{ x: 2, y: LANE_Y[NORTH] }, { x: 18, y: LANE_Y[NORTH] }] },
+        { waypoints: [{ x: 18, y: LANE_Y[SOUTH] }, { x: 2, y: LANE_Y[SOUTH] }] },
+      ]),
+    ],
+  ],
+  start: { x: 0, y: 0 },
+};
+/** Enemies in waves 1–3: 6, 7 and 8. */
+const THREE_WAVES = 21;
+/**
+ * Wave 3's last spawn is at tick 2821 and a 16-tile lane takes 640 ticks at 1.5 tiles/s, so by here every enemy of the
+ * first three waves has died or leaked; wave 4 (from tick 3421) hasn't reached an exit.
+ */
+const END_TICK = 3_600;
+
+type Outcome = 'leaked' | 'killed' | 'alive';
+type Tracked = { entity: Entity; lane: number; assetId: string; last: Point; outcome: Outcome; at: Point | null };
+
+function newTwoLaneGame(): World {
+  const world = createWorld({ seed: SEED });
+  useMap(world, TWO_LANES);
+  setupGame(world);
+  return world;
+}
+
+function towers(world: World): Entity[] {
+  return [...world.query(Tower)].map(([entity]) => entity);
+}
+
+/** Steps to `END_TICK`, following every enemy in spawn order from its spawn to its end; the first `THREE_WAVES` are waves 1–3. */
+function play(world: World): Tracked[] {
+  const tracked = new Map<Entity, Tracked>();
+  while (selectHud(world).tick < END_TICK) {
+    step(world);
+    for (const event of selectEvents(world)) {
+      if (event.type !== 'enemyLeaked' && event.type !== 'enemyKilled') continue;
+      const enemy = tracked.get(event.entity);
+      if (enemy === undefined) continue;
+      if (event.type === 'enemyLeaked') Object.assign(enemy, { outcome: 'leaked', at: enemy.last });
+      if (event.type === 'enemyKilled') Object.assign(enemy, { outcome: 'killed', at: { x: event.x, y: event.y } });
+    }
+    for (const [entity, , progress, position, { assetId }] of world.query(Enemy, PathProgress, Position, Renderable)) {
+      const known = tracked.get(entity);
+      if (known !== undefined) {
+        known.last = { x: position.x, y: position.y };
+        continue;
+      }
+      tracked.set(entity, { entity, lane: progress.lane, assetId, last: { x: position.x, y: position.y }, outcome: 'alive', at: null });
+    }
+  }
+  return [...tracked.values()];
+}
+
+function livesPerLeak(assetId: string): number {
+  const type = Object.values(ENEMY_TYPES).find((row) => row.assetId === assetId);
+  if (type === undefined) throw new Error(`no enemy type for ${assetId}`);
+  return type.livesPerLeak;
+}
+
+function exitOf(world: World, lane: number): Point {
+  const exit = selectMap(world).lanes[lane]?.waypoints.at(-1);
+  if (exit === undefined) throw new Error(`no lane ${lane}`);
+  return exit;
+}
+
+function count(enemies: readonly Tracked[], lane: number, outcome: Outcome): number {
+  return enemies.filter((enemy) => enemy.lane === lane && enemy.outcome === outcome).length;
+}
+
+describe('two live lanes (#337)', () => {
+  it('has both lanes of the start region live on the test map', () => {
+    const world = newTwoLaneGame();
+    const { lanes, start } = selectMap(world);
+    expect(lanes.map(({ region }) => region)).toEqual([start, start]);
+  });
+
+  it('alternates enemies between the lanes over three waves, and each leaks at its own lane’s exit, costing lives', () => {
+    const world = newTwoLaneGame();
+    for (const tower of towers(world)) world.destroy(tower);
+
+    const enemies = play(world).slice(0, THREE_WAVES);
+
+    expect(enemies).toHaveLength(THREE_WAVES);
+    expect(enemies.map(({ lane }) => lane)).toEqual(Array.from({ length: THREE_WAVES }, (_, i) => (i % 2 === 0 ? NORTH : SOUTH)));
+    for (const enemy of enemies) {
+      expect(enemy.outcome).toBe('leaked');
+      const exit = exitOf(world, enemy.lane);
+      // A 1.5 tiles/s walker is at most 0.025 tiles short of the exit on the step before it leaks.
+      expect(Math.hypot((enemy.at?.x ?? Infinity) - exit.x, (enemy.at?.y ?? Infinity) - exit.y)).toBeLessThan(0.05);
+    }
+    const livesLost = (lane: number): number =>
+      enemies.filter((enemy) => enemy.lane === lane).reduce((sum, { assetId }) => sum + livesPerLeak(assetId), 0);
+    // Seed 1's brutes in waves 1–3 are spawns 3, 14 and 21 (waves 1, 3 and 3): odd spawns walk north, even south.
+    expect({ north: livesLost(NORTH), south: livesLost(SOUTH) }).toEqual({ north: 13, south: 11 });
+    const { lives, leaks } = selectHud(world);
+    expect({ lives, leaks }).toEqual({ lives: STARTING_LIVES - 24, leaks: THREE_WAVES });
+  });
+
+  it('has a tower by each lane kill only on its own lane, and a leak on either lane costs lives', () => {
+    const world = newTwoLaneGame();
+    const [north] = towers(world);
+    if (north === undefined) throw new Error('setupGame made no tower');
+    // setupGame's tower stands at (8.5, 8.5): 4 tiles from the north lane and 6 from the south. The player buys a
+    // second, 2 tiles from the south lane and 8 from the north.
+    enqueueCommand(world, { type: 'placeTower', x: 8, y: 12 });
+    step(world);
+    const south = towers(world).find((tower) => tower !== north);
+    if (south === undefined) throw new Error('the second tower was not placed');
+    const reach = (tower: Entity, lane: typeof NORTH | typeof SOUTH): number => Math.abs((world.get(tower, Position)?.y ?? Infinity) - LANE_Y[lane]);
+    expect([reach(north, NORTH), reach(north, SOUTH), reach(south, SOUTH), reach(south, NORTH)]).toEqual([4, 6, 2, 8]);
+    expect(TOWER_RANGE).toBeGreaterThan(4);
+    expect(TOWER_RANGE).toBeLessThan(6);
+
+    const all = play(world);
+    const enemies = all.slice(0, THREE_WAVES);
+
+    for (const enemy of all.filter(({ outcome }) => outcome === 'killed')) {
+      expect(enemy.at?.y).toBeCloseTo(enemy.lane === NORTH ? LANE_Y[NORTH] : LANE_Y[SOUTH], 5);
+    }
+    const kills = (tower: Entity): number => world.get(tower, TowerStats)?.kills ?? -1;
+    expect({ north: kills(north), south: kills(south) }).toEqual({
+      north: count(all, NORTH, 'killed'),
+      south: count(all, SOUTH, 'killed'),
+    });
+    expect({
+      north: { killed: count(enemies, NORTH, 'killed'), leaked: count(enemies, NORTH, 'leaked') },
+      south: { killed: count(enemies, SOUTH, 'killed'), leaked: count(enemies, SOUTH, 'leaked') },
+    }).toEqual({ north: { killed: 9, leaked: 2 }, south: { killed: 9, leaked: 1 } });
+    const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + livesPerLeak(assetId), 0);
+    expect({ leakedCost, lives: selectHud(world).lives }).toEqual({ leakedCost: 6, lives: STARTING_LIVES - 6 });
+  });
+});
