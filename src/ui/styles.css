@@ -362,3 +362,28 @@ body {
   text-align: right;
   font-weight: 600;
 }
+
+/*
+ * The whole map (#418). Lower left: the selection panel holds the lower right. 16px from the edges keeps it outside
+ * camera.ts's EDGE_SCROLL_PX (12), so hovering it never pans. minimap.ts sets the height from the width and the pitch.
+ */
+.minimap {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: block;
+  width: clamp(128px, 14vw, 180px);
+  border-radius: var(--ui-radius);
+  background: var(--ui-bg);
+  cursor: pointer;
+  touch-action: none;
+  /* Terrain matches the 3D ground's look; art may tune these. Dots are brighter than any terrain. */
+  --minimap-grass: #5d7a46;
+  --minimap-forest: #2f5a2c;
+  --minimap-mountain: #8c8478;
+  --minimap-lane: #b59a6d;
+  --minimap-enemy: #ff4a3d;
+  --minimap-tower: #7ff3ff;
+  --minimap-mine: var(--ui-gold);
+  --minimap-view: var(--ui-fg);
+}

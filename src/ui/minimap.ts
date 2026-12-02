@@ -1,0 +1,292 @@
+/**
+ * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with enemy, tower and
+ * mine dots, the camera's view outlined, and click or drag to look there. It draws in the view's own iso projection,
+ * so the map is the same diamond as on screen. It knows the camera's pitch only as the number `main.ts` passes.
+ */
+import {
+  MINIMAP_DOT_KINDS,
+  selectMap,
+  selectMinimapDots,
+  type MapView,
+  type MinimapDotKind,
+  type Point,
+  type TerrainKind,
+  type WorldReader,
+} from '../sim/index.ts';
+import type { CanvasRect } from './camera.ts';
+
+export interface MinimapOptions {
+  /** Render's `groundAt`: unbounded ground point under a client pixel, as last drawn; null before the first frame. */
+  readonly groundAt: (clientX: number, clientY: number) => Point | null;
+  /** The camera controller's `lookAt`: centres the view on a ground point. The point is reused; copy it to keep it. */
+  readonly lookAt: (point: Point) => void;
+  /** The game canvas's client rect, whose corners the view outline is. */
+  readonly viewport: () => CanvasRect;
+  /** The camera's tilt below the horizon, in radians. */
+  readonly pitch: number;
+}
+
+export interface Minimap {
+  readonly element: HTMLCanvasElement;
+  /** Once per frame, after render: redraws terrain when `world` has a new map, then the dots and the view outline. */
+  update(world: WorldReader): void;
+  dispose(): void;
+}
+
+/** Blank space around the map's diamond, in CSS px, so corner dots aren't cut off. */
+const INSET = 4;
+/** Half a dot's side, in CSS px, by `MINIMAP_DOT_KINDS` value. Buildings sit larger than the enemies walking past them. */
+const DOT_RADIUS = [1, 1.5, 1.5] as const satisfies Record<MinimapDotKind, number>;
+const PRIMARY_BUTTON = 0;
+
+/** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
+export interface MutablePoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Tiles to minimap CSS pixels and back, in the view's iso projection: ground turned 45° so the map's (0, 0) corner is
+ * on top, then squashed vertically by `sin(pitch)`. Pure 2D math, so the UI needs nothing from render.
+ */
+export interface MinimapProjection {
+  /** Minimap size in CSS px; the height follows from the width and the pitch. */
+  readonly width: number;
+  readonly height: number;
+  /** Tile coordinates to minimap pixels: `[a, b, c, d, e, f]` as `CanvasRenderingContext2D.setTransform` takes them. */
+  readonly transform: readonly [number, number, number, number, number, number];
+  toMinimap(x: number, y: number, out: MutablePoint): MutablePoint;
+  toTile(px: number, py: number, out: MutablePoint): MutablePoint;
+}
+
+/** The projection for a `mapWidth` × `mapHeight` tile map drawn `width` CSS px wide. */
+export function minimapProjection(mapWidth: number, mapHeight: number, pitch: number, width: number): MinimapProjection {
+  // Ground x − y spans [−mapHeight, mapWidth] across the width; x + y spans [0, mapWidth + mapHeight] down the height.
+  const k = (width - 2 * INSET) / (mapWidth + mapHeight);
+  const squash = Math.sin(pitch);
+  const ky = k * squash;
+  return {
+    width,
+    height: 2 * INSET + k * (mapWidth + mapHeight) * squash,
+    transform: [k, ky, -k, ky, INSET + k * mapHeight, INSET],
+    toMinimap(x, y, out) {
+      out.x = INSET + k * (x - y + mapHeight);
+      out.y = INSET + ky * (x + y);
+      return out;
+    },
+    toTile(px, py, out) {
+      const difference = (px - INSET) / k - mapHeight;
+      const sum = (py - INSET) / ky;
+      out.x = (sum + difference) / 2;
+      out.y = (sum - difference) / 2;
+      return out;
+    },
+  };
+}
+
+interface Colors {
+  readonly enemy: string;
+  readonly tower: string;
+  readonly mine: string;
+  readonly view: string;
+}
+
+/** Draws the minimap into a new `.ui-interactive` canvas appended to `root`. */
+export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, pitch }: MinimapOptions): Minimap {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'minimap ui-interactive';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', 'Minimap');
+  root.append(canvas);
+  const context = canvas.getContext('2d');
+  const listeners = new AbortController();
+  const { signal } = listeners;
+
+  const dots: number[] = [];
+  const scratch: MutablePoint = { x: 0, y: 0 };
+  let map: MapView | null = null;
+  let terrain: HTMLCanvasElement | null = null;
+  let colors: Colors | null = null;
+  let projection: MinimapProjection | null = null;
+  let pixelRatio = 0;
+  /** Set when the window resizes, since the width is in `vw`; reading `clientWidth` every frame would force layout. */
+  let resized = true;
+  let dragging = false;
+
+  /** A new projection, canvas size and backing store when the map, the CSS width or the device pixel ratio changes. */
+  function fit(next: MapView, newMap: boolean): MinimapProjection {
+    const ratio = window.devicePixelRatio || 1;
+    if (projection !== null && !newMap && !resized && ratio === pixelRatio) return projection;
+    resized = false;
+    pixelRatio = ratio;
+    const fitted = minimapProjection(next.width, next.height, pitch, canvas.clientWidth);
+    const height = `${fitted.height}px`;
+    if (canvas.style.height !== height) canvas.style.height = height;
+    canvas.width = Math.round(fitted.width * ratio);
+    canvas.height = Math.round(fitted.height * ratio);
+    projection = fitted;
+    return fitted;
+  }
+
+  function look(event: PointerEvent): void {
+    const rect = canvas.getBoundingClientRect();
+    if (map === null || rect.width === 0) return;
+    // The drawn projection unless the layout moved on since the last frame (or nothing has been drawn yet).
+    const fitted =
+      projection !== null && projection.width === rect.width
+        ? projection
+        : minimapProjection(map.width, map.height, pitch, rect.width);
+    lookAt(fitted.toTile(event.clientX - rect.left, event.clientY - rect.top, scratch));
+  }
+
+  canvas.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.button !== PRIMARY_BUTTON) return;
+      // No text selection or drag image; the scene never sees the event, as the canvas is not under the minimap.
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      dragging = true;
+      look(event);
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!dragging) return;
+      // A drag can leave the minimap; edge scroll mustn't also pan while it does, so `input.ts` keeps the last
+      // pointer it saw, which was over the minimap and so outside the edge margin.
+      event.stopPropagation();
+      look(event);
+    },
+    { signal },
+  );
+  const endDrag = (): void => {
+    dragging = false;
+  };
+  canvas.addEventListener('pointerup', endDrag, { signal });
+  canvas.addEventListener('pointercancel', endDrag, { signal });
+  canvas.addEventListener('lostpointercapture', endDrag, { signal });
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
+  window.addEventListener('resize', () => (resized = true), { signal });
+
+  return {
+    element: canvas,
+    update(world) {
+      const next = selectMap(world);
+      const newMap = next !== map;
+      map = next;
+      if (context === null) return;
+      colors ??= readColors(canvas);
+      if (newMap || terrain === null) terrain = drawTerrain(next, readTerrainColors(canvas));
+      const fitted = fit(next, newMap);
+
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      // Indexed reads, not destructuring: an iterator per frame is an allocation in some engines' tiers.
+      const t = fitted.transform;
+      const r = pixelRatio;
+      context.setTransform(t[0] * r, t[1] * r, t[2] * r, t[3] * r, t[4] * r, t[5] * r);
+      context.imageSmoothingEnabled = false;
+      context.drawImage(terrain, 0, 0);
+      context.setTransform(r, 0, 0, r, 0, 0);
+
+      const count = selectMinimapDots(world, dots);
+      let kind = -1;
+      for (let i = 0; i < count * 3; i += 3) {
+        const dotKind = dots[i + 2] ?? MINIMAP_DOT_KINDS.enemy;
+        if (dotKind !== kind) {
+          kind = dotKind;
+          context.fillStyle = dotColor(colors, dotKind);
+        }
+        const radius = DOT_RADIUS[dotKind] ?? 1;
+        fitted.toMinimap(dots[i] ?? 0, dots[i + 1] ?? 0, scratch);
+        context.fillRect(scratch.x - radius, scratch.y - radius, radius * 2, radius * 2);
+      }
+
+      outline(context, fitted, colors.view);
+    },
+    dispose() {
+      listeners.abort();
+      canvas.remove();
+    },
+  };
+
+  /** The camera's view: the ground under the game canvas's four corners, as a quad. */
+  function outline(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string): void {
+    const { left, top, width, height } = viewport();
+    target.beginPath();
+    // Clockwise from the top left, unrolled so no iterator is made per frame.
+    const drawn =
+      lineToGround(target, fitted, left, top) &&
+      lineToGround(target, fitted, left + width, top) &&
+      lineToGround(target, fitted, left + width, top + height) &&
+      lineToGround(target, fitted, left, top + height);
+    if (!drawn) return;
+    target.closePath();
+    target.strokeStyle = color;
+    target.lineWidth = 1;
+    target.stroke();
+  }
+
+  /** Extends the path to the ground under a client pixel; false before render has drawn a frame. */
+  function lineToGround(
+    target: CanvasRenderingContext2D,
+    fitted: MinimapProjection,
+    clientX: number,
+    clientY: number,
+  ): boolean {
+    const ground = groundAt(clientX, clientY);
+    if (ground === null) return false;
+    fitted.toMinimap(ground.x, ground.y, scratch);
+    target.lineTo(scratch.x, scratch.y);
+    return true;
+  }
+}
+
+function dotColor(colors: Colors, kind: number): string {
+  if (kind === MINIMAP_DOT_KINDS.tower) return colors.tower;
+  if (kind === MINIMAP_DOT_KINDS.mine) return colors.mine;
+  return colors.enemy;
+}
+
+function readColors(element: HTMLElement): Colors {
+  const style = getComputedStyle(element);
+  return {
+    enemy: style.getPropertyValue('--minimap-enemy'),
+    tower: style.getPropertyValue('--minimap-tower'),
+    mine: style.getPropertyValue('--minimap-mine'),
+    view: style.getPropertyValue('--minimap-view'),
+  };
+}
+
+/** Per terrain kind, plus lane tiles, which draw over their terrain. */
+type TerrainColors = Readonly<Record<TerrainKind | 'lane', string>>;
+
+function readTerrainColors(element: HTMLElement): TerrainColors {
+  const style = getComputedStyle(element);
+  return {
+    grass: style.getPropertyValue('--minimap-grass'),
+    forest: style.getPropertyValue('--minimap-forest'),
+    mountain: style.getPropertyValue('--minimap-mountain'),
+    lane: style.getPropertyValue('--minimap-lane'),
+  } satisfies TerrainColors;
+}
+
+/** The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. */
+function drawTerrain(map: MapView, colors: TerrainColors): HTMLCanvasElement {
+  const image = document.createElement('canvas');
+  image.width = map.width;
+  image.height = map.height;
+  const context = image.getContext('2d');
+  if (context === null) return image;
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const index = y * map.width + x;
+      context.fillStyle = map.laneTile[index] === true ? colors.lane : colors[map.terrain[index] ?? 'grass'];
+      context.fillRect(x, y, 1, 1);
+    }
+  }
+  return image;
+}
