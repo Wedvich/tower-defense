@@ -142,7 +142,7 @@ test('the countdown goes down in game time and holds while paused', async ({ pag
 
   const held = await readHud(page);
   expect(held.paused).toBe(true);
-  // Sixty frames, and the HUD unchanged on every one of them.
+  // Sixty frames, and the HUD unchanged on every one of them. Real frames on purpose (#368): pause must hold the clock.
   expect(await hudEachFrame(page, 60)).toEqual(Array.from({ length: 60 }, () => held));
   await expect(status).toHaveText(statusFor(held));
   await page.screenshot({ path: 'test-results/waves-countdown-paused.png' });

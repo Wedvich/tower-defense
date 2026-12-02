@@ -67,8 +67,8 @@ async function expectRunning(page: Page): Promise<void> {
     .toBeGreaterThan(from + RUNNING_TICKS);
 }
 
-// Real time only proves the clock moves; kills are counted over a fixed step count, so nothing
-// depends on how many ticks the machine manages per second (#243).
+// Real time on purpose (#368), but only to prove the loop keeps running at ×4 and after a resize; kills are counted over
+// a fixed step count, so nothing depends on how many ticks the machine manages per second (#243).
 test('keeps running at ×4 and after a resize, with kills still rising', async ({ page }) => {
   test.setTimeout(60_000);
   const errors = collectErrors(page);

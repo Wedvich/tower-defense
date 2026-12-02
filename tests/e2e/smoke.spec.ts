@@ -23,6 +23,7 @@ test('the page loads with game and UI roots and no errors', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+// Real time on purpose (#368): the loop advancing unpaused, and pause holding it, is what this checks.
 test('the game runs, and pausing stops the clock', async ({ page }) => {
   const errors = collectErrors(page);
 
