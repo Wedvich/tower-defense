@@ -230,6 +230,8 @@ test('Restart goes back to Wave 1', async ({ page }) => {
   await page.getByTestId('hud-next-wave').click();
   await stepPaused(page, 2);
   await stepUntil(page, 2, 'break');
+  // N goes by the HUD the last frame showed, and debug steps run between frames: wait until it shows the break (#384).
+  await expect(page.getByTestId('hud-next-wave')).toBeEnabled();
   await page.keyboard.press('n');
   await stepPaused(page, 2);
   await expect(page.getByTestId('hud-wave')).toHaveText('3');
