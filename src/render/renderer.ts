@@ -24,6 +24,8 @@ export interface Renderer {
    * bounded by the map. Null before the first frame.
    */
   groundAt(clientX: number, clientY: number): Point | null;
+  /** Read-only: the integer tiles `marker.buildSite` was drawn at last frame; empty when none were. */
+  siteMarkers(): readonly Point[];
   dispose(): void;
 }
 
@@ -74,7 +76,8 @@ export function createRenderer(container: HTMLElement): Renderer {
     },
     pick(clientX, clientY) {
       if (drawn === undefined) return { entity: null, tile: null };
-      return pickAt(drawn, objectFor, iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
+      const rect = renderer.domElement.getBoundingClientRect();
+      return pickAt(drawn, objectFor, iso.camera, rect, { clientX, clientY }, (ray) => view.instances.raycast(ray));
     },
     project(x, y, elevation = 0) {
       return projectTo(iso.camera, renderer.domElement.getBoundingClientRect(), x, y, elevation);
@@ -83,6 +86,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       if (drawn === undefined) return null;
       return groundAt(iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
     },
+    siteMarkers: () => view.siteMarkers.tiles(),
     dispose() {
       observer.disconnect();
       renderer.dispose();

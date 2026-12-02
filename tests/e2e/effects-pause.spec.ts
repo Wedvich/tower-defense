@@ -5,6 +5,9 @@ import { parkMouse } from './mouse.ts';
 /**
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze
  * on pause. Reads back every rendered frame's pixels, as in #58's reproduction.
+ *
+ * Real frames on purpose (#368): effects start only from events of the loop's own steps, never the hook's, so the
+ * kill has to happen in a frame.
  */
 
 /**

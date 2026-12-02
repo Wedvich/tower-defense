@@ -5,6 +5,13 @@
  * commands. Today it receives no events; the HUD reads selectors. Owner: UI dev.
  * See docs/ARCHITECTURE.md, "Commands, events and selectors".
  */
+export {
+  createCameraController,
+  type CameraController,
+  type CameraInput,
+  type CameraOptions,
+  type CameraView,
+} from './camera.ts';
 export { createHud, type BuildControls, type HudOptions, type HudView } from './hud.ts';
 export { createInput, type InputController, type InputOptions, type InputView, type PickResult } from './input.ts';
 export { createSelectionPanel, type SelectionPanelView } from './selection-panel.ts';

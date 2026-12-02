@@ -105,6 +105,21 @@ export function selectPlacement(world: WorldReader, tile: Point, kind: BuildKind
   return checkPlacement(world, tile, kind);
 }
 
+/**
+ * The tiles `kind` can be built on right now, where it needs a site: for a mine, each deposit tile `selectPlacement`
+ * allows. A tower can go on any free tile, so it has no sites. In deposit creation order. Render reads it every frame
+ * while a mine is being placed.
+ */
+export function selectBuildSites(world: WorldReader, kind: BuildKind): Point[] {
+  if (kind !== 'mine') return [];
+  const sites: Point[] = [];
+  for (const [, , position] of world.query(Deposit, Position)) {
+    const tile = tileOf(position);
+    if (checkPlacement(world, tile, kind).ok) sites.push(tile);
+  }
+  return sites;
+}
+
 export interface LaneView {
   /** Index of the region whose unlock makes the lane live. The lane may run outside it. */
   readonly region: number;

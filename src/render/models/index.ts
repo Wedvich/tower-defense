@@ -18,6 +18,7 @@ import { createDeposit } from './deposit.ts';
 import { GRUNT_PARTS, createGrunt } from './grunt.ts';
 import { HEALTH_BAR_PARTS, createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
+import { createBuildSiteMarker } from './marker.ts';
 import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
 import { createPathTile } from './path.ts';
@@ -40,6 +41,7 @@ const registry = new Map<string, ModelFactory>([
   ['indicator.healthbar', createHealthBar],
   ['indicator.range', createRangeIndicator],
   ['indicator.tile', createTileIndicator],
+  ['marker.buildSite', createBuildSiteMarker],
   ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
   ['terrain.path', createPathTile],

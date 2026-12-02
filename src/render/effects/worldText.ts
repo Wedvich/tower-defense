@@ -205,7 +205,7 @@ function drawDigit(context: CanvasRenderingContext2D, entry: AtlasGlyph, digit: 
   context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-/** Flat painted coin: a dark ring in the outline cell; a shaded gold disc with a rim and a stamped diamond in the fill cell. */
+/** Flat painted coin: a dark ring in the outline cell; a shaded gold disc with a rim and a stamped diamond in the fill cell. The UI's copy is assets/icons/resource-gold.svg (#389): change both together. */
 function drawCoin(context: CanvasRenderingContext2D): void {
   const margin = STROKE_PX + PAD_PX;
   const r = COIN_RADIUS_PX;

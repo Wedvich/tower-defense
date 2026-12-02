@@ -13,6 +13,7 @@ import {
   step,
   type BuildView,
   type Hud,
+  type Point,
   type SelectionView,
   type World,
 } from './sim/index.ts';
@@ -46,11 +47,15 @@ export interface DebugApi {
   selection(): SelectionView | null;
   /** Towers left to build, what building makes, and the pending tower, if any. */
   build(): BuildView;
+  /** The integer tiles build-site markers were drawn at last frame: the free deposits while placing a mine. */
+  siteMarkers(): Point[];
 }
 
 export interface DebugOptions {
   /** Sim ground point to client pixels; `Renderer.project` in the game. */
   readonly project: (x: number, y: number) => ClientPoint;
+  /** `Renderer.siteMarkers` in the game. */
+  readonly siteMarkers: () => readonly Point[];
   /** The camera `main.ts` draws from. */
   readonly camera: Pick<CameraHolder, 'view' | 'lookAt'>;
   /** Resolves after the next frame is drawn. */
@@ -100,6 +105,7 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>,
     camera: () => options.camera.view(),
     selection: () => selectSelection(session.world),
     build: () => selectBuild(session.world),
+    siteMarkers: () => options.siteMarkers().map(({ x, y }) => ({ x, y })),
   };
   window.__game = api;
   return api;

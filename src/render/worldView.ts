@@ -1,9 +1,12 @@
 import type { Scene } from 'three';
-import { DT, selectClock, selectMap, type GameEvent, type WorldReader } from '../sim/index.ts';
+import { DT, selectClock, selectMap, type Entity, type GameEvent, type WorldReader } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
 import { createTerrain, type Terrain } from './chunks.ts';
-import { OverlayView, type Overlay } from './overlay.ts';
+import { EnemyInstances, type EnemyArt } from './enemies.ts';
+import { createModel, healthBarFill, instanced, isInstanced } from './models/index.ts';
+import { OverlayView, lookedAt, type Overlay } from './overlay.ts';
+import { SiteMarkers } from './siteMarkers.ts';
 import { EntitySync } from './sync.ts';
 
 export interface RenderFrame {
@@ -15,7 +18,12 @@ export interface RenderFrame {
   readonly overlay: Overlay;
   /** Where the camera looks and how far it's zoomed, from the UI's camera. The renderer draws from it. */
   readonly view: View;
+  /** Real time in seconds, from any fixed origin: for placement aids that move while the game is paused. */
+  readonly realTime: number;
 }
+
+/** The asset registry, as enemy instances draw from it. */
+const REGISTRY: EnemyArt = { isInstanced, instanced, createModel, healthBarFill };
 
 /**
  * Everything in the scene that belongs to one world: terrain, entity objects, overlay and effects.
@@ -23,26 +31,38 @@ export interface RenderFrame {
  */
 export class WorldView {
   readonly sync: EntitySync;
+  /** Kept across worlds: a new world empties it and disposes nothing (docs/ARCHITECTURE.md, "Instanced enemies"). */
+  readonly instances: EnemyInstances;
   private readonly overlay: OverlayView;
+  /** Drawn after the overlay, so a marker sits above the placement ghost. */
+  readonly siteMarkers: SiteMarkers;
   private readonly scene: Scene;
   private readonly effects: Effects;
   private world: WorldReader | undefined;
   private terrain: Terrain | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
+  private readonly looked = new Set<Entity>();
 
-  constructor(scene: Scene, effects: Effects = createEffects(scene)) {
+  constructor(scene: Scene, effects: Effects = createEffects(scene), art: EnemyArt = REGISTRY) {
     this.scene = scene;
-    this.sync = new EntitySync(scene);
+    this.instances = new EnemyInstances(scene, art);
+    this.sync = new EntitySync(scene, this.instances);
     this.overlay = new OverlayView(scene);
+    this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;
   }
 
   update(world: WorldReader, frame: RenderFrame): void {
     if (world !== this.world) this.bind(world);
     this.sync.handle(frame.events);
-    this.sync.update(world, frame.alpha);
+    const { hovered, selection } = lookedAt(world, frame.overlay);
+    this.looked.clear();
+    if (hovered !== null) this.looked.add(hovered);
+    if (selection !== null) this.looked.add(selection.entity);
+    this.sync.update(world, frame.alpha, this.looked);
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
+    this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
     this.effects.handle(frame.events);
     this.effects.update(this.advanceGameSeconds(world, frame.alpha));
   }
@@ -61,6 +81,7 @@ export class WorldView {
   private bind(world: WorldReader): void {
     this.sync.clear();
     this.overlay.clear();
+    this.siteMarkers.clear();
     this.effects.clear();
     if (this.terrain !== undefined) {
       this.scene.remove(this.terrain.object);

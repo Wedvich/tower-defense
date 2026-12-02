@@ -12,6 +12,9 @@ import { parkMouse } from './mouse.ts';
  *
  * The probe feeds the game a steady 60 fps clock, one frame per real frame, so game time per frame is the same on a
  * loaded CI runner as on a fast laptop.
+ *
+ * Real frames on purpose (#368): labels start only from events of the loop's own steps, never the hook's, and their
+ * lifetime is counted in frames. Frame cost changes how long a test takes, not what it sees.
  */
 export const INDICES_PER_GLYPH = 12;
 export const DAMAGE_INDICES = INDICES_PER_GLYPH;

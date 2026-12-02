@@ -1,12 +1,16 @@
-import { Scene } from 'three';
+import { Mesh, MeshBasicMaterial, PlaneGeometry, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createFixedStepDriver } from '../driver.ts';
 import {
   DT,
+  Enemy,
+  Health,
   Position,
   Renderable,
+  Selectable,
   createWorld,
   enqueueCommand,
+  selectBuildSites,
   selectMap,
   setupGame,
   step,
@@ -15,6 +19,8 @@ import {
   type World,
 } from '../sim/index.ts';
 import type { Effects } from './effects/index.ts';
+import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
+import { createModel, healthBarFill, type InstancedPart } from './models/index.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 interface RecordingEffects extends Effects {
@@ -60,9 +66,9 @@ function worldWithEnemies(count: number): { world: World; first: Entity } {
   return { world, first };
 }
 
-const NO_OVERLAY = { hovered: null, ghost: null } as const;
+const NO_OVERLAY = { hovered: null, ghost: null, placing: null } as const;
 const VIEW = { center: { x: 0, y: 0 }, zoom: 1 } as const;
-const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW });
+const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -76,7 +82,7 @@ function playedGame(view: WorldView, speed = 1): { world: World; play: (frames: 
   }
   const driver = createFixedStepDriver(world);
   const play = (frames: number): void => {
-    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY, view: VIEW });
+    for (let i = 0; i < frames; i++) view.update(world, { ...driver.frame(1 / 60), overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
   };
   return { world, play };
 }
@@ -163,9 +169,91 @@ describe('WorldView', () => {
     const ahead = playedGame(new WorldView(new Scene(), recordingEffects()), 4);
     ahead.play(30);
     effects.updates.length = 0;
-    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
-    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW });
+    view.update(ahead.world, { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
+    view.update(createWorld({ seed: 1 }), { alpha: 0.5, events: [], overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
 
     expect(effects.updates).toEqual([0, 0]);
+  });
+});
+
+describe('WorldView enemy instances', () => {
+  /** `enemy.grunt` and the bar registered as instanced parts of test geometry. */
+  function art(): EnemyArt {
+    const grunt = createModel('enemy.grunt');
+    if (!(grunt instanceof Mesh)) throw new Error('enemy.grunt is not one mesh');
+    const part = (name: string, geometry = new PlaneGeometry(0.5, 0.1)): InstancedPart => ({
+      name,
+      geometry,
+      material: new MeshBasicMaterial(),
+      castShadow: false,
+      receiveShadow: false,
+    });
+    const parts = new Map([
+      ['enemy.grunt', [part('body', grunt.geometry)]],
+      [HEALTH_BAR_ID, [part('backing'), part('fill')]],
+    ]);
+    return {
+      isInstanced: (assetId) => parts.has(assetId),
+      instanced: (assetId) => parts.get(assetId) ?? [],
+      createModel,
+      healthBarFill,
+    };
+  }
+
+  function game(): { view: WorldView; world: World; enemy: Entity } {
+    const world = createWorld({ seed: 1 });
+    const enemy = world.create();
+    world.add(enemy, Enemy, { type: 'grunt' });
+    world.add(enemy, Position, { x: 2, y: 2 });
+    world.add(enemy, Health, { current: 5, max: 10 });
+    world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
+    world.add(enemy, Selectable, {});
+    return { view: new WorldView(new Scene(), recordingEffects(), art()), world, enemy };
+  }
+
+  const withOverlay = (overlay: RenderFrame['overlay']): RenderFrame => ({ ...frame(), overlay });
+
+  it('draws a hovered or selected enemy as its own object, and any other as an instance', () => {
+    const { view, world, enemy } = game();
+    view.update(world, frame());
+    expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
+
+    view.update(world, withOverlay({ hovered: enemy, ghost: null, placing: null }));
+    expect(view.sync.objectFor(enemy)).toBeDefined();
+    expect(view.instances.has(enemy)).toBe(false);
+
+    enqueueCommand(world, { type: 'select', entity: enemy });
+    step(world);
+    view.update(world, frame());
+    expect(view.sync.objectFor(enemy)).toBeDefined();
+    expect(view.instances.has(enemy)).toBe(false);
+  });
+
+  it('keeps a hovered or selected enemy instanced while placing, which shows no look', () => {
+    const { view, world, enemy } = game();
+    enqueueCommand(world, { type: 'select', entity: enemy });
+    step(world);
+    view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true }, placing: 'tower' }));
+    expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
+  });
+});
+
+describe('WorldView site markers', () => {
+  it('marks the free deposits while the overlay says a mine is being placed, and drops them for a new world', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const view = new WorldView(new Scene(), recordingEffects());
+    const placing = (kind: 'mine' | 'tower' | null): RenderFrame => ({ ...frame(), overlay: { ...NO_OVERLAY, placing: kind } });
+    const sites = selectBuildSites(world, 'mine');
+    expect(sites).not.toEqual([]);
+
+    view.update(world, placing('mine'));
+    expect(view.siteMarkers.tiles()).toEqual(sites);
+    view.update(world, placing('tower'));
+    expect(view.siteMarkers.tiles()).toEqual([]);
+
+    view.update(world, placing('mine'));
+    view.update(createWorld({ seed: 1 }), frame());
+    expect(view.siteMarkers.tiles()).toEqual([]);
   });
 });

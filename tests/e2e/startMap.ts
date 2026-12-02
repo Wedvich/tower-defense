@@ -1,4 +1,5 @@
-import { createWorld, type Point } from '../../src/sim/index.ts';
+import { defaultView, type CameraView } from '../../src/cameraHolder.ts';
+import { createWorld, selectMap, type MapView, type Point } from '../../src/sim/index.ts';
 import { field as fieldOf, mapDeposits, startCore } from '../sim/startMap.ts';
 
 // The game's map, read from a world built here: every world has the same map whatever its seed, so these are the
@@ -10,6 +11,12 @@ const MAP_WORLD = createWorld({ seed: 1 });
 export function field(offset: Point): Point {
   return fieldOf(MAP_WORLD, offset);
 }
+
+/** The whole map: its size bounds the camera's centre. */
+export const MAP: MapView = selectMap(MAP_WORLD);
+
+/** The view a game opens in, and the one Home returns to. */
+export const START_VIEW: CameraView = defaultView(MAP_WORLD);
 
 /** The start region's lane core, which the default camera frames. */
 export const START_CORE = startCore(MAP_WORLD);

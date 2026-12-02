@@ -3,12 +3,12 @@
  * clock. No game rules here. See docs/ARCHITECTURE.md, "The tick".
  */
 import './ui/styles.css';
-import { createFixedCamera, defaultView, type CameraHolder } from './cameraHolder.ts';
+import { defaultView, type CameraHolder } from './cameraHolder.ts';
 import { installDebugApi } from './debug.ts';
 import { createRenderer } from './render/index.ts';
 import { createGameSession } from './session.ts';
 import { enqueueCommand, selectBuild, selectHud, selectSelection, type Command } from './sim/index.ts';
-import { createHud, createInput, createSelectionPanel } from './ui/index.ts';
+import { createCameraController, createHud, createInput, createSelectionPanel } from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
 const uiRoot = document.querySelector<HTMLElement>('#ui');
@@ -31,12 +31,17 @@ const session = createGameSession({
 
 const renderer = createRenderer(gameRoot);
 const send = (command: Command): void => enqueueCommand(session.world, command);
-const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y) });
+// A restart keeps the view: every world has the same map. `satisfies` fails the build if the UI's controller drifts
+// from the `CameraHolder` the frame loop and the debug hook use.
+const camera = createCameraController({
+  world: () => session.world,
+  groundAt: (x, y) => renderer.groundAt(x, y),
+  viewport: () => renderer.canvas.getBoundingClientRect(),
+  home: defaultView(session.world),
+}) satisfies CameraHolder;
+const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
 const selectionPanel = createSelectionPanel(uiRoot);
-
-// Fixed until the UI's camera controller (#333) takes over. A restart keeps the view: every world has the same map.
-const camera: CameraHolder = createFixedCamera(defaultView(session.world));
 
 /** Resolvers waiting for the next drawn frame (the debug hook's `lookAt`). */
 let afterDraw: (() => void)[] = [];
@@ -46,7 +51,12 @@ const nextFrame = (): Promise<void> =>
   });
 
 if (params.get('debug') === '1') {
-  installDebugApi(session, { project: (x, y) => renderer.project(x, y), camera, nextFrame });
+  installDebugApi(session, {
+    project: (x, y) => renderer.project(x, y),
+    siteMarkers: () => renderer.siteMarkers(),
+    camera,
+    nextFrame,
+  });
 }
 
 let last: number | undefined;
@@ -54,9 +64,9 @@ function frame(now: number): void {
   const realSeconds = last === undefined ? 0 : (now - last) / 1000;
   last = now;
   const { alpha, events } = session.frame(realSeconds);
-  const overlay = input.update(session.world);
+  const overlay = { ...input.update(session.world), placing: input.placing };
   camera.update(realSeconds);
-  renderer.render(session.world, { alpha, events, overlay, view: camera.view() });
+  renderer.render(session.world, { alpha, events, overlay, view: camera.view(), realTime: now / 1000 });
   const drawn = afterDraw;
   afterDraw = [];
   for (const resolve of drawn) resolve();

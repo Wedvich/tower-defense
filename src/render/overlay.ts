@@ -21,6 +21,23 @@ export interface Overlay {
   readonly hovered: Entity | null;
   /** `kind` picks what the ghost draws; tower when absent. */
   readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind?: BuildKind } | null;
+  /** What is being placed, cursor on the map or not; null when nothing is. The ghost is null off the map, so can't tell. */
+  readonly placing: BuildKind | null;
+}
+
+/** The entities with a hover or selection look this frame. */
+export interface Looked {
+  readonly hovered: Entity | null;
+  readonly selection: SelectionView | null;
+}
+
+/**
+ * Who gets a hover or selection look: placing wins, so while a ghost shows nothing does. `OverlayView` draws the looks
+ * from it and `WorldView` keeps those enemies out of the instances, so the two always agree.
+ */
+export function lookedAt(world: WorldReader, overlay: Overlay): Looked {
+  if (overlay.ghost !== null) return { hovered: null, selection: null };
+  return { hovered: overlay.hovered, selection: selectSelection(world) };
 }
 
 /** `indicator.tile` and `indicator.range` around a tower-to-be: the ghost under the cursor, or a pending tower. */
@@ -87,10 +104,10 @@ export class OverlayView {
   /** `objectFor` answers with the objects synced this frame, so call this after `EntitySync.update`. */
   update(world: WorldReader, overlay: Overlay, objectFor: (entity: Entity) => Object3D | undefined): void {
     const build = selectBuild(world, overlay.ghost?.kind);
-    const placing = overlay.ghost !== null;
-    const selection = placing ? null : selectSelection(world);
+    const looked = lookedAt(world, overlay);
+    const { selection } = looked;
     const next = new Map<Object3D, Look>();
-    const hovered = placing || overlay.hovered === null ? undefined : objectFor(overlay.hovered);
+    const hovered = looked.hovered === null ? undefined : objectFor(looked.hovered);
     if (hovered !== undefined) next.set(hovered, 'hover');
     // Set after hover, so a hovered selected entity shows 'selected'.
     const selected = selection === null ? undefined : objectFor(selection.entity);
