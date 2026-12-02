@@ -1,5 +1,6 @@
 import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
+import { createCost } from './cost.ts';
 import { createRateMeter } from './rate-meter.ts';
 import { isTextEntry } from './text-entry.ts';
 
@@ -48,7 +49,9 @@ export function createHud(
   const lives = createStat('Lives', 'hud-lives');
   const kills = createStat('Kills', 'hud-kills');
   const leaks = createStat('Leaks', 'hud-leaks');
-  const gold = createStat('Gold', 'hud-gold');
+  const goldAmount = createCost('gold');
+  // The coin is the label: the word too would push Build onto the bar's second line at 768px (QA on #404). Its alt still says gold.
+  const gold = createStat(null, 'hud-gold', goldAmount.element);
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -138,7 +141,7 @@ export function createHud(
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
-      if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
+      goldAmount.set(hud.gold);
       setText(wave.value, hud.wave > 0 ? String(hud.wave) : '–');
       setText(waveStatus, waveStatusText(hud));
       if (hud.canCallWave !== shown?.canCallWave) nextWave.disabled = !hud.canCallWave;
@@ -179,20 +182,23 @@ interface Stat {
   readonly value: HTMLElement;
 }
 
-function createStat(label: string, testId: string): Stat {
+/** The gold counter passes its cost span as `value`, with no label: its coin labels it. */
+function createStat(label: string | null, testId: string, value: HTMLElement = document.createElement('span')): Stat {
   const element = document.createElement('span');
   // Test id doubles as a class, so styles.css can size each value to its own range.
   element.className = `hud-stat ${testId}`;
 
-  const name = document.createElement('span');
-  name.className = 'hud-stat-label';
-  name.textContent = label;
+  if (label !== null) {
+    const name = document.createElement('span');
+    name.className = 'hud-stat-label';
+    name.textContent = label;
+    element.append(name);
+  }
 
-  const value = document.createElement('span');
-  value.className = 'hud-stat-value';
+  value.classList.add('hud-stat-value');
   value.setAttribute('data-testid', testId);
 
-  element.append(name, value);
+  element.append(value);
   return { element, value };
 }
 
