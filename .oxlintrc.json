@@ -37,6 +37,8 @@
 
     // Beyond ESLint parity and flags existing code; findings listed on #323.
     "unicorn/no-useless-spread": "off",
+    // Flags `new Array<number>(n).fill(0)`: deliberate preallocation, faster than `Array.from({ length })`. See #328.
+    "unicorn/no-new-array": "off",
 
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "typescript/consistent-type-imports": "error",
