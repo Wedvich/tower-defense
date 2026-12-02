@@ -269,9 +269,19 @@ test('a click on the open menu never reaches the canvas under it', async ({ page
   // The menu's and its last item's boxes come back from the same round trip.
   const { misses, menu, item } = await buildMenuItems(page).evaluate((menu) => {
     const { left, top, right, bottom } = menu.getBoundingClientRect();
+    // Inset by the corner radius on every side: a rounded corner paints nothing, so a point there rightly hits what lies
+    // under it. The last column and row are clamped, so each edge's samples sit the same distance inside it (#410).
+    const style = getComputedStyle(menu);
+    const radii = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+    const inset = Math.max(1, ...radii.map((radius) => Number.parseFloat(radius)));
+    const samples = (from: number, to: number): number[] => {
+      const out: number[] = [];
+      for (let at = from; at < to; at += 4) out.push(at);
+      return [...out, to];
+    };
     const out: string[] = [];
-    for (let x = left + 1; x < right; x += 4)
-      for (let y = top + 1; y < bottom; y += 4) {
+    for (const x of samples(left + inset, right - inset))
+      for (const y of samples(top + inset, bottom - inset)) {
         const hit = document.elementFromPoint(x, y);
         if (hit === null || !menu.contains(hit)) out.push(`(${x}, ${y}) → ${hit?.tagName ?? 'nothing'}`);
       }
