@@ -23,6 +23,10 @@ function resolvePort(): number {
 const PORT = resolvePort();
 const BASE_URL = `http://localhost:${PORT}`;
 
+// GitHub's macOS runners give Chromium hardware WebGL through Metal with these flags; without them it falls back to
+// SwiftShader. Linux keeps its defaults, so local runs there are unchanged (#382).
+const GPU_ARGS = process.platform === 'darwin' ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] : [];
+
 // Config is loaded again in every worker; log once, from the runner process.
 if (process.env.TEST_WORKER_INDEX === undefined) console.log(`[e2e] baseURL ${BASE_URL}`);
 
@@ -45,5 +49,5 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { args: GPU_ARGS } } }],
 });
