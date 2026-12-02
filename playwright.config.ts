@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
+import { DEFAULT_VIEWPORT } from './tests/e2e/viewport.ts';
 
 // Each worktree gets its own stable port, so parallel worktrees never share or reuse a preview server.
 const PORT_RANGE_START = 4200;
@@ -49,5 +50,11 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { args: GPU_ARGS } } }],
+  projects: [
+    {
+      name: 'chromium',
+      // Smaller than Desktop Chrome's 1280×720, so each round trip waits behind cheaper frames (#399). See viewport.ts.
+      use: { ...devices['Desktop Chrome'], viewport: DEFAULT_VIEWPORT, launchOptions: { args: GPU_ARGS } },
+    },
+  ],
 });

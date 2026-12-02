@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { parkMouse } from './mouse.ts';
+import { REVIEW_VIEWPORT } from './viewport.ts';
+
+// Hit and death effects on screen are this spec's review evidence (#399).
+test.use({ viewport: REVIEW_VIEWPORT });
 
 /**
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze

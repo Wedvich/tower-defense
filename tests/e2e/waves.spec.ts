@@ -2,13 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TICK_RATE, WAVE_BREAK_TICKS } from '../../src/sim/config.ts';
 import type { Hud } from '../../src/sim/index.ts';
-import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
 
 // Wave HUD (#276, checked by #277), production build, seed 1, driven by stepping ticks through the debug hook.
-
-// Wave readout text and buttons, not layout: top-bar.spec.ts owns where the wave readout sits. See viewport.ts.
-test.use({ viewport: CHEAP_VIEWPORT });
 
 /** Whole seconds a full break starts at, as the status rounds it (up). */
 const BREAK_SECONDS = Math.ceil(WAVE_BREAK_TICKS / TICK_RATE);
