@@ -13,7 +13,7 @@ import {
   type Command,
   type Hud,
 } from '../sim/index.ts';
-import { resourceIconUrl } from './cost.ts';
+import goldIcon from '../../assets/icons/resource-gold.svg?url';
 import { createHud, type BuildControls, type HudView } from './hud.ts';
 
 const base: Hud = {
@@ -94,7 +94,7 @@ describe('createHud', () => {
     expect(icon).toBeInstanceOf(HTMLImageElement);
     if (!(icon instanceof HTMLImageElement)) return;
     expect(icon.alt).toBe('gold');
-    expect(icon.getAttribute('src')).toBe(resourceIconUrl('gold'));
+    expect(icon.getAttribute('src')).toBe(goldIcon);
     expect(gold.textContent).toBe('50');
     view.update({ ...base, gold: 1234, tick: 1 });
     expect(gold.textContent).toBe('1234');
@@ -410,7 +410,7 @@ describe('Build menu', () => {
       expect(icons).toHaveLength(1);
       const [icon] = icons;
       expect(icon?.alt).toBe('gold');
-      expect(icon?.getAttribute('src')).toBe(resourceIconUrl('gold'));
+      expect(icon?.getAttribute('src')).toBe(goldIcon);
       expect(icon?.nextSibling?.textContent).toBe(String(cost));
     }
   });

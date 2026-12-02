@@ -1,18 +1,16 @@
+// Vite's types for the `?url` import, so the tests' Node-typed project (tsconfig.node.json) can check this file too.
+/// <reference types="vite/client" />
+import goldIcon from '../../assets/icons/resource-gold.svg?url';
 import type { ResourceType } from '../sim/index.ts';
+
+/** One icon per resource: the compiler rejects a `ResourceType` without a row, and Vite and Vitest reject a missing file. */
+const RESOURCE_ICONS: { readonly [R in ResourceType]: string } = { gold: goldIcon };
 
 /** A cost or amount of one resource, drawn as the resource's coin followed by the number. */
 export interface Cost {
   readonly element: HTMLElement;
   /** Touches the DOM only when the amount changed: the HUD calls this every frame. */
   set(amount: number): void;
-}
-
-/**
- * Icon URL by naming convention, so a new resource needs only its `assets/icons/resource-<resource>.svg`.
- * Vite turns this template into a glob over the folder, so every icon there is bundled.
- */
-export function resourceIconUrl(resource: ResourceType): string {
-  return new URL(`../../assets/icons/resource-${resource}.svg`, import.meta.url).href;
 }
 
 /**
@@ -25,7 +23,7 @@ export function createCost(resource: ResourceType, amount?: number): Cost {
 
   const icon = document.createElement('img');
   icon.className = 'resource-icon';
-  icon.src = resourceIconUrl(resource);
+  icon.src = RESOURCE_ICONS[resource];
   icon.alt = resource;
   // No drag ghost when a press on a menu item or the HUD starts a drag.
   icon.draggable = false;

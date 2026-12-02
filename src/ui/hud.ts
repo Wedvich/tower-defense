@@ -181,7 +181,7 @@ interface Stat {
   readonly value: HTMLElement;
 }
 
-/** `value` defaults to a plain span; pass one to show more than text, like the gold counter's coin. */
+/** The gold counter passes its cost span as `value`. */
 function createStat(label: string, testId: string, value: HTMLElement = document.createElement('span')): Stat {
   const element = document.createElement('span');
   // Test id doubles as a class, so styles.css can size each value to its own range.
