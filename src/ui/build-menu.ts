@@ -1,6 +1,10 @@
-import type { BuildKind } from '../sim/index.ts';
+import type { BuildKind, ResourceType } from '../sim/index.ts';
+import { createCost } from './cost.ts';
 
 /** One item per kind, in this order. `hud-build` stays the tower's test id, as before there was a choice. */
+/** Every build cost is gold today (`selectBuild(world, kind).cost`); a kind that costs another resource changes this. */
+const COST_RESOURCE: ResourceType = 'gold';
+
 const BUILD_ITEMS = [
   { kind: 'tower', label: 'Tower', testId: 'hud-build' },
   { kind: 'mine', label: 'Gold mine', testId: 'hud-build-mine' },
@@ -10,7 +14,7 @@ const BUILD_ITEMS = [
 export interface BuildControls {
   /** `InputController.placing`. */
   readonly placing: BuildKind | null;
-  /** `selectBuild(world, kind).cost` for each kind. */
+  /** `selectBuild(world, kind).cost` for each kind, in gold. */
   readonly costs: { readonly [K in BuildKind]: number };
 }
 
@@ -53,12 +57,14 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
     button.tabIndex = -1;
     // Disabled until the first build state says what is affordable.
     button.disabled = true;
-    button.textContent = label;
+    // `Tower · <coin> 50`; textContent reads `Tower · 50`, as before the coin.
+    const cost = createCost(COST_RESOURCE);
+    button.append(`${label} · `, cost.element);
     button.addEventListener('click', () => {
       close();
       build(kind);
     });
-    return { kind, label, button };
+    return { kind, button, cost };
   });
   menu.append(...items.map(({ button }) => button));
   element.append(trigger, menu);
@@ -136,10 +142,9 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
   return {
     element,
     update(gold, { placing, costs }) {
-      for (const { kind, label, button } of items) {
-        const cost = costs[kind];
-        setText(button, `${label} · ${cost}`);
-        const disabled = gold < cost;
+      for (const { kind, button, cost } of items) {
+        cost.set(costs[kind]);
+        const disabled = gold < costs[kind];
         if (button.disabled !== disabled) button.disabled = disabled;
         toggleClass(button, 'hud-build-item-placing', placing === kind);
       }
@@ -149,10 +154,6 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
     },
     close,
   };
-}
-
-function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) element.textContent = text;
 }
 
 function toggleClass(element: HTMLElement, name: string, on: boolean): void {

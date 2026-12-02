@@ -13,6 +13,7 @@ import {
   type Command,
   type Hud,
 } from '../sim/index.ts';
+import { resourceIconUrl } from './cost.ts';
 import { createHud, type BuildControls, type HudView } from './hud.ts';
 
 const base: Hud = {
@@ -82,6 +83,22 @@ describe('createHud', () => {
     expect(gold.textContent).toBe('58');
     expect(records.length).toBeGreaterThan(0);
     expect(records.every(({ target }) => target === gold || target.parentNode === gold)).toBe(true);
+  });
+
+  it('puts the gold coin in front of the gold counter, keeping its text the bare amount', () => {
+    const view = mount();
+    view.update(base);
+    const gold = byTestId(root, 'hud-gold');
+    const icon = gold.firstChild;
+
+    expect(icon).toBeInstanceOf(HTMLImageElement);
+    if (!(icon instanceof HTMLImageElement)) return;
+    expect(icon.alt).toBe('gold');
+    expect(icon.getAttribute('src')).toBe(resourceIconUrl('gold'));
+    expect(gold.textContent).toBe('50');
+    view.update({ ...base, gold: 1234, tick: 1 });
+    expect(gold.textContent).toBe('1234');
+    expect(gold.firstChild).toBe(icon);
   });
 
   it('shows negative lives unclamped and marks lives at or below zero', () => {
@@ -381,6 +398,21 @@ describe('Build menu', () => {
     view.update(base, { placing: null, costs: { tower: 75, mine: 30 } });
     expect(tower.textContent).toBe('Tower · 75');
     expect(mine.textContent).toBe('Gold mine · 30');
+  });
+
+  it('shows each cost as the gold coin directly before its amount', () => {
+    const { tower, mine } = mount();
+    for (const [item, cost] of [
+      [tower, idle.costs.tower],
+      [mine, idle.costs.mine],
+    ] as const) {
+      const icons = item.querySelectorAll('img');
+      expect(icons).toHaveLength(1);
+      const [icon] = icons;
+      expect(icon?.alt).toBe('gold');
+      expect(icon?.getAttribute('src')).toBe(resourceIconUrl('gold'));
+      expect(icon?.nextSibling?.textContent).toBe(String(cost));
+    }
   });
 
   it('opens on click, starts placement of the picked kind and closes', () => {

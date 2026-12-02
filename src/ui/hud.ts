@@ -1,5 +1,6 @@
 import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
+import { createCost } from './cost.ts';
 import { createRateMeter } from './rate-meter.ts';
 import { isTextEntry } from './text-entry.ts';
 
@@ -48,7 +49,8 @@ export function createHud(
   const lives = createStat('Lives', 'hud-lives');
   const kills = createStat('Kills', 'hud-kills');
   const leaks = createStat('Leaks', 'hud-leaks');
-  const gold = createStat('Gold', 'hud-gold');
+  const goldAmount = createCost('gold');
+  const gold = createStat('Gold', 'hud-gold', goldAmount.element);
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -138,7 +140,7 @@ export function createHud(
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
-      if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
+      goldAmount.set(hud.gold);
       setText(wave.value, hud.wave > 0 ? String(hud.wave) : '–');
       setText(waveStatus, waveStatusText(hud));
       if (hud.canCallWave !== shown?.canCallWave) nextWave.disabled = !hud.canCallWave;
@@ -179,7 +181,8 @@ interface Stat {
   readonly value: HTMLElement;
 }
 
-function createStat(label: string, testId: string): Stat {
+/** `value` defaults to a plain span; pass one to show more than text, like the gold counter's coin. */
+function createStat(label: string, testId: string, value: HTMLElement = document.createElement('span')): Stat {
   const element = document.createElement('span');
   // Test id doubles as a class, so styles.css can size each value to its own range.
   element.className = `hud-stat ${testId}`;
@@ -188,8 +191,7 @@ function createStat(label: string, testId: string): Stat {
   name.className = 'hud-stat-label';
   name.textContent = label;
 
-  const value = document.createElement('span');
-  value.className = 'hud-stat-value';
+  value.classList.add('hud-stat-value');
   value.setAttribute('data-testid', testId);
 
   element.append(name, value);
