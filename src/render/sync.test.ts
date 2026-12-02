@@ -982,7 +982,7 @@ describe('EntitySync walk', () => {
     world.add(entity, Position, { x: 0, y: 0 });
     world.add(entity, PreviousPosition, { x: 0, y: 0 });
     world.add(entity, Facing, { angle: 0 });
-    world.add(entity, PathProgress, { distance: 0 });
+    world.add(entity, PathProgress, { lane: 0, distance: 0 });
     world.add(entity, Speed, { tilesPerSecond });
     world.add(entity, Renderable, { assetId });
     return entity;
@@ -1107,7 +1107,7 @@ describe('EntitySync spawn fade', () => {
     world.add(entity, Position, { x: 0, y: 0 });
     world.add(entity, PreviousPosition, { x: 0, y: 0 });
     world.add(entity, Facing, { angle: 0 });
-    world.add(entity, PathProgress, { distance });
+    world.add(entity, PathProgress, { lane: 0, distance });
     world.add(entity, Speed, { tilesPerSecond: SPEED });
     world.add(entity, Health, { current: 10, max: 10 });
     world.add(entity, Renderable, { assetId: 'enemy.grunt' });
@@ -1116,13 +1116,13 @@ describe('EntitySync spawn fade', () => {
 
   it('is 0 at spawn, in proportion to the drawn distance part-way, and 1 at and past SPAWN_FADE_TILES', () => {
     const speed = { tilesPerSecond: SPEED };
-    expect(spawnFade({ distance: 0 }, speed, 1)).toBe(0);
+    expect(spawnFade({ lane: 0, distance: 0 }, speed, 1)).toBe(0);
     // Spawned this tick: hasn't moved, so still 0 whatever alpha.
-    expect(spawnFade({ distance: 0 }, speed, 0.5)).toBe(0);
-    expect(spawnFade({ distance: SPAWN_FADE_TILES / 2 }, speed, 1)).toBeCloseTo(0.5);
-    expect(spawnFade({ distance: SPAWN_FADE_TILES / 2 }, speed, 0)).toBeCloseTo(0.5 - (SPEED * DT) / SPAWN_FADE_TILES);
-    expect(spawnFade({ distance: SPAWN_FADE_TILES }, speed, 1)).toBe(1);
-    expect(spawnFade({ distance: SPAWN_FADE_TILES + 5 }, speed, 0)).toBe(1);
+    expect(spawnFade({ lane: 0, distance: 0 }, speed, 0.5)).toBe(0);
+    expect(spawnFade({ lane: 0, distance: SPAWN_FADE_TILES / 2 }, speed, 1)).toBeCloseTo(0.5);
+    expect(spawnFade({ lane: 0, distance: SPAWN_FADE_TILES / 2 }, speed, 0)).toBeCloseTo(0.5 - (SPEED * DT) / SPAWN_FADE_TILES);
+    expect(spawnFade({ lane: 0, distance: SPAWN_FADE_TILES }, speed, 1)).toBe(1);
+    expect(spawnFade({ lane: 0, distance: SPAWN_FADE_TILES + 5 }, speed, 0)).toBe(1);
   });
 
   it('fades a new enemy and its bar in over SPAWN_FADE_TILES of game time, then leaves them as built', () => {

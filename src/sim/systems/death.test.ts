@@ -5,7 +5,7 @@ import { selectEvents, selectHud } from '../selectors.ts';
 import { PendingHits } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, ANY_CONTACT, field, NO_SOURCE, pendingHit, START_LANE, stepN } from './testing.ts';
+import { addEnemy, ANY_CONTACT, field, NO_SOURCE, pendingHit, START_LANE, START_LANE_INDEX, stepN } from './testing.ts';
 
 describe('ApplyDamage and Death', () => {
   it('a hit takes health and emits enemyHit; a hit to zero kills, counts one kill and emits enemyKilled', () => {
@@ -63,7 +63,7 @@ describe('ApplyDamage and Death', () => {
   it("pays each enemy's own Bounty into gold: 4 for a brute, 1 for a grunt", () => {
     const world = createWorld({ seed: 1 });
     const brute = world.create();
-    addEnemyComponents((def, data) => world.add(brute, def, data), START_LANE, ENEMY_TYPES.brute, 3);
+    addEnemyComponents((def, data) => world.add(brute, def, data), world, START_LANE_INDEX, ENEMY_TYPES.brute, 3);
     const grunt = addEnemy(world, 4, 0);
     world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, brute, 40), pendingHit(NO_SOURCE, grunt, 10));
     step(world);

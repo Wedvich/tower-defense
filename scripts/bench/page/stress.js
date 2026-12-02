@@ -17,10 +17,20 @@ import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
 
 const { createWorld, enqueueCommand, selectEvents, setupGame, step } = sim;
 
-/** The lane enemies walk: `GameMap`'s first lane since #285, the `Path` singleton before. */
+/**
+ * The index of the lane enemies walk: the start region's first since #336 put lanes in the other regions, the map's
+ * first before it. Undefined before #285, when there was only the `Path` singleton.
+ */
+function startLaneIndex(world) {
+  if (singletons.GameMap === undefined) return undefined;
+  const { lanes, start } = world.singleton(singletons.GameMap);
+  return lanes.findIndex(({ region }) => region === start);
+}
+
+/** The lane enemies walk: `GameMap`'s start lane since #285, the `Path` singleton before. */
 function startLane(world) {
-  if (singletons.GameMap !== undefined) return world.singleton(singletons.GameMap).lanes[0].geometry;
-  return world.singleton(singletons.Path);
+  const index = startLaneIndex(world);
+  return index === undefined ? world.singleton(singletons.Path) : world.singleton(singletons.GameMap).lanes[index].geometry;
 }
 
 /** Where the old 16×13 field's (0, 0) is: the start region's core since #285, the map's corner before. */
@@ -58,7 +68,10 @@ const STRESS_ENEMY = { ...ENEMY_TYPES.grunt, health: STRESS.enemyHealth };
  */
 function addEnemy(world, distance) {
   const entity = world.create();
-  addEnemyComponents((def, data) => world.add(entity, def, data), startLane(world), STRESS_ENEMY, distance);
+  const add = (def, data) => world.add(entity, def, data);
+  // Since #336 the builder takes the world and a lane index and samples the lane itself; before, it took the geometry.
+  if (addEnemyComponents.length === 5) addEnemyComponents(add, world, startLaneIndex(world), STRESS_ENEMY, distance);
+  else addEnemyComponents(add, startLane(world), STRESS_ENEMY, distance);
   return entity;
 }
 

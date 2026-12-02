@@ -21,7 +21,7 @@ import { setupGame } from '../setup.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { spawnType } from './spawn.ts';
-import { field, stepN } from './testing.ts';
+import { field, grassRegion, START_LANE_INDEX, stepN, useMap } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
   return [...world.query(Enemy)].length;
@@ -42,7 +42,7 @@ describe('Spawn', () => {
     expect(world.get(entity, Facing)).toEqual({ angle: 0 });
     expect(world.get(entity, PreviousFacing)).toEqual({ angle: 0 });
     expect(world.get(entity, Health)).toEqual({ current: ENEMY_HEALTH, max: ENEMY_HEALTH });
-    expect(world.get(entity, PathProgress)).toEqual({ distance: 0 });
+    expect(world.get(entity, PathProgress)).toEqual({ lane: START_LANE_INDEX, distance: 0 });
     expect(world.get(entity, Speed)).toEqual({ tilesPerSecond: ENEMY_SPEED });
     expect(world.get(entity, Renderable)).toEqual({ assetId: 'enemy.grunt' });
   });
@@ -258,6 +258,41 @@ describe('Spawn waves', () => {
     expect(selectHud(restarted)).toMatchObject({ wave: 0, kills: 0, leaks: 0 });
     step(restarted);
     expect(selectHud(restarted).wave).toBe(1);
+  });
+});
+
+describe('Spawn over lanes (#336)', () => {
+  it('alternates its enemies between two live lanes, each starting at its own lane’s spawn, and none on a dormant one', () => {
+    const world = createWorld({ seed: 1 });
+    const east = { waypoints: [{ x: 2, y: 3.5 }, { x: 12, y: 3.5 }] };
+    const south = { waypoints: [{ x: 15.5, y: 2 }, { x: 15.5, y: 12 }] };
+    // Region 1 isn't the start, so its lane is dormant.
+    useMap(world, { regions: [[grassRegion([east, south]), grassRegion([east])]], start: { x: 0, y: 0 } });
+    world.singleton(Spawner).nextSpawnTick = 1;
+
+    const spawned = new Map<number, { lane: number; x: number; y: number }>();
+    for (let i = 0; i < 3 * SPAWN_INTERVAL_TICKS + 1; i++) {
+      step(world);
+      for (const [entity, progress, position] of world.query(PathProgress, Position)) {
+        if (!spawned.has(entity)) spawned.set(entity, { lane: progress.lane, x: position.x, y: position.y });
+      }
+    }
+
+    expect([...spawned.values()]).toEqual([
+      { lane: 0, x: 2, y: 3.5 },
+      { lane: 1, x: 15.5, y: 2 },
+      { lane: 0, x: 2, y: 3.5 },
+      { lane: 1, x: 15.5, y: 2 },
+    ]);
+  });
+
+  it('plays seed 1 as before the other regions had lanes: 37 kills, 32 leaks and 87 gold when wave 9 starts', () => {
+    // Pinned from `main` before #336, when the start lane was the map's only lane: the dormant lanes change nothing.
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    while (selectHud(world).wave < 9) step(world);
+    const { kills, leaks, gold, lives, tick } = selectHud(world);
+    expect({ kills, leaks, gold, lives, tick }).toEqual({ kills: 37, leaks: 32, gold: 87, lives: -21, tick: 10_921 });
   });
 });
 

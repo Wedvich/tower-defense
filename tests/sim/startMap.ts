@@ -20,10 +20,11 @@ export function field(world: WorldReader, offset: Point): Point {
   return { x: core.x + offset.x, y: core.y + offset.y };
 }
 
-/** The lane enemies walk today: the map's first. */
+/** The lane enemies walk today: the start region's first. The other regions' lanes stay dormant until unlocked. */
 export function startLane(world: WorldReader): LaneView {
-  const lane = selectMap(world).lanes[0];
-  if (lane === undefined) throw new Error('map has no lane');
+  const map = selectMap(world);
+  const lane = map.lanes.find(({ region }) => region === map.start);
+  if (lane === undefined) throw new Error('map has no lane in its start region');
   return lane;
 }
 

@@ -1,14 +1,14 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
 import { Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
-import { ENEMY_TYPES, START_TOWER_TILE as REGION_TOWER_TILE, type Point } from '../config.ts';
+import { ENEMY_TYPES, REGION_SIZE, START_TOWER_TILE as REGION_TOWER_TILE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { buildMap } from '../map/build.ts';
 import { FIRST_MAP } from '../map/first.ts';
+import type { LaneDef, MapDef, RegionDef } from '../map/types.ts';
 import { regionCore } from '../map/query.ts';
 import type { PathGeometry } from '../utils/path.ts';
-import type { PendingHit } from '../singletons.ts';
+import { GameMap, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
-import { laneGeometry, spawnLane } from '../utils/lane.ts';
 import { step } from '../world.ts';
 
 const START_MAP = buildMap(FIRST_MAP);
@@ -20,13 +20,26 @@ const START_REGION = START_MAP.regions[START_MAP.start] ?? { x: 0, y: 0, size: 0
  */
 export const FIELD: Point = regionCore(START_REGION);
 
-/** The start region's first lane in a new world: the lane `Spawn` and `addEnemy` use. */
+/** The start region's first lane in a new world, as an index into `GameMap.lanes`: the lane `Spawn` starts on and `addEnemy` uses. */
+export const START_LANE_INDEX: number = START_MAP.lanes.findIndex(({ region }) => region === START_MAP.start);
+
+/** The geometry of `START_LANE_INDEX`, for tests that need its length. */
 export const START_LANE: PathGeometry = startLane();
 
 function startLane(): PathGeometry {
-  const lane = START_MAP.lanes[0];
-  if (lane === undefined) throw new Error('FIRST_MAP has no lane');
+  const lane = START_MAP.lanes[START_LANE_INDEX];
+  if (lane === undefined) throw new Error('FIRST_MAP has no lane in its start region');
   return lane.geometry;
+}
+
+/** A region of plain grass with `lanes` (region-local) and no deposits, for test maps. */
+export function grassRegion(lanes: readonly LaneDef[] = []): RegionDef {
+  return { terrain: Array.from({ length: REGION_SIZE }, () => '.'.repeat(REGION_SIZE)), lanes, deposits: [] };
+}
+
+/** Gives `world` the map built from `def` in place of `FIRST_MAP`: how a test gets lanes of its own, live or not. */
+export function useMap(world: World, def: MapDef): void {
+  Object.assign(world.singleton(GameMap), buildMap(def));
 }
 
 /** Point `(x, y)` of the old 16×13 field, in world tiles. */
@@ -56,13 +69,13 @@ export function stepN(world: World, ticks: number): void {
 }
 
 /**
- * A grunt `distance` tiles along the lane `Spawn` uses, with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
+ * A grunt `distance` tiles along lane `lane` (by default the lane `Spawn` starts on), with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
  * walking at `tilesPerSecond` and costing `leakLives` when it leaks.
  */
-export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1): Entity {
+export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1, lane = START_LANE_INDEX): Entity {
   const entity = world.create();
   const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, livesPerLeak: leakLives };
-  addEnemyComponents((def, data) => world.add(entity, def, data), laneGeometry(world, spawnLane(world)), type, distance);
+  addEnemyComponents((def, data) => world.add(entity, def, data), world, lane, type, distance);
   return entity;
 }
 

@@ -51,8 +51,11 @@ export const Facing = defineComponent<FacingData>('Facing');
 /** Facing at the end of the previous tick; render interpolates from here to Facing, the short way round. */
 export const PreviousFacing = defineComponent<FacingData>('PreviousFacing');
 
-/** Tiles travelled along the Path from its first waypoint. */
-export type PathProgressData = { distance: number };
+/**
+ * A lane walker's place: `lane` is the lane it walks, an index into `GameMap.lanes` set at spawn and never changed;
+ * `distance` is tiles travelled along it from its spawn.
+ */
+export type PathProgressData = { readonly lane: number; distance: number };
 export const PathProgress = defineComponent<PathProgressData>('PathProgress');
 
 /**

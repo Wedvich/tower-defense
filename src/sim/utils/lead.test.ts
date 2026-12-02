@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../config.ts';
-import { interceptOnPath } from './lead.ts';
+import { addEnemy, grassRegion, useMap } from '../systems/testing.ts';
+import { createWorld } from '../world.ts';
+import { laneSample } from './lane.ts';
+import { interceptOnPath, leadPoint, type PathSampler } from './lead.ts';
 import { buildPath, samplePath } from './path.ts';
 
 const WALK = 1.5 / 60;
@@ -13,6 +16,15 @@ const U_WAYPOINTS: readonly Point[] = [
   { x: 0, y: 10.5 },
 ];
 const PATH = buildPath(U_WAYPOINTS);
+
+/** The U as lane 0 of a one-region map, sampled the way `leadPoint` samples a target's lane. */
+const U: PathSampler = uLane();
+
+function uLane(): PathSampler {
+  const world = createWorld({ seed: 1 });
+  useMap(world, { regions: [[grassRegion([{ waypoints: U_WAYPOINTS }])]], start: { x: 0, y: 0 } });
+  return (distance) => laneSample(world, 0, distance);
+}
 
 /** The intercept's defining property: the walker's point after the fewest ticks `k` within `k` shot steps of `from`. */
 function expectFirstReachable(from: Point, distance: number, intercept: Point): void {
@@ -31,7 +43,7 @@ describe('interceptOnPath', () => {
   it('leads a walker on a straight leg to where it will be when the shot arrives', () => {
     // Two tiles south of the top leg, walker straight ahead at (5, 2.5): it takes 16 ticks to get there, at 0.4 tiles on.
     const from = { x: 5, y: 4.5 };
-    const intercept = interceptOnPath(PATH, from, 5, WALK, SHOT);
+    const intercept = interceptOnPath(U, from, 5, WALK, SHOT);
     expect(intercept.x).toBeCloseTo(5.4, 12);
     expect(intercept.y).toBe(2.5);
     expectFirstReachable(from, 5, intercept);
@@ -41,7 +53,7 @@ describe('interceptOnPath', () => {
     // Walker 0.2 tiles before the top-right corner's arc; the shot comes from inside the U, two tiles away.
     const from = { x: 10.5, y: 4.5 };
     const distance = 12;
-    const intercept = interceptOnPath(PATH, from, distance, WALK, SHOT);
+    const intercept = interceptOnPath(U, from, distance, WALK, SHOT);
     // Past the corner, on the east leg: never east of it, as running straight on would put it.
     expect(intercept.x).toBeLessThanOrEqual(12.5 + 1e-12);
     expect(intercept.y).toBeGreaterThan(2.5);
@@ -52,16 +64,34 @@ describe('interceptOnPath', () => {
     const end = U_WAYPOINTS.at(-1);
     if (end === undefined) throw new Error('no path');
     const { length } = PATH;
-    const ending = interceptOnPath(PATH, { x: 3, y: 7.5 }, length - 0.1, WALK, SHOT);
+    const ending = interceptOnPath(U, { x: 3, y: 7.5 }, length - 0.1, WALK, SHOT);
     expect(ending.x).toBeCloseTo(end.x, 12);
     expect(ending.y).toBeCloseTo(end.y, 12);
 
-    const standing = interceptOnPath(PATH, { x: 5, y: 4.5 }, 5, 0, SHOT);
+    const standing = interceptOnPath(U, { x: 5, y: 4.5 }, 5, 0, SHOT);
     expect(standing.x).toBeCloseTo(5, 12);
     expect(standing.y).toBe(2.5);
   });
 
   it('refuses a shot that does not move', () => {
-    expect(() => interceptOnPath(PATH, { x: 5, y: 4.5 }, 5, WALK, 0)).toThrow();
+    expect(() => interceptOnPath(U, { x: 5, y: 4.5 }, 5, WALK, 0)).toThrow();
+  });
+});
+
+describe('leadPoint', () => {
+  it('leads each target along its own lane', () => {
+    // Two parallel lanes, 6 tiles apart; the shot comes from 2 tiles south of the southern one.
+    const world = createWorld({ seed: 1 });
+    const lane = (y: number): { waypoints: Point[] } => ({ waypoints: [{ x: 0, y }, { x: 15, y }] });
+    useMap(world, { regions: [[grassRegion([lane(2.5), lane(8.5)])]], start: { x: 0, y: 0 } });
+    const north = addEnemy(world, 5, 1.5, 1, 0);
+    const south = addEnemy(world, 5, 1.5, 1, 1);
+    const from = { x: 5, y: 10.5 };
+
+    const southLead = leadPoint(world, from, south, 8);
+    expect(southLead?.x).toBeCloseTo(5.4, 12);
+    expect(southLead?.y).toBe(8.5);
+    // Same distance along, but on the northern lane: led along that one, never onto the southern lane.
+    expect(leadPoint(world, from, north, 8)?.y).toBe(2.5);
   });
 });
