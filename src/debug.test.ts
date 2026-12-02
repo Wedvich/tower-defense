@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installDebugApi } from './debug.ts';
+import { createFixedCamera } from './cameraHolder.ts';
+import { installDebugApi, type DebugOptions } from './debug.ts';
 import { createGameSession } from './session.ts';
 import { Selectable, enqueueCommand, selectClock, selectMap, step, type MapRegion, type WorldReader } from './sim/index.ts';
 
-const options = { project: (x: number, y: number) => ({ clientX: x * 10, clientY: y * 100 }) };
+const options: DebugOptions = {
+  project: (x, y) => ({ clientX: x * 10, clientY: y * 100 }),
+  camera: createFixedCamera({ center: { x: 0, y: 0 }, zoom: 1 }),
+  nextFrame: () => Promise.resolve(),
+};
 
 /** The start region's core: the old 16×13 field's place on the map since #285. */
 function startCore(world: WorldReader): MapRegion {
@@ -82,5 +87,31 @@ describe('installDebugApi', () => {
 
     api.restart();
     expect(api.build()).toMatchObject({ towersLeft: 1, pending: null });
+  });
+
+  it('moves the camera with lookAt, keeping the zoom unless given, and resolves on the next drawn frame', async () => {
+    vi.stubGlobal('window', {});
+    let draw = (): void => {};
+    const camera = createFixedCamera({ center: { x: 30, y: 30 }, zoom: 1 });
+    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }), {
+      ...options,
+      camera,
+      nextFrame: () => new Promise((resolve) => (draw = resolve)),
+    });
+    expect(api.camera()).toEqual({ center: { x: 30, y: 30 }, zoom: 1 });
+
+    let settled = false;
+    const looked = api.lookAt(12, 45.5).then(() => (settled = true));
+    expect(api.camera()).toEqual({ center: { x: 12, y: 45.5 }, zoom: 1 });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    draw();
+    await looked;
+    expect(settled).toBe(true);
+
+    const zoomed = api.lookAt(5, 6, 2);
+    draw();
+    await zoomed;
+    expect(api.camera()).toEqual({ center: { x: 5, y: 6 }, zoom: 2 });
   });
 });

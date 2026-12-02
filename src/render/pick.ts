@@ -42,11 +42,16 @@ export function pickAt(
   rect: ClientRect,
   point: ClientPoint,
 ): Pick {
-  ndc.set(((point.clientX - rect.left) / rect.width) * 2 - 1, -((point.clientY - rect.top) / rect.height) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
-  const tile = groundTile(raycaster, selectMap(world));
+  castRay(camera, rect, point);
+  const tile = groundTile(selectMap(world));
   const entity = hitEntity(world, objectFor) ?? entityOnTile(world, tile);
   return { entity: entity === null ? null : mineOver(world, entity), tile };
+}
+
+/** The unbounded ground point (y = 0) under a client point; null if the ray never meets the ground. */
+export function groundAt(camera: Camera, rect: ClientRect, point: ClientPoint): Point | null {
+  castRay(camera, rect, point);
+  return groundPoint();
 }
 
 /** Sim ground point (plus elevation) to client pixels within `rect`. */
@@ -75,10 +80,29 @@ function hitEntity(world: WorldReader, objectFor: (entity: Entity) => Object3D |
   return nearest;
 }
 
-function groundTile({ ray }: Raycaster, map: { readonly width: number; readonly height: number }): Point | null {
+/** The ground point under normalized device coordinates (`-1..1`, y up); null if the ray never meets the ground. */
+export function groundAtNdc(camera: Camera, x: number, y: number): Point | null {
+  raycaster.setFromCamera(ndc.set(x, y), camera);
+  return groundPoint();
+}
+
+function castRay(camera: Camera, rect: ClientRect, point: ClientPoint): void {
+  ndc.set(((point.clientX - rect.left) / rect.width) * 2 - 1, -((point.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+
+/** Where the last cast ray meets the ground. */
+function groundPoint(): Point | null {
+  const { ray } = raycaster;
   // Parallel to the ground, or pointing away from it: never meets it.
   if (ray.direction.y >= 0) return null;
-  const ground = fromScene(ray.at(-ray.origin.y / ray.direction.y, scratch));
+  const { x, y } = fromScene(ray.at(-ray.origin.y / ray.direction.y, scratch));
+  return { x, y };
+}
+
+function groundTile(map: { readonly width: number; readonly height: number }): Point | null {
+  const ground = groundPoint();
+  if (ground === null) return null;
   const x = Math.floor(ground.x);
   const y = Math.floor(ground.y);
   if (x < 0 || y < 0 || x >= map.width || y >= map.height) return null;

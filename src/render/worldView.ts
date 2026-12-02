@@ -1,5 +1,6 @@
 import type { Group, Object3D, Scene } from 'three';
 import { DT, selectClock, selectMap, type GameEvent, type WorldReader } from '../sim/index.ts';
+import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
 import { createGround, disposeGround } from './ground.ts';
 import { OverlayView, type Overlay } from './overlay.ts';
@@ -13,6 +14,8 @@ export interface RenderFrame {
   readonly events: readonly GameEvent[];
   /** Hover and placement state from the UI, drawn over the world. */
   readonly overlay: Overlay;
+  /** Where the camera looks and how far it's zoomed, from the UI's camera. The renderer draws from it. */
+  readonly view: View;
 }
 
 /**

@@ -54,8 +54,9 @@ function verticesOf(mesh: Mesh): Vertex[] {
 
 /** The game's camera at a window size; the view matrix is all the stroke depends on. */
 function viewAt(width: number, height: number): Matrix4 {
-  const iso = createIsoCamera(16, 12);
-  iso.resize(width, height);
+  const iso = createIsoCamera();
+  iso.fit(16);
+  iso.apply({ center: { x: 8, y: 6 }, zoom: 1 }, width, height);
   return iso.camera.matrixWorldInverse;
 }
 

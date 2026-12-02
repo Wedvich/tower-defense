@@ -1,4 +1,4 @@
-import { type Object3D, Raycaster, Scene, Vector2 } from 'three';
+import { type Camera, type Object3D, Raycaster, Scene, Vector2 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   Deposit,
@@ -17,8 +17,8 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
-import { createIsoCamera } from './camera.ts';
-import { pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
+import { CAMERA_MARGIN, CAMERA_PITCH, createIsoCamera } from './camera.ts';
+import { groundAt, pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
 import { EntitySync } from './sync.ts';
 
 const RECT = { left: 40, top: 20, width: 800, height: 600 } as const;
@@ -34,8 +34,8 @@ interface Fixture {
   projectField(x: number, y: number, elevation?: number): ClientPoint;
   /** Integer tile `(x, y)` of the old field, in world tiles. */
   fieldTile(x: number, y: number): Point;
-  /** Reframes the camera on `area`, in world tiles. */
-  frame(area: { x: number; y: number; width: number; height: number }): void;
+  /** Zooms out until the whole map is on screen, as `Renderer.render` would for such a view. */
+  showWholeMap(): void;
   /** Whether a ray through `point` hits the object drawn for `entity`, bypassing pick's fallback. */
   rayHits(entity: Entity, point: ClientPoint): boolean;
 }
@@ -50,10 +50,10 @@ function fixture(): Fixture {
   const map = selectMap(world);
   const core = map.regions[map.start]?.core;
   if (core === undefined) throw new Error('the map has no start region');
-  const iso = createIsoCamera(1, 1);
-  iso.resize(RECT.width, RECT.height);
-  // As the renderer does: the start region's core fills the view.
-  iso.frame({ x: core.x, y: core.y, width: core.size, height: core.size });
+  const iso = createIsoCamera();
+  iso.fit(core.size);
+  // The default view, as main.ts starts it: the start region's core fills the screen.
+  iso.apply({ center: { x: core.x + core.size / 2, y: core.y + core.size / 2 }, zoom: 1 }, RECT.width, RECT.height);
   const objectOf = (entity: Entity): Object3D => {
     const object = sync.objectFor(entity);
     if (object === undefined) throw new Error(`no object for ${entity}`);
@@ -72,7 +72,10 @@ function fixture(): Fixture {
     project: (x, y, elevation) => projectTo(iso.camera, RECT, x, y, elevation),
     projectField: (x, y, elevation) => projectTo(iso.camera, RECT, core.x + x, core.y + y, elevation),
     fieldTile: (x, y) => ({ x: core.x + x, y: core.y + y }),
-    frame: (area) => iso.frame(area),
+    showWholeMap() {
+      const center = { x: map.width / 2, y: map.height / 2 };
+      iso.apply({ center, zoom: core.size / Math.max(map.width, map.height) }, RECT.width, RECT.height);
+    },
     rayHits(entity, point) {
       const raycaster = new Raycaster();
       const ndc = new Vector2(
@@ -138,7 +141,7 @@ describe('pickAt', () => {
   it('returns no tile off the map', () => {
     const game = fixture();
     const { width, height } = selectMap(game.world);
-    game.frame({ x: 0, y: 0, width, height });
+    game.showWholeMap();
     expect(game.pick(game.project(-2, -2))).toEqual({ entity: null, tile: null });
     expect(game.pick(game.project(width + 1, 3))).toEqual({ entity: null, tile: null });
     expect(game.pick(game.project(3, height + 0.5))).toEqual({ entity: null, tile: null });
@@ -148,7 +151,7 @@ describe('pickAt', () => {
   it('picks tiles over the whole map, not just the start region', () => {
     const game = fixture();
     const { width, height } = selectMap(game.world);
-    game.frame({ x: 0, y: 0, width, height });
+    game.showWholeMap();
     expect(game.pick(game.project(0.5, 0.5)).tile).toEqual({ x: 0, y: 0 });
     expect(game.pick(game.project(width - 0.5, height - 0.5)).tile).toEqual({ x: width - 1, y: height - 1 });
     expect(game.pick(game.project(width - 0.5, 0.5)).tile).toEqual({ x: width - 1, y: 0 });
@@ -243,5 +246,56 @@ describe('projectTo', () => {
     const centre = game.projectField(8, 8);
     expect(centre.clientX).toBeCloseTo(RECT.left + RECT.width / 2);
     expect(centre.clientY).toBeCloseTo(RECT.top + RECT.height / 2);
+  });
+});
+
+describe('groundAt', () => {
+  const SQUARE = { left: 10, top: 20, width: 600, height: 600 } as const;
+  const center = { x: 30, y: 30 };
+  // A square viewport at zoom 1 is as wide as the 16-tile core's diagonal plus the margin. Screen right runs along sim
+  // (+1, -1) and screen up along (-1, -1); half a screen height covers `half / sin(pitch)` of ground.
+  const half = 8 * (1 + CAMERA_MARGIN);
+  const camera = (zoom: number): Camera => {
+    const iso = createIsoCamera();
+    iso.fit(16);
+    iso.apply({ center, zoom }, SQUARE.width, SQUARE.height);
+    return iso.camera;
+  };
+  const at = (zoom: number, clientX: number, clientY: number): Point => {
+    const ground = groundAt(camera(zoom), SQUARE, { clientX, clientY });
+    if (ground === null) throw new Error('no ground under the pixel');
+    return ground;
+  };
+
+  it('returns the view centre under the centre pixel', () => {
+    const ground = at(1, SQUARE.left + SQUARE.width / 2, SQUARE.top + SQUARE.height / 2);
+    expect(ground.x).toBeCloseTo(center.x, 9);
+    expect(ground.y).toBeCloseTo(center.y, 9);
+  });
+
+  it('returns the ground under a corner, unbounded by the map', () => {
+    const up = half / Math.sin(CAMERA_PITCH);
+    const ground = at(1, SQUARE.left, SQUARE.top);
+    expect(ground.x).toBeCloseTo(center.x - half - up, 6);
+    expect(ground.y).toBeCloseTo(center.y + half - up, 6);
+    // Zoomed out, the top-right corner lies north of the map.
+    expect(at(0.5, SQUARE.left + SQUARE.width, SQUARE.top).y).toBeLessThan(0);
+  });
+
+  it('brings a corner twice as close to the centre at zoom 2', () => {
+    const corner = [SQUARE.left + SQUARE.width, SQUARE.top + SQUARE.height] as const;
+    const wide = at(1, ...corner);
+    const zoomed = at(2, ...corner);
+    expect(zoomed.x - center.x).toBeCloseTo((wide.x - center.x) / 2, 9);
+    expect(zoomed.y - center.y).toBeCloseTo((wide.y - center.y) / 2, 9);
+  });
+
+  it('inverts projectTo', () => {
+    const cam = camera(1.5);
+    const ground = groundAt(cam, SQUARE, { clientX: 123, clientY: 456 });
+    if (ground === null) throw new Error('no ground under the pixel');
+    const back = projectTo(cam, SQUARE, ground.x, ground.y);
+    expect(back.clientX).toBeCloseTo(123, 6);
+    expect(back.clientY).toBeCloseTo(456, 6);
   });
 });

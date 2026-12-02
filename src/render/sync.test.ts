@@ -667,7 +667,7 @@ describe('EntitySync health bars', () => {
   }
   const anchorHeights = new Map(['enemy.grunt', 'enemy.brute'].map((assetId) => [assetId, anchorHeightOf(assetId)]));
   const anchorHeight = anchorHeightOf('enemy.grunt');
-  const camera = createIsoCamera(10, 10).camera;
+  const camera = createIsoCamera().camera;
 
   function barOf(sync: EntitySync, entity: Entity): Object3D {
     const bar = sync.healthBarFor(entity);

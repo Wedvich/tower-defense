@@ -3,6 +3,7 @@
  * clock. No game rules here. See docs/ARCHITECTURE.md, "The tick".
  */
 import './ui/styles.css';
+import { createFixedCamera, defaultView, type CameraHolder } from './cameraHolder.ts';
 import { installDebugApi } from './debug.ts';
 import { createRenderer } from './render/index.ts';
 import { createGameSession } from './session.ts';
@@ -34,7 +35,19 @@ const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
 const selectionPanel = createSelectionPanel(uiRoot);
 
-if (params.get('debug') === '1') installDebugApi(session, { project: (x, y) => renderer.project(x, y) });
+// Fixed until the UI's camera controller (#333) takes over. A restart keeps the view: every world has the same map.
+const camera: CameraHolder = createFixedCamera(defaultView(session.world));
+
+/** Resolvers waiting for the next drawn frame (the debug hook's `lookAt`). */
+let afterDraw: (() => void)[] = [];
+const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => {
+    afterDraw.push(resolve);
+  });
+
+if (params.get('debug') === '1') {
+  installDebugApi(session, { project: (x, y) => renderer.project(x, y), camera, nextFrame });
+}
 
 let last: number | undefined;
 function frame(now: number): void {
@@ -42,7 +55,11 @@ function frame(now: number): void {
   last = now;
   const { alpha, events } = session.frame(realSeconds);
   const overlay = input.update(session.world);
-  renderer.render(session.world, { alpha, events, overlay });
+  camera.update(realSeconds);
+  renderer.render(session.world, { alpha, events, overlay, view: camera.view() });
+  const drawn = afterDraw;
+  afterDraw = [];
+  for (const resolve of drawn) resolve();
   hud.update(selectHud(session.world), {
     placing: input.placing,
     costs: { tower: selectBuild(session.world, 'tower').cost, mine: selectBuild(session.world, 'mine').cost },
