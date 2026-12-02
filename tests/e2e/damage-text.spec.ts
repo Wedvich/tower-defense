@@ -20,7 +20,12 @@ import {
  * #87, redone for #240's world text: floating damage numbers on `enemyHit`. Every hit deals 5 (`TOWER_DAMAGE`), and
  * with ?seed=1 the first grunt takes its first hit just after tick 200 and dies to the second 51 ticks later, so at
  * most one number is on screen at a time. worldTextProbe.ts says how the probe sees a label.
+ *
+ * These tests wait out real frames, and at 1280×720 each costs a lot under software WebGL (#352). The probe counts
+ * labels from draw calls, so layout doesn't matter here, but the screenshots must still show the number: at 768×432 the
+ * two-line top bar covers it as it rises. 4:3 frames the start core with room above it, at 48% of 1280×720's pixels.
  */
+test.use({ viewport: { width: 768, height: 576 } });
 const LIFETIME_TICKS = DAMAGE_TEXT_SECONDS * TICK_RATE;
 const PAUSED_FRAMES = 30;
 const showsDamage = (frame: TextFrame): boolean => damageLabels(frame) > 0;

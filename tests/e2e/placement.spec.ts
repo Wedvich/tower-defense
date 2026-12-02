@@ -4,8 +4,12 @@ import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/co
 import type { Point } from '../../src/sim/index.ts';
 import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
+import { CHEAP_VIEWPORT } from './viewport.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
+
+// Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
+test.use({ viewport: CHEAP_VIEWPORT });
 
 interface ClientPoint {
   readonly clientX: number;
@@ -44,11 +48,14 @@ const build = (page: Page) =>
 
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
 
-/** Two frames, so input has re-picked under the pointer and the renderer has drawn the result. */
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
+/**
+ * Two frames by default, so input has re-picked under the pointer and the renderer has drawn the result. Longer waits
+ * stay one round trip: under software WebGL each round trip waits out a rendered frame of its own (#352).
+ */
+const nextFrames = (page: Page, frames = 2): Promise<void> =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  }, frames);
 
 /** A fresh seed-1 game, paused at a fixed tick with nothing under the pointer. */
 async function openPaused(page: Page): Promise<void> {
@@ -164,7 +171,7 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
   await expectPlacing(page, null);
 
   // Many frames later it is still pending: a paused game never starts the drop.
-  for (let i = 0; i < 10; i++) await nextFrames(page);
+  await nextFrames(page, 20);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await page.mouse.move(0, 0);
   await nextFrames(page);

@@ -267,12 +267,16 @@ test('Shift+Tab from an item closes the menu with focus on the trigger', async (
 
 test('a click on the open menu never reaches the canvas under it', async ({ page }) => {
   const errors = collectErrors(page);
+  // Default width, so the menu opens where it does at 1280 (layout follows width only), but a third of the height:
+  // every round trip waits out a frame under software WebGL, and the menu needs only the top of the canvas (#352).
+  await page.setViewportSize({ width: 1280, height: 360 });
   await openPaused(page);
   await pickBuild(page, 'tower');
   await openBuildMenu(page);
 
   // Canvas input only hears events the canvas is the target of, so every point of the menu must hit the menu.
-  const misses = await buildMenuItems(page).evaluate((menu) => {
+  // The menu's and its last item's boxes come back from the same round trip.
+  const { misses, menu, item } = await buildMenuItems(page).evaluate((menu) => {
     const { left, top, right, bottom } = menu.getBoundingClientRect();
     const out: string[] = [];
     for (let x = left + 1; x < right; x += 4)
@@ -280,12 +284,14 @@ test('a click on the open menu never reaches the canvas under it', async ({ page
         const hit = document.elementFromPoint(x, y);
         if (hit === null || !menu.contains(hit)) out.push(`(${x}, ${y}) → ${hit?.tagName ?? 'nothing'}`);
       }
-    return out;
+    const box = (element: Element | null): Box | null => {
+      if (element === null) return null;
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return { misses: out, menu: box(menu), item: box(menu.querySelector('[data-testid="hud-build-mine"]')) };
   });
   expect(misses, 'points of the open menu that hit something else').toEqual([]);
-
-  const menu = await buildMenuItems(page).boundingBox();
-  const item = await mineItem(page).boundingBox();
   if (menu === null || item === null) throw new Error('open menu has no box');
   // Bottom padding, below the last item.
   const pad = { x: item.x + item.width / 2, y: (item.y + item.height + menu.y + menu.height) / 2 };
