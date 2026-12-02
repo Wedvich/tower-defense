@@ -1,8 +1,9 @@
 import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, WAVE_BREAK_TICKS, type EnemyTypeName } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
-import { Path, Rng, Spawner, Time } from '../singletons.ts';
+import { Rng, Spawner, Time } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
 import { emitEvent } from '../utils/events.ts';
+import { laneGeometry, spawnLane } from '../utils/lane.ts';
 import { createRngState, nextInt, nextUint32, type RngState } from '../utils/random.ts';
 import { waveHealth, waveSize } from '../utils/wave.ts';
 
@@ -38,7 +39,7 @@ export function spawnType(seed: number, n: number): EnemyTypeName {
 }
 
 /**
- * Spawns an enemy at the start of the path whenever `Spawner.nextSpawnTick` comes due, with its type's stats and its
+ * Spawns an enemy at the start of its lane whenever `Spawner.nextSpawnTick` comes due, with its type's stats and its
  * wave's health. A spawn due in a break starts the next wave first and emits `waveStarted`. After a wave's last spawn
  * the next wave is due `WAVE_BREAK_TICKS` later, whether or not its enemies are still alive.
  */
@@ -58,6 +59,6 @@ export const Spawn = defineSystem('Spawn', (world) => {
   spawner.spawned += 1;
   const row = ENEMY_TYPES[spawnType(world.singleton(Rng).seed, spawner.spawned)];
   const type = { ...row, health: waveHealth(row.health, spawner.wave) };
-  const path = world.singleton(Path);
+  const path = laneGeometry(world, spawnLane(world));
   world.deferred.spawn((_entity, add) => addEnemyComponents(add, path, type, 0));
 });

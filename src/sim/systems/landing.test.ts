@@ -9,10 +9,10 @@ import { setupGame } from '../setup.ts';
 import { Build } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
 import { GAMEPLAY_SYSTEMS } from './order.ts';
-import { addEnemy, addTower, projectiles, stepN } from './testing.ts';
+import { addEnemy, addTower, field, projectiles, stepN } from './testing.ts';
 
 /** Off the path and the starting tower's tile. */
-const FREE_TILE: Point = { x: 5, y: 3 };
+const FREE_TILE: Point = field(5, 3);
 
 function newGame(): World {
   const world = createWorld({ seed: 1 });
@@ -105,7 +105,8 @@ describe('Landing', () => {
 describe('a tower that is still landing', () => {
   it('neither targets nor fires, and does both from the step after it lands', () => {
     const world = createWorld({ seed: 1 });
-    const tower = addTower(world, 5, 2.5, { range: 2 });
+    const { x, y } = field(5, 2.5);
+    const tower = addTower(world, x, y, { range: 2 });
     world.add(tower, LandingComponent, { elapsedTicks: 0, durationTicks: 3 });
     addEnemy(world, 4, 0);
 

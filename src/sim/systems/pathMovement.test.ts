@@ -1,23 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { Facing, Position, PreviousFacing, PreviousPosition } from '../components.ts';
 import { DT, PATH_CORNER_RADIUS, TICK_RATE } from '../config.ts';
-import { GameState, Path } from '../singletons.ts';
+import { GameMap, GameState } from '../singletons.ts';
 import { angleDelta } from '../utils/angle.ts';
 import { buildPath } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, stepN } from './testing.ts';
+import { addEnemy, FIELD, stepN } from './testing.ts';
 
 const R = PATH_CORNER_RADIUS;
-/** The first corner's arc, from (12.5 - R, 2.5) heading east to (12.5, 2.5 + R) heading south. */
-const FIRST_ARC = { centre: { x: 12.5 - R, y: 2.5 + R }, length: (Math.PI / 2) * R } as const;
+/** The start lane's legs, in world tiles: the old field's row 2.5, column 12.5 and row 10.5, offset by `FIELD`. */
+const TOP = FIELD.y + 2.5;
+const EAST = FIELD.x + 12.5;
+const BOTTOM = FIELD.y + 10.5;
+/** The first corner's arc, from (EAST - R, TOP) heading east to (EAST, TOP + R) heading south. */
+const FIRST_ARC = { centre: { x: EAST - R, y: TOP + R }, length: (Math.PI / 2) * R } as const;
 
 describe('PathMovement', () => {
   it('moves at tiles per second along the first leg', () => {
     const world = createWorld({ seed: 1 });
     const enemy = addEnemy(world, 0, 1.5);
     stepN(world, 2 * TICK_RATE);
-    expect(world.get(enemy, Position)?.x).toBeCloseTo(3, 9);
-    expect(world.get(enemy, Position)?.y).toBe(2.5);
+    expect(world.get(enemy, Position)?.x).toBeCloseTo(FIELD.x + 3, 9);
+    expect(world.get(enemy, Position)?.y).toBe(TOP);
     expect(world.get(enemy, Facing)).toEqual({ angle: 0 });
   });
 
@@ -27,12 +31,12 @@ describe('PathMovement', () => {
     const enemy = addEnemy(world, 12, 1);
     stepN(world, TICK_RATE);
     const position = world.get(enemy, Position);
-    expect(position?.x).toBe(12.5);
-    expect(position?.y).toBeCloseTo(2.5 + R + (1 - (R + FIRST_ARC.length)), 9);
+    expect(position?.x).toBe(EAST);
+    expect(position?.y).toBeCloseTo(TOP + R + (1 - (R + FIRST_ARC.length)), 9);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI / 2);
 
     stepN(world, 8 * TICK_RATE);
-    expect(world.get(enemy, Position)?.y).toBe(10.5);
+    expect(world.get(enemy, Position)?.y).toBe(BOTTOM);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.PI);
   });
 
@@ -59,8 +63,8 @@ describe('PathMovement', () => {
       expect(turn).toBeGreaterThanOrEqual(0);
       expect(turn).toBeLessThanOrEqual((speed * DT) / R + 1e-12);
 
-      const onFirstLeg = position.y === 2.5 && position.x <= 12.5 - R;
-      const onSecondLeg = position.x === 12.5 && position.y >= 2.5 + R;
+      const onFirstLeg = position.y === TOP && position.x <= EAST - R;
+      const onSecondLeg = position.x === EAST && position.y >= TOP + R;
       if (onFirstLeg || onSecondLeg) continue;
       arcTicks++;
       const { centre } = FIRST_ARC;
@@ -83,20 +87,20 @@ describe('PathMovement', () => {
     const before = { ...world.get(enemy, Position) };
     step(world);
     expect(world.get(enemy, PreviousPosition)).toEqual(before);
-    expect(world.get(enemy, Position)?.x).toBeCloseTo(0.2, 9);
+    expect(world.get(enemy, Position)?.x).toBeCloseTo(FIELD.x + 0.2, 9);
   });
 
-  it("walks and leaks on the world's own path, not the default U", () => {
+  it("walks and leaks on the world's own lane, not the default U", () => {
     const world = createWorld({ seed: 1 });
     // A 3-4-5 diagonal: no corners, length 5, nothing like the U.
-    Object.assign(world.singleton(Path), buildPath([{ x: 1, y: 1 }, { x: 4, y: 5 }]));
+    Object.assign(world.singleton(GameMap), { lanes: [{ region: 0, geometry: buildPath([{ x: 1, y: 1 }, { x: 4, y: 5 }]) }] });
     const enemy = addEnemy(world, 0, 2.5 * TICK_RATE);
     step(world);
     expect(world.get(enemy, Position)?.x).toBeCloseTo(2.5, 12);
     expect(world.get(enemy, Position)?.y).toBeCloseTo(3, 12);
     expect(world.get(enemy, Facing)?.angle).toBe(Math.atan2(4, 3));
     expect(world.singleton(GameState).leaks).toBe(0);
-    // At 5 tiles it reaches this path's end, far short of the U's, and leaks.
+    // At 5 tiles it reaches this lane's end, far short of the U's, and leaks.
     step(world);
     expect(world.singleton(GameState).leaks).toBe(1);
     expect(world.has(enemy, Position)).toBe(false);

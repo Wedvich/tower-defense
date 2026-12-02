@@ -4,11 +4,15 @@ import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { launchPitch } from '../utils/launch.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, addTower } from './testing.ts';
+import { addEnemy, addTower, FIELD } from './testing.ts';
 
-// Tower on the top leg of the U (y = 2.5) with range 2: an enemy `d` tiles along the path stands at (d, 2.5).
-const TOWER_X = 5;
-const TOWER_Y = 2.5;
+// Tower on the top leg of the U (the old field's y = 2.5) with range 2: an enemy `d` tiles along the lane stands at
+// FIELD + (d, 2.5), so the tower stands over distance TOWER_D.
+const TOWER_D = 5;
+const TOWER_X = FIELD.x + TOWER_D;
+const TOWER_Y = FIELD.y + 2.5;
+/** The old field's row 4.5: two tiles south of the top leg. */
+const SOUTH_Y = FIELD.y + 4.5;
 
 function setup(): { world: World; tower: Entity } {
   const world = createWorld({ seed: 1 });
@@ -41,12 +45,12 @@ describe('Targeting', () => {
 
   it('counts an enemy exactly at the range as in range, and one just past it as out', () => {
     const edge = setup();
-    const atEdge = addEnemy(edge.world, TOWER_X - 2, 0);
+    const atEdge = addEnemy(edge.world, TOWER_D - 2, 0);
     step(edge.world);
     expect(targetOf(edge.world, edge.tower)).toBe(atEdge);
 
     const past = setup();
-    addEnemy(past.world, TOWER_X - 2.01, 0);
+    addEnemy(past.world, TOWER_D - 2.01, 0);
     step(past.world);
     expect(targetOf(past.world, past.tower)).toBeNull();
   });
@@ -88,22 +92,22 @@ describe('Targeting', () => {
     const { world, tower } = setup();
     addEnemy(world, 4, 0);
     step(world);
-    expect(world.get(tower, Tower)?.aim).toEqual({ x: expect.closeTo(4, 12), y: 2.5 });
+    expect(world.get(tower, Tower)?.aim).toEqual({ x: expect.closeTo(FIELD.x + 4, 12), y: TOWER_Y });
     expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.PI, 12);
   });
 
   it('faces the lead point of a moving target, not where it is now, and clears its aim with no target', () => {
     const world = createWorld({ seed: 1 });
     // Two tiles south of the top leg; the enemy walks east across in front of the tower.
-    const tower = addTower(world, 5, 4.5, { range: 3, nextFireTick: Number.MAX_SAFE_INTEGER });
+    const tower = addTower(world, TOWER_X, SOUTH_Y, { range: 3, nextFireTick: Number.MAX_SAFE_INTEGER });
     const enemy = addEnemy(world, 4.9, 1.5);
     step(world);
     const position = world.get(enemy, Position);
     const aim = world.get(tower, Tower)?.aim;
     if (position === undefined || aim === undefined || aim === null) throw new Error('no aim');
-    expect(aim.y).toBe(2.5);
+    expect(aim.y).toBe(TOWER_Y);
     expect(aim.x).toBeGreaterThan(position.x + 0.3);
-    expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.atan2(aim.y - 4.5, aim.x - 5), 12);
+    expect(world.get(tower, Facing)?.angle).toBeCloseTo(Math.atan2(aim.y - SOUTH_Y, aim.x - TOWER_X), 12);
 
     world.destroy(enemy);
     step(world);
@@ -150,7 +154,7 @@ describe('Targeting turn rate', () => {
   it('takes the short way round across ±180°', () => {
     // Tower two tiles south of an enemy on the top leg: the target is due north, -90°. From 150° the
     // short way is +120° through 180°, not -240° through 0°.
-    const { world, tower } = turning(5, 4.5, 150 * DEG);
+    const { world, tower } = turning(TOWER_X, SOUTH_Y, 150 * DEG);
     addEnemy(world, 5, 0);
     const angles = anglesOver(world, tower, 5).map((a) => ((a % 360) + 360) % 360);
     expect(angles).toEqual([180, 210, 240, 270, 270].map((a) => expect.closeTo(a, 9)));
@@ -165,7 +169,7 @@ describe('Targeting turn rate', () => {
 describe('Targeting pitch (#166)', () => {
   const DEG = Math.PI / 180;
 
-  /** A tower at (5, 2.5) tilting 3° a tick from `startPitch`, with a still enemy 3 tiles due west. */
+  /** A tower at the old field's (5, 2.5) tilting 3° a tick from `startPitch`, with a still enemy 3 tiles due west. */
   function tilting(startPitch: number): { world: World; tower: Entity; enemy: Entity; desired: number } {
     const world = createWorld({ seed: 1 });
     const tower = addTower(
@@ -176,7 +180,7 @@ describe('Targeting pitch (#166)', () => {
       { angle: startPitch, radiansPerSecond: 3 * DEG * TICK_RATE },
     );
     const enemy = addEnemy(world, 2, 0);
-    return { world, tower, enemy, desired: launchPitch({ x: TOWER_X, y: TOWER_Y }, { x: 2, y: TOWER_Y }) };
+    return { world, tower, enemy, desired: launchPitch({ x: TOWER_X, y: TOWER_Y }, { x: FIELD.x + 2, y: TOWER_Y }) };
   }
 
   function pitchesOver(world: World, tower: Entity, ticks: number): number[] {

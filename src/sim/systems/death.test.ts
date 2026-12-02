@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Bounty, Health, Position } from '../components.ts';
 import { ENEMY_TYPES, STARTING_GOLD } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
-import { Path, PendingHits } from '../singletons.ts';
+import { PendingHits } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, ANY_CONTACT, NO_SOURCE, pendingHit, stepN } from './testing.ts';
+import { addEnemy, ANY_CONTACT, field, NO_SOURCE, pendingHit, START_LANE, stepN } from './testing.ts';
 
 describe('ApplyDamage and Death', () => {
   it('a hit takes health and emits enemyHit; a hit to zero kills, counts one kill and emits enemyKilled', () => {
@@ -25,7 +25,7 @@ describe('ApplyDamage and Death', () => {
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, gold: STARTING_GOLD + ENEMY_TYPES.grunt.bounty });
     expect(selectEvents(world)).toEqual([
       { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, damage: 6, tick: 2 },
-      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: ENEMY_TYPES.grunt.bounty, tick: 2 },
+      { type: 'enemyKilled', entity: enemy, ...field(3, 2.5), bounty: ENEMY_TYPES.grunt.bounty, tick: 2 },
     ]);
 
     stepN(world, 10);
@@ -41,7 +41,7 @@ describe('ApplyDamage and Death', () => {
     expect(selectEvents(world)).toEqual([
       { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, damage: 10, tick: 1 },
       { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, damage: 10, tick: 1 },
-      { type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: ENEMY_TYPES.grunt.bounty, tick: 1 },
+      { type: 'enemyKilled', entity: enemy, ...field(3, 2.5), bounty: ENEMY_TYPES.grunt.bounty, tick: 1 },
     ]);
     stepN(world, 10);
     expect(selectHud(world)).toMatchObject({ kills: 1, gold: STARTING_GOLD + ENEMY_TYPES.grunt.bounty });
@@ -63,7 +63,7 @@ describe('ApplyDamage and Death', () => {
   it("pays each enemy's own Bounty into gold: 4 for a brute, 1 for a grunt", () => {
     const world = createWorld({ seed: 1 });
     const brute = world.create();
-    addEnemyComponents((def, data) => world.add(brute, def, data), world.singleton(Path), ENEMY_TYPES.brute, 3);
+    addEnemyComponents((def, data) => world.add(brute, def, data), START_LANE, ENEMY_TYPES.brute, 3);
     const grunt = addEnemy(world, 4, 0);
     world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, brute, 40), pendingHit(NO_SOURCE, grunt, 10));
     step(world);
@@ -85,12 +85,12 @@ describe('ApplyDamage and Death', () => {
 
     expect(world.exists(enemy)).toBe(false);
     expect(selectHud(world)).toMatchObject({ kills: 1, gold: STARTING_GOLD });
-    expect(selectEvents(world)).toContainEqual({ type: 'enemyKilled', entity: enemy, x: 3, y: 2.5, bounty: 0, tick: 1 });
+    expect(selectEvents(world)).toContainEqual({ type: 'enemyKilled', entity: enemy, ...field(3, 2.5), bounty: 0, tick: 1 });
   });
 
   it('pays nothing for a leak', () => {
     const world = createWorld({ seed: 1 });
-    addEnemy(world, world.singleton(Path).length, 1.5);
+    addEnemy(world, START_LANE.length, 1.5);
     step(world);
 
     expect(selectHud(world)).toMatchObject({ leaks: 1, kills: 0, gold: STARTING_GOLD });

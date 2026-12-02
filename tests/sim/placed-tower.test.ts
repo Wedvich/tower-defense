@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
-import { DEPOSITS, STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { Spawner, Time } from '../../src/sim/singletons.ts';
 import { addDepositComponents } from '../../src/sim/utils/mine.ts';
 import {
@@ -14,6 +14,7 @@ import {
   step,
   type World,
 } from '../../src/sim/index.ts';
+import { field, mapDeposits } from './startMap.ts';
 
 // Acceptance criteria from #98, seed 1: a tower the player places is the starting tower in every way that plays,
 // once it has landed (#99). The loop's first step is the first running one, so the placed tower lands on step
@@ -64,9 +65,9 @@ function placedTowerGame(): World {
   const world = createWorld({ seed: SEED });
   world.singleton(Spawner).nextSpawnTick = world.singleton(Time).tick + 1;
   world.singleton(Time).paused = true;
-  enqueueCommand(world, { type: 'placeTower', x: 6, y: 6 });
+  enqueueCommand(world, { type: 'placeTower', ...field(world, { x: 6, y: 6 }) });
   step(world);
-  for (const { resource, tile } of DEPOSITS) {
+  for (const { resource, tile } of mapDeposits(world)) {
     const deposit = world.create();
     addDepositComponents((def, data) => world.add(deposit, def, data), resource, tile);
   }

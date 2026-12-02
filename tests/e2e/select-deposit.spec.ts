@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { DEPOSITS } from '../../src/sim/config.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
+import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 
 // Acceptance criteria from #295 (panel: #294, picking: #293, Build menu: #254), production build, seed 1, paused.
 
@@ -15,14 +15,12 @@ interface Tile {
   readonly y: number;
 }
 
-const [GOLD_DEPOSIT] = DEPOSITS.filter(({ resource }) => resource === 'gold');
-if (GOLD_DEPOSIT === undefined) throw new Error('the map has no gold deposit');
-const DEPOSIT: Tile = { x: GOLD_DEPOSIT.tile.x + 0.5, y: GOLD_DEPOSIT.tile.y + 0.5 };
+const DEPOSIT: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0.5 };
 /** Near a corner of the deposit's tile, off the mine's model: picking falls back to the tile there. */
-const DEPOSIT_EDGE: Tile = { x: GOLD_DEPOSIT.tile.x + 0.1, y: GOLD_DEPOSIT.tile.y + 0.9 };
+const DEPOSIT_EDGE: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.1, y: GOLD_DEPOSIT_TILE.y + 0.9 };
 /** Seed 1's starting tower, and an empty grass tile (as in selection.spec.ts). */
-const TOWER: Tile = { x: 6.5, y: 6.5 };
-const GRASS: Tile = { x: 14.5, y: 11.5 };
+const TOWER: Tile = field({ x: 6.5, y: 6.5 });
+const GRASS: Tile = field({ x: 14.5, y: 11.5 });
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEPOSITS, MINE_COST, STARTING_GOLD } from '../../src/sim/config.ts';
+import { MINE_COST, STARTING_GOLD } from '../../src/sim/config.ts';
 import {
   createWorld,
   Deposit,
@@ -14,6 +14,7 @@ import {
   type Entity,
   type World,
 } from '../../src/sim/index.ts';
+import { mapDeposits } from './startMap.ts';
 
 // Acceptance criteria from #293 (scenario: #297), seed 1: deposits and mines are Selectable, and the selection
 // describes them.
@@ -55,7 +56,7 @@ describe('selectable deposits and mines', () => {
     for (const seed of [SEED, 2, 3]) {
       const world = newGame(seed);
       const all = deposits(world);
-      expect(all).toHaveLength(DEPOSITS.length);
+      expect(all).toHaveLength(mapDeposits(world).length);
       for (const deposit of all) {
         expect(world.has(deposit, Selectable), `seed ${seed}, deposit ${deposit}`).toBe(true);
         select(world, deposit);

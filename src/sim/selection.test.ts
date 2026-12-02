@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
 import { Deposit, Enemy, Extractor, Health, Selectable, Tower, TowerStats } from './components.ts';
-import { DEPOSITS, ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE, TOWER_TILE } from './config.ts';
+import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
-import { addEnemy, addTower } from './systems/testing.ts';
-import { Path } from './singletons.ts';
+import { addEnemy, addTower, START_DEPOSITS, START_LANE, START_TOWER_TILE } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
 
 function startingTower(world: World): Entity {
@@ -23,7 +22,7 @@ function only(world: World, def: typeof Deposit | typeof Extractor): Entity {
 }
 
 function buildMine(world: World): Entity {
-  const [{ tile } = { tile: { x: -1, y: -1 } }] = DEPOSITS;
+  const [{ tile } = { tile: { x: -1, y: -1 } }] = START_DEPOSITS;
   enqueueCommand(world, { type: 'placeMine', x: tile.x, y: tile.y });
   step(world);
   return only(world, Extractor);
@@ -65,7 +64,7 @@ describe('selection', () => {
 
     select(world, tower);
 
-    expect(selectSelection(world)).toMatchObject({ entity: tower, x: TOWER_TILE.x + 0.5, y: TOWER_TILE.y + 0.5, range: TOWER_RANGE });
+    expect(selectSelection(world)).toMatchObject({ entity: tower, x: START_TOWER_TILE.x + 0.5, y: START_TOWER_TILE.y + 0.5, range: TOWER_RANGE });
     // The step that applied the select is also tick 1, which starts wave 1.
     expect(selectEvents(world).filter(({ type }) => type !== 'waveStarted')).toEqual([]);
   });
@@ -176,7 +175,7 @@ describe('selection', () => {
     expect(selectSelection(world)).toBeNull();
 
     // One tick (1/60 tile at 1 tile/s) short of the end after the select step, so it leaks on the step after.
-    const leaking = addEnemy(world, world.singleton(Path).length - 0.02, 1);
+    const leaking = addEnemy(world, START_LANE.length - 0.02, 1);
     select(world, leaking);
     expect(selectSelection(world)?.entity).toBe(leaking);
     step(world);
@@ -214,7 +213,7 @@ describe('selection', () => {
       const world = createWorld({ seed: 1 });
       setupGame(world);
       const deposits = [...world.query(Deposit)];
-      expect(deposits).toHaveLength(DEPOSITS.length);
+      expect(deposits).toHaveLength(START_DEPOSITS.length);
       expect(deposits.every(([entity]) => world.has(entity, Selectable))).toBe(true);
     }
   });
@@ -223,7 +222,7 @@ describe('selection', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const deposit = only(world, Deposit);
-    const [{ tile } = { tile: { x: -1, y: -1 } }] = DEPOSITS;
+    const [{ tile } = { tile: { x: -1, y: -1 } }] = START_DEPOSITS;
 
     select(world, deposit);
     expect(selectSelection(world)).toEqual({

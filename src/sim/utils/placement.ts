@@ -1,9 +1,9 @@
 import { Landing, Position, Tower } from '../components.ts';
-import { MAP_HEIGHT, MAP_WIDTH, TOWER_LANDING_TICKS, type Point } from '../config.ts';
+import { TOWER_LANDING_TICKS, type Point } from '../config.ts';
 import type { Entity, World, WorldReader } from '../ecs/world.ts';
-import { Build, Path, Time } from '../singletons.ts';
+import { isBuildable, isLaneTile, tileIndex } from '../map/query.ts';
+import { Build, GameMap, Time } from '../singletons.ts';
 import { addMineComponents, depositAt, GOLD_MINE, hasExtractor } from './mine.ts';
-import { pathTiles } from './path.ts';
 import { addTowerComponents, BASIC_TOWER, isPending } from './tower.ts';
 
 /** What the player can build. */
@@ -16,15 +16,11 @@ export const BUILDS = { tower: BASIC_TOWER, mine: GOLD_MINE } as const satisfies
 
 export type PlacementCheck =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'offMap' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
+  | { readonly ok: false; readonly reason: 'offMap' | 'terrain' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
 
 /** The integer tile a ground point stands on. */
 export function tileOf(point: Point): Point {
   return { x: Math.floor(point.x), y: Math.floor(point.y) };
-}
-
-function isOnMap({ x, y }: Point): boolean {
-  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT;
 }
 
 function hasTower(world: WorldReader, tile: Point): boolean {
@@ -41,8 +37,8 @@ function includesTile(tiles: readonly Point[], tile: Point): boolean {
 
 /**
  * Whether `kind` may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the UI
- * previews it through `selectPlacement`. A tower needs grass: not path, not a deposit, not another tower. A mine needs
- * a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings haven't
+ * previews it through `selectPlacement`. Either kind needs buildable terrain (`terrain`: not forest or mountain). A tower
+ * needs a free tile: not a lane, not a deposit, not another tower. A mine needs a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings haven't
  * spawned yet; they count as occupied.
  */
 export function checkPlacement(
@@ -51,9 +47,11 @@ export function checkPlacement(
   kind: BuildKind = 'tower',
   placedThisStep: readonly Point[] = [],
 ): PlacementCheck {
-  if (!isOnMap(tile)) return { ok: false, reason: 'offMap' };
+  const map = world.singleton(GameMap);
+  if (tileIndex(map, tile) === -1) return { ok: false, reason: 'offMap' };
+  if (!isBuildable(map, tile)) return { ok: false, reason: 'terrain' };
   if (kind === 'tower') {
-    if (includesTile(pathTiles(world.singleton(Path).waypoints), tile)) return { ok: false, reason: 'path' };
+    if (isLaneTile(map, tile)) return { ok: false, reason: 'path' };
     if (depositAt(world, tile) !== undefined) return { ok: false, reason: 'deposit' };
     if (hasTower(world, tile) || includesTile(placedThisStep, tile)) return { ok: false, reason: 'occupied' };
   } else {

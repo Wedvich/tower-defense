@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from '../commands.ts';
 import { Deposit, Extractor, Position } from '../components.ts';
-import { DEPOSITS, MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, type Point } from '../config.ts';
+import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, type Point } from '../config.ts';
 import type { World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectClock, selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
+import { START_DEPOSITS } from './testing.ts';
 
-const DEPOSIT_TILE: Point = DEPOSITS[0]?.tile ?? { x: -1, y: -1 };
+const DEPOSIT_TILE: Point = START_DEPOSITS[0]?.tile ?? { x: -1, y: -1 };
 
 /** The real game with no enemies, so the mine is the only source of gold. */
 function quietGame(): World {

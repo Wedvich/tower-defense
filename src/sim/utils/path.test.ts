@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { PATH_CORNER_RADIUS, PATH_WAYPOINTS } from '../config.ts';
+import { PATH_CORNER_RADIUS, type Point } from '../config.ts';
 import { angleDelta } from './angle.ts';
 import { buildPath, pathLength, pathTiles, samplePath } from './path.ts';
 
 const R = PATH_CORNER_RADIUS;
-const U = buildPath(PATH_WAYPOINTS);
+/** Today's start lane, in the old 16×13 field's own coordinates: a U opening to the west. */
+const U_WAYPOINTS: readonly Point[] = [
+  { x: 0, y: 2.5 },
+  { x: 12.5, y: 2.5 },
+  { x: 12.5, y: 10.5 },
+  { x: 0, y: 10.5 },
+];
+const U = buildPath(U_WAYPOINTS);
 /** Quarter arc of radius R. */
 const QUARTER = (Math.PI / 2) * R;
 /** Distance along the default U where the first corner's arc begins: R short of (12.5, 2.5). */
@@ -24,8 +31,8 @@ describe('path utilities', () => {
   });
 
   it('measures the default U as its legs, less 2r per corner, plus the quarter arcs', () => {
-    expect(pathLength(PATH_WAYPOINTS)).toBeCloseTo(12.5 + 8 + 12.5 - 2 * 2 * R + 2 * QUARTER, 12);
-    expect(pathLength(PATH_WAYPOINTS, 0)).toBe(12.5 + 8 + 12.5);
+    expect(pathLength(U_WAYPOINTS)).toBeCloseTo(12.5 + 8 + 12.5 - 2 * 2 * R + 2 * QUARTER, 12);
+    expect(pathLength(U_WAYPOINTS, 0)).toBe(12.5 + 8 + 12.5);
   });
 
   it('follows a quarter arc through a 90° corner, tangent to both legs', () => {
@@ -53,12 +60,12 @@ describe('path utilities', () => {
     expectSample(samplePath(U, ARC_START + QUARTER + 0.25), 12.5, 3, Math.PI / 2);
     const end = samplePath(U, 1000);
     expectSample(end, 0, 10.5, Math.PI);
-    expectSample(samplePath(U, pathLength(PATH_WAYPOINTS)), 0, 10.5, Math.PI);
+    expectSample(samplePath(U, pathLength(U_WAYPOINTS)), 0, 10.5, Math.PI);
   });
 
   it('is continuous in position and heading, and moves at a constant rate along the whole path', () => {
     const stepSize = 0.001;
-    const length = pathLength(PATH_WAYPOINTS);
+    const length = pathLength(U_WAYPOINTS);
     let prev = samplePath(U, 0);
     for (let d = stepSize; d <= length; d += stepSize) {
       const next = samplePath(U, d);
@@ -138,8 +145,8 @@ describe('path utilities', () => {
   it('builds the geometry as plain data that samples the same after a JSON round trip', () => {
     const restored: unknown = JSON.parse(JSON.stringify(U));
     expect(restored).toEqual(U);
-    expect(U.length).toBe(pathLength(PATH_WAYPOINTS));
-    expect(U.waypoints).toBe(PATH_WAYPOINTS);
+    expect(U.length).toBe(pathLength(U_WAYPOINTS));
+    expect(U.waypoints).toBe(U_WAYPOINTS);
   });
 
   it('refuses to sample a path with no waypoints', () => {
@@ -147,7 +154,7 @@ describe('path utilities', () => {
   });
 
   it('lists every tile the default U covers once, in walking order', () => {
-    const tiles = pathTiles(PATH_WAYPOINTS);
+    const tiles = pathTiles(U_WAYPOINTS);
     const expected = [
       ...Array.from({ length: 13 }, (_, x) => ({ x, y: 2 })),
       ...Array.from({ length: 8 }, (_, i) => ({ x: 12, y: 3 + i })),
@@ -157,8 +164,8 @@ describe('path utilities', () => {
   });
 
   it('keeps the curved walk on path tiles', () => {
-    const tiles = new Set(pathTiles(PATH_WAYPOINTS).map(({ x, y }) => `${x},${y}`));
-    const length = pathLength(PATH_WAYPOINTS);
+    const tiles = new Set(pathTiles(U_WAYPOINTS).map(({ x, y }) => `${x},${y}`));
+    const length = pathLength(U_WAYPOINTS);
     for (let d = 0; d < length; d += 0.01) {
       const { x, y } = samplePath(U, d);
       expect(tiles.has(`${Math.floor(x)},${Math.floor(y)}`)).toBe(true);

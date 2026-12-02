@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import type { Point } from '../../src/sim/index.ts';
 import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
+import { field } from './startMap.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
@@ -11,8 +13,10 @@ interface ClientPoint {
 }
 
 /** Tile centres: a free tile inside the U, and a tile on the path's first leg. */
-const FREE = { x: 9.5, y: 6.5 } as const;
-const PATH = { x: 4.5, y: 2.5 } as const;
+const FREE = field({ x: 9.5, y: 6.5 });
+const PATH = field({ x: 4.5, y: 2.5 });
+/** The tile under FREE. */
+const FREE_TILE = field({ x: 9, y: 6 });
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -60,19 +64,19 @@ async function openPaused(page: Page): Promise<void> {
   await nextFrames(page);
 }
 
-async function hover(page: Page, tile: typeof FREE | typeof PATH): Promise<ClientPoint> {
+async function hover(page: Page, tile: Point): Promise<ClientPoint> {
   const point = await screenOf(page, tile);
   await page.mouse.move(point.clientX, point.clientY);
   return point;
 }
 
-async function click(page: Page, tile: typeof FREE | typeof PATH, button: 'left' | 'right' = 'left'): Promise<void> {
+async function click(page: Page, tile: Point, button: 'left' | 'right' = 'left'): Promise<void> {
   const point = await hover(page, tile);
   await page.mouse.click(point.clientX, point.clientY, { button });
 }
 
 /** Steps the paused game one tick past the drop (`TOWER_LANDING_TICKS`), then clicks the tower: only a landed tower is selectable. */
-async function expectLandedAt(page: Page, tile: typeof FREE): Promise<void> {
+async function expectLandedAt(page: Page, tile: Point): Promise<void> {
   await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
   await nextFrames(page);
   await click(page, tile);
@@ -156,12 +160,12 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
 
   await pickBuild(page, 'tower');
   await click(page, FREE);
-  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await expectPlacing(page, null);
 
   // Many frames later it is still pending: a paused game never starts the drop.
   for (let i = 0; i < 10; i++) await nextFrames(page);
-  expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await page.mouse.move(0, 0);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/placement-pending.png' });
@@ -179,7 +183,7 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
 
   await pickBuild(page, 'tower');
   await click(page, FREE);
-  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: { x: 9, y: 6 } });
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
 
   await page.getByTestId('hud-pause').click();
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: null });

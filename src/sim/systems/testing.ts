@@ -1,10 +1,44 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
 import { Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
-import { ENEMY_TYPES } from '../config.ts';
+import { ENEMY_TYPES, START_TOWER_TILE as REGION_TOWER_TILE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { Path, type PendingHit } from '../singletons.ts';
+import { buildMap } from '../map/build.ts';
+import { FIRST_MAP } from '../map/first.ts';
+import { regionCore } from '../map/query.ts';
+import type { PathGeometry } from '../utils/path.ts';
+import type { PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
+import { laneGeometry, spawnLane } from '../utils/lane.ts';
 import { step } from '../world.ts';
+
+const START_MAP = buildMap(FIRST_MAP);
+const START_REGION = START_MAP.regions[START_MAP.start] ?? { x: 0, y: 0, size: 0 };
+
+/**
+ * The north-west tile of the start region's core in a new world. Before the big map (#285) the whole map was a 16×13
+ * field from (0, 0); it now sits here, so tests written against it add this.
+ */
+export const FIELD: Point = regionCore(START_REGION);
+
+/** The start region's first lane in a new world: the lane `Spawn` and `addEnemy` use. */
+export const START_LANE: PathGeometry = startLane();
+
+function startLane(): PathGeometry {
+  const lane = START_MAP.lanes[0];
+  if (lane === undefined) throw new Error('FIRST_MAP has no lane');
+  return lane.geometry;
+}
+
+/** Point `(x, y)` of the old 16×13 field, in world tiles. */
+export function field(x: number, y: number): Point {
+  return { x: FIELD.x + x, y: FIELD.y + y };
+}
+
+/** The tile `setupGame` puts the starting tower on, in world tiles: the old field's (6, 6). */
+export const START_TOWER_TILE: Point = { x: START_REGION.x + REGION_TOWER_TILE.x, y: START_REGION.y + REGION_TOWER_TILE.y };
+
+/** Every deposit `setupGame` creates, in world tiles, in creation order. */
+export const START_DEPOSITS = START_MAP.deposits;
 
 /** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
 export const NO_SOURCE: Entity = -1;
@@ -22,13 +56,13 @@ export function stepN(world: World, ticks: number): void {
 }
 
 /**
- * A grunt `distance` tiles along the path with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
+ * A grunt `distance` tiles along the lane `Spawn` uses, with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
  * walking at `tilesPerSecond` and costing `leakLives` when it leaks.
  */
 export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1): Entity {
   const entity = world.create();
   const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, livesPerLeak: leakLives };
-  addEnemyComponents((def, data) => world.add(entity, def, data), world.singleton(Path), type, distance);
+  addEnemyComponents((def, data) => world.add(entity, def, data), laneGeometry(world, spawnLane(world)), type, distance);
   return entity;
 }
 

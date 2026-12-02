@@ -3,15 +3,32 @@
  * Default from #138: ~200 live enemies, 30 towers, continuous fire.
  *
  * Imports sim internals the way QA's scenario tests do; it's tooling, not game code, and changes nothing in `src/`.
- * It only uses APIs that #136 (path geometry) leaves alone, so the same bench runs on both.
+ * It only uses APIs that #136 (path geometry) leaves alone, so the same bench runs on both. #285 replaced the `Path`
+ * singleton with `GameMap` and moved the old 16×13 field into the start region's core; `startLane` and `fieldOrigin`
+ * read whichever the `src/` under test has, so `--base` runs across that change too.
  */
 import { Selectable } from '../../../src/sim/components.ts';
 import { ENEMY_TYPES } from '../../../src/sim/config.ts';
-import { createWorld, enqueueCommand, selectEvents, setupGame, step } from '../../../src/sim/index.ts';
-import { Path } from '../../../src/sim/singletons.ts';
+import * as sim from '../../../src/sim/index.ts';
+import * as singletons from '../../../src/sim/singletons.ts';
 import { addEnemyComponents } from '../../../src/sim/utils/enemy.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
+
+const { createWorld, enqueueCommand, selectEvents, setupGame, step } = sim;
+
+/** The lane enemies walk: `GameMap`'s first lane since #285, the `Path` singleton before. */
+function startLane(world) {
+  if (singletons.GameMap !== undefined) return world.singleton(singletons.GameMap).lanes[0].geometry;
+  return world.singleton(singletons.Path);
+}
+
+/** Where the old 16×13 field's (0, 0) is: the start region's core since #285, the map's corner before. */
+function fieldOrigin(world) {
+  if (sim.selectMap === undefined) return { x: 0, y: 0 };
+  const { regions, start } = sim.selectMap(world);
+  return regions[start].core;
+}
 
 export const STRESS = {
   seed: 1,
@@ -21,7 +38,10 @@ export const STRESS = {
    * second: over the timed ticks 600–1800, 15 gives ~140 kills and ~80 leaks. At 30 nearly every enemy leaks.
    */
   enemyHealth: 15,
-  /** Extra towers on top of the starting one at (6, 6): rows 4 and 8 inside the U, and row 6 around the start. */
+  /**
+   * Extra towers on top of the starting one at (6, 6): rows 4 and 8 inside the U, and row 6 around the start. In the
+   * old field's tiles; `createStressWorld` offsets them by `fieldOrigin`.
+   */
   towerTiles: [
     ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => ({ x, y: 4 })),
     ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => ({ x, y: 8 })),
@@ -38,7 +58,7 @@ const STRESS_ENEMY = { ...ENEMY_TYPES.grunt, health: STRESS.enemyHealth };
  */
 function addEnemy(world, distance) {
   const entity = world.create();
-  addEnemyComponents((def, data) => world.add(entity, def, data), world.singleton(Path), STRESS_ENEMY, distance);
+  addEnemyComponents((def, data) => world.add(entity, def, data), startLane(world), STRESS_ENEMY, distance);
   return entity;
 }
 
@@ -67,7 +87,9 @@ export function assertStressFlow({ kills, leaks }) {
 export function createStressWorld(seed = STRESS.seed) {
   const world = createWorld({ seed });
   setupGame(world);
-  for (const tile of STRESS.towerTiles) {
+  const origin = fieldOrigin(world);
+  for (const { x, y } of STRESS.towerTiles) {
+    const tile = { x: origin.x + x, y: origin.y + y };
     const check = checkPlacement(world, tile);
     // `gold` is the build budget, which setup bypasses; anything else means the layout no longer fits the map.
     if (!check.ok && check.reason !== 'gold') throw new Error(`stress tower at ${tile.x},${tile.y}: ${check.reason}`);
@@ -75,7 +97,7 @@ export function createStressWorld(seed = STRESS.seed) {
     addTowerComponents((def, data) => world.add(tower, def, data), tile);
     world.add(tower, Selectable, {});
   }
-  const { length } = world.singleton(Path);
+  const { length } = startLane(world);
   for (let i = 0; i < STRESS.enemies; i++) addEnemy(world, (length * i) / STRESS.enemies);
   const [first] = world.query(Selectable);
   if (first !== undefined) enqueueCommand(world, { type: 'select', entity: first[0] });

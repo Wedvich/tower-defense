@@ -18,13 +18,14 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
+import { field } from './startMap.ts';
 
 // Gold scenarios from #210 (epic #204), seed 1. Costs and bounties come from config, so tuning them keeps these
 // passing; what they pin down is how the sim charges and pays.
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
-/** Where a second tower stops every leak (#182), so kills come steadily. */
+/** Where a second tower stops every leak (#182), so kills come steadily; this and the next are old-field tiles. */
 const FIRST_PLACED: Point = { x: 9, y: 6 };
 /** Beside the path's first tile. */
 const SECOND_PLACED: Point = { x: 1, y: 3 };
@@ -71,9 +72,11 @@ describe('gold (#207, #210)', () => {
 
   it('buys exactly one tower with the starting gold, rejects the next with gold, and buys another once kills have paid for it', () => {
     const world = newGame();
+    const first = field(world, FIRST_PLACED);
+    const second = field(world, SECOND_PLACED);
     expect(selectHud(world)).toMatchObject({ gold: STARTING_GOLD, towerCost: TOWER_COST });
-    expect(selectPlacement(world, FIRST_PLACED)).toEqual({ ok: true });
-    send(world, { type: 'placeTower', ...FIRST_PLACED });
+    expect(selectPlacement(world, first)).toEqual({ ok: true });
+    send(world, { type: 'placeTower', ...first });
     expect(gold(world)).toBe(STARTING_GOLD - TOWER_COST);
     expect([...world.query(Landing)]).toHaveLength(1);
 
@@ -82,7 +85,7 @@ describe('gold (#207, #210)', () => {
     const paid: { assetId: string; bounty: number }[] = [];
     let types = enemyTypes(world);
     for (let i = 0; i < TEN_MINUTES && gold(world) < TOWER_COST; i++) {
-      expect(selectPlacement(world, SECOND_PLACED)).toEqual({ ok: false, reason: 'gold' });
+      expect(selectPlacement(world, second)).toEqual({ ok: false, reason: 'gold' });
       const before = gold(world);
       step(world);
       const kills = eventsOf(world, 'enemyKilled');
@@ -103,9 +106,9 @@ describe('gold (#207, #210)', () => {
     expect(selectHud(world).kills).toBe(paid.length);
 
     const before = gold(world);
-    expect(selectPlacement(world, SECOND_PLACED)).toEqual({ ok: true });
-    send(world, { type: 'placeTower', ...SECOND_PLACED });
-    expect(selectBuild(world).pending).toMatchObject({ tile: SECOND_PLACED });
+    expect(selectPlacement(world, second)).toEqual({ ok: true });
+    send(world, { type: 'placeTower', ...second });
+    expect(selectBuild(world).pending).toMatchObject({ tile: second });
     // Kills in the placing step can still pay, so compare against what they paid.
     const bounties = eventsOf(world, 'enemyKilled').reduce((sum, { bounty }) => sum + bounty, 0);
     expect(gold(world)).toBe(before - TOWER_COST + bounties);
