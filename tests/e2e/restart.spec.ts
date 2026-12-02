@@ -66,6 +66,7 @@ test('restart with ?seed=1 starts over at tick 0 and replays the same game exact
   expect(errors).toEqual([]);
 });
 
+// Real time on purpose (#368): after a restart the loop must drive the new world, so its clock has to move by itself.
 test('restart without ?seed logs a new seed and keeps the game running', async ({ page }) => {
   const errors = collectErrors(page);
   const seeds = collectSeeds(page);

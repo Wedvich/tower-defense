@@ -47,6 +47,16 @@ const build = (page: Page) =>
     return { gold, pending: pending === null ? null : pending.tile };
   });
 
+/** Pauses, which runs one more tick if the game was running, and reads the build state in the same task. */
+const pauseAndBuild = (page: Page) =>
+  page.evaluate(() => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    game.pause();
+    const { gold, pending } = game.build();
+    return { gold, pending: pending === null ? null : pending.tile };
+  });
+
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
 
 /**
@@ -127,16 +137,17 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   await expectPlacing(page, 'tower');
 
-  // Build while running: the tower spends the build, drops and lands.
+  // Build while running: the tower spends the build, drops and lands. Pausing runs one more tick (#53), so the click's
+  // command applies on a running tick even if no frame ran since; nothing waits on real time (#368).
   await page.evaluate(() => window.__game?.resume());
   await click(page, FREE);
+  const spent = await pauseAndBuild(page);
   // Kills may pay a bounty right after the spend, so gold is only known to be below the cost.
-  await expect.poll(async () => (await build(page)).gold).toBeLessThan(TOWER_COST);
+  expect(spent.gold).toBeLessThan(TOWER_COST);
   await expect(button).toHaveText(BUILD_LABEL);
   await expectPlacing(page, null);
   await expect(button).toBeDisabled();
 
-  await page.evaluate(() => window.__game?.pause());
   await expectLandedAt(page, FREE);
   await expect(button).toBeDisabled();
   expect(errors).toEqual([]);
@@ -172,7 +183,8 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await expectPlacing(page, null);
 
-  // Many frames later it is still pending: a paused game never starts the drop.
+  // Many frames later it is still pending: a paused game never starts the drop. Real frames on purpose: they are what
+  // a paused game must ignore.
   await nextFrames(page, 20);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await parkMouse(page);
@@ -194,13 +206,16 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
   await click(page, FREE);
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
 
-  await page.getByTestId('hud-pause').click();
-  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: null });
+  const pause = page.getByTestId('hud-pause');
+  await pause.click();
+  await expect(pause).toHaveText('Pause');
+  // One running tick starts the drop, however few frames ran since the resume (#368).
+  await page.evaluate(() => window.__game?.step(1));
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: null });
   // Escape after resuming cancels nothing.
   await page.keyboard.press('Escape');
-  await nextFrames(page);
+  expect(await pauseAndBuild(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: null });
 
-  await page.evaluate(() => window.__game?.pause());
   await expectLandedAt(page, FREE);
   expect(errors).toEqual([]);
 });

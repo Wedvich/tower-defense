@@ -155,9 +155,17 @@ test('the mouse selects the tower, and pause, a grass click, Escape and Restart 
   await test.step('Restart deselects', async () => {
     await clickAt(page, tower);
     await expect.poll(() => selectedEntity(page)).toBe(selected);
-    await page.getByTestId('hud-restart').click();
-    await expect.poll(() => page.evaluate(() => window.__game?.hud().tick)).toBeLessThan(60);
-    expect(await selectedEntity(page)).toBeNull();
+    // Click and pause in one task, so the new game is read at a known tick, not after however many frames ran (#368).
+    const restarted = await page.evaluate(() => {
+      const game = window.__game;
+      const button = document.querySelector('[data-testid="hud-restart"]');
+      if (game === undefined || !(button instanceof HTMLButtonElement)) throw new Error('no __game or Restart button');
+      button.click();
+      game.pause();
+      return { tick: game.hud().tick, selected: game.selection()?.entity ?? null };
+    });
+    // Step applying Pause still runs its tick (#53).
+    expect(restarted).toEqual({ tick: 1, selected: null });
   });
 
   expect(errors).toEqual([]);
