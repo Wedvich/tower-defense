@@ -85,12 +85,15 @@ describe('createHud', () => {
     expect(records.every(({ target }) => target === gold || target.parentNode === gold)).toBe(true);
   });
 
-  it('puts the gold coin in front of the gold counter, keeping its text the bare amount', () => {
+  it('labels the gold counter with the coin alone, keeping its text the bare amount', () => {
     const view = mount();
     view.update(base);
     const gold = byTestId(root, 'hud-gold');
     const icon = gold.firstChild;
 
+    // No "Gold" word: the coin is the label, which keeps Build on the bar's first line at 768px.
+    expect(gold.parentElement?.textContent).toBe('50');
+    expect(gold.parentElement?.querySelector('.hud-stat-label')).toBeNull();
     expect(icon).toBeInstanceOf(HTMLImageElement);
     if (!(icon instanceof HTMLImageElement)) return;
     expect(icon.alt).toBe('gold');

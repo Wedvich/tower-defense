@@ -74,6 +74,10 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
 
   function open(): void {
     menu.hidden = false;
+    // Right-aligned to the trigger in CSS; when the trigger wraps to the left of a narrow bar, that would open it off the left edge.
+    menu.style.translate = '';
+    const shift = menuShift(menu.getBoundingClientRect(), document.documentElement.clientWidth);
+    if (shift !== 0) menu.style.translate = `${shift}px 0`;
     trigger.setAttribute('aria-expanded', 'true');
     enabledItems()[0]?.focus();
   }
@@ -154,6 +158,20 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
     },
     close,
   };
+}
+
+/** Gap the open menu keeps from the viewport's edges: the top bar's side padding. */
+const MENU_EDGE_MARGIN = 12;
+
+/**
+ * Horizontal px to move a menu at `rect` so it sits inside a `viewportWidth`-wide viewport, `MENU_EDGE_MARGIN` from each edge.
+ * A menu wider than that keeps its left edge on screen, where its labels start.
+ */
+export function menuShift(rect: { readonly left: number; readonly right: number }, viewportWidth: number): number {
+  if (rect.left < MENU_EDGE_MARGIN) return MENU_EDGE_MARGIN - rect.left;
+  const overRight = rect.right - (viewportWidth - MENU_EDGE_MARGIN);
+  if (overRight <= 0) return 0;
+  return -Math.min(overRight, rect.left - MENU_EDGE_MARGIN);
 }
 
 function toggleClass(element: HTMLElement, name: string, on: boolean): void {

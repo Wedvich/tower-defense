@@ -50,7 +50,8 @@ export function createHud(
   const kills = createStat('Kills', 'hud-kills');
   const leaks = createStat('Leaks', 'hud-leaks');
   const goldAmount = createCost('gold');
-  const gold = createStat('Gold', 'hud-gold', goldAmount.element);
+  // The coin is the label: the word too would push Build onto the bar's second line at 768px (QA on #404). Its alt still says gold.
+  const gold = createStat(null, 'hud-gold', goldAmount.element);
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -181,20 +182,23 @@ interface Stat {
   readonly value: HTMLElement;
 }
 
-/** The gold counter passes its cost span as `value`. */
-function createStat(label: string, testId: string, value: HTMLElement = document.createElement('span')): Stat {
+/** The gold counter passes its cost span as `value`, with no label: its coin labels it. */
+function createStat(label: string | null, testId: string, value: HTMLElement = document.createElement('span')): Stat {
   const element = document.createElement('span');
   // Test id doubles as a class, so styles.css can size each value to its own range.
   element.className = `hud-stat ${testId}`;
 
-  const name = document.createElement('span');
-  name.className = 'hud-stat-label';
-  name.textContent = label;
+  if (label !== null) {
+    const name = document.createElement('span');
+    name.className = 'hud-stat-label';
+    name.textContent = label;
+    element.append(name);
+  }
 
   value.classList.add('hud-stat-value');
   value.setAttribute('data-testid', testId);
 
-  element.append(name, value);
+  element.append(value);
   return { element, value };
 }
 

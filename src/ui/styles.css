@@ -208,7 +208,7 @@ body {
   position: relative;
 }
 
-/* Opens below the trigger, over the canvas. Right-aligned to it: at 768px the trigger ends about 45px from the window's right edge. */
+/* Opens below the trigger, over the canvas. Right-aligned to it; build-menu.ts moves it back inside the viewport when a wrapped trigger would open it off an edge. */
 .hud-build-menu {
   position: absolute;
   top: calc(100% + 6px);
