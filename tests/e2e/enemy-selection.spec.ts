@@ -3,6 +3,10 @@ import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile } from './tiles.ts';
+import { REVIEW_VIEWPORT } from './viewport.ts';
+
+// Selection rings and health bars on screen are this spec's review evidence (#399).
+test.use({ viewport: REVIEW_VIEWPORT });
 
 // Acceptance criteria from #236 (UI: #234, wiring: #235, epic #230), production build, seed 1, paused.
 
