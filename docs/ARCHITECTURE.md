@@ -42,6 +42,8 @@ These rules are enforced, not just documented:
 
 - `.oxlintrc.json` (oxlint) restricts imports and bans `Math.random`, `Date`, `performance`, timers and DOM globals in `src/sim`.
 - `.oxlintrc.json` bans `.forEach` everywhere (`unicorn/no-array-for-each`), so loops never create a closure per call. Use `for..of`, or an indexed `for` when you need the index.
+- Lint is type-aware: `.oxlintrc.json` turns on `options.typeAware`, so `pnpm lint` also runs oxlint's type-aware correctness rules (for example `no-floating-promises`) through `oxlint-tsgolint`, with no extra flags.
+- Types are checked by `tsc -b` (`pnpm typecheck`), not by `oxlint --type-check`. oxlint checks each file under one tsconfig project only, so a `src/sim` file is never checked under `tsconfig.app.json` and an error that only shows there would be missed (found in #341). `pnpm check` and CI run `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm lint` runs without `--type-check` so types aren't checked twice.
 - `tsconfig.sim.json` compiles `src/sim` with no DOM and no Node types, so `window` or `setTimeout` are type errors there.
 
 ## ECS rules
