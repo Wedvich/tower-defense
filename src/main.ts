@@ -5,6 +5,7 @@
 import './ui/styles.css';
 import { defaultView, type CameraHolder } from './cameraHolder.ts';
 import { installDebugApi } from './debug.ts';
+import { CAMERA_PITCH } from './render/camera.ts';
 import { createRenderer } from './render/index.ts';
 import { createGameSession } from './session.ts';
 import {
@@ -16,7 +17,7 @@ import {
   type Command,
   type Point,
 } from './sim/index.ts';
-import { createCameraController, createHud, createInput, createSelectionPanel } from './ui/index.ts';
+import { createCameraController, createHud, createInput, createMinimap, createSelectionPanel } from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
 const uiRoot = document.querySelector<HTMLElement>('#ui');
@@ -41,15 +42,18 @@ const renderer = createRenderer(gameRoot);
 const send = (command: Command): void => enqueueCommand(session.world, command);
 // A restart keeps the view: every world has the same map. `satisfies` fails the build if the UI's controller drifts
 // from the `CameraHolder` the frame loop and the debug hook use.
+const groundAt = (x: number, y: number): Point | null => renderer.groundAt(x, y);
+const viewport = (): DOMRect => renderer.canvas.getBoundingClientRect();
 const camera = createCameraController({
   world: () => session.world,
-  groundAt: (x, y) => renderer.groundAt(x, y),
-  viewport: () => renderer.canvas.getBoundingClientRect(),
+  groundAt,
+  viewport,
   home: defaultView(session.world),
 }) satisfies CameraHolder;
 const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
 const selectionPanel = createSelectionPanel(uiRoot, send);
+const minimap = createMinimap(uiRoot, { groundAt, viewport, lookAt: (point) => camera.lookAt(point), pitch: CAMERA_PITCH });
 const canPlaceMine = (tile: Point): boolean => selectPlacement(session.world, tile, 'mine').ok;
 
 /** Resolvers waiting for the next drawn frame (the debug hook's `lookAt`). */
@@ -79,6 +83,8 @@ function frame(now: number): void {
   const drawn = afterDraw;
   afterDraw = [];
   for (const resolve of drawn) resolve();
+  // After render, so the view outline's `groundAt` sees this frame's camera.
+  minimap.update(session.world);
   const hudView = selectHud(session.world);
   const mineCost = selectBuild(session.world, 'mine').cost;
   hud.update(hudView, {
