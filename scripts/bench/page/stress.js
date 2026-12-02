@@ -11,26 +11,21 @@ import { Selectable } from '../../../src/sim/components.ts';
 import { ENEMY_TYPES } from '../../../src/sim/config.ts';
 import * as sim from '../../../src/sim/index.ts';
 import * as singletons from '../../../src/sim/singletons.ts';
-import { addEnemyComponents } from '../../../src/sim/utils/enemy.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
+import { addEnemy, assertFlow, leftField } from './scene.js';
 
 const { createWorld, enqueueCommand, selectEvents, setupGame, step } = sim;
 
 /**
- * The index of the lane enemies walk: the start region's first since #336 put lanes in the other regions, the map's
- * first before it. Undefined before #285, when there was only the `Path` singleton.
+ * The lane enemies walk, as `{ index, geometry }`: the start region's first since #336 put lanes in the other regions,
+ * `GameMap`'s first since #285, and before that the `Path` singleton, with no index.
  */
-function startLaneIndex(world) {
-  if (singletons.GameMap === undefined) return undefined;
-  const { lanes, start } = world.singleton(singletons.GameMap);
-  return lanes.findIndex(({ region }) => region === start);
-}
-
-/** The lane enemies walk: `GameMap`'s start lane since #285, the `Path` singleton before. */
 function startLane(world) {
-  const index = startLaneIndex(world);
-  return index === undefined ? world.singleton(singletons.Path) : world.singleton(singletons.GameMap).lanes[index].geometry;
+  if (singletons.GameMap === undefined) return { index: undefined, geometry: world.singleton(singletons.Path) };
+  const { lanes, start } = world.singleton(singletons.GameMap);
+  const index = lanes.findIndex(({ region }) => region === start);
+  return { index, geometry: lanes[index].geometry };
 }
 
 /** Where the old 16×13 field's (0, 0) is: the start region's core since #285, the map's corner before. */
@@ -63,37 +58,6 @@ export const STRESS = {
 const STRESS_ENEMY = { ...ENEMY_TYPES.grunt, health: STRESS.enemyHealth };
 
 /**
- * Adds an enemy `distance` tiles along the path with the sim's own builder, so it gets every component `Spawn` gives
- * one (#218: a hand-built enemy without `LeakCost` never leaked).
- */
-function addEnemy(world, distance) {
-  const entity = world.create();
-  const add = (def, data) => world.add(entity, def, data);
-  // Since #336 the builder takes the world and a lane index and samples the lane itself; before, it took the geometry.
-  if (addEnemyComponents.length === 5) addEnemyComponents(add, world, startLaneIndex(world), STRESS_ENEMY, distance);
-  else addEnemyComponents(add, startLane(world), STRESS_ENEMY, distance);
-  return entity;
-}
-
-/**
- * Smallest share of the enemies leaving the field that each way out (kill, leak) must take. The scene runs ~70/30;
- * with the leak path broken (#218) it read 165 kills to 1 leak, the one from an enemy `Spawn` built itself, so a plain
- * "above zero" check would have passed it.
- */
-const MIN_SHARE = 0.1;
-
-/**
- * Throws unless both ways an enemy leaves the field ran during a timed span. If either stops (an enemy built without a
- * component its system needs, #218), enemies pile up, `topUp` stops replacing them and the bench times a different
- * scene without any other sign.
- */
-export function assertStressFlow({ kills, leaks }) {
-  const floor = MIN_SHARE * (kills + leaks);
-  if (kills > 0 && leaks > 0 && kills >= floor && leaks >= floor) return;
-  throw new Error(`stress scene broken: ${kills} kills and ${leaks} leaks in the timed ticks; each must be at least ${MIN_SHARE * 100}% of both (#218)`);
-}
-
-/**
  * A fresh stress world: `setupGame`, 29 more built towers (30 in all), and STRESS.enemies enemies spread evenly along
  * the path. The first tower is selected, so render draws its range indicator as in play.
  */
@@ -110,26 +74,30 @@ export function createStressWorld(seed = STRESS.seed) {
     addTowerComponents((def, data) => world.add(tower, def, data), tile);
     world.add(tower, Selectable, {});
   }
-  const { length } = startLane(world);
-  for (let i = 0; i < STRESS.enemies; i++) addEnemy(world, (length * i) / STRESS.enemies);
+  const lane = startLane(world);
+  for (let i = 0; i < STRESS.enemies; i++) addEnemy(world, lane, STRESS_ENEMY, (lane.geometry.length * i) / STRESS.enemies);
   const [first] = world.query(Selectable);
   if (first !== undefined) enqueueCommand(world, { type: 'select', entity: first[0] });
   return world;
 }
 
 /** Replaces each enemy killed or leaked in `events` with a new one at the path start, keeping the count steady. */
-export function topUp(world, events) {
-  let added = 0;
-  for (const event of events) {
-    if (event.type !== 'enemyKilled' && event.type !== 'enemyLeaked') continue;
-    addEnemy(world, 0);
-    added++;
-  }
+function topUp(world, events) {
+  const added = leftField(events);
+  const lane = startLane(world);
+  for (let i = 0; i < added; i++) addEnemy(world, lane, STRESS_ENEMY, 0);
   return added;
 }
 
-/** One step plus top-up: the unit the sim bench times. */
-export function stressStep(world) {
-  step(world);
-  topUp(world, selectEvents(world));
-}
+/** The stress scenario as `bench.js` drives it (see `scene.js`). `step` is one step plus top-up: the unit the sim bench times. */
+export const stress = {
+  name: 'stress',
+  params: STRESS,
+  create: createStressWorld,
+  step(world) {
+    step(world);
+    topUp(world, selectEvents(world));
+  },
+  topUp,
+  assertFlow: (counts) => assertFlow('stress', counts),
+};

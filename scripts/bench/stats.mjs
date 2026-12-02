@@ -67,6 +67,7 @@ export function summarizeFrames(runs) {
 
 const ms = (value, digits = 2) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
 const pct = (value) => (Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '–');
+const thousands = (value) => (Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '–');
 const kb = (bytes) => (Number.isFinite(bytes) ? `${(bytes / 1024).toFixed(1)} KB` : '–');
 
 export function markdownTable(header, rows) {
@@ -94,6 +95,8 @@ export function formatTable(result) {
       ];
     }),
     ['WebGL draw calls / program switches per frame', (e) => `${Math.round(e.draws.perFrame.drawElements + e.draws.perFrame.drawArrays)} / ${Math.round(e.draws.perFrame.useProgram)}`],
+    // Missing (–) in files from before #331.
+    ['triangles per frame', (e) => thousands(e.draws.trianglesPerFrame)],
     ['render scene sync ms/frame (no WebGL)', (e) => ms(e.sceneSyncMsPerFrame.median, 3)],
     ['alloc per tick (sim)', (e) => (e.chromium ? kb(e.chromium.sim.alloc.bytesPerUnit) : 'n/a')],
     ['alloc per frame (×4)', (e) => (e.chromium ? kb(e.chromium.framesX4.alloc.bytesPerUnit) : 'n/a')],
@@ -125,6 +128,6 @@ export function formatTable(result) {
     systems.map((system) => [system, ...names.map((name) => (engine(name).sim.systemsMsPerTick[system] * 1000).toFixed(1))]),
   );
   const { git, machine, config } = result;
-  const caption = `${git.sha}${git.dirty ? ' (dirty)' : ''} on ${git.branch}, ${machine.cpu}; ${config.runs} runs${config.rounds > 1 ? ` in ${config.rounds} interleaved rounds` : ''} after ${config.warmup} warm-up${config.rounds > 1 ? ' each' : ''}, ${config.ticks} ticks, ${config.frames} frames per run`;
+  const caption = `${config.scenario ?? 'stress'}: ${git.sha}${git.dirty ? ' (dirty)' : ''} on ${git.branch}, ${machine.cpu}; ${config.runs} runs${config.rounds > 1 ? ` in ${config.rounds} interleaved rounds` : ''} after ${config.warmup} warm-up${config.rounds > 1 ? ' each' : ''}, ${config.ticks} ticks, ${config.frames} frames per run`;
   return `${caption}\n\n${table}\n\n${breakdown}`;
 }

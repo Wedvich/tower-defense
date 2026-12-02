@@ -7,11 +7,12 @@
  *   node scripts/bench/run.mjs --engines chromium   # a subset: chromium,firefox,webkit
  *   node scripts/bench/run.mjs --quick              # fewer runs and frames, for a smoke check (not for PR numbers)
  *   node scripts/bench/run.mjs --base main          # fix PRs: main's src/ against this checkout's, interleaved, with verdicts
+ *   node scripts/bench/run.mjs --scenarios stress,bigmap   # each scenario in turn, one result file each
  *
  * Needs the browsers once: `pnpm exec playwright install chromium firefox webkit`.
  * Not part of CI: timing there is too noisy. Run it on an idle machine, plugged in, with nothing else heavy running.
  *
- * Options: --base REF (also bench REF's src/, interleaved with this checkout's in one browser per engine, and print
+ * Options: --scenarios LIST (the scenes to bench, in order, from `page/`: stress, bigmap; default stress), --base REF (also bench REF's src/, interleaved with this checkout's in one browser per engine, and print
  * compare.mjs's verdicts; see README), --runs N (timed runs per metric and side, default 9, or 8 with --base),
  * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
  * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),
@@ -43,6 +44,7 @@ const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 const { values: opts } = parseArgs({
   options: {
     engines: { type: 'string', default: 'chromium,firefox,webkit' },
+    scenarios: { type: 'string', default: 'stress' },
     base: { type: 'string' },
     runs: { type: 'string' },
     rounds: { type: 'string' },
@@ -80,6 +82,8 @@ if (!Number.isInteger(config.runs / config.rounds)) throw new Error(`--runs (${c
 const engines = opts.engines.split(',').map((name) => name.trim());
 const ENGINES = { chromium, firefox, webkit };
 for (const name of engines) if (!(name in ENGINES)) throw new Error(`unknown engine '${name}'`);
+// The page knows the scenarios (`SCENARIOS` in page/bench.js) and throws on an unknown one at its first `prepare`.
+const scenarios = opts.scenarios.split(',').map((name) => name.trim());
 
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
 const sha = git('rev-parse', '--short', 'HEAD');
@@ -98,35 +102,51 @@ const server = await serve(distDir, Number(opts.port));
 for (const side of sides) side.url = `http://127.0.0.1:${server.address().port}/${side.name}/index.html`;
 
 const date = new Date().toISOString();
-const results = Object.fromEntries(
-  sides.map((side) => [side.name, { version: 1, date, git: side.git, machine: machineInfo(), config, engines: {} }]),
-);
+const machine = machineInfo();
 
 try {
-  for (const name of engines) {
-    console.error(`\n[${name}] launching`);
-    const perSide = await benchEngine(name);
-    for (const side of sides) results[side.name].engines[name] = perSide[side.name];
+  // One scenario at a time, every engine through it, so each scenario's result file is a whole run of its own.
+  for (const scenario of scenarios) {
+    const results = Object.fromEntries(
+      sides.map((side) => [side.name, { version: 1, date, git: side.git, machine, config: { ...config, scenario }, engines: {} }]),
+    );
+    for (const name of engines) {
+      console.error(`\n[${name}] ${scenario}: launching`);
+      const perSide = await benchEngine(name, scenario);
+      for (const side of sides) results[side.name].engines[name] = perSide[side.name];
+    }
+    report(scenario, results);
   }
 } finally {
   server.close();
 }
 
-const stem = paired ? `${results.before.git.sha}-vs-${sha}` : sha;
-const outFile = resolve(opts.out ?? join(repo, 'bench-results', `${date.replace(/[:.]/g, '-')}-${stem}.json`));
-const output = paired ? { version: 1, paired: true, before: results.before, after: results.after } : results.after;
-mkdirSync(dirname(outFile), { recursive: true });
-writeFileSync(outFile, `${JSON.stringify(output, null, 2)}\n`);
-console.log(formatTable(results.after));
-if (paired) {
-  const { text, failing } = formatComparison(results.before, results.after, { paired: true });
-  console.log(`\n${text}`);
-  if (failing > 0) process.exitCode = 1;
+/** Writes a scenario's result file and prints its table, and with --base its verdicts. */
+function report(scenario, results) {
+  const stem = paired ? `${results.before.git.sha}-vs-${sha}` : sha;
+  const outFile = resolve(outPath(stem, scenario));
+  const output = paired ? { version: 1, paired: true, before: results.before, after: results.after } : results.after;
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, `${JSON.stringify(output, null, 2)}\n`);
+  console.log(`\n${formatTable(results.after)}`);
+  if (paired) {
+    const { text, failing } = formatComparison(results.before, results.after, { paired: true });
+    console.log(`\n${text}`);
+    if (failing > 0) process.exitCode = 1;
+  }
+  // After the comparison, so it sits right under the verdicts it qualifies.
+  const few = fewRunsWarning(config, { paired });
+  if (few !== undefined) console.log(`\n${few}`);
+  console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
 }
-// After the comparison, so it sits right under the verdicts it qualifies.
-const few = fewRunsWarning(config, { paired });
-if (few !== undefined) console.log(`\n${few}`);
-console.log(`\nWrote ${relative(process.cwd(), outFile)}`);
+
+/** `--out` as given for a single scenario, with `-<scenario>` before its extension for several; by default always. */
+function outPath(stem, scenario) {
+  if (opts.out === undefined) return join(repo, 'bench-results', `${date.replace(/[:.]/g, '-')}-${stem}-${scenario}.json`);
+  if (scenarios.length === 1) return opts.out;
+  const ext = extname(opts.out);
+  return `${opts.out.slice(0, opts.out.length - ext.length)}-${scenario}${ext}`;
+}
 
 /**
  * Other `node … scripts/bench/run.mjs` processes, as `pid command`. Matching on the command's first word being node skips
@@ -187,7 +207,7 @@ function blockOrder() {
 }
 
 /** All sides in one browser, interleaved in blocks; per side, the same result shape as a single run. */
-async function benchEngine(name) {
+async function benchEngine(name, scenario) {
   const browser = await ENGINES[name].launch(launchOptions(name));
   const runsPerBlock = config.runs / config.rounds;
   const acc = Object.fromEntries(sides.map((side) => [side.name, { sim: [], breakdowns: [], sync: [], x1: [], x4: [] }]));
@@ -201,7 +221,7 @@ async function benchEngine(name) {
       await open(page, side.url);
       const runs = acc[side.name];
       const call = (fn, args, speed = 1) => async () => {
-        await page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
+        await page.evaluate((args) => window.__bench.prepare(args), { scenario, speed });
         return page.evaluate(([fn, args]) => window.__bench[fn](args), [fn, args]);
       };
       runs.sim.push(...(await repeat(call('sim', { ticks: config.ticks }), runsPerBlock)));
@@ -233,7 +253,7 @@ async function benchEngine(name) {
         engine.sceneSyncMsPerFrame = summarize(runs.sync.map((run) => run.ms / config.frames));
         engine.frames = { x1: summarizeFrames(runs.x1), x4: summarizeFrames(runs.x4) };
         engine.draws = await call('drawStats', { frames: 30 })();
-        if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page, side.sourceMaps);
+        if (name === 'chromium' && config.profile) engine.chromium = await chromiumProfiles(browser, page, side.sourceMaps, scenario);
       }
       out[side.name] = engine;
     }
@@ -280,9 +300,9 @@ function medianBreakdown(runs, ticks) {
 }
 
 /** Chromium-only: CPU profile, sampled allocations and GC events, each over one sim run and one ×4 frames run. */
-async function chromiumProfiles(browser, page, sourceMaps) {
+async function chromiumProfiles(browser, page, sourceMaps, scenario) {
   const cdp = await page.context().newCDPSession(page);
-  const prepare = (speed) => page.evaluate((speed) => window.__bench.prepare({ speed }), speed);
+  const prepare = (speed) => page.evaluate((args) => window.__bench.prepare(args), { scenario, speed });
   const runs = {
     sim: { units: config.ticks, speed: 1, run: () => page.evaluate((ticks) => window.__bench.sim({ ticks }), config.ticks) },
     framesX4: { units: config.frames, speed: 4, run: () => page.evaluate((frames) => window.__bench.frames({ frames }), config.frames) },
