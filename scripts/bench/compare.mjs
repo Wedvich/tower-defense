@@ -209,7 +209,7 @@ export function formatComparison(before, after, { paired }) {
           FLOORS[engine].sim,
         );
         ({ change, before: vb, after: va } = modal);
-        rowLabel = `${label} (${modal.mode})`;
+        rowLabel = `${String(label)} (${modal.mode})`;
         changeText = modal.changeText ?? percent(change);
         if (modal.rerun) {
           failing++;
