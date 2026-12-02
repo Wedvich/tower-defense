@@ -33,14 +33,16 @@ describe('isInstanced', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(['enemy.grunt', 'enemy.brute', 'indicator.healthbar', 'test.unknown'])(
-    'is false for %s until its parts are registered, and never warns',
-    (assetId) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      expect(isInstanced(assetId)).toBe(false);
-      expect(warn).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ['enemy.grunt', true],
+    ['enemy.brute', true],
+    ['indicator.healthbar', true],
+    ['test.unknown', false],
+  ])('is %s → %s, and never warns', (assetId, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(isInstanced(assetId)).toBe(expected);
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('registered models', () => {
