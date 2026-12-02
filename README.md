@@ -27,3 +27,7 @@ To ask for something, open an issue with the **Idea / request** template. The PM
 ```sh
 ./scripts/setup-labels.sh   # creates the labels the workflow uses (needs gh, authenticated)
 ```
+
+## License
+
+The code is under the MIT License (`LICENSE`). The font in `assets/fonts/` is under the SIL Open Font License (`assets/fonts/LilitaOne-OFL.txt`).
