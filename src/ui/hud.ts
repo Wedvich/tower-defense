@@ -5,6 +5,7 @@ import { createRateMeter } from './rate-meter.ts';
 export type { BuildControls } from './build-menu.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
+const NEXT_WAVE_KEY = 'n';
 
 export interface HudView {
   /**
@@ -12,6 +13,8 @@ export interface HudView {
    * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
    */
   update(hud: Hud, build?: BuildControls): void;
+  /** Removes the window key listener for N. */
+  dispose(): void;
 }
 
 export interface HudOptions {
@@ -25,8 +28,8 @@ export interface HudOptions {
 }
 
 /**
- * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the Build menu;
- * FPS/UPS readout on the right. Never touches the world.
+ * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the Build menu,
+ * then the wave readout with its Next wave button; FPS/UPS readout on the right. N calls the next wave. Never touches the world.
  */
 export function createHud(
   root: HTMLElement,
@@ -72,6 +75,25 @@ export function createHud(
 
   const buildMenu = build ? createBuildMenu(build) : null;
 
+  // Own bar item after Build, so below 1024px it wraps to the readout line instead of pushing Build off the edge.
+  const waves = document.createElement('div');
+  waves.className = 'hud hud-waves';
+  waves.setAttribute('data-testid', 'hud-waves');
+  const wave = createStat('Wave', 'hud-wave');
+  const waveStatus = document.createElement('span');
+  waveStatus.className = 'hud-wave-status';
+  waveStatus.setAttribute('data-testid', 'hud-wave-status');
+  // Sizer reserves a two-digit countdown (tabular digits), the widest status, so the button never moves as it ticks or the phase changes.
+  waveStatus.dataset.sizerA = waveStatusText({ wavePhase: 'break', breakSecondsLeft: 99 });
+  // Disabled rather than hidden while a wave spawns, so the bar doesn't reflow twice a wave.
+  const nextWave = createButton(() => send({ type: 'callWave' }));
+  nextWave.textContent = 'Next wave';
+  nextWave.title = 'Start the next wave now (N)';
+  nextWave.setAttribute('aria-keyshortcuts', 'N');
+  nextWave.setAttribute('data-testid', 'hud-next-wave');
+  nextWave.disabled = true;
+  waves.append(wave.element, waveStatus, nextWave);
+
   panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup, restartButton);
   // Separate group from the panel: the bar's flex layout pushes it to the right end.
   const perf = document.createElement('div');
@@ -86,10 +108,22 @@ export function createHud(
 
   bar.append(panel);
   if (buildMenu) bar.append(buildMenu.element);
-  bar.append(perf);
+  bar.append(waves, perf);
   root.append(bar);
 
   let shown: Hud | undefined;
+  const listeners = new AbortController();
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key.toLowerCase() !== NEXT_WAVE_KEY || event.repeat) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isTextEntry(event.target)) return;
+      if (!shown?.canCallWave) return;
+      event.preventDefault();
+      send({ type: 'callWave' });
+    },
+    { signal: listeners.signal },
+  );
   return {
     update(hud, controls) {
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
@@ -104,6 +138,9 @@ export function createHud(
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
       if (hud.gold !== shown?.gold) gold.value.textContent = String(hud.gold);
+      setText(wave.value, hud.wave > 0 ? String(hud.wave) : '–');
+      setText(waveStatus, waveStatusText(hud));
+      if (hud.canCallWave !== shown?.canCallWave) nextWave.disabled = !hud.canCallWave;
       // Tick running backwards is a restart, from the button or the debug hook: a menu left open would offer the old game.
       if (shown !== undefined && hud.tick < shown.tick) buildMenu?.close();
       if (controls) buildMenu?.update(hud.gold, controls);
@@ -114,12 +151,26 @@ export function createHud(
       setText(fps.value, String(rates.fps));
       setText(ups.value, String(rates.ups));
     },
+    dispose() {
+      listeners.abort();
+    },
   };
 }
 
 /** Writes only on a visible change: these run every frame. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
+}
+
+/** Whole game seconds, rounded up, so it reads 1 s until the wave starts rather than 0 s for most of the last second. */
+function waveStatusText({ wavePhase, breakSecondsLeft }: Pick<Hud, 'wavePhase' | 'breakSecondsLeft'>): string {
+  return wavePhase === 'break' ? `Next wave in ${Math.ceil(breakSecondsLeft)} s` : 'Spawning';
+}
+
+/** N typed into a field is text, not a shortcut. */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
 /** `mm:ss`; minutes keep counting past 59. */

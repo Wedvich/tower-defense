@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorld,
+  enqueueCommand,
   GAME_SPEEDS,
   selectBuild,
   selectHud,
   setupGame,
+  step,
   TICK_RATE,
   type BuildKind,
   type Command,
@@ -112,7 +114,7 @@ describe('createHud', () => {
     expect(bar.parentElement).toBe(root);
     expect(bar.classList.contains('ui-interactive')).toBe(true);
 
-    const [hud, builds, perf, ...rest] = bar.children;
+    const [hud, builds, waves, perf, ...rest] = bar.children;
     expect(rest).toHaveLength(0);
     expect(perf).toBe(byTestId(root, 'perf'));
     expect(hud?.classList.contains('hud')).toBe(true);
@@ -121,6 +123,9 @@ describe('createHud', () => {
     expect(testIds(hud)).toEqual(['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks', 'hud-gold', 'hud-pause', 'hud-restart']);
     // Own bar item, so on a narrow window it wraps to the second line instead of pushing Restart off the edge.
     expect(testIds(builds)).toEqual(['hud-build-menu', 'hud-build', 'hud-build-mine']);
+    // Also its own item, after Build: below 1024px it wraps to the readout line.
+    expect(waves).toBe(byTestId(root, 'hud-waves'));
+    expect(testIds(waves)).toEqual(['hud-wave', 'hud-wave-status', 'hud-next-wave']);
     expect(perf?.querySelector('[data-testid="perf-fps"]')).not.toBeNull();
     expect(perf?.querySelector('[data-testid="perf-ups"]')).not.toBeNull();
   });
@@ -165,6 +170,150 @@ describe('createHud', () => {
     root.querySelector<HTMLButtonElement>(`[aria-label="Speed ${speed}"]`)?.click();
 
     expect(sent).toEqual([{ type: 'togglePause' }, { type: 'setSpeed', speed }]);
+  });
+});
+
+describe('Wave readout', () => {
+  let root: HTMLElement;
+  let sent: Command[];
+  let views: HudView[];
+  const brk: Hud = { ...base, tick: 900, wave: 1, wavePhase: 'break', breakSecondsLeft: 7, canCallWave: true };
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    sent = [];
+    views = [];
+  });
+
+  afterEach(() => {
+    for (const view of views) view.dispose();
+  });
+
+  function mount(): HudView {
+    const view = createHud(root, { send: (command) => sent.push(command), restart: () => undefined });
+    views.push(view);
+    return view;
+  }
+
+  function nextWave(): HTMLButtonElement {
+    const element = byTestId(root, 'hud-next-wave');
+    if (!(element instanceof HTMLButtonElement)) throw new Error('hud-next-wave is not a button');
+    return element;
+  }
+
+  const status = (): string | null => byTestId(root, 'hud-wave-status').textContent;
+
+  function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = window): void {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+  }
+
+  it('shows the wave from selectHud, and a dash before the first spawn', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const view = mount();
+
+    view.update(selectHud(world));
+    expect(byTestId(root, 'hud-wave').textContent).toBe('–');
+
+    view.update({ ...base, tick: 1, wave: 1 });
+    expect(byTestId(root, 'hud-wave').textContent).toBe('1');
+    view.update({ ...base, tick: 2000, wave: 12 });
+    expect(byTestId(root, 'hud-wave').textContent).toBe('12');
+  });
+
+  it('counts the break down in whole game seconds, rounded up', () => {
+    const view = mount();
+
+    view.update({ ...brk, breakSecondsLeft: 10 });
+    expect(status()).toBe('Next wave in 10 s');
+    view.update({ ...brk, breakSecondsLeft: 6.5 });
+    expect(status()).toBe('Next wave in 7 s');
+    view.update({ ...brk, breakSecondsLeft: 1 / 60 });
+    expect(status()).toBe('Next wave in 1 s');
+  });
+
+  it('disables the button while a wave spawns and enables it in a break', () => {
+    const view = mount();
+
+    view.update(base);
+    expect(status()).toBe('Spawning');
+    expect(nextWave().disabled).toBe(true);
+
+    view.update(brk);
+    expect(nextWave().disabled).toBe(false);
+
+    // Last tick of the break: the wave is already due, so calling it would do nothing.
+    view.update({ ...brk, breakSecondsLeft: 1 / 60, canCallWave: false });
+    expect(nextWave().disabled).toBe(true);
+
+    view.update({ ...brk, wave: 2, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false });
+    expect(status()).toBe('Spawning');
+    expect(nextWave().disabled).toBe(true);
+  });
+
+  it('sends callWave from the button, and the sim starts the next wave on the next tick', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const view = mount();
+    while (selectHud(world).wavePhase !== 'break') step(world);
+    view.update(selectHud(world));
+
+    nextWave().click();
+    expect(sent).toEqual([{ type: 'callWave' }]);
+
+    for (const command of sent) enqueueCommand(world, command);
+    step(world);
+    expect(selectHud(world)).toMatchObject({ wave: 2, wavePhase: 'spawning', canCallWave: false });
+  });
+
+  it('sends callWave on N in a break, but not while spawning, on a repeat, with a modifier, or when typing', () => {
+    const view = mount();
+    view.update(base);
+    press('n');
+    expect(sent).toEqual([]);
+
+    view.update(brk);
+    press('n');
+    press('N', { shiftKey: true });
+    expect(sent).toEqual([{ type: 'callWave' }, { type: 'callWave' }]);
+
+    sent.length = 0;
+    press('n', { repeat: true });
+    press('n', { metaKey: true });
+    press('n', { ctrlKey: true });
+    press('n', { altKey: true });
+    const field = document.createElement('input');
+    document.body.append(field);
+    press('n', {}, field);
+    expect(sent).toEqual([]);
+  });
+
+  it('stops listening for N once disposed', () => {
+    const view = mount();
+    view.update(brk);
+    view.dispose();
+
+    press('n');
+    expect(sent).toEqual([]);
+  });
+
+  it('touches the readout only when a shown value changes', () => {
+    const view = mount();
+    view.update({ ...brk, breakSecondsLeft: 7 });
+
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+    view.update({ ...brk, breakSecondsLeft: 6.99 });
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    view.update({ ...brk, breakSecondsLeft: 5.99 });
+    const records = observer.takeRecords();
+    observer.disconnect();
+    const shown = byTestId(root, 'hud-wave-status');
+    expect(records.length).toBeGreaterThan(0);
+    expect(records.every(({ target }) => target === shown || target.parentNode === shown)).toBe(true);
   });
 });
 
