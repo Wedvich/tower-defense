@@ -129,12 +129,13 @@ body {
   min-width: 3ch;
 }
 
-.hud-kills .hud-stat-value,
-.hud-gold .hud-stat-value {
+.hud-kills .hud-stat-value {
   min-width: 4ch;
 }
 
+/* 9999 plus the coin and its gap (.resource-icon). */
 .hud-gold .hud-stat-value {
+  min-width: calc(4ch + 1.25em);
   color: var(--ui-gold);
 }
 
@@ -207,7 +208,7 @@ body {
   position: relative;
 }
 
-/* Opens below the trigger, over the canvas. Right-aligned to it: at 768px the trigger ends about 45px from the window's right edge. */
+/* Opens below the trigger, over the canvas. Right-aligned to it; build-menu.ts moves it back inside the viewport when a wrapped trigger would open it off an edge. */
 .hud-build-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -233,6 +234,20 @@ body {
 
 .hud .hud-build-menu button.hud-build-item-placing {
   border-color: var(--ui-accent);
+}
+
+/* A cost or resource amount: the resource's coin, then the number (cost.ts). */
+.cost {
+  white-space: nowrap;
+}
+
+/* One em, nudged down to centre on the digits after it, so it lines up at any font size. */
+.resource-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.15em;
 }
 
 /* Wave readout: wave reserves 999; the status reserves its widest text through a sizer, like the pause button. */
