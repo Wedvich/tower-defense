@@ -12,3 +12,6 @@ blob-report/
 
 # Cross-engine bench output (scripts/bench)
 bench-results/
+
+# Type-checker traces (scripts/type-cost)
+type-traces/

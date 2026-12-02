@@ -20,10 +20,13 @@ The project typechecks with TypeScript 7, the native compiler. Its package has n
 - **VS Code:** install the TypeScript 7 extension from Microsoft (or use the built-in support once VS Code ships it). Picking "Use Workspace Version" for the built-in TypeScript extension doesn't work, because it looks for `tsserver`.
 - **Other editors and agents' LSP tools:** point the TypeScript language server at `node_modules/.bin/tsc --lsp --stdio`, run from the repo root. Wrappers around `tsserver`, such as `typescript-language-server`, can't use the project's TypeScript and fall back to whatever other TypeScript they find, which then checks with different rules than `pnpm typecheck`.
 
+`node_modules/.bin/tsserver` exists, but it's TS 6 from the `typescript6` devDependency, which is there only to write type-checker traces (`docs/TYPE-COST.md`). Don't point an editor at it.
+
 ## How it's built
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): layers, ECS rules, coordinates, rendering and testing
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how the agent team uses issues, labels and PRs
+- [`docs/TYPE-COST.md`](docs/TYPE-COST.md): what the type check costs and how to make it cheaper
 - [`CLAUDE.md`](CLAUDE.md): the short version every agent reads first
 - [`.claude/agents/`](.claude/agents/): the role files (PM, gameplay dev, UI dev, artist, QA, tech lead)
 
