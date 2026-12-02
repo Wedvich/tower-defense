@@ -1,0 +1,120 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Lint rules that enforce the layer boundaries in docs/ARCHITECTURE.md.
+  // Do not loosen these to make a change pass. Propose an `architecture` issue instead.
+  "ignorePatterns": [".claude/", "dist/", "coverage/", "test-results/", "playwright-report/", "blob-report/"],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true
+  },
+  "rules": {
+    // Recommended rules ESLint and typescript-eslint enforced that aren't in oxlint's correctness category.
+    "no-array-constructor": "error",
+    "no-case-declarations": "error",
+    "no-empty": "error",
+    "no-fallthrough": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-unexpected-multiline": "error",
+    "no-unused-expressions": "error",
+    "no-useless-assignment": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
+    "preserve-caught-error": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-function-type": "error",
+
+    // Beyond ESLint parity and flags existing code; findings listed on #323.
+    "unicorn/no-useless-spread": "off",
+
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "typescript/consistent-type-imports": "error",
+    // Hot paths must not create a closure per call. Use for..of, or an indexed for loop when you need the index.
+    "unicorn/no-array-for-each": "error"
+  },
+  "overrides": [
+    {
+      // TypeScript checks undefined names in .ts files; ESLint's recommended set did the same split.
+      "files": ["**/*.js", "**/*.mjs"],
+      "rules": {
+        "no-undef": "error"
+      }
+    },
+    {
+      // Simulation: pure, deterministic TypeScript.
+      "files": ["src/sim/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [{ "name": "three", "message": "The simulation must not depend on Three.js." }],
+          "patterns": [
+            { "group": ["three/**"], "message": "The simulation must not depend on Three.js." },
+            { "group": ["**/render", "**/render/**", "**/ui", "**/ui/**", "**/main", "**/main.ts"], "message": "The simulation must not depend on render, UI or the entry point." }
+          ]
+        }],
+        "no-restricted-globals": ["error",
+          { "name": "window", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "document", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "navigator", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "localStorage", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "sessionStorage", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "performance", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "requestAnimationFrame", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "setTimeout", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "setInterval", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "queueMicrotask", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "fetch", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." },
+          { "name": "Date", "message": "The simulation is pure: no DOM, timers, wall clock or I/O. Use the Time singleton." }
+        ],
+        "no-restricted-properties": ["error",
+          { "object": "Math", "property": "random", "message": "Use the seeded Rng singleton so the simulation stays deterministic." },
+          { "object": "Date", "property": "now", "message": "Use the Time singleton." },
+          { "object": "performance", "property": "now", "message": "Use the Time singleton." }
+        ]
+      }
+    },
+    {
+      // Renderer: reads the world, never imports UI.
+      "files": ["src/render/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [
+            { "group": ["**/sim/**", "!**/sim/index", "!**/sim/index.ts"], "message": "Import from the simulation's public API (src/sim/index.ts), not its internals." },
+            { "group": ["**/ui", "**/ui/**"], "message": "Render must not depend on UI. Wire them together in src/main.ts." }
+          ]
+        }]
+      }
+    },
+    {
+      // UI: HTML/CSS overlay, talks to the sim through selectors and commands only.
+      "files": ["src/ui/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [{ "name": "three", "message": "UI must not depend on Three.js." }],
+          "patterns": [
+            { "group": ["**/sim/**", "!**/sim/index", "!**/sim/index.ts"], "message": "Import from the simulation's public API (src/sim/index.ts), not its internals." },
+            { "group": ["three/**"], "message": "UI must not depend on Three.js." },
+            { "group": ["**/render", "**/render/**"], "message": "UI must not depend on render. Wire them together in src/main.ts." }
+          ]
+        }]
+      }
+    },
+    {
+      // Tests and tool configs run in Node.
+      "files": ["tests/**/*.ts", "*.config.ts", "*.config.js", "scripts/**/*.js", "scripts/**/*.mjs"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}
