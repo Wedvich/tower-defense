@@ -12,7 +12,10 @@ import {
 import { mergeParts, type Part } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
 
-/** One part of an instanced prop: render plumbing draws it as one `InstancedMesh` per region. */
+/**
+ * One part of an instanced model: render plumbing draws it as one `InstancedMesh` (per region for props and terrain,
+ * one for the whole map for enemies and health bars).
+ */
 export interface InstancedPart {
   /** What the part is, so plumbing can tint one part alone (`canopy`, not `trunk`). */
   readonly name: string;
@@ -20,6 +23,11 @@ export interface InstancedPart {
   readonly material: Material;
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
+  /**
+   * Enemy parts only: the shadow-pass material, which plumbing sets as the mesh's `customDepthMaterial` so the shadow
+   * dithers by `INSTANCE_FADE` like the colour pass. Props leave it unset.
+   */
+  readonly depthMaterial?: Material;
 }
 
 function place(x: number, y: number, z: number, scale: readonly [number, number, number], yaw = 0, tilt = 0): Matrix4 {

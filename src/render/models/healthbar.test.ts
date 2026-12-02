@@ -1,7 +1,7 @@
-import { Box3, Mesh, MeshBasicMaterial, Vector3, type Color, type Object3D } from 'three';
+import { Box3, Color, Matrix4, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HEALTH_BAR_WIDTH, createHealthBar, setHealthBarFraction } from './healthbar.ts';
-import { createModel } from './index.ts';
+import { createModel, healthBarFill } from './index.ts';
 import { PALETTE } from './palette.ts';
 
 function meshes(model: Object3D): Mesh[] {
@@ -132,6 +132,46 @@ describe('indicator.healthbar', () => {
 
   it('rejects an object that is not a health bar', () => {
     expect(() => setHealthBarFraction(createModel('enemy.grunt'), 0.5)).toThrow(/not an indicator.healthbar/);
+  });
+});
+
+describe('healthBarFill', () => {
+  /** The fill instance's corners in bar space: its geometry is the model fill's, placed by the written matrix. */
+  function instancedBox(fraction: number): { box: Box3; color: Color } {
+    const out = { matrix: new Matrix4(), color: new Color() };
+    healthBarFill(fraction, out);
+    const { mesh } = fillOf(createHealthBar());
+    mesh.geometry.computeBoundingBox();
+    const box = (mesh.geometry.boundingBox ?? new Box3()).clone().applyMatrix4(out.matrix);
+    return { box, color: out.color };
+  }
+
+  it.each([0, 0.25, 0.5, 1, Number.NaN, -1, 2])('matches setHealthBarFraction at %s', (fraction) => {
+    const bar = createHealthBar();
+    setHealthBarFraction(bar, fraction);
+    const { box, color } = instancedBox(fraction);
+
+    const span = fillSpan(bar);
+    expect(box.min.x).toBeCloseTo(-HEALTH_BAR_WIDTH / 2, 6);
+    expect(box.max.x - box.min.x).toBeCloseTo(span?.width ?? 0, 6);
+    expect(color.getHex()).toBe(fillOf(bar).material.color.getHex());
+  });
+
+  it('has zero width at 0', () => {
+    const { box } = instancedBox(0);
+    expect(box.max.x - box.min.x).toBe(0);
+  });
+
+  it('keeps the model fill\'s height and depth offset over the backing', () => {
+    const bar = createHealthBar();
+    bar.updateMatrixWorld(true);
+    const modelFill = new Box3().setFromObject(fillOf(bar).mesh);
+    const { box } = instancedBox(0.5);
+
+    expect(box.min.z).toBeCloseTo(modelFill.min.z, 9);
+    expect(box.min.z).toBeGreaterThan(0);
+    expect(box.min.y).toBeCloseTo(modelFill.min.y, 9);
+    expect(box.max.y).toBeCloseTo(modelFill.max.y, 9);
   });
 });
 
