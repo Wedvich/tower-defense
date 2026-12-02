@@ -9,7 +9,7 @@ import { TEXT_RENDER_ORDER } from './worldText.ts';
 const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, height: 0.6, damage, tick });
 
 /** The digits a damage text shows, left to right. */
-const shown = (text: Object3D): number[] => [...labelText(text)].map(Number);
+const shown = (text: Object3D): number[] => Array.from(labelText(text), Number);
 
 function texts(scene: Scene): Object3D[] {
   return scene.children.filter((child) => child.name === 'effect.damageText');

@@ -185,7 +185,7 @@ describe.each(IDS)('%s', (id) => {
       expect(mesh.material).not.toBe(original);
       expect(mesh.material).toBeInstanceOf(original.constructor);
       if (!(mesh.material instanceof MeshBasicMaterial)) throw new Error('expected MeshBasicMaterial');
-      expect(mesh.material.onBeforeCompile).toBe(original.onBeforeCompile);
+      expect(mesh.material.onBeforeCompile === original.onBeforeCompile, 'same shader hook').toBe(true);
       expect(mesh.material.customProgramCacheKey()).toBe(original.customProgramCacheKey());
     }
     setLook(model, 'none');
