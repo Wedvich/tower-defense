@@ -1,6 +1,12 @@
 import { type Camera, type Intersection, type Object3D, Raycaster, Vector2, Vector3 } from 'three';
 import { Deposit, extractorAt, Position, Selectable, selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
 import { fromScene, toScene } from './coords.ts';
+import type { InstanceHit } from './enemies.ts';
+
+/** Instanced enemies under a ray, which have no object to raycast: `EnemyInstances.raycast`. */
+export type InstancedPick = (raycaster: Raycaster) => InstanceHit | null;
+
+const noInstances: InstancedPick = () => null;
 
 export interface Pick {
   /**
@@ -33,7 +39,8 @@ const hits: Intersection[] = [];
 
 /**
  * Read-only: what lies under a client point. Raycasts against the objects of Selectable entities as drawn last
- * frame (their world matrices from the last render), and intersects the ground at y = 0 analytically.
+ * frame (their world matrices from the last render) and against `instanced` enemies, the nearer hit winning, and
+ * intersects the ground at y = 0 analytically.
  */
 export function pickAt(
   world: WorldReader,
@@ -41,10 +48,11 @@ export function pickAt(
   camera: Camera,
   rect: ClientRect,
   point: ClientPoint,
+  instanced: InstancedPick = noInstances,
 ): Pick {
   castRay(camera, rect, point);
   const tile = groundTile(selectMap(world));
-  const entity = hitEntity(world, objectFor) ?? entityOnTile(world, tile);
+  const entity = hitEntity(world, objectFor, instanced) ?? entityOnTile(world, tile);
   return { entity: entity === null ? null : mineOver(world, entity), tile };
 }
 
@@ -63,9 +71,15 @@ export function projectTo(camera: Camera, rect: ClientRect, x: number, y: number
   };
 }
 
-function hitEntity(world: WorldReader, objectFor: (entity: Entity) => Object3D | undefined): Entity | null {
-  let nearest: Entity | null = null;
-  let distance = Infinity;
+function hitEntity(
+  world: WorldReader,
+  objectFor: (entity: Entity) => Object3D | undefined,
+  instanced: InstancedPick,
+): Entity | null {
+  const instance = instanced(raycaster);
+  const selectable = instance !== null && world.has(instance.entity, Selectable);
+  let nearest: Entity | null = selectable ? instance.entity : null;
+  let distance = selectable ? instance.distance : Infinity;
   for (const [entity] of world.query(Selectable)) {
     const object = objectFor(entity);
     if (object === undefined) continue;

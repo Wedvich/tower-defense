@@ -1,6 +1,7 @@
 import { Group, type Object3D, Vector3 } from 'three';
 import {
   DT,
+  Enemy,
   Facing,
   Health,
   Landing,
@@ -30,11 +31,13 @@ import {
 import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
+import type { EnemyInstances } from './enemies.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
-import { BRUTE_STRIDE, setBruteWalkPhase } from './models/brute.ts';
-import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
 import { createModel, setSpawnFade } from './models/index.ts';
 import { recoilOffset } from './recoil.ts';
+import { WALKERS, type Walker } from './walkers.ts';
+
+const NONE: ReadonlySet<Entity> = new Set();
 
 /**
  * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
@@ -112,8 +115,8 @@ interface Launch {
 }
 
 /**
- * Keeps one Object3D per entity with Position and Renderable under `parent`.
- * Renderer-side state, not game state (docs/ARCHITECTURE.md, "Rendering").
+ * Keeps one Object3D per entity with Position and Renderable under `parent`, except enemies it hands to `instances`
+ * (docs/ARCHITECTURE.md, "Instanced enemies"). Renderer-side state, not game state (docs/ARCHITECTURE.md, "Rendering").
  */
 export class EntitySync {
   private readonly objects = new Map<Entity, Synced>();
@@ -129,9 +132,12 @@ export class EntitySync {
   private readonly seen = new Set<Entity>();
   private readonly target = new Vector3();
   private readonly parent: Object3D;
+  private readonly instances: EnemyInstances | undefined;
 
-  constructor(parent: Object3D) {
+  /** Without `instances`, every enemy is drawn as its own object. */
+  constructor(parent: Object3D, instances?: EnemyInstances) {
     this.parent = parent;
+    this.instances = instances;
   }
 
   get size(): number {
@@ -149,8 +155,12 @@ export class EntitySync {
     }
   }
 
-  /** `alpha` in [0, 1]: how far real time is between the previous tick and the current one. */
-  update(world: WorldReader, alpha: number): void {
+  /**
+   * `alpha` in [0, 1]: how far real time is between the previous tick and the current one. `looked` holds the entities
+   * that get a look this frame: an enemy among them is drawn as its own object, not an instance, so it can take one.
+   */
+  update(world: WorldReader, alpha: number, looked: ReadonlySet<Entity> = NONE): void {
+    this.instances?.begin();
     this.seen.clear();
     this.muzzles.clear();
     const { tick } = selectClock(world);
@@ -167,6 +177,11 @@ export class EntitySync {
     }
 
     for (const [entity, , renderable] of world.query(Position, Renderable)) {
+      if (this.instanced(world, entity, renderable.assetId, looked)) {
+        // Unseen, so an object it had is removed below.
+        this.syncInstance(world, entity, renderable.assetId, alpha);
+        continue;
+      }
       this.seen.add(entity);
       const projectile = world.get(entity, Projectile);
       const object = this.ensure(entity, renderable.assetId, projectile !== undefined);
@@ -204,16 +219,40 @@ export class EntitySync {
       this.fired.delete(entity);
       this.removeBar(entity);
     }
+    this.instances?.end();
   }
 
-  /** Removes every object, e.g. when a new world replaces the old one. */
+  /** Removes every object and empties the instances, e.g. when a new world replaces the old one. */
   clear(): void {
+    this.instances?.reset();
     for (const { object } of this.objects.values()) this.parent.remove(object);
     this.objects.clear();
     this.launches.clear();
     this.fired.clear();
     for (const { bar } of this.bars.values()) this.parent.remove(bar);
     this.bars.clear();
+  }
+
+  private instanced(world: WorldReader, entity: Entity, assetId: string, looked: ReadonlySet<Entity>): boolean {
+    if (this.instances === undefined || looked.has(entity) || !world.has(entity, Enemy)) return false;
+    return this.instances.accepts(assetId);
+  }
+
+  /** Draws an enemy as instances, from the same pose, walk, fade and health an object would get. */
+  private syncInstance(world: WorldReader, entity: Entity, assetId: string, alpha: number): void {
+    const drawn = interpolatedPosition(world, entity, alpha);
+    if (drawn === undefined || this.instances === undefined) return;
+    const progress = world.get(entity, PathProgress);
+    const speed = world.get(entity, Speed);
+    const health = world.get(entity, Health);
+    this.instances.set(entity, assetId, {
+      x: drawn.x,
+      y: drawn.y,
+      yaw: drawnYaw(world, entity, alpha) ?? 0,
+      walked: progress === undefined ? undefined : drawnDistance(progress, speed, alpha),
+      fade: progress === undefined ? 1 : spawnFade(progress, speed, alpha),
+      health: health === undefined ? undefined : health.current / health.max,
+    });
   }
 
   /** The entity's health bar, if it has one. */
@@ -360,18 +399,6 @@ export class EntitySync {
     return entry;
   }
 }
-
-/** A model that walks: its pose setter, and the tiles one walk cycle covers. */
-interface Walker {
-  readonly setWalkPhase: (model: Object3D, phase: number) => void;
-  readonly stride: number;
-}
-
-/** Walking models by asset id. A new walker is a new row. */
-const WALKERS: ReadonlyMap<string, Walker> = new Map([
-  ['enemy.grunt', { setWalkPhase, stride: GRUNT_STRIDE }],
-  ['enemy.brute', { setWalkPhase: setBruteWalkPhase, stride: BRUTE_STRIDE }],
-]);
 
 /** Steps a walker's feet by the distance it has walked, so they keep pace with its speed and hold while paused. */
 function syncWalk(world: WorldReader, entity: Entity, model: Object3D, walker: Walker, alpha: number): void {
