@@ -14,4 +14,4 @@ export {
 } from './camera.ts';
 export { createHud, type BuildControls, type HudOptions, type HudView } from './hud.ts';
 export { createInput, type InputController, type InputOptions, type InputView, type PickResult } from './input.ts';
-export { createSelectionPanel, type SelectionPanelView } from './selection-panel.ts';
+export { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';

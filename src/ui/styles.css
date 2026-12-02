@@ -149,7 +149,8 @@ body {
   gap: 4px;
 }
 
-.hud button {
+.hud button,
+.selection-panel-build {
   font: inherit;
   color: var(--ui-fg);
   background: transparent;
@@ -181,16 +182,19 @@ body {
   content: attr(data-sizer-b) / '';
 }
 
-.hud button:enabled:hover {
+.hud button:enabled:hover,
+.selection-panel-build:enabled:hover {
   border-color: var(--ui-fg);
 }
 
-.hud button:focus-visible {
+.hud button:focus-visible,
+.selection-panel-build:focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 
-.hud button:disabled {
+.hud button:disabled,
+.selection-panel-build:disabled {
   cursor: default;
   opacity: 0.45;
 }
@@ -320,7 +324,8 @@ body {
 }
 
 .selection-panel[hidden],
-.selection-panel-stats[hidden] {
+.selection-panel-stats[hidden],
+.selection-panel-build[hidden] {
   display: none;
 }
 
@@ -342,6 +347,14 @@ body {
 .selection-panel-hint {
   margin: 0;
   color: var(--ui-fg-muted);
+}
+
+/* Full width under the hint, so the panel doesn't grow sideways for it. */
+.selection-panel-build {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  text-align: left;
 }
 
 .selection-panel-stats dd {

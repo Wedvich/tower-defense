@@ -6,6 +6,9 @@ import type { ResourceType } from '../sim/index.ts';
 /** One icon per resource: the compiler rejects a `ResourceType` without a row, and Vite and Vitest reject a missing file. */
 const RESOURCE_ICONS: { readonly [R in ResourceType]: string } = { gold: goldIcon };
 
+/** Every build cost is gold today (`selectBuild(world, kind).cost`); a kind that costs another resource changes this. */
+export const BUILD_COST_RESOURCE: ResourceType = 'gold';
+
 /** A cost or amount of one resource, drawn as the resource's coin followed by the number. */
 export interface Cost {
   readonly element: HTMLElement;
