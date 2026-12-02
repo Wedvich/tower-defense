@@ -268,7 +268,7 @@ test('the hover clears when the enemy walks out from under a still cursor, and l
   await openGame(page);
   const reference = await referenceRun(page);
   const referenceOn = await walkOn(page, reference.grunt, reference.at, WALK_ON_TICKS, 'reference-on');
-  const { grunt, at } = await startAt(page);
+  const { grunt, at, grass } = await startAt(page);
 
   await moveTo(page, at);
   await expect.poll(() => cursor(page)).toBe('pointer');
@@ -284,6 +284,9 @@ test('the hover clears when the enemy walks out from under a still cursor, and l
 
   // The hover ended with the grunt where it now stands, so a copy left there only shows once it walks on.
   const walkedOn = await test.step('walking on, it leaves no copy where the hover ended', async () => {
+    // Off the spot first: at 768×432 the next grunt walks under a cursor left there and takes the hover look (#399).
+    await moveTo(page, grass);
+    await expect.poll(() => cursor(page)).toBe('');
     const walked = await walkOn(page, walkedOff.grunt, walkedOff.at, WALK_ON_TICKS, 'walked-on');
     expectSameAsReference(walked, referenceOn);
     return walked;

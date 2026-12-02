@@ -12,6 +12,10 @@ import {
   waitForPause,
   waitPastKill,
 } from './worldTextProbe.ts';
+import { REVIEW_VIEWPORT } from './viewport.ts';
+
+// Gold labels on screen are this spec's review evidence (#399).
+test.use({ viewport: REVIEW_VIEWPORT });
 
 /**
  * #208, redone for #240's world text: a paying kill shows "● N", coin first, in gold. With ?seed=1 the first grunt

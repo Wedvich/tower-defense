@@ -14,8 +14,9 @@ const TOLERANCE_PX = 0.5;
 const MIN_SUPPORTED_WIDTH = 768;
 
 // 400px is below the supported width: the HUD overflows right, and focusing or clicking a cut-off button used to scroll the page sideways (#38).
+// 1280×720 was Playwright's default viewport before #399: the wide bar, written out now that the default is 768×432.
 const VIEWPORTS = [
-  { name: 'default', size: undefined },
+  { name: '1280px', size: { width: 1280, height: 720 } },
   { name: '768px', size: { width: MIN_SUPPORTED_WIDTH, height: 720 } },
   { name: '400px', size: { width: 400, height: 720 } },
 ] as const;
@@ -124,13 +125,13 @@ async function openGame(page: Page): Promise<void> {
 
 for (const { name, size } of VIEWPORTS) {
   test.describe(`HUD at ${name} viewport`, () => {
-    if (size !== undefined) test.use({ viewport: size });
+    test.use({ viewport: size });
 
     test('pausing and resuming with mouse clicks does not move any HUD button or scroll the page', async ({ page }) => {
       await openGame(page);
       const buttons = hudButtons(page);
       const pause = page.getByTestId('hud-pause');
-      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+      if (size.width < MIN_SUPPORTED_WIDTH) {
         // Width comes from the HUD layout, not a fixed 400px: Pause always straddles the right edge, so the click lands on a cut-off button (#38) however wide the HUD grows.
         const box = await pause.boundingBox();
         if (box === null) throw new Error('Pause button has no bounding box');
@@ -138,7 +139,7 @@ for (const { name, size } of VIEWPORTS) {
       }
       const handles = await resolveHandles(buttons);
       const running = (await snapshot(page, handles)).boxes;
-      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+      if (size.width < MIN_SUPPORTED_WIDTH) {
         const viewport = page.viewportSize();
         if (viewport === null) throw new Error('no viewport size');
         const box = running.get('Pause');
@@ -169,7 +170,7 @@ for (const { name, size } of VIEWPORTS) {
       const pause = page.getByTestId('hud-pause');
       const handles = await resolveHandles(buttons);
       const running = (await snapshot(page, handles)).boxes;
-      if (size !== undefined && size.width < MIN_SUPPORTED_WIDTH) {
+      if (size.width < MIN_SUPPORTED_WIDTH) {
         const restart = running.get('Restart');
         if (restart === undefined) throw new Error('Restart button was not measured');
         expect(restart.x + restart.width, `HUD must overflow at ${size.width}px for this test to mean anything`).toBeGreaterThan(
@@ -195,7 +196,7 @@ for (const { name, size } of VIEWPORTS) {
       }
     });
 
-    if (size === undefined || size.width >= MIN_SUPPORTED_WIDTH) {
+    if (size.width >= MIN_SUPPORTED_WIDTH) {
       test('the top bar and every HUD and readout element are fully inside the viewport', async ({ page }) => {
         await openGame(page);
         const viewport = page.viewportSize();

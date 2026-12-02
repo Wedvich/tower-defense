@@ -8,13 +8,9 @@ import { pickBuild } from './buildMenu.ts';
 import { parkMouse } from './mouse.ts';
 import { MAP, START_VIEW as HOME } from './startMap.ts';
 import { clickTile, lookAt, lookHome, nextFrames, screenOf, type ClientPoint } from './tiles.ts';
-import { CHEAP_VIEWPORT } from './viewport.ts';
 
 // Acceptance criteria from #334 (camera: #333, design #262 §3), production build, seed 1, paused: the camera moves on
 // real time while the game stands still, so these wait on what the view shows, never on a clock.
-
-// Pans, zooms and clicks on tiles, not layout. See viewport.ts.
-test.use({ viewport: CHEAP_VIEWPORT });
 
 const START = MAP.regions[MAP.start];
 if (START === undefined) throw new Error('map has no start region');
