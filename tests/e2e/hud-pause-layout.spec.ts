@@ -1,5 +1,6 @@
 import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { parkMouse, resizeViewport } from './mouse.ts';
 
 interface Box {
   readonly x: number;
@@ -115,6 +116,7 @@ const isPaused = (page: Page) =>
 async function openGame(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   // HUD uses system-ui today; guard stays in case a web font is added, since labels measured before it swaps in would shift on their own.
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('hud-pause')).toHaveText('Pause');
@@ -132,7 +134,7 @@ for (const { name, size } of VIEWPORTS) {
         // Width comes from the HUD layout, not a fixed 400px: Pause always straddles the right edge, so the click lands on a cut-off button (#38) however wide the HUD grows.
         const box = await pause.boundingBox();
         if (box === null) throw new Error('Pause button has no bounding box');
-        await page.setViewportSize({ width: Math.floor(box.x + box.width / 2), height: size.height });
+        await resizeViewport(page, { width: Math.floor(box.x + box.width / 2), height: size.height });
       }
       const handles = await resolveHandles(buttons);
       const running = (await snapshot(page, handles)).boxes;

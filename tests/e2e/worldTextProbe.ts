@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TICK_RATE } from '../../src/sim/index.ts';
+import { parkMouse } from './mouse.ts';
 
 /**
  * Probe for the world text (#240): `effect.damageText` and `effect.goldText`. Each label is one mesh drawn with one
@@ -144,6 +145,7 @@ export async function startGame(page: Page, speed: number, pauseWhen?: PauseWhen
   await installProbe(page);
   await page.goto('/?debug=1&seed=1');
   await page.waitForFunction(() => window.__game !== undefined && (window.__textProbe?.frames.length ?? 0) > 0);
+  await parkMouse(page);
   await page.evaluate(
     ({ s, from, when }) => {
       const game = window.__game;

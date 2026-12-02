@@ -3,6 +3,7 @@ import type {} from '../../src/debug.ts';
 import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field } from './startMap.ts';
+import { parkMouse, resizeViewport } from './mouse.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -53,6 +54,7 @@ const nextFrames = (page: Page): Promise<void> =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('perf-fps')).toHaveText(/^\d+$/);
   await page.evaluate(() => {
@@ -343,7 +345,7 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   await expect(page.getByTestId('selection-panel')).toBeVisible();
   const wide = await measureTowerPanel(page);
 
-  await page.setViewportSize({ width: 1023, height: PANEL_TEST_HEIGHT });
+  await resizeViewport(page, { width: 1023, height: PANEL_TEST_HEIGHT });
   await nextFrames(page);
   await expect(page.getByTestId('selection-panel')).toBeVisible();
   // The overrides do apply to the bar here, so this test would notice if the breakpoint stopped matching.

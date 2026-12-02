@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
+import { parkMouse, resizeViewport } from './mouse.ts';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -37,6 +38,7 @@ const nextFrames = (page: Page): Promise<void> =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -137,7 +139,7 @@ test('screenOf follows a window resize', async ({ page }) => {
   await openPaused(page);
   const before = await screenOf(page, TOWER.x, TOWER.y);
 
-  await page.setViewportSize({ width: 900, height: 900 });
+  await resizeViewport(page, { width: 900, height: 900 });
   await nextFrames(page);
 
   expect(await screenOf(page, TOWER.x, TOWER.y)).not.toEqual(before);

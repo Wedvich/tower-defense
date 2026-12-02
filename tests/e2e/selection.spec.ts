@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), production build, seed 1.
 
@@ -91,6 +92,7 @@ async function insideCirclePoints(page: Page): Promise<ClientPoint[]> {
 async function openRunning(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');

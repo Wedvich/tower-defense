@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #236 (UI: #234, wiring: #235, epic #230), production build, seed 1, paused.
 
@@ -129,6 +130,7 @@ async function openPausedAt(page: Page, at: number): Promise<void> {
 async function open(page: Page, at: number): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await openPausedAt(page, at);
 }
 

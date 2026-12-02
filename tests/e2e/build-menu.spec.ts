@@ -3,6 +3,7 @@ import type {} from '../../src/debug.ts';
 import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
+import { parkMouse } from './mouse.ts';
 
 // The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
 
@@ -33,6 +34,7 @@ const nextFrames = (page: Page): Promise<void> =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => {
     const game = window.__game;
@@ -178,7 +180,7 @@ test('an item is disabled while gold is below its cost, and keyboard focus skips
   await openBuildMenu(page);
   await expect(towerItem(page)).toBeDisabled();
   await expect(mineItem(page)).toBeDisabled();
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await page.screenshot({ path: 'test-results/build-menu-unaffordable.png' });
   await page.keyboard.press('Escape');
   await expectClosed(page);
@@ -362,7 +364,7 @@ for (const width of [1280, 1024] as const) {
       expect(closedBar.trigger.x, 'trigger after Restart').toBeGreaterThan(closedBar.restart.x + closedBar.restart.width);
       expect(closedPerf.x, 'readout after the trigger').toBeGreaterThan(closedBar.trigger.x + closedBar.trigger.width);
       expect(rightOf(closedPerf), 'readout inside the window').toBeLessThanOrEqual(width);
-      await page.mouse.move(0, 400);
+      await parkMouse(page);
       await page.screenshot({ path: `test-results/build-menu-closed-${width}.png` });
 
       await openBuildMenu(page);
