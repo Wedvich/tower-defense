@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { mergeParts } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
+import type { InstancedPart } from './props.ts';
 
 /** Width of the fill at full health, in tiles: about a grunt's width. */
 export const HEALTH_BAR_WIDTH = 0.56;
@@ -43,6 +44,22 @@ const backingGeometry = mergeParts([
 ]);
 // The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
+
+/**
+ * `instanced('indicator.healthbar')`: `backing` and `fill` on the model's own geometries, unlit, casting no shadow and
+ * facing +z. Place the fill with `healthBarFill`, which also gives its `instanceColor`. Both dither by `INSTANCE_FADE`,
+ * so an enemy's bar fades in with it, as the model's does under `setSpawnFade`.
+ */
+export const HEALTH_BAR_PARTS: readonly InstancedPart[] = [
+  {
+    name: 'backing',
+    geometry: backingGeometry,
+    material: MATERIALS.instancedHealthBacking,
+    castShadow: false,
+    receiveShadow: false,
+  },
+  { name: 'fill', geometry: fillGeometry, material: MATERIALS.instancedHealthFill, castShadow: false, receiveShadow: false },
+];
 // Left edge of the track, in front of it; the fill sits here in both the model and the instanced bar.
 const fillPosition = new Vector3(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
 const noRotation = new Quaternion();

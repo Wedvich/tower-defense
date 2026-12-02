@@ -8,6 +8,12 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+/**
+ * The part of three's `onBeforeCompile` parameters that this folder's shader patches read and write, so tests can run
+ * a patch on three's `ShaderLib` source without a renderer.
+ */
+export type ShaderSource = Pick<WebGLProgramParametersWithUniforms, 'vertexShader' | 'fragmentShader' | 'uniforms'>;
+
 /** How a part's surface takes light. `unlit` parts show their colour as is, in sun and shadow (a glowing core). */
 export interface Finish {
   readonly roughness: number;
@@ -99,7 +105,7 @@ export class PartsMaterial extends MeshStandardMaterial {
     return this;
   }
 
-  override onBeforeCompile(shader: WebGLProgramParametersWithUniforms): void {
+  override onBeforeCompile(shader: ShaderSource): void {
     shader.uniforms.colorMix = this.colorMixUniform;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float colorMix;')
@@ -120,7 +126,7 @@ export class PartsMaterial extends MeshStandardMaterial {
  * every part.
  */
 export class FinishPartsMaterial extends PartsMaterial {
-  override onBeforeCompile(shader: WebGLProgramParametersWithUniforms): void {
+  override onBeforeCompile(shader: ShaderSource): void {
     super.onBeforeCompile(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 finish;\nvarying vec3 vFinish;')

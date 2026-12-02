@@ -11,7 +11,7 @@ import {
 } from 'three';
 import type { Part } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
-import { buildWalkerGeometry, gaitPose, poseWalker, type Gait, type WalkPose } from './walk.ts';
+import { buildWalkerGeometry, gaitPose, instancedWalker, poseWalker, type Gait, type WalkPose } from './walk.ts';
 
 /**
  * Tiles walked in one walk cycle (one left and one right step). At `ENEMY_SPEED` 1.5 tiles/s that's ~1.9 cycles, ~3.75
@@ -53,6 +53,9 @@ const body: readonly Part[] = [
 ];
 
 const gruntGeometry = buildWalkerGeometry(GAIT, feet[0], feet[1], body);
+
+/** `instanced('enemy.grunt')`: see `instancedWalker`. */
+export const GRUNT_PARTS = instancedWalker(gruntGeometry);
 
 function at(x: number, y: number, z: number, rotation = new Euler()): Matrix4 {
   return new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(rotation), new Vector3(1, 1, 1));

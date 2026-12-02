@@ -7,13 +7,16 @@
  * between calls; the renderer does not dispose them. One exception: each
  * `indicator.healthbar` owns its fill material so it can be recoloured alone.
  * The renderer doesn't dispose that one either; GC reclaims it.
+ *
+ * Enemies and the health bar also have instanced parts (`instanced`), on the
+ * same geometries as their models, with materials that dither by `INSTANCE_FADE`.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
-import { createBrute } from './brute.ts';
+import { BRUTE_PARTS, createBrute } from './brute.ts';
 import { createDeposit } from './deposit.ts';
-import { createGrunt } from './grunt.ts';
-import { createHealthBar } from './healthbar.ts';
+import { GRUNT_PARTS, createGrunt } from './grunt.ts';
+import { HEALTH_BAR_PARTS, createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
 import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
@@ -65,6 +68,9 @@ export function createModel(assetId: string): Object3D {
 }
 
 const instancedRegistry = new Map<string, readonly InstancedPart[]>([
+  ['enemy.brute', BRUTE_PARTS],
+  ['enemy.grunt', GRUNT_PARTS],
+  ['indicator.healthbar', HEALTH_BAR_PARTS],
   ['prop.rock', ROCK],
   ['prop.tree', TREE],
   ['prop.tuft', TUFT],
