@@ -86,7 +86,7 @@ export function createHealthBar(): Group {
   const bar = new Group();
   bar.name = 'indicator.healthbar';
 
-  const backing = new Mesh(backingGeometry, MATERIALS.healthBacking);
+  const backing = new Mesh(backingGeometry, MATERIALS.unlitParts);
   const material = new MeshBasicMaterial();
   const fill = new Mesh(fillGeometry, material);
   fill.name = 'fill';

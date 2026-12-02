@@ -76,8 +76,8 @@ export const MATERIALS = {
   path: new MeshStandardMaterial({ color: PALETTE.path, roughness: 1, metalness: 0 }),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
-  // Unlit: indicators read the same in sun and shadow.
-  healthBacking: new MeshBasicMaterial({ vertexColors: true }),
+  // Unlit: indicators (health bar backing, build-site marker) read the same in sun and shadow.
+  unlitParts: new MeshBasicMaterial({ vertexColors: true }),
   // Instanced enemies and their bars (#370): the same looks, dithering by the per-instance spawn fade (dither.ts).
   // Own instances, never the ones above: their programs differ, and createModel's enemies still use those.
   instancedEnemyParts: new DitherPartsMaterial(FINISHES.flat),
