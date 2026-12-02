@@ -1,9 +1,11 @@
 import type { Group, Object3D, Scene } from 'three';
-import { DT, selectClock, selectMap, type GameEvent, type WorldReader } from '../sim/index.ts';
+import { DT, selectClock, selectMap, type Entity, type GameEvent, type WorldReader } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
+import { EnemyInstances, type EnemyArt } from './enemies.ts';
 import { createGround, disposeGround } from './ground.ts';
-import { OverlayView, type Overlay } from './overlay.ts';
+import { createModel, healthBarFill, instanced, isInstanced } from './models/index.ts';
+import { OverlayView, lookedAt, type Overlay } from './overlay.ts';
 import { createPathTiles } from './path.ts';
 import { EntitySync } from './sync.ts';
 
@@ -18,12 +20,17 @@ export interface RenderFrame {
   readonly view: View;
 }
 
+/** The asset registry, as enemy instances draw from it. */
+const REGISTRY: EnemyArt = { isInstanced, instanced, createModel, healthBarFill };
+
 /**
  * Everything in the scene that belongs to one world: ground, lane tiles, entity objects, overlay and effects.
  * A different world (restart) drops all of it first, since entity ids start over in a new world.
  */
 export class WorldView {
   readonly sync: EntitySync;
+  /** Kept across worlds: a new world empties it and disposes nothing (docs/ARCHITECTURE.md, "Instanced enemies"). */
+  readonly instances: EnemyInstances;
   private readonly overlay: OverlayView;
   private readonly scene: Scene;
   private readonly effects: Effects;
@@ -32,10 +39,12 @@ export class WorldView {
   private path: Object3D | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
+  private readonly looked = new Set<Entity>();
 
-  constructor(scene: Scene, effects: Effects = createEffects(scene)) {
+  constructor(scene: Scene, effects: Effects = createEffects(scene), art: EnemyArt = REGISTRY) {
     this.scene = scene;
-    this.sync = new EntitySync(scene);
+    this.instances = new EnemyInstances(scene, art);
+    this.sync = new EntitySync(scene, this.instances);
     this.overlay = new OverlayView(scene);
     this.effects = effects;
   }
@@ -43,7 +52,11 @@ export class WorldView {
   update(world: WorldReader, frame: RenderFrame): void {
     if (world !== this.world) this.bind(world);
     this.sync.handle(frame.events);
-    this.sync.update(world, frame.alpha);
+    const { hovered, selection } = lookedAt(world, frame.overlay);
+    this.looked.clear();
+    if (hovered !== null) this.looked.add(hovered);
+    if (selection !== null) this.looked.add(selection.entity);
+    this.sync.update(world, frame.alpha, this.looked);
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.effects.handle(frame.events);
     this.effects.update(this.advanceGameSeconds(world, frame.alpha));

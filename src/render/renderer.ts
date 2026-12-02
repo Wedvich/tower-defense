@@ -74,7 +74,8 @@ export function createRenderer(container: HTMLElement): Renderer {
     },
     pick(clientX, clientY) {
       if (drawn === undefined) return { entity: null, tile: null };
-      return pickAt(drawn, objectFor, iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
+      const rect = renderer.domElement.getBoundingClientRect();
+      return pickAt(drawn, objectFor, iso.camera, rect, { clientX, clientY }, (ray) => view.instances.raycast(ray));
     },
     project(x, y, elevation = 0) {
       return projectTo(iso.camera, renderer.domElement.getBoundingClientRect(), x, y, elevation);
