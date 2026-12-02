@@ -28,6 +28,14 @@ interface Probe {
   pausedAt: number | undefined;
 }
 
+/**
+ * `drawArrays` typed as a function that takes the context as `this`: lib.dom declares it as a method, so saving it
+ * unbound reads as a `this` bug, but the probe calls the saved one with `.call(this, …)`.
+ */
+interface DrawArrays {
+  drawArrays: (this: WebGL2RenderingContext, ...args: Parameters<WebGL2RenderingContext['drawArrays']>) => void;
+}
+
 declare global {
   interface Window {
     __probe?: Probe;
@@ -45,8 +53,9 @@ async function installProbe(page: Page): Promise<void> {
       window.__probe = probe;
       let draws = 0;
       let puffs = 0;
-      const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
-      WebGL2RenderingContext.prototype.drawArrays = function (mode, first, count) {
+      const gl: DrawArrays = WebGL2RenderingContext.prototype;
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function (mode, first, count) {
         draws++;
         if (count === puffVertices) puffs++;
         drawArrays.call(this, mode, first, count);
