@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
+import { clickTile } from './tiles.ts';
 
 // Acceptance criteria from #236 (UI: #234, wiring: #235, epic #230), production build, seed 1, paused.
 
@@ -12,11 +13,6 @@ function collectErrors(page: Page): string[] {
     if (message.type() === 'error') errors.push(message.text());
   });
   return errors;
-}
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
 }
 
 interface EnemyState {
@@ -80,13 +76,6 @@ async function firstEnemyOfType(page: Page, type: string): Promise<EnemyState> {
   return first;
 }
 
-const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
-
 const selectedEntity = (page: Page): Promise<number | null> =>
   page.evaluate(() => {
     const game = window.__game;
@@ -136,14 +125,8 @@ async function open(page: Page, at: number): Promise<void> {
 
 /** Clicks the ground point the enemy stands on, as drawn last frame, and waits for the sim to select it. */
 async function clickEnemy(page: Page, enemy: EnemyState): Promise<void> {
-  const point = await screenOf(page, enemy.x, enemy.y);
-  await page.mouse.click(point.clientX, point.clientY);
+  await clickTile(page, enemy);
   await expect.poll(() => selectedEntity(page)).toBe(enemy.entity);
-}
-
-async function clickGround(page: Page, x: number, y: number): Promise<void> {
-  const point = await screenOf(page, x, y);
-  await page.mouse.click(point.clientX, point.clientY);
 }
 
 /**
@@ -276,7 +259,7 @@ test('clicking the tower after an enemy switches the panel to the tower, and Esc
   await test.step('enemy, then tower: the panel shows only the tower’s stats', async () => {
     await clickEnemy(page, grunt);
     await expect(page.getByTestId('selection-panel-title')).toHaveText('Grunt');
-    await clickGround(page, TOWER.x, TOWER.y);
+    await clickTile(page, TOWER);
     await expect.poll(() => page.evaluate(() => window.__game?.selection() ?? null)).toMatchObject({ ...TOWER, range: 4.5, enemy: null });
     await expect(page.getByTestId('selection-panel-title')).toHaveText('Tower');
     await expect(page.getByTestId('tower-range')).toHaveText('4.5');
@@ -300,7 +283,7 @@ test('clicking the tower after an enemy switches the panel to the tower, and Esc
   await test.step('clicking empty grass deselects and hides the panel', async () => {
     await clickEnemy(page, grunt);
     await expect(panel).toBeVisible();
-    await clickGround(page, GRASS.x, GRASS.y);
+    await clickTile(page, GRASS);
     await expect.poll(() => selectedEntity(page)).toBeNull();
     await expect(panel).toBeHidden();
   });

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
+import { lookAt, screenOf, type ClientPoint } from './tiles.ts';
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), production build, seed 1.
 
@@ -14,22 +15,10 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
-
 type Rgb = readonly [number, number, number];
 
 const TOWER = field({ x: 6.5, y: 6.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
-
-const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
 
 const selectedEntity = (page: Page): Promise<number | null> =>
   page.evaluate(() => {
@@ -85,7 +74,7 @@ async function pixelsAt(page: Page, points: readonly ClientPoint[]): Promise<Rgb
 /** Ground points 3 tiles from the tower, well inside its 4.5-tile range circle, where the circle's fill tints the ground. */
 async function insideCirclePoints(page: Page): Promise<ClientPoint[]> {
   const angles = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i * Math.PI) / 4);
-  return Promise.all(angles.map((a) => screenOf(page, TOWER.x + 3 * Math.cos(a), TOWER.y + 3 * Math.sin(a))));
+  return Promise.all(angles.map((a) => screenOf(page, { x: TOWER.x + 3 * Math.cos(a), y: TOWER.y + 3 * Math.sin(a) })));
 }
 
 /** Restarts the seeded game and lets it run, so selecting happens in a live game. */
@@ -105,8 +94,10 @@ async function openRunning(page: Page): Promise<void> {
 test('the mouse selects the tower, and pause, a grass click, Escape and Restart behave', async ({ page }) => {
   const errors = collectErrors(page);
   await openRunning(page);
-  const tower = await screenOf(page, TOWER.x, TOWER.y);
-  const grass = await screenOf(page, GRASS.x, GRASS.y);
+  // One view for the whole test: the tower, the grass and the circle's points stay where they are drawn now.
+  await lookAt(page, { x: (TOWER.x + GRASS.x) / 2, y: (TOWER.y + GRASS.y) / 2 });
+  const tower = await screenOf(page, TOWER);
+  const grass = await screenOf(page, GRASS);
   expect(await selectedEntity(page)).toBeNull();
 
   await test.step('hovering the tower shows the pointer cursor', async () => {

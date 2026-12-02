@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
+import { lookHome, screenOf, type ClientPoint } from './tiles.ts';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -11,18 +12,6 @@ function collectErrors(page: Page): string[] {
   });
   return errors;
 }
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
-
-const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
 
 const TOWER = field({ x: 6.5, y: 6.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
@@ -39,6 +28,8 @@ async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
   await parkMouse(page);
+  // The start view on purpose: the landmarks are the start framing's.
+  await lookHome(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -87,9 +78,9 @@ const isGrass = ([r, g, b]: Rgb): boolean => g > r + 15 && g > b + 15;
 /** Tower, a grass tile away from the path, and the middle of the path's first leg. */
 async function landmarks(page: Page): Promise<{ tower: ClientPoint; grass: ClientPoint; path: ClientPoint }> {
   return {
-    tower: await screenOf(page, TOWER.x, TOWER.y),
-    grass: await screenOf(page, GRASS.x, GRASS.y),
-    path: await screenOf(page, PATH.x, PATH.y),
+    tower: await screenOf(page, TOWER),
+    grass: await screenOf(page, GRASS),
+    path: await screenOf(page, PATH),
   };
 }
 
@@ -116,7 +107,7 @@ test('screenOf and selection answer plain JSON in page.mouse client coordinates'
   const errors = collectErrors(page);
   await openPaused(page);
 
-  const tower = await screenOf(page, TOWER.x, TOWER.y);
+  const tower = await screenOf(page, TOWER);
   expect(Object.keys(tower).sort()).toEqual(['clientX', 'clientY']);
   expect(Number.isFinite(tower.clientX) && Number.isFinite(tower.clientY)).toBe(true);
   expect(
@@ -137,12 +128,12 @@ test('screenOf and selection answer plain JSON in page.mouse client coordinates'
 test('screenOf follows a window resize', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
-  const before = await screenOf(page, TOWER.x, TOWER.y);
+  const before = await screenOf(page, TOWER);
 
   await resizeViewport(page, { width: 900, height: 900 });
   await nextFrames(page);
 
-  expect(await screenOf(page, TOWER.x, TOWER.y)).not.toEqual(before);
+  expect(await screenOf(page, TOWER)).not.toEqual(before);
   await expectLandmarksDrawn(page);
   expect(errors).toEqual([]);
 });

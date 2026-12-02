@@ -4,6 +4,7 @@ import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
+import { lookHome, screenOf } from './tiles.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -12,11 +13,6 @@ interface Box {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-}
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
 }
 
 const TOLERANCE_PX = 0.5;
@@ -55,6 +51,8 @@ async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
   await parkMouse(page);
+  // The start view on purpose: these check how the start framing sits under the bar, so nothing here moves the camera.
+  await lookHome(page);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('perf-fps')).toHaveText(/^\d+$/);
   await page.evaluate(() => {
@@ -252,13 +250,6 @@ for (const width of [1280, 768] as const) {
   });
 }
 
-const screenOf = (page: Page, x: number, y: number): Promise<ClientPoint> =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
-
 const pendingTile = (page: Page) => page.evaluate(() => window.__game?.build().pending?.tile ?? null);
 const selection = (page: Page) => page.evaluate(() => window.__game?.selection() ?? null);
 
@@ -274,8 +265,8 @@ for (const width of [1280, 1023] as const) {
       await openPaused(page);
       const { bar } = await measureBar(page);
       const barBottom = bar.y + bar.height;
-      const top = await screenOf(page, CORNER.x, CORNER.y);
-      const bottom = await screenOf(page, CORNER_FAR.x, CORNER_FAR.y);
+      const top = await screenOf(page, CORNER);
+      const bottom = await screenOf(page, CORNER_FAR);
       expect(Math.abs(bottom.clientX - top.clientX), 'corner tile corners on one vertical line').toBeLessThan(1);
       const below = { clientX: top.clientX, clientY: Math.max(barBottom, top.clientY) + CLICK_OFFSET_PX };
       expect(below.clientY, 'click point inside the corner tile').toBeLessThan(bottom.clientY - CLICK_OFFSET_PX);
@@ -330,7 +321,7 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   await openPaused(page);
   const { bar } = await measureBar(page);
   // The corner tile below the bar, as in the click test above.
-  const top = await screenOf(page, CORNER.x, CORNER.y);
+  const top = await screenOf(page, CORNER);
   const point = { clientX: top.clientX, clientY: Math.max(bar.y + bar.height, top.clientY) + CLICK_OFFSET_PX };
 
   await pickBuild(page, 'tower');
