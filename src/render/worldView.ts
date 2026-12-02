@@ -1,10 +1,9 @@
-import type { Group, Object3D, Scene } from 'three';
+import type { Scene } from 'three';
 import { DT, selectClock, selectMap, type GameEvent, type WorldReader } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
-import { createGround, disposeGround } from './ground.ts';
+import { createTerrain, type Terrain } from './chunks.ts';
 import { OverlayView, type Overlay } from './overlay.ts';
-import { createPathTiles } from './path.ts';
 import { EntitySync } from './sync.ts';
 
 export interface RenderFrame {
@@ -19,7 +18,7 @@ export interface RenderFrame {
 }
 
 /**
- * Everything in the scene that belongs to one world: ground, lane tiles, entity objects, overlay and effects.
+ * Everything in the scene that belongs to one world: terrain, entity objects, overlay and effects.
  * A different world (restart) drops all of it first, since entity ids start over in a new world.
  */
 export class WorldView {
@@ -28,8 +27,7 @@ export class WorldView {
   private readonly scene: Scene;
   private readonly effects: Effects;
   private world: WorldReader | undefined;
-  private ground: Group | undefined;
-  private path: Object3D | undefined;
+  private terrain: Terrain | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
 
@@ -64,16 +62,13 @@ export class WorldView {
     this.sync.clear();
     this.overlay.clear();
     this.effects.clear();
-    if (this.ground !== undefined) {
-      this.scene.remove(this.ground);
-      disposeGround(this.ground);
+    if (this.terrain !== undefined) {
+      this.scene.remove(this.terrain.object);
+      this.terrain.dispose();
     }
-    if (this.path !== undefined) this.scene.remove(this.path);
     // Fixed for the lifetime of a world, so built once per world.
-    const map = selectMap(world);
-    this.ground = createGround(map);
-    this.path = createPathTiles(map.lanes.flatMap(({ tiles }) => tiles));
-    this.scene.add(this.ground, this.path);
+    this.terrain = createTerrain(selectMap(world));
+    this.scene.add(this.terrain.object);
     this.world = world;
     this.lastGameTicks = undefined;
   }
