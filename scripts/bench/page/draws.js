@@ -31,8 +31,11 @@ export function trianglesOf(gl, mode, count, instances) {
   return mode === gl.TRIANGLES ? (count / 3) * instances : 0;
 }
 
-/** Top-level scene objects whose draws are terrain (`WorldView.bind`): the §9 budget's "terrain + fog" row. */
-export const TERRAIN_OWNERS = ['ground', 'path'];
+/**
+ * Top-level scene objects whose draws are terrain (`WorldView.bind`): the §9 budget's "terrain + fog" row. `terrain`
+ * since #358's chunks; `ground` and `path` before it, which a `--base` side can still be.
+ */
+export const TERRAIN_OWNERS = ['terrain', 'ground', 'path'];
 
 /**
  * Who a drawn object belongs to: the name of its top-level object (the scene's child it hangs under), else its own

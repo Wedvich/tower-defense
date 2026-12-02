@@ -58,9 +58,10 @@ describe('ownerOf', () => {
 });
 
 describe('terrainDrawCalls', () => {
-  it('adds up the ground and the path, not deposits or entities', () => {
+  it('adds up the terrain chunks, or the ground and path before #358, not deposits or entities', () => {
     // bigmap zoomed out (#406's smoke run): path 145, ground 2; deposits are entities.
     expect(terrainDrawCalls({ path: 145, ground: 2, 'deposit.gold': 2, 'tower.basic': 363 })).toBe(147);
+    expect(terrainDrawCalls({ terrain: 9, 'deposit.gold': 2, 'tower.basic': 363 })).toBe(9);
     expect(terrainDrawCalls({})).toBe(0);
   });
 });

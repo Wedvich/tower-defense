@@ -1,5 +1,5 @@
 /** Statistics and table formatting shared by run.mjs and compare.mjs. */
-import { drawCalls, TERRAIN_OWNERS, terrainDrawCalls } from './page/draws.js';
+import { drawCalls, terrainDrawCalls } from './page/draws.js';
 
 export function quantile(sorted, q) {
   if (sorted.length === 0) return Number.NaN;
@@ -99,7 +99,7 @@ function drawRows(prefix, drawsOf) {
   return [
     [`${prefix}WebGL draw calls (instanced included) / program switches per frame`, (e) => `${drawCalls(drawsOf(e).perFrame)} / ${Math.round(drawsOf(e).perFrame.useProgram)}`],
     // Missing (–) in files from before #406.
-    [`${prefix}terrain draw calls (${TERRAIN_OWNERS.join(' + ')}) per frame`, (e) => String(terrainDrawCalls(drawsOf(e).ownersPerFrame))],
+    [`${prefix}terrain draw calls per frame`, (e) => String(terrainDrawCalls(drawsOf(e).ownersPerFrame))],
     // Missing (–) in files from before #331.
     [`${prefix}triangles per frame`, (e) => thousands(drawsOf(e).trianglesPerFrame)],
   ];
