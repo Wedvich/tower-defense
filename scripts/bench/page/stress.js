@@ -3,35 +3,26 @@
  * Default from #138: ~200 live enemies, 30 towers, continuous fire.
  *
  * Imports sim internals the way QA's scenario tests do; it's tooling, not game code, and changes nothing in `src/`.
- * It only uses APIs that #136 (path geometry) leaves alone, so the same bench runs on both. #285 replaced the `Path`
- * singleton with `GameMap` and moved the old 16×13 field into the start region's core; `startLane` and `fieldOrigin`
- * read whichever the `src/` under test has, so `--base` runs across that change too.
+ * Since #285 the old 16×13 field is the start region's core, and the scene sits there.
  */
 import { Selectable } from '../../../src/sim/components.ts';
 import { ENEMY_TYPES } from '../../../src/sim/config.ts';
-import * as sim from '../../../src/sim/index.ts';
-import * as singletons from '../../../src/sim/singletons.ts';
+import { createWorld, enqueueCommand, selectEvents, selectMap, setupGame, step } from '../../../src/sim/index.ts';
+import { GameMap } from '../../../src/sim/singletons.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
 import { addEnemy, assertFlow, leftField } from './scene.js';
 
-const { createWorld, enqueueCommand, selectEvents, setupGame, step } = sim;
-
-/**
- * The lane enemies walk, as `{ index, geometry }`: the start region's first since #336 put lanes in the other regions,
- * `GameMap`'s first since #285, and before that the `Path` singleton, with no index.
- */
+/** The lane enemies walk, as `{ index, geometry }`: the start region's first, the one lane the old field had. */
 function startLane(world) {
-  if (singletons.GameMap === undefined) return { index: undefined, geometry: world.singleton(singletons.Path) };
-  const { lanes, start } = world.singleton(singletons.GameMap);
+  const { lanes, start } = world.singleton(GameMap);
   const index = lanes.findIndex(({ region }) => region === start);
   return { index, geometry: lanes[index].geometry };
 }
 
-/** Where the old 16×13 field's (0, 0) is: the start region's core since #285, the map's corner before. */
+/** Where the old 16×13 field's (0, 0) is: the start region's core. */
 function fieldOrigin(world) {
-  if (sim.selectMap === undefined) return { x: 0, y: 0 };
-  const { regions, start } = sim.selectMap(world);
+  const { regions, start } = selectMap(world);
   return regions[start].core;
 }
 

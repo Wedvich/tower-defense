@@ -137,11 +137,10 @@ const DRAWS = {
 /**
  * Triangles one draw call draws, counted as Three.js counts `renderer.info.render.triangles` (`WebGLInfo.update`):
  * the renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts the same thing at the context.
+ * Like Three.js, only `TRIANGLES` draws count; Three.js issues no strip or fan draws.
  */
 function trianglesOf(gl, mode, count, instances) {
-  if (mode === gl.TRIANGLES) return (count / 3) * instances;
-  if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN) return (count - 2) * instances;
-  return 0;
+  return mode === gl.TRIANGLES ? (count / 3) * instances : 0;
 }
 
 window.__bench = {

@@ -7,16 +7,13 @@
 import { addEnemyComponents } from '../../../src/sim/utils/enemy.ts';
 
 /**
- * Adds an enemy `distance` tiles along `lane` (`{ index, geometry }`: its index into `GameMap.lanes`, undefined before
- * #285, and its path) with the sim's own builder, so it gets every component `Spawn` gives one (#218: a hand-built enemy
+ * Adds an enemy `distance` tiles along `lane` (`{ index, geometry }`: its index into `GameMap.lanes` and its path) with the sim's own builder, so it gets every component `Spawn` gives one (#218: a hand-built enemy
  * without `LeakCost` never leaked).
  */
 export function addEnemy(world, lane, type, distance) {
   const entity = world.create();
   const add = (def, data) => world.add(entity, def, data);
-  // Since #336 the builder takes the world and a lane index and samples the lane itself; before, it took the geometry.
-  if (addEnemyComponents.length === 5) addEnemyComponents(add, world, lane.index, type, distance);
-  else addEnemyComponents(add, lane.geometry, type, distance);
+  addEnemyComponents(add, world, lane.index, type, distance);
   return entity;
 }
 

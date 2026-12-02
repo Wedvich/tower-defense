@@ -53,7 +53,7 @@ imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 | frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, render, HUD), with a mean and a p99 per phase and for sim + input + HUD. |
 | scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
 | draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). Shadow pass included. |
-| triangles | Triangles per frame, in the same pass: each draw call's count as Three.js counts `renderer.info.render.triangles` (`count / 3` for triangles, `count − 2` for strips and fans, times instances). The renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts at the context. Shadow pass included, as in `renderer.info`. |
+| triangles | Triangles per frame, in the same pass: each draw call's count as Three.js counts `renderer.info.render.triangles` (`count / 3` times instances for `TRIANGLES` draws; like Three.js, other modes count none). The renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts at the context. Shadow pass included, as in `renderer.info`. |
 | alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
 
 Playwright's Firefox is a patched build and its WebKit is close to, not the same as, Safari's JSC. Fine for relative
@@ -85,7 +85,8 @@ Not in the bench yet; each comes with its own step, and the hook for it is in pl
   (`ZOOM_MIN`) and `panning` (a pan every frame) there, and has `run.mjs` run frames once per view. Until then the
   zoomed-out rows have no number.
 - **Minimap phase** (minimap step): a phase of its own in `runFrame` (`page/bench.js`), between render and HUD, added to
-  the judged tail (`nonRender` in `stats.mjs`) and to the phase rows.
+  the judged tail (`nonRender` in `stats.mjs`) and to the phase rows. `drawStats` counts every WebGL context on the
+  page, so if the minimap draws with WebGL, its draw calls and triangles land in the draw-call and triangle rows too.
 - **Fog timer** (fog step): its own timer inside the render phase, shown but not judged (#198).
 - **Terrain and fog draw calls with no entities** (terrain step): a `drawStats` pass on a world without enemies,
   towers and projectiles.
@@ -99,6 +100,8 @@ origin/main)`): otherwise "before" includes other PRs' changes.
 measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
 reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
 warm-up. It takes about twice as long as a plain run.
+The oldest `<ref>` it builds is `fe10459` (#338, lanes): the bench page imports the map data (#285) and the lane
+utilities (#338) from `src/`. That's #331's baseline base, so no big-map step needs an older one.
 
 Why interleave: frame times drift between invocations by more than the effects we look for (up to ~16% in Firefox
 on a Mac with other agents running, #148), while each invocation's own run-to-run noise stays low. Two separate runs

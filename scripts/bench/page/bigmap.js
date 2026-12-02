@@ -14,6 +14,7 @@ import { ENEMY_TYPES } from '../../../src/sim/config.ts';
 import { isBuildable, isLaneTile } from '../../../src/sim/map/query.ts';
 import { createWorld, enqueueCommand, selectEvents, setupGame, step } from '../../../src/sim/index.ts';
 import { GameMap } from '../../../src/sim/singletons.ts';
+import { liveLanes as liveLaneIndexes } from '../../../src/sim/utils/lane.ts';
 import { pathTiles } from '../../../src/sim/utils/path.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
@@ -34,13 +35,10 @@ export const BIGMAP = {
 
 const BIGMAP_ENEMY = { ...ENEMY_TYPES.grunt, health: BIGMAP.enemyHealth };
 
-/**
- * The lanes enemies walk, as `{ index, geometry }`: the start region's, the rule the sim's own `liveLanes` has until
- * regions unlock (#262 §11 step 8).
- */
+/** The lanes enemies walk, as `{ index, geometry }`: the sim's own live lanes, so this follows `Spawn` when regions unlock. */
 function liveLanes(world) {
-  const map = world.singleton(GameMap);
-  return map.lanes.flatMap(({ region, geometry }, index) => (region === map.start ? [{ index, geometry }] : []));
+  const { lanes } = world.singleton(GameMap);
+  return liveLaneIndexes(world).map((index) => ({ index, geometry: lanes[index].geometry }));
 }
 
 /**
@@ -82,7 +80,7 @@ export function createBigmapWorld(seed = BIGMAP.seed) {
   const world = createWorld({ seed });
   setupGame(world);
   const lanes = liveLanes(world);
-  if (lanes.length === 0) throw new Error('bigmap: the start region has no lane');
+  if (lanes.length === 0) throw new Error('bigmap: no lane is live');
   let towers = 1;
   for (const tile of tilesNearLanes(world, lanes)) {
     if (towers >= BIGMAP.towers) break;
