@@ -12,7 +12,7 @@
  * Needs the browsers once: `pnpm exec playwright install chromium firefox webkit`.
  * Not part of CI: timing there is too noisy. Run it on an idle machine, plugged in, with nothing else heavy running.
  *
- * Options: --scenarios LIST (the scenes to bench, in order, from `page/`: stress, bigmap; default stress), --base REF (also bench REF's src/, at fe10459 (#338) or later, interleaved with this checkout's in one browser per engine, and print
+ * Options: --scenarios LIST (the scenes to bench, in order, from `page/`: stress, bigmap; default stress), --base REF (also bench REF's src/, at 338884b (#332) or later, interleaved with this checkout's in one browser per engine, and print
  * compare.mjs's verdicts; see README), --runs N (timed runs per metric and side, default 9, or 8 with --base),
  * --rounds N (with --base: before/after blocks per engine, default 4; --runs must be a multiple), --warmup N (untimed
  * runs first, per block, default 2, or 1 with --base), --ticks N (sim steps per run, default 1200), --frames N (frames per run, default 300),

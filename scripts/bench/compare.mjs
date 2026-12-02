@@ -9,13 +9,15 @@
  * Frame rows from two separate invocations get "unpaired" instead of a verdict: drift between invocations is larger
  * than the effects we look for (#148). Sim and alloc rows hold up across invocations and keep their verdicts.
  *
- * Verdict per metric: change = after / before - 1, threshold = the engine's noise floor for the metric kind (FLOORS).
+ * Verdict per metric: change = after / before - 1, threshold = the engine's noise floor for the metric kind (FLOORS,
+ * the same for every scenario: #353 measured bigmap's).
  *   change > +threshold  → regression (blocks the PR unless another engine's win is big and the PR argues it)
  *   change < -threshold  → win
  *   otherwise            → neutral
  * Frame p95, whole-frame p99 and render p99 rows are shown without a verdict (see NOT_JUDGED below).
- * A paired Firefox sim row compares its page-load modes separately and takes the smaller change, or reads "one mode:
- * rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that exits 1 too.
+ * A paired Firefox sim row on `stress` compares its page-load modes separately and takes the smaller change, or reads
+ * "one mode: rerun" when a side ran in one mode and only one comparison passes the floor (see modalSimChange); that
+ * exits 1 too. On `bigmap` it compares plain medians (SCENARIO_MODAL_SIM).
  * Unpaired sim rows also use twice the larger of the two files' own run-to-run noise when that is above the floor, and
  * read "noisy: rerun" when that noise is above NOISY. Paired rows don't: each side's spread includes the drift between
  * blocks, which interleaving cancels.
@@ -65,6 +67,19 @@ const percent = (change) => `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1
 
 /** Engines whose sim runs in one of two modes per page load, so a paired sim row compares mode with mode (#195). */
 const MODAL_SIM = new Set(['firefox']);
+
+/** A result file's scenario. Files from before #331 have no scenario: they are all stress runs. */
+const scenario = (result) => result.config.scenario ?? 'stress';
+
+/**
+ * MODAL_SIM per scenario where it differs from `stress`'s, which it was measured on.
+ * bigmap (#353): in four A/A runs each side's Firefox sim blocks sat at one level, within 3–7% of each other on a quiet
+ * machine (10% in a loaded run), so every paired row read "one mode: rerun". Its plain medians moved by at most 3.9%,
+ * so they are judged against the 10% sim floor, which also covers a rare slow block (one of 32 read 13% above its side).
+ */
+const SCENARIO_MODAL_SIM = {
+  bigmap: new Set(),
+};
 
 /** Blocks within this of a side's fastest (slowest) block are in its fast (slow) mode. The modes are 11–17% apart. */
 const MODE_BAND = 0.08;
@@ -189,6 +204,8 @@ export function fewRunsWarning(config, { paired }) {
  */
 export function formatComparison(before, after, { paired }) {
   const rows = [];
+  // A scenario mismatch is warned about below; the after side's scenario decides.
+  const modalSim = SCENARIO_MODAL_SIM[scenario(after)] ?? MODAL_SIM;
   let failing = 0;
   let unpaired = 0;
   for (const engine of Object.keys(after.engines)) {
@@ -202,7 +219,7 @@ export function formatComparison(before, after, { paired }) {
       let change = va / vb - 1;
       let rowLabel = label;
       let changeText = percent(change);
-      if (kind === 'sim' && paired && MODAL_SIM.has(engine)) {
+      if (kind === 'sim' && paired && modalSim.has(engine)) {
         const modal = modalSimChange(
           { runs: b.sim.msPerTick.runs, rounds: before.config.rounds },
           { runs: a.sim.msPerTick.runs, rounds: after.config.rounds },
@@ -240,8 +257,6 @@ export function formatComparison(before, after, { paired }) {
   }
 
   const warnings = [];
-  // Files from before #331 have no scenario: they are all stress runs.
-  const scenario = (result) => result.config.scenario ?? 'stress';
   if (scenario(before) !== scenario(after)) warnings.push(`scenario differs: ${scenario(before)} → ${scenario(after)}; the rows compare different scenes`);
   for (const key of ['runs', 'rounds', 'warmup', 'ticks', 'frames']) {
     if (before.config[key] !== after.config[key]) warnings.push(`config.${key} differs: ${before.config[key]} → ${after.config[key]}`);
