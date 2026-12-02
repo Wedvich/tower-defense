@@ -3,7 +3,7 @@ import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import type { GameMapData, MapRegion } from './map/build.ts';
-import { regionCore } from './map/query.ts';
+import { isBuildable, isLaneTile, regionCore } from './map/query.ts';
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
 import { Build, Events, GameMap, GameState, Selection, Spawner, Time } from './singletons.ts';
@@ -140,6 +140,13 @@ export interface MapView {
   readonly height: number;
   /** Each tile's terrain, row-major: tile `(x, y)` is at `y * width + x`. */
   readonly terrain: readonly TerrainKind[];
+  /** Per tile, row-major: whether any lane covers it. */
+  readonly laneTile: readonly boolean[];
+  /**
+   * Per tile, row-major: whether a tower could stand on it as far as the static map goes (terrain and lanes). Units,
+   * deposits and buildings can still block it; `selectPlacement` has the whole rule.
+   */
+  readonly buildable: readonly boolean[];
   /** Row-major over the region grid, so an index is stable. */
   readonly regions: readonly RegionView[];
   /** The start region's index into `regions`. */
@@ -159,6 +166,11 @@ export function selectMap(world: WorldReader): MapView {
     width: map.width,
     height: map.height,
     terrain: map.terrain.map((index) => TERRAIN_KINDS[index] ?? 'grass'),
+    laneTile: map.laneTile,
+    buildable: map.terrain.map((_, index) => {
+      const tile = { x: index % map.width, y: Math.floor(index / map.width) };
+      return isBuildable(map, tile) && !isLaneTile(map, tile);
+    }),
     regions: map.regions.map((region) => ({ ...region, core: regionCore(region) })),
     start: map.start,
     lanes: map.lanes.map(({ region, geometry }) => {
