@@ -88,7 +88,7 @@ function fixture(): Fixture {
     view,
     towers: [first, second],
     objectOf,
-    draw: (overlay = {}) => view.update(world, { hovered: null, ghost: null, ...overlay }, (e) => objects.get(e)),
+    draw: (overlay = {}) => view.update(world, { hovered: null, ghost: null, placing: null, ...overlay }, (e) => objects.get(e)),
     select: (entity) => {
       enqueueCommand(world, { type: 'select', entity });
       step(world);
@@ -281,7 +281,7 @@ describe('OverlayView placement', () => {
     const scene = new Scene();
     const view = new OverlayView(scene);
     const model = createModel('tower.basic');
-    const draw = (): void => view.update(world, { hovered: null, ghost: null }, (e) => (e === pending.entity ? model : undefined));
+    const draw = (): void => view.update(world, { hovered: null, ghost: null, placing: null }, (e) => (e === pending.entity ? model : undefined));
 
     draw();
     expect(lookOf(model)).toBe('ghost');

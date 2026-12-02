@@ -24,6 +24,8 @@ export interface Renderer {
    * bounded by the map. Null before the first frame.
    */
   groundAt(clientX: number, clientY: number): Point | null;
+  /** Read-only: the integer tiles `marker.buildSite` was drawn at last frame; empty when none were. */
+  siteMarkers(): readonly Point[];
   dispose(): void;
 }
 
@@ -84,6 +86,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       if (drawn === undefined) return null;
       return groundAt(iso.camera, renderer.domElement.getBoundingClientRect(), { clientX, clientY });
     },
+    siteMarkers: () => view.siteMarkers.tiles(),
     dispose() {
       observer.disconnect();
       renderer.dispose();

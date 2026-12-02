@@ -51,7 +51,12 @@ const nextFrame = (): Promise<void> =>
   });
 
 if (params.get('debug') === '1') {
-  installDebugApi(session, { project: (x, y) => renderer.project(x, y), camera, nextFrame });
+  installDebugApi(session, {
+    project: (x, y) => renderer.project(x, y),
+    siteMarkers: () => renderer.siteMarkers(),
+    camera,
+    nextFrame,
+  });
 }
 
 let last: number | undefined;
@@ -59,9 +64,9 @@ function frame(now: number): void {
   const realSeconds = last === undefined ? 0 : (now - last) / 1000;
   last = now;
   const { alpha, events } = session.frame(realSeconds);
-  const overlay = input.update(session.world);
+  const overlay = { ...input.update(session.world), placing: input.placing };
   camera.update(realSeconds);
-  renderer.render(session.world, { alpha, events, overlay, view: camera.view() });
+  renderer.render(session.world, { alpha, events, overlay, view: camera.view(), realTime: now / 1000 });
   const drawn = afterDraw;
   afterDraw = [];
   for (const resolve of drawn) resolve();

@@ -8,6 +8,7 @@ const options: DebugOptions = {
   project: (x, y) => ({ clientX: x * 10, clientY: y * 100 }),
   camera: createFixedCamera({ center: { x: 0, y: 0 }, zoom: 1 }),
   nextFrame: () => Promise.resolve(),
+  siteMarkers: () => [],
 };
 
 /** The start region's core: the old 16×13 field's place on the map since #285. */
@@ -113,5 +114,19 @@ describe('installDebugApi', () => {
     draw();
     await zoomed;
     expect(api.camera()).toEqual({ center: { x: 5, y: 6 }, zoom: 2 });
+  });
+
+  it("reports the tiles render drew site markers at, as copies the caller can't write back through", () => {
+    vi.stubGlobal('window', {});
+    const drawn = [
+      { x: 3, y: 4 },
+      { x: 7, y: 1 },
+    ];
+    const api = installDebugApi(createGameSession({ chooseSeed: () => 1 }), { ...options, siteMarkers: () => drawn });
+
+    const reported = api.siteMarkers();
+
+    expect(reported).toEqual(drawn);
+    expect(reported[0]).not.toBe(drawn[0]);
   });
 });

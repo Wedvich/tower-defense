@@ -21,6 +21,8 @@ export interface Overlay {
   readonly hovered: Entity | null;
   /** `kind` picks what the ghost draws; tower when absent. */
   readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind?: BuildKind } | null;
+  /** What is being placed, cursor on the map or not; null when nothing is. The ghost is null off the map, so can't tell. */
+  readonly placing: BuildKind | null;
 }
 
 /** The entities with a hover or selection look this frame. */
