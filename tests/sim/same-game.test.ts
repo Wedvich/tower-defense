@@ -12,6 +12,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field } from './startMap.ts';
+import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
 
 // "Same game as today" from #285 and #286: moving the old 16×13 field into the start core of the 3×3 map changes no
 // play. The numbers are what `main` gave at 2afb0dd, before the move, for seed 1 over ten minutes. Retune them only
@@ -42,7 +43,7 @@ describe('the same game as before the big map (#286)', () => {
     const world = newGame();
     stepTo(world, TEN_MINUTES);
     expect(outcome(world)).toEqual({ kills: 45, leaks: 239, gold: 95, lives: -255 });
-  });
+  }, TEN_MINUTE_GAME_TIMEOUT_MS);
 
   it('ends ten minutes of seed 1 with a mine and two more towers built with 234 kills, 52 leaks and 281 gold', () => {
     const world = newGame();
@@ -63,5 +64,5 @@ describe('the same game as before the big map (#286)', () => {
     expect([...world.query(Extractor)]).toHaveLength(1);
     expect([...world.query(Tower)]).toHaveLength(3);
     expect(outcome(world)).toEqual({ kills: 234, leaks: 52, gold: 281, lives: -65 });
-  });
+  }, TEN_MINUTE_GAME_TIMEOUT_MS);
 });

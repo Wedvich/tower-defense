@@ -15,6 +15,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field, mapDeposits } from './startMap.ts';
+import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
 
 // Acceptance criteria from #98, seed 1: a tower the player places is the starting tower in every way that plays,
 // once it has landed (#99). The loop's first step is the first running one, so the placed tower lands on step
@@ -25,9 +26,19 @@ const SPENT = STARTING_GOLD - TOWER_COST;
 const TEN_MINUTES = 36_000;
 const LANDED_FROM = TOWER_LANDING_TICKS + 1;
 
-/** The whole world but the build count, which is the one thing placing is meant to change. */
+/**
+ * The whole world but the build count, which is the one thing placing is meant to change. Drops the `Build` singleton
+ * from the snapshot instead of using a `JSON.stringify` replacer: a replacer runs for every key of the map, and this
+ * runs ~700 times per world, which made the test slow enough to time out under load (#350).
+ */
 function playState(world: World): string {
-  return JSON.stringify(world, (key: string, value: unknown) => (key === 'Build' ? undefined : value));
+  const snapshot = world.toJSON();
+  const { singletons } = snapshot;
+  if (singletons === undefined || singletons === null || typeof singletons !== 'object' || Array.isArray(singletons)) {
+    throw new Error('world snapshot has no singletons object');
+  }
+  const played = Object.fromEntries(Object.entries(singletons).filter(([name]) => name !== 'Build'));
+  return JSON.stringify({ ...snapshot, singletons: played });
 }
 
 /**
@@ -112,5 +123,5 @@ describe('a placed tower', () => {
     expect(shots).toBeGreaterThan(0);
     expect(aimed).toBeGreaterThan(0);
     expect(selectHud(placed).kills).toBeGreaterThan(0);
-  });
+  }, TEN_MINUTE_GAME_TIMEOUT_MS);
 });
