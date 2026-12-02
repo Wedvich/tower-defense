@@ -6,6 +6,7 @@
  */
 import '../../../src/ui/styles.css';
 import { Scene } from 'three';
+import { defaultView } from '../../../src/cameraHolder.ts';
 import { createFixedStepDriver } from '../../../src/driver.ts';
 import { createRenderer } from '../../../src/render/index.ts';
 import { WorldView } from '../../../src/render/worldView.ts';
@@ -97,7 +98,7 @@ function runFrame(world, driver, { renderer, input, hud }) {
   const t1 = now();
   const overlay = input.update(world);
   const t2 = now();
-  renderer.render(world, { alpha, events, overlay });
+  renderer.render(world, { alpha, events, overlay, view: defaultView(world) });
   const t3 = now();
   hud.update(selectHud(world), input.placing);
   const t4 = now();

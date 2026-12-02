@@ -1,18 +1,8 @@
-import {
-  AmbientLight,
-  Color,
-  DirectionalLight,
-  type Object3D,
-  type OrthographicCamera,
-  PCFShadowMap,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three';
+import { AmbientLight, Color, type Object3D, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import { selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
-import { CAMERA_YAW, createIsoCamera } from './camera.ts';
-import { toScene } from './coords.ts';
-import { groundAt, groundAtNdc, pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
+import { createIsoCamera } from './camera.ts';
+import { groundAt, pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
+import { aimSun, createSun } from './sun.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 const BACKGROUND = 0x101218;
@@ -99,70 +89,4 @@ export function createRenderer(container: HTMLElement): Renderer {
       renderer.domElement.remove();
     },
   };
-}
-
-/** Sun position from the centre of the view, in tiles: high, from the north-west. */
-const SUN_OFFSET = { x: -6, y: -4, height: 14 } as const;
-const SHADOW_MAP_SIZE = 2048;
-/** Ground beyond the screen edge the shadow box also covers, in tiles, so casters just off screen still shade it. */
-const SHADOW_PAD = 1.5;
-/**
- * The ground direction that points up the screen. The shadow camera uses it as its up, so its box lines up with the
- * visible ground and wastes few texels.
- */
-const SCREEN_UP = new Vector3(-Math.sin(CAMERA_YAW), 0, -Math.cos(CAMERA_YAW));
-
-function createSun(): DirectionalLight {
-  const sun = new DirectionalLight(0xffffff, 2.2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-  sun.shadow.camera.far = 50;
-  sun.shadow.camera.up.copy(SCREEN_UP);
-  return sun;
-}
-
-const corner = new Vector3();
-const axis = new Vector3();
-
-/**
- * Points the sun at `center` and fits its shadow box to the ground `camera` shows, so shadows stay as sharp at any
- * map size and follow the view. The box moves in whole shadow texels, so shadow edges don't shimmer while panning.
- */
-function aimSun(sun: DirectionalLight, camera: OrthographicCamera, center: Point): void {
-  const shadow = sun.shadow.camera;
-  toScene(center.x, center.y, 0, sun.target.position);
-  toScene(center.x + SUN_OFFSET.x, center.y + SUN_OFFSET.y, SUN_OFFSET.height, sun.position);
-  shadow.position.copy(sun.position);
-  shadow.lookAt(sun.target.position);
-  shadow.updateMatrixWorld();
-
-  // The visible ground is symmetric about the target, so the box is too.
-  let halfWidth = 0;
-  let halfHeight = 0;
-  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    const ground = groundAtNdc(camera, x, y);
-    if (ground === null) continue;
-    toScene(ground.x, ground.y, 0, corner).applyMatrix4(shadow.matrixWorldInverse);
-    halfWidth = Math.max(halfWidth, Math.abs(corner.x));
-    halfHeight = Math.max(halfHeight, Math.abs(corner.y));
-  }
-  halfWidth += SHADOW_PAD;
-  halfHeight += SHADOW_PAD;
-  shadow.left = -halfWidth;
-  shadow.right = halfWidth;
-  shadow.top = halfHeight;
-  shadow.bottom = -halfHeight;
-  shadow.updateProjectionMatrix();
-
-  // Snap the target to the shadow map's texel grid in light space; sun and target move together, so the light's
-  // direction stays put.
-  for (const [column, half] of [[0, halfWidth], [1, halfHeight]] as const) {
-    axis.setFromMatrixColumn(shadow.matrixWorld, column);
-    const texel = (2 * half) / SHADOW_MAP_SIZE;
-    const along = sun.target.position.dot(axis);
-    const offset = along - Math.round(along / texel) * texel;
-    axis.multiplyScalar(-offset);
-    sun.target.position.add(axis);
-    sun.position.add(axis);
-  }
 }
