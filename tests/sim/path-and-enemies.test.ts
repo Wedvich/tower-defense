@@ -232,7 +232,8 @@ describe('path and enemies (#5)', () => {
     // Spawned on tick 1, moving from tick 2; float drift may cost one extra tick.
     expect(leakTick).toBeGreaterThanOrEqual(1 + WALK_TICKS);
     expect(leakTick).toBeLessThanOrEqual(2 + WALK_TICKS);
-    expect(leakEvents(world)).toEqual([{ type: 'enemyLeaked', entity: grunt, tick: leakTick }]);
+    const exit = startLane(world).waypoints.at(-1);
+    expect(leakEvents(world)).toEqual([{ type: 'enemyLeaked', entity: grunt, x: exit?.x, y: exit?.y, tick: leakTick }]);
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 

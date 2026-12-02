@@ -11,10 +11,11 @@ export const Leak = defineSystem('Leak', (world) => {
   const { tick } = world.singleton(Time);
   for (const [entity, , progress, cost] of world.query(Enemy, PathProgress, LeakCost)) {
     // Destruction is deferred, so an enemy `Death` killed this tick is still here; it already counted as a kill.
-    if (!laneSample(world, progress.lane, progress.distance).atExit || isDead(world, entity)) continue;
+    const exit = laneSample(world, progress.lane, progress.distance);
+    if (!exit.atExit || isDead(world, entity)) continue;
     state.lives -= cost.lives;
     state.leaks += 1;
-    emitEvent(world, { type: 'enemyLeaked', entity, tick });
+    emitEvent(world, { type: 'enemyLeaked', entity, x: exit.x, y: exit.y, tick });
     world.deferred.destroy(entity);
   }
 });
