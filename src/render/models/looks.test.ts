@@ -15,7 +15,6 @@ import { createModel, setLook, type Look } from './index.ts';
 import { OUTLINE_FLOOR } from './looks.ts';
 import { PartsMaterial } from './merge.ts';
 import { MATERIALS } from './palette.ts';
-import { PATH_ELEVATION } from './path.ts';
 
 const LOOKS: readonly Look[] = ['none', 'hover', 'selected', 'ghost', 'blocked'];
 
@@ -232,7 +231,7 @@ describe('setLook', () => {
       if (!(material instanceof ShaderMaterial)) throw new Error(`expected a ShaderMaterial, got ${material.type}`);
 
       expect(material.uniforms.floorHeight?.value).toBe(OUTLINE_FLOOR);
-      expect(OUTLINE_FLOOR).toBeGreaterThan(PATH_ELEVATION);
+      expect(OUTLINE_FLOOR).toBeGreaterThan(0);
       expect(material.vertexShader).toContain('floorHeight');
       // Depth stays on and the hull draws in the normal order, so a nearer model still covers it.
       expect(material.depthTest).toBe(true);

@@ -73,7 +73,6 @@ export const MATERIALS = {
   towerParts: new FinishPartsMaterial(),
   // Terrain props and mountains (#287): instanced and merged per region, so one program serves thousands of props.
   terrainParts: new PartsMaterial(FINISHES.flat),
-  path: new MeshStandardMaterial({ color: PALETTE.path, roughness: 1, metalness: 0 }),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
   // Unlit: indicators (health bar backing, build-site marker) read the same in sun and shadow.
