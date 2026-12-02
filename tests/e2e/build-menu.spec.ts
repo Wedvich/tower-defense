@@ -4,6 +4,7 @@ import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
+import { showTile } from './tiles.ts';
 
 // The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
 
@@ -53,13 +54,6 @@ const buildState = (page: Page) =>
     const { gold, pending } = game.build();
     return { gold, pending: pending === null ? null : pending.tile };
   });
-
-const screenOf = (page: Page, { x, y }: { readonly x: number; readonly y: number }) =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
 
 async function expectClosed(page: Page): Promise<void> {
   await expect(buildMenuItems(page)).toBeHidden();
@@ -118,7 +112,7 @@ test('a click outside the menu closes it: on the canvas, on the bar, and Restart
   await openPaused(page);
 
   await openBuildMenu(page);
-  const grass = await screenOf(page, GRASS);
+  const grass = await showTile(page, GRASS);
   await page.mouse.click(grass.clientX, grass.clientY);
   await expectClosed(page);
   // Not placing, so the canvas click builds nothing.
@@ -146,7 +140,7 @@ test('picking an item closes the menu and starts placement of that kind; picking
   await pickBuild(page, 'tower');
   await expect(towerItem(page)).toHaveClass(/hud-build-item-placing/);
   await expect(mineItem(page)).not.toHaveClass(/hud-build-item-placing/);
-  const grass = await screenOf(page, GRASS);
+  const grass = await showTile(page, GRASS);
   await page.mouse.move(grass.clientX, grass.clientY);
   await nextFrames(page);
   await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'crosshair');
@@ -172,7 +166,7 @@ test('an item is disabled while gold is below its cost, and keyboard focus skips
 
   // A tower spends all the starting gold: both items are out of reach, the trigger still opens.
   await pickBuild(page, 'tower');
-  const grass = await screenOf(page, GRASS);
+  const grass = await showTile(page, GRASS);
   await page.mouse.click(grass.clientX, grass.clientY);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD - TOWER_COST));
   expect(STARTING_GOLD - TOWER_COST).toBeLessThan(MINE_COST);

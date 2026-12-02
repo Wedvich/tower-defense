@@ -3,13 +3,9 @@ import type {} from '../../src/debug.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
+import { clickTile, lookAt, screenOf } from './tiles.ts';
 
 // Acceptance criteria from #295 (panel: #294, picking: #293, Build menu: #254), production build, seed 1, paused.
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
 
 interface Tile {
   readonly x: number;
@@ -38,18 +34,8 @@ const nextFrames = (page: Page): Promise<void> =>
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );
 
-const screenOf = (page: Page, tile: Tile): Promise<ClientPoint> =>
-  page.evaluate(([x, y]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(x, y);
-  }, [tile.x, tile.y] as const);
-
 async function click(page: Page, tile: Tile): Promise<void> {
-  const point = await screenOf(page, tile);
-  await page.mouse.move(point.clientX, point.clientY);
-  await nextFrames(page);
-  await page.mouse.click(point.clientX, point.clientY);
+  await clickTile(page, tile);
   await nextFrames(page);
 }
 
@@ -178,7 +164,9 @@ test('selecting a tower still shows the tower panel and its range ring', async (
   const errors = collectErrors(page);
   await openPaused(page);
 
-  // Small patches of ground 3 tiles from the tower, inside its 4.5-tile range, which the ring's fill tints.
+  // Small patches of ground 3 tiles from the tower, inside its 4.5-tile range, which the ring's fill tints. Centred on
+  // the tower, so the click below doesn't move the view.
+  await lookAt(page, TOWER);
   const patches = await Promise.all(
     [0, 1, 2, 3].map(async (i) => {
       const angle = (i * Math.PI) / 2 + Math.PI / 4;

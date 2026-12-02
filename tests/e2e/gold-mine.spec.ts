@@ -5,16 +5,12 @@ import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
+import { clickTile, hoverTile } from './tiles.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
 // Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
 test.use({ viewport: CHEAP_VIEWPORT });
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
 
 interface Tile {
   readonly x: number;
@@ -63,20 +59,8 @@ async function openPaused(page: Page): Promise<void> {
   await nextFrames(page);
 }
 
-async function hover(page: Page, tile: Tile): Promise<ClientPoint> {
-  const point = await page.evaluate(([x, y]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(x, y);
-  }, [tile.x, tile.y] as const);
-  await page.mouse.move(point.clientX, point.clientY);
-  await nextFrames(page);
-  return point;
-}
-
 async function click(page: Page, tile: Tile): Promise<void> {
-  const point = await hover(page, tile);
-  await page.mouse.click(point.clientX, point.clientY);
+  await clickTile(page, tile);
   await nextFrames(page);
 }
 
@@ -129,11 +113,11 @@ test('Gold mine shows a valid ghost only over the deposit, and a blocked one on 
   await expect(mineItem(page)).toBeEnabled();
   await expect(towerItem(page)).toBeEnabled();
 
-  await hover(page, GRASS);
+  await hoverTile(page, GRASS);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await page.screenshot({ path: 'test-results/gold-mine-ghost-blocked.png' });
 
-  await hover(page, DEPOSIT);
+  await hoverTile(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
   await page.screenshot({ path: 'test-results/gold-mine-ghost-valid.png' });
 
@@ -179,7 +163,7 @@ test('a tower cannot be placed on the deposit', async ({ page }) => {
   await openPaused(page);
 
   await pickBuild(page, 'tower');
-  await hover(page, DEPOSIT);
+  await hoverTile(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await page.screenshot({ path: 'test-results/gold-mine-tower-on-deposit.png' });
   await click(page, DEPOSIT);
@@ -255,12 +239,12 @@ test('Restart removes the mine and leaves the deposit', async ({ page }) => {
 
   // The deposit is still there: a mine is valid on it again, a tower is not.
   await pickBuild(page, 'mine');
-  await hover(page, DEPOSIT);
+  await hoverTile(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
   await page.screenshot({ path: 'test-results/gold-mine-after-restart.png' });
   // Switching kind mid-placement, through the menu.
   await pickBuild(page, 'tower');
-  await hover(page, DEPOSIT);
+  await hoverTile(page, DEPOSIT);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await page.keyboard.press('Escape');
   await expectPlacing(page, null);

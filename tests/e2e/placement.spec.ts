@@ -6,16 +6,12 @@ import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
 import { parkMouse } from './mouse.ts';
+import { clickTile, hoverTile } from './tiles.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
 // Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
 test.use({ viewport: CHEAP_VIEWPORT });
-
-interface ClientPoint {
-  readonly clientX: number;
-  readonly clientY: number;
-}
 
 /** Tile centres: a free tile inside the U, and a tile on the path's first leg. */
 const FREE = field({ x: 9.5, y: 6.5 });
@@ -31,13 +27,6 @@ function collectErrors(page: Page): string[] {
   });
   return errors;
 }
-
-const screenOf = (page: Page, { x, y }: { readonly x: number; readonly y: number }): Promise<ClientPoint> =>
-  page.evaluate(([px, py]) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    return game.screenOf(px, py);
-  }, [x, y] as const);
 
 const build = (page: Page) =>
   page.evaluate(() => {
@@ -83,22 +72,11 @@ async function openPaused(page: Page): Promise<void> {
   await nextFrames(page);
 }
 
-async function hover(page: Page, tile: Point): Promise<ClientPoint> {
-  const point = await screenOf(page, tile);
-  await page.mouse.move(point.clientX, point.clientY);
-  return point;
-}
-
-async function click(page: Page, tile: Point, button: 'left' | 'right' = 'left'): Promise<void> {
-  const point = await hover(page, tile);
-  await page.mouse.click(point.clientX, point.clientY, { button });
-}
-
 /** Steps the paused game one tick past the drop (`TOWER_LANDING_TICKS`), then clicks the tower: only a landed tower is selectable. */
 async function expectLandedAt(page: Page, tile: Point): Promise<void> {
   await page.evaluate((ticks) => window.__game?.step(ticks), TOWER_LANDING_TICKS + 1);
   await nextFrames(page);
-  await click(page, tile);
+  await clickTile(page, tile);
   await expect.poll(() => selection(page)).toMatchObject({ x: tile.x, y: tile.y });
   const after = await build(page);
   expect(after.pending).toBeNull();
@@ -122,17 +100,17 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   // Item stays enabled while held: picking it again just restarts placement.
   await expect(button).toBeEnabled();
 
-  await hover(page, FREE);
+  await hoverTile(page, FREE);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/placement-ghost-valid.png' });
 
-  await hover(page, PATH);
+  await hoverTile(page, PATH);
   await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/placement-ghost-blocked.png' });
 
-  await click(page, PATH);
+  await clickTile(page, PATH);
   await nextFrames(page);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   await expectPlacing(page, 'tower');
@@ -140,7 +118,7 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
   // Build while running: the tower spends the build, drops and lands. Pausing runs one more tick (#53), so the click's
   // command applies on a running tick even if no frame ran since; nothing waits on real time (#368).
   await page.evaluate(() => window.__game?.resume());
-  await click(page, FREE);
+  await clickTile(page, FREE);
   const spent = await pauseAndBuild(page);
   // Kills may pay a bounty right after the spend, so gold is only known to be below the cost.
   expect(spent.gold).toBeLessThan(TOWER_COST);
@@ -159,15 +137,15 @@ test('right-click leaves placement mode, and the next left-click places nothing'
   const button = towerItem(page);
 
   await pickBuild(page, 'tower');
-  await hover(page, FREE);
+  await hoverTile(page, FREE);
   await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
 
-  await click(page, FREE, 'right');
+  await clickTile(page, FREE, 'right');
   await expectPlacing(page, null);
   await expect(button).toBeEnabled();
   await expect(canvas(page)).not.toHaveCSS('cursor', 'crosshair');
 
-  await click(page, FREE);
+  await clickTile(page, FREE);
   await nextFrames(page);
   expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
   expect(errors).toEqual([]);
@@ -179,7 +157,7 @@ test('while paused, a placement waits as pending and Escape cancels it', async (
   const button = towerItem(page);
 
   await pickBuild(page, 'tower');
-  await click(page, FREE);
+  await clickTile(page, FREE);
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
   await expectPlacing(page, null);
 
@@ -203,7 +181,7 @@ test('a tower placed while paused lands after unpausing', async ({ page }) => {
   await openPaused(page);
 
   await pickBuild(page, 'tower');
-  await click(page, FREE);
+  await clickTile(page, FREE);
   await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - TOWER_COST, pending: FREE_TILE });
 
   const pause = page.getByTestId('hud-pause');
@@ -226,7 +204,7 @@ test('Restart enables the Tower item again after the tower is spent', async ({ p
   const button = towerItem(page);
 
   await pickBuild(page, 'tower');
-  await click(page, FREE);
+  await clickTile(page, FREE);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(STARTING_GOLD - TOWER_COST));
   await expect(button).toBeDisabled();
 
@@ -249,7 +227,7 @@ test('gold starts at 50, the first tower spends it all, and the Tower item enabl
   await expect(button).toBeEnabled();
 
   await pickBuild(page, 'tower');
-  await click(page, FREE);
+  await clickTile(page, FREE);
   await expect(gold).toHaveText(String(STARTING_GOLD - TOWER_COST));
   await expect(button).toBeDisabled();
   await expectPlacing(page, null);
