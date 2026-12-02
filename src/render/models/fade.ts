@@ -10,6 +10,12 @@ import {
   type Side,
 } from 'three';
 
+/**
+ * Name of the per-instance float attribute holding an instanced enemy's spawn fade, in [0, 1]: 1 is fully faded in.
+ * Plumbing puts it on every enemy and bar `InstancedMesh`; enemy part materials dither below it.
+ */
+export const INSTANCE_FADE = 'instanceFade';
+
 /** Below this amount a fading model casts no shadow: no full-strength shadow under a barely visible enemy. */
 export const SPAWN_FADE_SHADOW_FROM = 0.5;
 

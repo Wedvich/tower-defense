@@ -21,7 +21,8 @@ import { createPathTile } from './path.ts';
 import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
 import { createTower } from './tower.ts';
 
-export { setSpawnFade } from './fade.ts';
+export { INSTANCE_FADE, setSpawnFade } from './fade.ts';
+export { healthBarFill } from './healthbar.ts';
 export { setLook, type Look } from './looks.ts';
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
@@ -76,11 +77,12 @@ const placeholderParts: readonly InstancedPart[] = [
 ];
 
 /**
- * The parts of an instanced prop or terrain tile (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain.N`), for
- * render plumbing to draw as one `InstancedMesh` (or one merged mesh) per part per region. Same conventions as
- * `createModel`: 1 unit = 1 tile, origin at the tile centre on the ground; every part fits within ±0.5 and sits on
- * y = 0. Geometries and materials are shared; never mutate or dispose them. Unknown ids get the magenta cube, with one
- * warning per id.
+ * The parts of a model drawn many times, for render plumbing to draw as one `InstancedMesh` (or one merged mesh) per
+ * part: props and terrain tiles (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain.N`), and enemies and their
+ * health bar once registered (test with `isInstanced`). Same conventions as `createModel` for the same id: 1 unit = 1
+ * tile, origin and facing as the id's model has them (props and terrain fit their tile and stand on the ground; the
+ * health bar is centred on its origin). Geometries and materials are shared; never mutate or dispose
+ * them. Unknown ids get the magenta cube, with one warning per id.
  */
 export function instanced(assetId: string): readonly InstancedPart[] {
   const parts = instancedRegistry.get(assetId);
@@ -90,4 +92,9 @@ export function instanced(assetId: string): readonly InstancedPart[] {
     console.warn(`No instanced model registered for asset '${assetId}'; rendering a placeholder`);
   }
   return placeholderParts;
+}
+
+/** Whether `instanced(assetId)` has parts registered for the id: plumbing's test for drawing an enemy as an instance. */
+export function isInstanced(assetId: string): boolean {
+  return instancedRegistry.has(assetId);
 }
