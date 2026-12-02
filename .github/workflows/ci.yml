@@ -16,6 +16,8 @@ jobs:
   check:
     name: Typecheck, lint, unit tests, build
     runs-on: ubuntu-latest
+    outputs:
+      playwright-version: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -24,15 +26,32 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # E2E shards run in the Playwright image for the locked version; read it here so the two can't drift.
+      - id: playwright
+        run: |
+          version=$(pnpm exec playwright --version | awk '{print $2}')
+          if [ -z "$version" ]; then
+            echo "::error::Could not read the Playwright version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
 
-  e2e:
-    name: Playwright
+  # Each shard is its own 2-vCPU runner on 1 worker, so e2e wall time scales with 1/N. Reasoning for N in #311.
+  e2e-shard:
+    name: Playwright shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     needs: check
+    # Prebuilt image with Chromium and its system packages: apt-installing them took ~200 s per job.
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.check.outputs.playwright-version }}-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -41,8 +60,48 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob,github
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 1
+      # Specs save review screenshots to test-results/ by path; they aren't attachments, so the blobs don't carry them.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 14
+
+  # The single e2e status a PR checks: merges the shards' reports and fails unless every shard passed.
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - run: pnpm exec playwright merge-reports --reporter=html ./all-blob-reports
+      # Screenshot paths are unique per test, so the shards' folders merge without overwriting.
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          pattern: test-results-*
+          path: test-results
+          merge-multiple: true
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -51,3 +110,7 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+      - if: ${{ always() && needs.e2e-shard.result != 'success' }}
+        run: |
+          echo "::error::E2E shards finished with result '${{ needs.e2e-shard.result }}'"
+          exit 1
