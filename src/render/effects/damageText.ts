@@ -70,6 +70,8 @@ export function createDamageText(): DamageText {
       offsetY = random() * SPREAD_Y;
       update(0);
     },
-    show: text.show,
+    show(damage) {
+      text.show(damage);
+    },
   };
 }
