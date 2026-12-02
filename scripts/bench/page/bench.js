@@ -1,8 +1,9 @@
 /**
  * The bench page. `run.mjs` builds it with Vite and drives `window.__bench` from Playwright.
  *
- * Every measurement is two calls: `prepare()` builds a fresh stress world and primes it, then a timed call runs on it.
- * Profilers wrap only the timed call. Each run gets the same world, so runs are identical; the JIT stays warm.
+ * Every measurement is two calls: `prepare()` builds a fresh world of the chosen scenario (`stress.js`, `bigmap.js`) and
+ * primes it, then a timed call runs on it. Profilers wrap only the timed call. Each run gets the same world, so runs are
+ * identical; the JIT stays warm.
  */
 import '../../../src/ui/styles.css';
 import { Scene } from 'three';
@@ -14,20 +15,25 @@ import { Enemy, Projectile } from '../../../src/sim/components.ts';
 import { DT, enqueueCommand, selectEvents, selectHud, serialize } from '../../../src/sim/index.ts';
 import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from '../../../src/sim/systems/order.ts';
 import { createHud, createInput } from '../../../src/ui/index.ts';
-import { STRESS, assertStressFlow, createStressWorld, stressStep, topUp } from './stress.js';
+import { bigmap } from './bigmap.js';
+import { stress } from './stress.js';
+
+/** Every scenario `prepare` can build, by name (`run.mjs --scenarios`). */
+const SCENARIOS = { stress, bigmap };
 
 const now = () => performance.now();
 
 /** Ticks run before timing, so the field fills with projectiles and effects and leaves its evenly spread start. */
 const PRIME_TICKS = 600;
 
+/** The world `prepare` built and its scenario, for the next timed call. */
 let prepared;
 
 function take() {
   if (prepared === undefined) throw new Error('call __bench.prepare() first');
-  const world = prepared;
+  const taken = prepared;
   prepared = undefined;
-  return world;
+  return taken;
 }
 
 function count(world, def) {
@@ -91,8 +97,19 @@ function padFrame(t0) {
   while (now() < until);
 }
 
-/** One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns phase stamps. */
-function runFrame(world, driver, { renderer, input, hud }) {
+/**
+ * Camera passes (#262 §9): what each frame does to the view before it runs, by name. Only `default` exists, the view
+ * the renderer frames on a new world. The camera step (#262 §11 step 4) adds `zoomedOut` (`ZOOM_MIN`) and `panning`
+ * (a pan every frame) here, and `run.mjs` runs `frames` once per pass.
+ */
+const VIEWS = { default: () => {} };
+
+/**
+ * One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns phase stamps.
+ * The minimap step (#262 §11 step 6) adds its update here as a phase of its own, between render and HUD, and the
+ * judged tail (`nonRender` in `stats.mjs`) takes it in; the fog step times its pass inside render the same way.
+ */
+function runFrame(world, scenario, driver, { renderer, input, hud }) {
   const t0 = now();
   const { alpha, events } = driver.frame(DT);
   const t1 = now();
@@ -102,15 +119,32 @@ function runFrame(world, driver, { renderer, input, hud }) {
   const t3 = now();
   hud.update(selectHud(world), input.placing);
   const t4 = now();
-  topUp(world, events);
+  scenario.topUp(world, events);
   return [t0, t1, t2, t3, t4];
 }
 
 /** WebGL calls counted per frame by wrapping the context's prototype; only while `drawStats` runs. */
 const GL_CALLS = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'useProgram', 'bindVertexArray', 'bindTexture', 'bufferData', 'bufferSubData', 'uniformMatrix4fv', 'uniformMatrix3fv', 'uniform3fv', 'uniform4fv', 'uniform1f', 'uniform1i'];
 
+/** The draw calls' `count` and `instanceCount` arguments, by method. */
+const DRAWS = {
+  drawElements: (mode, count) => [mode, count, 1],
+  drawArrays: (mode, _first, count) => [mode, count, 1],
+  drawElementsInstanced: (mode, count, _type, _offset, instances) => [mode, count, instances],
+  drawArraysInstanced: (mode, _first, count, instances) => [mode, count, instances],
+};
+
+/**
+ * Triangles one draw call draws, counted as Three.js counts `renderer.info.render.triangles` (`WebGLInfo.update`):
+ * the renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts the same thing at the context.
+ * Like Three.js, only `TRIANGLES` draws count; Three.js issues no strip or fan draws.
+ */
+function trianglesOf(gl, mode, count, instances) {
+  return mode === gl.TRIANGLES ? (count / 3) * instances : 0;
+}
+
 window.__bench = {
-  stress: STRESS,
+  scenarios: Object.keys(SCENARIOS),
 
   info() {
     return {
@@ -129,24 +163,26 @@ window.__bench = {
     mountGame();
   },
 
-  /** Builds and primes a stress world for the next timed call; `speed` is queued for frame runs. */
-  prepare({ seed = STRESS.seed, speed = 1 } = {}) {
-    const world = createStressWorld(seed);
-    for (let i = 0; i < PRIME_TICKS; i++) stressStep(world);
+  /** Builds and primes a `scenario` world for the next timed call; `speed` is queued for frame runs. */
+  prepare({ scenario: name = 'stress', seed, speed = 1 } = {}) {
+    const scenario = SCENARIOS[name];
+    if (scenario === undefined) throw new Error(`unknown scenario '${name}'`);
+    const world = scenario.create(seed ?? scenario.params.seed);
+    for (let i = 0; i < PRIME_TICKS; i++) scenario.step(world);
     if (speed !== 1) enqueueCommand(world, { type: 'setSpeed', speed });
-    prepared = world;
+    prepared = { world, scenario };
   },
 
-  /** Times `ticks` stress steps (step + top-up). */
+  /** Times `ticks` scenario steps (step + top-up). */
   sim({ ticks }) {
-    const world = take();
+    const { world, scenario } = take();
     const before = selectHud(world);
     const t0 = now();
-    for (let i = 0; i < ticks; i++) stressStep(world);
+    for (let i = 0; i < ticks; i++) scenario.step(world);
     const ms = now() - t0;
     const hud = selectHud(world);
     const timed = { kills: hud.kills - before.kills, leaks: hud.leaks - before.leaks };
-    assertStressFlow(timed);
+    scenario.assertFlow(timed);
     return {
       ms,
       enemies: count(world, Enemy),
@@ -158,11 +194,11 @@ window.__bench = {
 
   /**
    * Like `sim`, but times each system on its own (the same work `step` does, split up). Mirrors `step` in
-   * `src/sim/world.ts` minus its `paused` check (the stress world never pauses): change both together. Timer overhead
+   * `src/sim/world.ts` minus its `paused` check (a scenario world never pauses): change both together. Timer overhead
    * makes the total a little higher than `sim`; use it for shares, not for the headline number.
    */
   simBreakdown({ ticks }) {
-    const world = take();
+    const { world, scenario } = take();
     const totals = { ALWAYS_SYSTEMS: 0 };
     for (const system of GAMEPLAY_SYSTEMS) totals[system.name] = 0;
     totals.applyDeferred = 0;
@@ -181,7 +217,7 @@ window.__bench = {
       world.applyDeferred();
       t = now();
       totals.applyDeferred += t - t2;
-      topUp(world, selectEvents(world));
+      scenario.topUp(world, selectEvents(world));
       totals.topUp += now() - t;
     }
     return totals;
@@ -194,9 +230,11 @@ window.__bench = {
    * `phases` holds each frame's time per phase (sim, input, render, hud), so tails can be judged without render, and
    * every frame is padded to FRAME_PAD_MS so the CPU's duty cycle doesn't depend on the code (#198).
    */
-  async frames({ frames, warmup = 30 }) {
+  async frames({ frames, warmup = 30, view = 'default' }) {
     const parts = mountGame();
-    const world = take();
+    const { world, scenario } = take();
+    const moveView = VIEWS[view];
+    if (moveView === undefined) throw new Error(`unknown view '${view}'`);
     parts.holder.world = world;
     const driver = createFixedStepDriver(world);
     const times = new Float64Array(frames);
@@ -205,7 +243,8 @@ window.__bench = {
     let last = await nextFrame();
     for (let i = -warmup; i < frames; i++) {
       const stamp = await nextFrame();
-      const [t0, t1, t2, t3, t4] = runFrame(world, driver, parts);
+      moveView(parts, i);
+      const [t0, t1, t2, t3, t4] = runFrame(world, scenario, driver, parts);
       padFrame(t0);
       if (i >= 0) {
         times[i] = t4 - t0;
@@ -230,7 +269,7 @@ window.__bench = {
    * Splits the frame's render phase into our scene-graph upkeep and Three.js/WebGL submission.
    */
   sceneSync({ frames }) {
-    const world = take();
+    const { world, scenario } = take();
     const driver = createFixedStepDriver(world);
     const view = new WorldView(new Scene());
     const overlay = { hovered: null, ghost: null };
@@ -240,36 +279,40 @@ window.__bench = {
       const t = now();
       view.update(world, { alpha, events, overlay });
       total += now() - t;
-      topUp(world, events);
+      scenario.topUp(world, events);
     }
     return { ms: total };
   },
 
-  /** WebGL calls per frame over `frames` frames, and the scene's object count. Not timed. */
+  /** WebGL calls and triangles per frame over `frames` frames, shadow pass included. Not timed. */
   async drawStats({ frames = 30 }) {
     const parts = mountGame();
-    const world = take();
+    const { world, scenario } = take();
     parts.holder.world = world;
     const driver = createFixedStepDriver(world);
     const counts = Object.fromEntries(GL_CALLS.map((name) => [name, 0]));
+    let triangles = 0;
     const proto = WebGL2RenderingContext.prototype;
     const originals = GL_CALLS.map((name) => [name, proto[name]]);
     for (const [name, original] of originals) {
+      const draw = DRAWS[name];
       proto[name] = function counted(...args) {
         counts[name]++;
+        if (draw !== undefined) triangles += trianglesOf(this, ...draw(...args));
         return original.apply(this, args);
       };
     }
     try {
       for (let i = 0; i < frames; i++) {
         await nextFrame();
-        runFrame(world, driver, parts);
+        runFrame(world, scenario, driver, parts);
       }
     } finally {
       for (const [name, original] of originals) proto[name] = original;
     }
     return {
       perFrame: Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, n / frames])),
+      trianglesPerFrame: triangles / frames,
       enemies: count(world, Enemy),
       projectiles: count(world, Projectile),
     };

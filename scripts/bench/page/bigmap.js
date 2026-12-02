@@ -1,0 +1,122 @@
+/**
+ * The bench's big-map scenario (#331, design #262 §9): `FIRST_MAP` with 400 enemies and 60 towers, the "before" every
+ * big-map step (camera, terrain, minimap, lanes, fog) is measured against. Seeded and deterministic like `stress.js`,
+ * and like it imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
+ *
+ * - Map: `setupGame`'s map, which is `FIRST_MAP` since #285. Every region's build space is usable: regions have no
+ *   unlock state yet. When fog and regions land, this is where the scenario unlocks every region (§9's worst case).
+ * - Lanes: the live ones, which are the start region's until regions unlock. Enemies go round-robin over them, so the
+ *   scenario keeps its shape when more lanes go live.
+ * - Towers: setup's one plus 59, on the buildable tiles nearest a live lane, so all of them fire.
+ */
+import { Selectable } from '../../../src/sim/components.ts';
+import { ENEMY_TYPES } from '../../../src/sim/config.ts';
+import { isBuildable, isLaneTile } from '../../../src/sim/map/query.ts';
+import { createWorld, enqueueCommand, selectEvents, setupGame, step } from '../../../src/sim/index.ts';
+import { GameMap } from '../../../src/sim/singletons.ts';
+import { liveLanes as liveLaneIndexes } from '../../../src/sim/utils/lane.ts';
+import { pathTiles } from '../../../src/sim/utils/path.ts';
+import { checkPlacement } from '../../../src/sim/utils/placement.ts';
+import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
+import { addEnemy, assertFlow, leftField } from './scene.js';
+
+export const BIGMAP = {
+  seed: 1,
+  /** 2× stress (§9). */
+  enemies: 400,
+  /** 2× stress, setup's tower included (§9). */
+  towers: 60,
+  /**
+   * Stress's 15, so both the kill and the leak path run all the time: over the timed ticks 600–1800 it gives ~350 kills
+   * and ~120 leaks. Health goes in whole hits: 18 already halves the kills and 30 leaves almost none.
+   */
+  enemyHealth: 15,
+};
+
+const BIGMAP_ENEMY = { ...ENEMY_TYPES.grunt, health: BIGMAP.enemyHealth };
+
+/** The lanes enemies walk, as `{ index, geometry }`: the sim's own live lanes, so this follows `Spawn` when regions unlock. */
+function liveLanes(world) {
+  const { lanes } = world.singleton(GameMap);
+  return liveLaneIndexes(world).map((index) => ({ index, geometry: lanes[index].geometry }));
+}
+
+/**
+ * Every buildable, non-lane tile, nearest a live lane first (squared distance between tile centres, ties north then
+ * west first), so the order is fixed by the map alone.
+ */
+function tilesNearLanes(world, lanes) {
+  const map = world.singleton(GameMap);
+  const laneTiles = lanes.flatMap((lane) => pathTiles(lane.geometry.waypoints));
+  const tiles = [];
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const tile = { x, y };
+      if (!isBuildable(map, tile) || isLaneTile(map, tile)) continue;
+      let nearest = Infinity;
+      for (const lane of laneTiles) nearest = Math.min(nearest, (lane.x - x) ** 2 + (lane.y - y) ** 2);
+      tiles.push({ tile, nearest });
+    }
+  }
+  tiles.sort((a, b) => a.nearest - b.nearest || a.tile.y - b.tile.y || a.tile.x - b.tile.x);
+  return tiles.map(({ tile }) => tile);
+}
+
+/** Enemies added so far per world, so top-up keeps going round the lanes where the last call stopped. */
+const addedPerWorld = new WeakMap();
+
+function addNext(world, lanes, distanceOf) {
+  const n = addedPerWorld.get(world) ?? 0;
+  const lane = lanes[n % lanes.length];
+  addEnemy(world, lane, BIGMAP_ENEMY, distanceOf(lane.geometry, Math.floor(n / lanes.length)));
+  addedPerWorld.set(world, n + 1);
+}
+
+/**
+ * A fresh big-map world: `setupGame`, towers up to BIGMAP.towers on the tiles nearest the live lanes, and
+ * BIGMAP.enemies enemies spread evenly over the lanes. The first tower is selected, as in `stress.js`.
+ */
+export function createBigmapWorld(seed = BIGMAP.seed) {
+  const world = createWorld({ seed });
+  setupGame(world);
+  const lanes = liveLanes(world);
+  if (lanes.length === 0) throw new Error('bigmap: no lane is live');
+  let towers = 1;
+  for (const tile of tilesNearLanes(world, lanes)) {
+    if (towers >= BIGMAP.towers) break;
+    const check = checkPlacement(world, tile);
+    // `gold` is the build budget, which setup bypasses; the other refusals here are setup's tower and the deposits.
+    if (!check.ok && check.reason !== 'gold') continue;
+    const tower = world.create();
+    addTowerComponents((def, data) => world.add(tower, def, data), tile);
+    world.add(tower, Selectable, {});
+    towers++;
+  }
+  if (towers < BIGMAP.towers) throw new Error(`bigmap: only ${towers} of ${BIGMAP.towers} towers fit`);
+  const perLane = Math.ceil(BIGMAP.enemies / lanes.length);
+  for (let i = 0; i < BIGMAP.enemies; i++) addNext(world, lanes, (lane, k) => (lane.length * k) / perLane);
+  const [first] = world.query(Selectable);
+  if (first !== undefined) enqueueCommand(world, { type: 'select', entity: first[0] });
+  return world;
+}
+
+/** Replaces each enemy killed or leaked in `events` with a new one at a lane start, round-robin over the lanes. */
+function topUp(world, events) {
+  const added = leftField(events);
+  const lanes = liveLanes(world);
+  for (let i = 0; i < added; i++) addNext(world, lanes, () => 0);
+  return added;
+}
+
+/** The big-map scenario as `bench.js` drives it (see `scene.js`). */
+export const bigmap = {
+  name: 'bigmap',
+  params: BIGMAP,
+  create: createBigmapWorld,
+  step(world) {
+    step(world);
+    topUp(world, selectEvents(world));
+  },
+  topUp,
+  assertFlow: (counts) => assertFlow('bigmap', counts),
+};

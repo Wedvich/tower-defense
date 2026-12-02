@@ -12,7 +12,7 @@ The architecture optimises for three things, in this order:
 
 Performance comes after these. Tower defense works at the scale of hundreds or low thousands of entities, which simple data structures handle fine.
 
-**The big map (#249) is written here ahead of its code.** "Camera", "Map and regions", and the big-map parts of the other sections are the contract for the tasks under #249. Until a task lands, `main` still has the old shape it replaces: the `Path` singleton and `selectPath`, `PATH_WAYPOINTS`, `MAP_WIDTH`/`MAP_HEIGHT` and `DEPOSITS` in `src/sim/config.ts`, a fixed camera, one ground plane and per-tile path meshes (`terrain.path`). Each task moves its part of the code to this document; it doesn't keep the old shape alongside.
+**The big map (#249) is written here ahead of its code.** "Camera", "Map and regions", and the big-map parts of the other sections are the contract for the tasks under #249. The map data has landed (#285): `GameMap`, `selectMap` and `FIRST_MAP` replaced the `Path` singleton, `selectPath` and the fixed-field constants. Until the other tasks land, `main` still has the old shape they replace: a fixed camera, one ground plane and per-tile path meshes (`terrain.path`). Each task moves its part of the code to this document; it doesn't keep the old shape alongside.
 
 ## Layers
 
