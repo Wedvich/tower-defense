@@ -98,11 +98,11 @@ describe.each(IDS)('%s', (id) => {
     for (const mesh of meshes(model)) expect(mesh.material).toBeInstanceOf(MeshBasicMaterial);
   });
 
-  it('lies flat on the ground, just above path tiles, centred on its origin', () => {
+  it('lies flat on the ground, just above it, centred on its origin', () => {
     const box = new Box3().setFromObject(createModel(id));
     const centre = box.getCenter(new Vector3());
     expect(box.max.y - box.min.y).toBeLessThan(1e-6);
-    expect(box.min.y).toBeGreaterThan(0.01);
+    expect(box.min.y).toBeGreaterThan(0);
     expect(box.min.y).toBeLessThan(0.05);
     expect(centre.x).toBeCloseTo(0, 6);
     expect(centre.z).toBeCloseTo(0, 6);

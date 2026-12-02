@@ -21,7 +21,6 @@ import { createRangeIndicator, createTileIndicator } from './indicators.ts';
 import { createBuildSiteMarker } from './marker.ts';
 import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
-import { createPathTile } from './path.ts';
 import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
 import { createTower } from './tower.ts';
 
@@ -44,7 +43,6 @@ const registry = new Map<string, ModelFactory>([
   ['marker.buildSite', createBuildSiteMarker],
   ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
-  ['terrain.path', createPathTile],
   ['tower.basic', createTower],
 ]);
 

@@ -86,22 +86,6 @@ describe('registered models', () => {
     expect(box.max.x).toBeGreaterThan(-box.min.x);
   });
 
-  it('builds terrain.path as a flat 1×1 tile just above the ground that receives shadows', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const tile = createModel('terrain.path');
-    const box = new Box3().setFromObject(tile);
-
-    expect(warn).not.toHaveBeenCalled();
-    expect(isPlaceholder(tile)).toBe(false);
-    expect(box.min.x).toBeCloseTo(-0.5, 5);
-    expect(box.max.x).toBeCloseTo(0.5, 5);
-    expect(box.min.z).toBeCloseTo(-0.5, 5);
-    expect(box.max.z).toBeCloseTo(0.5, 5);
-    expect(box.min.y).toBeGreaterThan(0);
-    expect(box.max.y).toBeLessThanOrEqual(0.02);
-    expect(meshes(tile).every((mesh) => mesh.receiveShadow)).toBe(true);
-  });
-
   it('builds tower.basic within a 1×1 footprint, 1–1.5 tiles tall, standing on the origin and casting shadows', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tower = createModel('tower.basic');
@@ -160,7 +144,7 @@ describe('registered models', () => {
   });
 
   it('shares geometry and materials between instances', () => {
-    for (const id of ['enemy.grunt', 'terrain.path', 'tower.basic', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
+    for (const id of ['enemy.grunt', 'tower.basic', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
       const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
       expect(a).toHaveLength(b.length);
       for (let i = 0; i < a.length; i++) {
