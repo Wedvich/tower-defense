@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { parkMouse } from './mouse.ts';
 
 // FPS/UPS readout (#66) and game time (#78). CI renders WebGL in software, often well under 60 FPS, so every
 // rate check allows for that, and each check reads its values in one page round trip.
@@ -20,6 +21,7 @@ function collectErrors(page: Page): string[] {
 async function openGame(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await expect(page.getByTestId('perf')).toBeVisible();
 }
 

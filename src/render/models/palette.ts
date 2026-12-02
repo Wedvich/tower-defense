@@ -3,6 +3,7 @@
  * Materials are module singletons: every model instance reuses them.
  */
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { DitherBasicMaterial, DitherDepthMaterial, DitherPartsMaterial } from './dither.ts';
 import { FinishPartsMaterial, PartsMaterial, type Finish } from './merge.ts';
 
 export const PALETTE = {
@@ -77,4 +78,11 @@ export const MATERIALS = {
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
   // Unlit: indicators read the same in sun and shadow.
   healthBacking: new MeshBasicMaterial({ vertexColors: true }),
+  // Instanced enemies and their bars (#370): the same looks, dithering by the per-instance spawn fade (dither.ts).
+  // Own instances, never the ones above: their programs differ, and createModel's enemies still use those.
+  instancedEnemyParts: new DitherPartsMaterial(FINISHES.flat),
+  instancedEnemyShadow: new DitherDepthMaterial(),
+  instancedHealthBacking: new DitherBasicMaterial({ vertexColors: true }),
+  // White, so the fill shows its instanceColor (the health colour) as is.
+  instancedHealthFill: new DitherBasicMaterial(),
 } as const;

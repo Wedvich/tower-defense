@@ -13,7 +13,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Part } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
-import { buildWalkerGeometry, gaitPose, poseWalker, type Gait, type WalkPose } from './walk.ts';
+import { buildWalkerGeometry, gaitPose, instancedWalker, poseWalker, type Gait, type WalkPose } from './walk.ts';
 
 /**
  * Tiles walked in one walk cycle. Longer than `GRUNT_STRIDE`, so at the same speed the brute takes fewer, heavier
@@ -79,6 +79,9 @@ const body: readonly Part[] = [
 ];
 
 const bruteGeometry = buildWalkerGeometry(GAIT, feet[0], feet[1], body);
+
+/** `instanced('enemy.brute')`: see `instancedWalker`. */
+export const BRUTE_PARTS = instancedWalker(bruteGeometry);
 
 /**
  * `enemy.brute`: fat purple ogre, ~0.7 tiles wide, ~1.2 tall (1.4× the grunt). Big round belly, hunched shoulders,

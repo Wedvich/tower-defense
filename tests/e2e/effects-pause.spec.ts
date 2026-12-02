@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { parkMouse } from './mouse.ts';
 
 /**
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze
@@ -102,6 +103,7 @@ test('death effects freeze on pause at ×4 and carry on after resume (#58)', asy
   await installProbe(page);
   await page.goto('/?debug=1&seed=1');
   await page.waitForFunction(() => window.__game !== undefined && (window.__probe?.frames.length ?? 0) > 0);
+  await parkMouse(page);
 
   // Find the first kill after tick 1100 with hook steps, whose events never reach the effects.
   const killTick = await page.evaluate(() => {

@@ -4,6 +4,7 @@ import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST }
 import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { CHEAP_VIEWPORT } from './viewport.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
@@ -51,6 +52,7 @@ const hud = (page: Page) =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -152,7 +154,7 @@ test('a mine on the deposit costs its price, then pays its yield every interval'
   const built = await placeMine(page);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(before.gold - cost));
   expect((await hud(page)).gold).toBe(before.gold - cost);
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/gold-mine-built.png' });
 

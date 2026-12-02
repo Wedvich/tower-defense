@@ -7,13 +7,16 @@
  * between calls; the renderer does not dispose them. One exception: each
  * `indicator.healthbar` owns its fill material so it can be recoloured alone.
  * The renderer doesn't dispose that one either; GC reclaims it.
+ *
+ * Enemies and the health bar also have instanced parts (`instanced`), on the
+ * same geometries as their models, with materials that dither by `INSTANCE_FADE`.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createBolt } from './bolt.ts';
-import { createBrute } from './brute.ts';
+import { BRUTE_PARTS, createBrute } from './brute.ts';
 import { createDeposit } from './deposit.ts';
-import { createGrunt } from './grunt.ts';
-import { createHealthBar } from './healthbar.ts';
+import { GRUNT_PARTS, createGrunt } from './grunt.ts';
+import { HEALTH_BAR_PARTS, createHealthBar } from './healthbar.ts';
 import { createRangeIndicator, createTileIndicator } from './indicators.ts';
 import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
@@ -21,7 +24,8 @@ import { createPathTile } from './path.ts';
 import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
 import { createTower } from './tower.ts';
 
-export { setSpawnFade } from './fade.ts';
+export { INSTANCE_FADE, setSpawnFade } from './fade.ts';
+export { healthBarFill } from './healthbar.ts';
 export { setLook, type Look } from './looks.ts';
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
@@ -64,6 +68,9 @@ export function createModel(assetId: string): Object3D {
 }
 
 const instancedRegistry = new Map<string, readonly InstancedPart[]>([
+  ['enemy.brute', BRUTE_PARTS],
+  ['enemy.grunt', GRUNT_PARTS],
+  ['indicator.healthbar', HEALTH_BAR_PARTS],
   ['prop.rock', ROCK],
   ['prop.tree', TREE],
   ['prop.tuft', TUFT],
@@ -76,11 +83,12 @@ const placeholderParts: readonly InstancedPart[] = [
 ];
 
 /**
- * The parts of an instanced prop or terrain tile (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain.N`), for
- * render plumbing to draw as one `InstancedMesh` (or one merged mesh) per part per region. Same conventions as
- * `createModel`: 1 unit = 1 tile, origin at the tile centre on the ground; every part fits within ±0.5 and sits on
- * y = 0. Geometries and materials are shared; never mutate or dispose them. Unknown ids get the magenta cube, with one
- * warning per id.
+ * The parts of a model drawn many times, for render plumbing to draw as one `InstancedMesh` (or one merged mesh) per
+ * part: props and terrain tiles (`prop.tree`, `prop.rock`, `prop.tuft`, `terrain.mountain.N`), and enemies and their
+ * health bar once registered (test with `isInstanced`). Same conventions as `createModel` for the same id: 1 unit = 1
+ * tile, origin and facing as the id's model has them (props and terrain fit their tile and stand on the ground; the
+ * health bar is centred on its origin). Geometries and materials are shared; never mutate or dispose
+ * them. Unknown ids get the magenta cube, with one warning per id.
  */
 export function instanced(assetId: string): readonly InstancedPart[] {
   const parts = instancedRegistry.get(assetId);
@@ -90,4 +98,9 @@ export function instanced(assetId: string): readonly InstancedPart[] {
     console.warn(`No instanced model registered for asset '${assetId}'; rendering a placeholder`);
   }
   return placeholderParts;
+}
+
+/** Whether `instanced(assetId)` has parts registered for the id: plumbing's test for drawing an enemy as an instance. */
+export function isInstanced(assetId: string): boolean {
+  return instancedRegistry.has(assetId);
 }

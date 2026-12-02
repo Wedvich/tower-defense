@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { parkMouse } from './mouse.ts';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -28,6 +29,7 @@ test('the game runs, and pausing stops the clock', async ({ page }) => {
   await page.goto('/?debug=1&seed=1');
 
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await expect.poll(() => tick(page)).toBeGreaterThan(10);
   await expect(page.getByTestId('hud-time')).toHaveText(/^\d{2,}:\d{2}$/);
 

@@ -1,6 +1,18 @@
-import { Color, Group, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D } from 'three';
+import {
+  Color,
+  Group,
+  MathUtils,
+  type Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Quaternion,
+  Vector3,
+  type Object3D,
+} from 'three';
 import { mergeParts } from './merge.ts';
 import { MATERIALS, PALETTE } from './palette.ts';
+import type { InstancedPart } from './props.ts';
 
 /** Width of the fill at full health, in tiles: about a grunt's width. */
 export const HEALTH_BAR_WIDTH = 0.56;
@@ -33,6 +45,26 @@ const backingGeometry = mergeParts([
 // The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
 
+/**
+ * `instanced('indicator.healthbar')`: `backing` and `fill` on the model's own geometries, unlit, casting no shadow and
+ * facing +z. Place the fill with `healthBarFill`, which also gives its `instanceColor`. Both dither by `INSTANCE_FADE`,
+ * so an enemy's bar fades in with it, as the model's does under `setSpawnFade`.
+ */
+export const HEALTH_BAR_PARTS: readonly InstancedPart[] = [
+  {
+    name: 'backing',
+    geometry: backingGeometry,
+    material: MATERIALS.instancedHealthBacking,
+    castShadow: false,
+    receiveShadow: false,
+  },
+  { name: 'fill', geometry: fillGeometry, material: MATERIALS.instancedHealthFill, castShadow: false, receiveShadow: false },
+];
+// Left edge of the track, in front of it; the fill sits here in both the model and the instanced bar.
+const fillPosition = new Vector3(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
+const noRotation = new Quaternion();
+const fillScale = new Vector3();
+
 interface Fill {
   readonly mesh: Mesh;
   /** The bar's own fill material, kept here: a look or spawn fade swaps `mesh.material` for a while. */
@@ -58,7 +90,7 @@ export function createHealthBar(): Group {
   const material = new MeshBasicMaterial();
   const fill = new Mesh(fillGeometry, material);
   fill.name = 'fill';
-  fill.position.set(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
+  fill.position.copy(fillPosition);
   // Layers are only LAYER_GAP apart; draw order settles them if depth ever ties.
   fill.renderOrder = 1;
 
@@ -75,6 +107,13 @@ function rampColor(fraction: number, target: Color): Color {
   return target.lerpColors(low, mid, (fraction - LOW_FRACTION) / (MID_FRACTION - LOW_FRACTION));
 }
 
+/** Width of the fill at `fraction` of full health, and its colour into `color`. Clamps to [0, 1]; NaN counts as 0. */
+function fillLayout(fraction: number, color: Color): number {
+  const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);
+  rampColor(clamped, color);
+  return clamped * HEALTH_BAR_WIDTH;
+}
+
 /**
  * Shows `fraction` of full health on a bar from `createHealthBar`: the fill shrinks from the right, keeping its left
  * edge fixed, and runs green → yellow → red. `fraction` is clamped to [0, 1]; NaN counts as 0.
@@ -84,9 +123,18 @@ export function setHealthBarFraction(bar: Object3D, fraction: number): void {
   if (fill === undefined) {
     throw new Error(`'${bar.name}' is not an indicator.healthbar: it has no fill`);
   }
-  const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);
+  const width = fillLayout(fraction, fill.material.color);
   // Hidden at 0 so the renderer skips a zero-width mesh.
-  fill.mesh.visible = clamped > 0;
-  fill.mesh.scale.x = clamped * HEALTH_BAR_WIDTH;
-  rampColor(clamped, fill.material.color);
+  fill.mesh.visible = width > 0;
+  fill.mesh.scale.x = width;
+}
+
+/**
+ * The instanced counterpart of `setHealthBarFraction`, for the `fill` part of `instanced('indicator.healthbar')`:
+ * writes the fill instance's matrix relative to the bar's origin (left edge fixed, in front of the backing, zero width
+ * at 0) and its colour. Same clamping as `setHealthBarFraction`. Allocates nothing.
+ */
+export function healthBarFill(fraction: number, out: { readonly matrix: Matrix4; readonly color: Color }): void {
+  const width = fillLayout(fraction, out.color);
+  out.matrix.compose(fillPosition, noRotation, fillScale.set(width, 1, 1));
 }

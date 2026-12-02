@@ -1,6 +1,6 @@
 import { Box3, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel, setLook } from './index.ts';
+import { createModel, isInstanced, setLook } from './index.ts';
 import { FinishPartsMaterial } from './merge.ts';
 import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 
@@ -25,6 +25,23 @@ describe('createModel', () => {
       expect.stringContaining('test.unknown'),
       expect.stringContaining('test.other'),
     ]);
+  });
+});
+
+describe('isInstanced', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['enemy.grunt', true],
+    ['enemy.brute', true],
+    ['indicator.healthbar', true],
+    ['test.unknown', false],
+  ])('is %s → %s, and never warns', (assetId, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(isInstanced(assetId)).toBe(expected);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

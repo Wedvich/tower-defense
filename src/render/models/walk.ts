@@ -1,5 +1,7 @@
 import { Box3, BufferAttribute, Float32BufferAttribute, Mesh, Sphere, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { mergeParts, type Part } from './merge.ts';
+import { MATERIALS } from './palette.ts';
+import type { InstancedPart } from './props.ts';
 
 /** How a walking model steps. All lengths in tiles. */
 export interface Gait {
@@ -185,4 +187,22 @@ export function poseWalker(model: Object3D, assetId: string, gait: Gait, phase: 
   influences[MORPH.rightY] = footY(gait, right);
   influences[MORPH.bob] = bodyBob(gait, cycle);
   if (gait.waddle > 0) influences[MORPH.sway] = bodySway(gait, cycle);
+}
+
+/**
+ * A walker's instanced parts: one `body` on the same geometry as its `createModel` mesh (morph targets included),
+ * dithering by `INSTANCE_FADE`. The shadow dithers by the same fade, so it thickens with the body instead of popping in
+ * partway.
+ */
+export function instancedWalker(geometry: BufferGeometry): readonly InstancedPart[] {
+  return [
+    {
+      name: 'body',
+      geometry,
+      material: MATERIALS.instancedEnemyParts,
+      depthMaterial: MATERIALS.instancedEnemyShadow,
+      castShadow: true,
+      receiveShadow: false,
+    },
+  ];
 }
