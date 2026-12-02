@@ -5,10 +5,12 @@ import {
   type DepositView,
   type EnemyView,
   type MineView,
+  type Command,
+  type Point,
   type SelectionView,
   type TowerStatsView,
 } from '../sim/index.ts';
-import { createSelectionPanel, type SelectionPanelView } from './selection-panel.ts';
+import { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';
 
 const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: TICK_RATE / 51, range: 4.5 };
 const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, tilesPerSecond: 1.5 };
@@ -41,13 +43,22 @@ function byTestId(root: HTMLElement, id: string): HTMLElement {
 describe('createSelectionPanel', () => {
   let root: HTMLElement;
   let panel: SelectionPanelView;
+  let sent: Command[];
 
   beforeEach(() => {
     document.body.replaceChildren();
     root = document.createElement('div');
     document.body.append(root);
-    panel = createSelectionPanel(root);
+    sent = [];
+    panel = createSelectionPanel(root, (command) => sent.push(command));
   });
+
+  /** Enough gold, and every tile buildable, unless a test says otherwise. */
+  const affordable: MineBuild = { gold: 100, cost: 25, canPlace: () => true };
+
+  function show(selection: SelectionView | null, mine: MineBuild = affordable): void {
+    panel.update(selection, mine);
+  }
 
   function text(id: string): string | null {
     return byTestId(root, id).textContent;
@@ -75,7 +86,7 @@ describe('createSelectionPanel', () => {
 
   describe('a tower', () => {
     it('shows a titled panel with the tower’s formatted stats', () => {
-      panel.update(towerSelection({ ...basic, kills: 3, damageDealt: 42 }));
+      show(towerSelection({ ...basic, kills: 3, damageDealt: 42 }));
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(false);
       expect(text('selection-panel-title')).toBe('Tower');
@@ -88,15 +99,15 @@ describe('createSelectionPanel', () => {
     });
 
     it('shows damage dealt as a whole number and keeps one decimal on whole ranges', () => {
-      panel.update(towerSelection({ ...basic, damageDealt: 12.75, range: 4 }));
+      show(towerSelection({ ...basic, damageDealt: 12.75, range: 4 }));
 
       expect(text('tower-damage-dealt')).toBe('12');
       expect(text('tower-range')).toBe('4.0');
     });
 
     it('updates kills and damage dealt as they change', () => {
-      panel.update(towerSelection());
-      panel.update(towerSelection({ ...basic, kills: 1, damageDealt: 20 }));
+      show(towerSelection());
+      show(towerSelection({ ...basic, kills: 1, damageDealt: 20 }));
 
       expect(text('tower-kills')).toBe('1');
       expect(text('tower-damage-dealt')).toBe('20');
@@ -105,7 +116,7 @@ describe('createSelectionPanel', () => {
 
   describe('an enemy', () => {
     it('shows a grunt’s name, health as current / max and speed in tiles per second', () => {
-      panel.update(enemySelection({ ...grunt, health: 7 }));
+      show(enemySelection({ ...grunt, health: 7 }));
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(false);
       expect(text('selection-panel-title')).toBe('Grunt');
@@ -115,23 +126,23 @@ describe('createSelectionPanel', () => {
     });
 
     it('names a brute', () => {
-      panel.update(enemySelection(brute));
+      show(enemySelection(brute));
 
       expect(text('selection-panel-title')).toBe('Brute');
       expect(text('enemy-health')).toBe('40 / 40');
     });
 
     it('rounds fractional health up, so a living enemy never reads 0', () => {
-      panel.update(enemySelection({ ...grunt, health: 0.25 }));
+      show(enemySelection({ ...grunt, health: 0.25 }));
 
       expect(text('enemy-health')).toBe('1 / 10');
     });
 
     it('lowers the health as the enemy is hit, touching only the health value', () => {
-      panel.update(enemySelection());
+      show(enemySelection());
       const mutations = watchMutations();
 
-      panel.update(enemySelection({ ...grunt, health: 5 }));
+      show(enemySelection({ ...grunt, health: 5 }));
 
       expect(text('enemy-health')).toBe('5 / 10');
       const touched = new Set(mutations().map((record) => (record.type === 'characterData' ? record.target.parentNode : record.target)));
@@ -139,8 +150,8 @@ describe('createSelectionPanel', () => {
     });
 
     it('hides the frame the selection reads null, as when the enemy dies or leaks', () => {
-      panel.update(enemySelection());
-      panel.update(null);
+      show(enemySelection());
+      show(null);
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(true);
     });
@@ -148,7 +159,7 @@ describe('createSelectionPanel', () => {
 
   describe('a gold deposit', () => {
     it('invites building a mine on a free deposit, with no stat rows', () => {
-      panel.update(depositSelection({ resource: 'gold', mined: false }));
+      show(depositSelection({ resource: 'gold', mined: false }));
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(false);
       expect(text('selection-panel-title')).toBe('Gold Deposit');
@@ -158,15 +169,15 @@ describe('createSelectionPanel', () => {
     });
 
     it('says a mine stands on a mined deposit', () => {
-      panel.update(depositSelection({ resource: 'gold', mined: true }));
+      show(depositSelection({ resource: 'gold', mined: true }));
 
       expect(text('selection-panel-title')).toBe('Gold Deposit');
       expect(text('deposit-hint')).toBe('A gold mine stands here');
     });
 
     it('updates the hint when a mine is built on the selected deposit', () => {
-      panel.update(depositSelection({ resource: 'gold', mined: false }));
-      panel.update(depositSelection({ resource: 'gold', mined: true }));
+      show(depositSelection({ resource: 'gold', mined: false }));
+      show(depositSelection({ resource: 'gold', mined: true }));
 
       expect(text('deposit-hint')).toBe('A gold mine stands here');
     });
@@ -174,7 +185,7 @@ describe('createSelectionPanel', () => {
 
   describe('a gold mine', () => {
     it('shows its yield per payout interval', () => {
-      panel.update(mineSelection());
+      show(mineSelection());
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(false);
       expect(text('selection-panel-title')).toBe('Gold Mine');
@@ -184,47 +195,47 @@ describe('createSelectionPanel', () => {
     });
 
     it('keeps one decimal on a fractional interval', () => {
-      panel.update(mineSelection({ resource: 'gold', amount: 3, secondsPerPayout: 2.5 }));
+      show(mineSelection({ resource: 'gold', amount: 3, secondsPerPayout: 2.5 }));
 
       expect(text('mine-yield')).toBe('+3 gold / 2.5 s');
     });
 
     it('hides the frame the selection reads null, as when the mine is removed', () => {
-      panel.update(mineSelection());
-      panel.update(null);
+      show(mineSelection());
+      show(null);
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(true);
     });
   });
 
   it('switches between tower, enemy, deposit and mine, showing only the current one', () => {
-    panel.update(towerSelection());
-    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    show(towerSelection());
+    show(depositSelection({ resource: 'gold', mined: false }));
     expect(text('selection-panel-title')).toBe('Gold Deposit');
     expect(visibleLabels()).toEqual([]);
     expect(byTestId(root, 'deposit-hint').hidden).toBe(false);
 
-    panel.update(mineSelection());
+    show(mineSelection());
     expect(text('selection-panel-title')).toBe('Gold Mine');
     expect(visibleLabels()).toEqual(['Yield']);
     expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
 
-    panel.update(enemySelection());
+    show(enemySelection());
     expect(text('selection-panel-title')).toBe('Grunt');
     expect(visibleLabels()).toEqual(['Health', 'Speed']);
 
-    panel.update(depositSelection({ resource: 'gold', mined: true }));
+    show(depositSelection({ resource: 'gold', mined: true }));
     expect(text('selection-panel-title')).toBe('Gold Deposit');
     expect(visibleLabels()).toEqual([]);
 
-    panel.update(towerSelection());
+    show(towerSelection());
     expect(text('selection-panel-title')).toBe('Tower');
     expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
     expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
   });
 
   it('lets a tower win over a deposit or mine on the same entity', () => {
-    panel.update({ ...towerSelection(), deposit: { resource: 'gold', mined: true }, mine: goldMine });
+    show({ ...towerSelection(), deposit: { resource: 'gold', mined: true }, mine: goldMine });
 
     expect(text('selection-panel-title')).toBe('Tower');
     expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
@@ -232,55 +243,184 @@ describe('createSelectionPanel', () => {
   });
 
   it('switches between a tower and an enemy without showing both', () => {
-    panel.update(enemySelection());
-    panel.update(towerSelection());
+    show(enemySelection());
+    show(towerSelection());
 
     expect(text('selection-panel-title')).toBe('Tower');
     expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
 
-    panel.update(enemySelection(brute));
+    show(enemySelection(brute));
 
     expect(text('selection-panel-title')).toBe('Brute');
     expect(visibleLabels()).toEqual(['Health', 'Speed']);
   });
 
   it('hides on deselect and shows the next selection fresh', () => {
-    panel.update(towerSelection());
-    panel.update(null);
+    show(towerSelection());
+    show(null);
     expect(byTestId(root, 'selection-panel').hidden).toBe(true);
 
-    panel.update(enemySelection({ ...grunt, health: 3 }));
+    show(enemySelection({ ...grunt, health: 3 }));
     expect(byTestId(root, 'selection-panel').hidden).toBe(false);
     expect(text('enemy-health')).toBe('3 / 10');
   });
 
   it('hides for a selection that is none of tower, enemy, deposit or mine', () => {
-    panel.update({ entity: 3, x: 0, y: 0, range: null, stats: null, enemy: null, deposit: null, mine: null });
+    show({ entity: 3, x: 0, y: 0, range: null, stats: null, enemy: null, deposit: null, mine: null });
 
     expect(byTestId(root, 'selection-panel').hidden).toBe(true);
   });
 
   it('writes to the DOM only when a shown value changes', () => {
-    panel.update(towerSelection());
+    show(towerSelection());
     let mutations = watchMutations();
-    panel.update(towerSelection({ ...basic }));
-    panel.update(towerSelection({ ...basic }));
+    show(towerSelection({ ...basic }));
+    show(towerSelection({ ...basic }));
     expect(mutations()).toEqual([]);
 
-    panel.update(enemySelection());
+    show(enemySelection());
     mutations = watchMutations();
-    panel.update(enemySelection({ ...grunt }));
-    panel.update(enemySelection({ ...grunt, health: 9.5 }));
+    show(enemySelection({ ...grunt }));
+    show(enemySelection({ ...grunt, health: 9.5 }));
     expect(mutations()).toEqual([]);
 
-    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    show(depositSelection({ resource: 'gold', mined: false }));
     mutations = watchMutations();
-    panel.update(depositSelection({ resource: 'gold', mined: false }));
+    show(depositSelection({ resource: 'gold', mined: false }));
     expect(mutations()).toEqual([]);
 
-    panel.update(mineSelection());
+    show(mineSelection());
     mutations = watchMutations();
-    panel.update(mineSelection({ ...goldMine }));
+    show(mineSelection({ ...goldMine }));
     expect(mutations()).toEqual([]);
+  });
+
+  describe('the Build button', () => {
+    const free = depositSelection({ resource: 'gold', mined: false });
+
+    function button(): HTMLButtonElement {
+      const element = byTestId(root, 'deposit-build');
+      if (!(element instanceof HTMLButtonElement)) throw new Error('deposit-build is not a button');
+      return element;
+    }
+
+    it('offers to build a mine on a free deposit, showing the cost behind the resource’s coin', () => {
+      show(free, { ...affordable, cost: 25 });
+
+      expect(button().hidden).toBe(false);
+      expect(button().disabled).toBe(false);
+      // The coin is an <img alt="gold"> and adds no text.
+      expect(button().textContent).toBe('Build gold mine · 25');
+      expect(button().querySelector('.cost img')?.getAttribute('alt')).toBe('gold');
+      // The hint stays above it.
+      expect(text('deposit-hint')).toBe('Build a gold mine here');
+    });
+
+    it('follows the mine’s cost as the sim reports it', () => {
+      show(free, { ...affordable, cost: 40 });
+      expect(button().textContent).toBe('Build gold mine · 40');
+    });
+
+    it('is disabled below the cost and enables the frame gold reaches it', () => {
+      show(free, { ...affordable, gold: 24, cost: 25 });
+      expect(button().disabled).toBe(true);
+
+      show(free, { ...affordable, gold: 25, cost: 25 });
+      expect(button().disabled).toBe(false);
+
+      show(free, { ...affordable, gold: 10, cost: 25 });
+      expect(button().disabled).toBe(true);
+    });
+
+    it('is disabled when the placement rule rejects the deposit’s tile, asking about its integer tile', () => {
+      const asked: Point[] = [];
+      show(free, {
+        ...affordable,
+        canPlace: (tile) => {
+          asked.push({ ...tile });
+          return false;
+        },
+      });
+
+      expect(button().disabled).toBe(true);
+      expect(asked).toEqual([{ x: 7, y: 2 }]);
+    });
+
+    it('sends placeMine at the deposit’s integer tile on click', () => {
+      show(free);
+      button().click();
+
+      expect(sent).toEqual([{ type: 'placeMine', x: 7, y: 2 }]);
+    });
+
+    it('sends nothing while disabled', () => {
+      show(free, { ...affordable, gold: 0 });
+      button().click();
+
+      expect(sent).toEqual([]);
+    });
+
+    it('keeps its click and its Enter and Space from reaching listeners outside the panel', () => {
+      show(free);
+      const seen: string[] = [];
+      const record = (event: Event): void => {
+        seen.push(event instanceof KeyboardEvent ? `${event.type}:${event.key}` : event.type);
+      };
+      window.addEventListener('click', record);
+      window.addEventListener('keydown', record);
+      try {
+        button().click();
+        for (const key of ['Enter', ' ']) {
+          button().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        }
+        // Escape still deselects, and pan keys still pan, with the button focused.
+        button().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } finally {
+        window.removeEventListener('click', record);
+        window.removeEventListener('keydown', record);
+      }
+
+      expect(seen).toEqual(['keydown:Escape']);
+      expect(sent).toEqual([{ type: 'placeMine', x: 7, y: 2 }]);
+    });
+
+    it('goes once the mine stands, leaving the hint that says so', () => {
+      show(free);
+      show(depositSelection({ resource: 'gold', mined: true }));
+
+      expect(button().hidden).toBe(true);
+      expect(text('deposit-hint')).toBe('A gold mine stands here');
+    });
+
+    it('is not offered for a tower, an enemy, a mine or nothing', () => {
+      for (const selection of [towerSelection(), enemySelection(), mineSelection(), null]) {
+        show(selection);
+        expect(button().hidden).toBe(true);
+      }
+    });
+
+    it('asks the placement rule only while a free deposit is shown', () => {
+      let asked = 0;
+      const counting: MineBuild = {
+        ...affordable,
+        canPlace: () => {
+          asked += 1;
+          return true;
+        },
+      };
+      for (const selection of [towerSelection(), enemySelection(), mineSelection(), null]) show(selection, counting);
+      show(depositSelection({ resource: 'gold', mined: true }), counting);
+
+      expect(asked).toBe(0);
+    });
+
+    it('sends nothing for a deposit that is no longer shown', () => {
+      show(free);
+      const pressed = button();
+      show(null);
+      pressed.click();
+
+      expect(sent).toEqual([]);
+    });
   });
 });
