@@ -7,7 +7,15 @@ import { defaultView, type CameraHolder } from './cameraHolder.ts';
 import { installDebugApi } from './debug.ts';
 import { createRenderer } from './render/index.ts';
 import { createGameSession } from './session.ts';
-import { enqueueCommand, selectBuild, selectHud, selectSelection, type Command } from './sim/index.ts';
+import {
+  enqueueCommand,
+  selectBuild,
+  selectHud,
+  selectPlacement,
+  selectSelection,
+  type Command,
+  type Point,
+} from './sim/index.ts';
 import { createCameraController, createHud, createInput, createSelectionPanel } from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
@@ -41,7 +49,8 @@ const camera = createCameraController({
 }) satisfies CameraHolder;
 const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
-const selectionPanel = createSelectionPanel(uiRoot);
+const selectionPanel = createSelectionPanel(uiRoot, send);
+const canPlaceMine = (tile: Point): boolean => selectPlacement(session.world, tile, 'mine').ok;
 
 /** Resolvers waiting for the next drawn frame (the debug hook's `lookAt`). */
 let afterDraw: (() => void)[] = [];
@@ -70,11 +79,13 @@ function frame(now: number): void {
   const drawn = afterDraw;
   afterDraw = [];
   for (const resolve of drawn) resolve();
-  hud.update(selectHud(session.world), {
+  const hudView = selectHud(session.world);
+  const mineCost = selectBuild(session.world, 'mine').cost;
+  hud.update(hudView, {
     placing: input.placing,
-    costs: { tower: selectBuild(session.world, 'tower').cost, mine: selectBuild(session.world, 'mine').cost },
+    costs: { tower: selectBuild(session.world, 'tower').cost, mine: mineCost },
   });
-  selectionPanel.update(selectSelection(session.world));
+  selectionPanel.update(selectSelection(session.world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -11,7 +11,7 @@ import {
 import { HEALTH_BAR_FRAME } from './healthbar.ts';
 import { PALETTE } from './palette.ts';
 
-/** Above path tiles (0.01) so they never z-fight; low enough to read as painted on the ground. */
+/** Above the ground chunks (y = 0) so they never z-fight; low enough to read as painted on the ground. */
 export const INDICATOR_LIFT = 0.02;
 
 /**

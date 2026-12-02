@@ -1,10 +1,7 @@
-import type { BuildKind, ResourceType } from '../sim/index.ts';
-import { createCost } from './cost.ts';
+import type { BuildKind } from '../sim/index.ts';
+import { BUILD_COST_RESOURCE, createCost } from './cost.ts';
 
 /** One item per kind, in this order. `hud-build` stays the tower's test id, as before there was a choice. */
-/** Every build cost is gold today (`selectBuild(world, kind).cost`); a kind that costs another resource changes this. */
-const COST_RESOURCE: ResourceType = 'gold';
-
 const BUILD_ITEMS = [
   { kind: 'tower', label: 'Tower', testId: 'hud-build' },
   { kind: 'mine', label: 'Gold mine', testId: 'hud-build-mine' },
@@ -58,7 +55,7 @@ export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
     // Disabled until the first build state says what is affordable.
     button.disabled = true;
     // `Tower · <coin> 50`; textContent reads `Tower · 50`, as before the coin.
-    const cost = createCost(COST_RESOURCE);
+    const cost = createCost(BUILD_COST_RESOURCE);
     button.append(`${label} · `, cost.element);
     button.addEventListener('click', () => {
       close();

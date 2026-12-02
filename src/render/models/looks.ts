@@ -15,7 +15,6 @@ import {
 import { markFadeOverlay, withoutSpawnFade } from './fade.ts';
 import { PartsMaterial } from './merge.ts';
 import { PALETTE } from './palette.ts';
-import { PATH_ELEVATION } from './path.ts';
 
 export type Look = 'none' | 'hover' | 'selected' | 'ghost' | 'blocked';
 
@@ -179,10 +178,10 @@ function translucent(material: Material, tint: Color, amount: number): void {
 }
 
 /**
- * Lowest world height the outline hull is drawn at: just above the path tiles, the highest ground layer. Ground-level
+ * Lowest world height the outline hull is drawn at: just above the ground chunks (y = 0, lanes included). Ground-level
  * hull vertices pushed down the screen end up below it (#174); lifting them back keeps the ring in front of the ground.
  */
-export const OUTLINE_FLOOR = PATH_ELEVATION + 0.005;
+export const OUTLINE_FLOOR = 0.015;
 
 // One shared outline material. Pushes each vertex out along its smoothed normal in screen space, by a fixed number of
 // pixels, so the outline keeps its width when the orthographic camera zooms.
