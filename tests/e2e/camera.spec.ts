@@ -186,16 +186,21 @@ test('pan keys move the view centre, and the ground slides the other way on scre
   for (const { keys, screen } of PAN_KEYS) {
     for (const key of keys) {
       await test.step(`${key} pans ${JSON.stringify(screen)}`, async () => {
-        await lookAt(page, HOME.center, HOME.zoom);
+        // Zoomed in, so a pan covers the fewest tiles per second: a held key's pan grows with real time, and one stalled
+        // frame must not carry it 30 tiles into the map's edge, where the clamp would bend its direction.
+        await lookAt(page, HOME.center, ZOOM_MAX);
         const from = await screenOf(page, HOME.center);
         await panBy(page, key, 2);
         const view = await camera(page);
-        expect(view.zoom).toBe(HOME.zoom);
+        expect(view.zoom).toBe(ZOOM_MAX);
         // Pans measure at the canvas centre, so the old centre slides straight along the opposite screen axis.
         const to = await screenOf(page, HOME.center);
         const moved = { x: to.clientX - from.clientX, y: to.clientY - from.clientY };
         expect(moved.x * screen.x + moved.y * screen.y, `old centre moved ${JSON.stringify(moved)}`).toBeLessThan(-20);
-        expect(Math.abs(moved.x * screen.y - moved.y * screen.x), `old centre moved ${JSON.stringify(moved)}`).toBeLessThan(2);
+        expect(
+          Math.abs(moved.x * screen.y - moved.y * screen.x),
+          `old centre moved ${JSON.stringify(moved)}, view ${JSON.stringify(view)}`,
+        ).toBeLessThan(2);
       });
     }
   }
