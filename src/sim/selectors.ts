@@ -182,6 +182,32 @@ export function selectMap(world: WorldReader): MapView {
   return view;
 }
 
+/** A minimap dot's kind: the third number of each `selectMinimapDots` triple. */
+export const MINIMAP_DOT_KINDS = { enemy: 0, tower: 1, mine: 2 } as const;
+
+export type MinimapDotKind = (typeof MINIMAP_DOT_KINDS)[keyof typeof MINIMAP_DOT_KINDS];
+
+/**
+ * Writes one `x, y, kind` triple per mine, tower and live enemy into `out` from index 0, in that order so enemies draw
+ * on top, and returns the number of dots. `x, y`: the entity's Position, in tiles. `out` is the caller's buffer, reused
+ * every frame: only ever grown, never replaced or truncated, so entries past `3 * count` are stale. Allocates nothing
+ * once `out` is big enough.
+ */
+export function selectMinimapDots(world: WorldReader, out: number[]): number {
+  let index = 0;
+  for (const [, , position] of world.query(Extractor, Position)) index = writeDot(out, index, position, MINIMAP_DOT_KINDS.mine);
+  for (const [, , position] of world.query(Tower, Position)) index = writeDot(out, index, position, MINIMAP_DOT_KINDS.tower);
+  for (const [, , position] of world.query(Enemy, Position)) index = writeDot(out, index, position, MINIMAP_DOT_KINDS.enemy);
+  return index / 3;
+}
+
+function writeDot(out: number[], index: number, position: Point, kind: MinimapDotKind): number {
+  out[index] = position.x;
+  out[index + 1] = position.y;
+  out[index + 2] = kind;
+  return index + 3;
+}
+
 /** Events from the most recent step. Read after every step; the next step clears them. */
 export function selectEvents(world: WorldReader): readonly GameEvent[] {
   return world.singleton(Events).list;

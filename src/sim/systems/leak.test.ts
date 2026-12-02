@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy, LeakCost } from '../components.ts';
-import type { Entity } from '../ecs/world.ts';
-import { LIVES_PER_LEAK, STARTING_LIVES } from '../config.ts';
-import { selectEvents, selectHud } from '../selectors.ts';
+import { Enemy, LeakCost, PathProgress } from '../components.ts';
+import type { Entity, World } from '../ecs/world.ts';
+import { LIVES_PER_LEAK, STARTING_LIVES, type Point } from '../config.ts';
+import { selectEvents, selectHud, selectMap } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { GameState, PendingHits, Spawner } from '../singletons.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, NO_SOURCE, pendingHit, START_LANE, stepN } from './testing.ts';
+import { addEnemy, NO_SOURCE, pendingHit, START_LANE, START_LANE_INDEX, stepN } from './testing.ts';
 
 const LENGTH = START_LANE.length;
+
+/** The last waypoint of lane `lane` in `world`'s map: where its enemies leave it. */
+function exitOf(world: World, lane: number): Point {
+  const exit = selectMap(world).lanes[lane]?.waypoints.at(-1);
+  if (exit === undefined) throw new Error(`no lane ${lane}`);
+  return exit;
+}
 
 describe('Leak', () => {
   it('costs lives, counts one leak, emits one event and destroys the enemy, exactly once', () => {
@@ -21,7 +28,7 @@ describe('Leak', () => {
     expect(world.exists(enemy)).toBe(false);
     expect(world.exists(bystander)).toBe(true);
     expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - LIVES_PER_LEAK, leaks: 1, kills: 0 });
-    expect(selectEvents(world)).toEqual([{ type: 'enemyLeaked', entity: enemy, tick: 1 }]);
+    expect(selectEvents(world)).toEqual([{ type: 'enemyLeaked', entity: enemy, ...exitOf(world, START_LANE_INDEX), tick: 1 }]);
 
     stepN(world, 10);
     expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - LIVES_PER_LEAK, leaks: 1 });
@@ -35,6 +42,16 @@ describe('Leak', () => {
     addEnemy(world, LENGTH, 1.5, 1);
     step(world);
     expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - 3, leaks: 2 });
+  });
+
+  it("leaks at the exit of the enemy's own lane, on any lane", () => {
+    const world = createWorld({ seed: 1 });
+    const lanes = selectMap(world).lanes;
+    expect(lanes.length).toBeGreaterThan(1);
+    const enemies = lanes.map((_lane, index) => addEnemy(world, Number.MAX_SAFE_INTEGER, 1.5, 1, index));
+    step(world);
+    const leaks = selectEvents(world).filter((event) => event.type === 'enemyLeaked');
+    expect(leaks).toEqual(enemies.map((entity, lane) => expect.objectContaining({ entity, ...exitOf(world, lane) })));
   });
 
   it('lets lives go below zero', () => {
@@ -62,12 +79,15 @@ describe('Leak', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const costs = new Map<Entity, number>();
+    const lanes = new Map<Entity, number>();
     const leakedBy = new Map<string, number>();
     for (let i = 0; i < 10_000; i++) {
       for (const [entity, cost] of world.query(LeakCost)) costs.set(entity, cost.lives);
+      for (const [entity, progress] of world.query(PathProgress)) lanes.set(entity, progress.lane);
       step(world);
       for (const event of selectEvents(world)) {
         if (event.type !== 'enemyLeaked') continue;
+        expect({ x: event.x, y: event.y }).toEqual(exitOf(world, lanes.get(event.entity) ?? -1));
         const lives = costs.get(event.entity) ?? Number.NaN;
         leakedBy.set(`${lives}`, (leakedBy.get(`${lives}`) ?? 0) + 1);
       }
