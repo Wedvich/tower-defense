@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #295 (panel: #294, picking: #293, Build menu: #254), production build, seed 1, paused.
 
@@ -68,6 +69,7 @@ const mineYield = (page: Page): Locator => page.getByTestId('mine-yield');
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -106,7 +108,7 @@ test('clicking the deposit shows Gold Deposit with the hint to build a mine', as
   await click(page, DEPOSIT);
   await expectDeposit(page, 'Build a gold mine here');
   expect(await page.evaluate(() => window.__game?.selection()?.deposit ?? null)).toEqual({ resource: 'gold', mined: false });
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/select-deposit-deposit.png' });
   expect(errors).toEqual([]);
@@ -121,7 +123,7 @@ test('a built mine shows Gold Mine with its yield, from its centre or its tile e
   await expectMine(page);
   const mine = await selectedEntity(page);
   expect(mine).not.toBeNull();
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/select-deposit-mine.png' });
 
@@ -195,7 +197,7 @@ test('selecting a tower still shows the tower panel and its range ring', async (
   await expect(mineYield(page)).toBeHidden();
 
   // Paused, so only the selection changes what these patches show.
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   const after = await shoot();
   const tinted = after.filter((png, i) => !png.equals(before[i] ?? Buffer.alloc(0)));

@@ -2,8 +2,9 @@
 
 ```sh
 pnpm exec playwright install chromium firefox webkit   # once
-node scripts/bench/run.mjs                              # ~6 min: all engines, writes bench-results/<time>-<sha>.json
+node scripts/bench/run.mjs                              # ~6 min: all engines, writes bench-results/<time>-<sha>-stress.json
 node scripts/bench/run.mjs --base main                  # fix PRs: main against this checkout, interleaved, with verdicts
+node scripts/bench/run.mjs --base main --scenarios stress,bigmap   # big-map steps (#262 §9): both scenes, one file each
 node scripts/bench/compare.mjs paired.json              # reprint a --base result's table
 ```
 
@@ -16,6 +17,12 @@ Not in CI: shared runners are too noisy for timing. Run on an idle machine, on p
 cross-origin isolated (so every engine gets its finest `performance.now()`), and drives `window.__bench` in headless
 Chromium (V8), Firefox (SpiderMonkey) and WebKit (JSC). Headless Chromium is started with GPU flags; without them it
 falls back to SwiftShader and frame times mean nothing. The run warns if any engine reports software WebGL.
+
+`--scenarios` picks the scenes, in order (default `stress`). Each scenario runs through every engine before the next
+starts, and writes its own result file (`…-<scenario>.json`, recorded as `config.scenario`), table and, with `--base`,
+verdicts. `compare.mjs` warns when two files are different scenarios. Each scenario module (`page/stress.js`,
+`page/bigmap.js`) exports one object with the same shape (`page/scene.js`), and `page/bench.js` lists them in
+`SCENARIOS`.
 
 **Stress scenario** (`page/stress.js`, seed 1): `setupGame`, 29 more built towers (30 in all), 200 enemies spread along
 the path with 15 health. Every enemy killed or leaked is replaced at the path start, so ~200 stay live and all 30
@@ -30,16 +37,59 @@ hand-built enemy without `LeakCost` silently stopped leaking after #182 (#218). 
 result's `kills` and `leaks` count the timed ticks only. `page/stress.test.mjs` runs the same check in CI. The guard
 needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies have left yet for both shares to show.
 
+**Bigmap scenario** (`page/bigmap.js`, seed 1, #331): the big map's "before" for every step under #249 (design #262
+§9). `setupGame` on `FIRST_MAP` (3×3 regions of 20×20 tiles), 59 more built towers (60 in all) and 400 grunts with 15
+health: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
+land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: the start region's, which
+today is the one U lane, until the lanes step (#336) makes more live. Towers stand on the buildable, non-lane tiles
+nearest a live lane (ties north, then west, first), so all of them fire. Top-up keeps ~400 live as in stress. At 15
+health the timed ticks see about 350 kills and 120 leaks; health goes in whole hits, so 18 already halves the kills and
+30 leaves almost none. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
+imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
+
 | Metric | How |
 |---|---|
-| sim | `ticks` stress steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
+| sim | `ticks` scenario steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
 | frame | Frames as `src/main.ts` runs them (driver, input, renderer, HUD), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, render, HUD), with a mean and a p99 per phase and for sim + input + HUD. |
 | scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
-| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). |
+| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass). Shadow pass included. |
+| triangles | Triangles per frame, in the same pass: each draw call's count as Three.js counts `renderer.info.render.triangles` (`count / 3` times instances for `TRIANGLES` draws; like Three.js, other modes count none). The renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts at the context. Shadow pass included, as in `renderer.info`. |
 | alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
 
 Playwright's Firefox is a patched build and its WebKit is close to, not the same as, Safari's JSC. Fine for relative
 before/after comparisons on one machine; don't compare absolute numbers across machines or browser versions.
+
+## The big map's budget (#262 §9)
+
+Each big-map step (map data, camera, terrain, minimap, lanes, fog and regions) runs
+`run.mjs --base <merge base> --scenarios stress,bigmap` on the GPU machine and holds `bigmap` to this budget. The
+baseline is #331's run. "Today" is `stress` on `main` at `8379d1c`, from the design.
+
+| Metric (`bigmap`, Chromium) | Today (`stress`) | Budget |
+|---|---|---|
+| sim ms/tick | 0.083 | ≤ 0.35 |
+| sim + input + HUD + minimap p99, ×1 / ×4 | 0.84 / 1.22 ms | ≤ 2.0 / 2.5 ms |
+| terrain + fog draw calls (a pass with no entities), any zoom | (2 + ~41 path tiles) | ≤ 60 |
+| total draw calls, default zoom | 1133 | ≤ 1200 |
+| total draw calls, zoomed out | – | ≤ 1500 |
+| triangles, zoomed out | – | ≤ 1.5 M |
+| whole frame p95, ×1 | 7.92 ms | ≤ 10 ms |
+
+Firefox and WebKit get the same budgets, relative to their own `stress` numbers from the same run. If the zoomed-out
+draw calls or the whole-frame p95 break it, the next step is instancing enemy models and health bars (§11 step 8a).
+
+Not in the bench yet; each comes with its own step, and the hook for it is in place:
+
+- **Camera passes** (camera step): frames run in one view, the one the renderer frames on a new world. `frames` takes
+  a `view`, looked up in `VIEWS` in `page/bench.js`, which has only `default`. The camera step adds `zoomedOut`
+  (`ZOOM_MIN`) and `panning` (a pan every frame) there, and has `run.mjs` run frames once per view. Until then the
+  zoomed-out rows have no number.
+- **Minimap phase** (minimap step): a phase of its own in `runFrame` (`page/bench.js`), between render and HUD, added to
+  the judged tail (`nonRender` in `stats.mjs`) and to the phase rows. `drawStats` counts every WebGL context on the
+  page, so if the minimap draws with WebGL, its draw calls and triangles land in the draw-call and triangle rows too.
+- **Fog timer** (fog step): its own timer inside the render phase, shown but not judged (#198).
+- **Terrain and fog draw calls with no entities** (terrain step): a `drawStats` pass on a world without enemies,
+  towers and projectiles.
 
 ## Judging a fix (#137)
 
@@ -50,6 +100,8 @@ origin/main)`): otherwise "before" includes other PRs' changes.
 measures both in the same browser per engine, in interleaved blocks: `--rounds` rounds (default 4) of before and after,
 reversed every other round (before, after, after, before, …), `--runs` / `--rounds` timed runs per block after a
 warm-up. It takes about twice as long as a plain run.
+The oldest `<ref>` it builds is `fe10459` (#338, lanes): the bench page imports the map data (#285) and the lane
+utilities (#338) from `src/`. That's #331's baseline base, so no big-map step needs an older one.
 
 Why interleave: frame times drift between invocations by more than the effects we look for (up to ~16% in Firefox
 on a Mac with other agents running, #148), while each invocation's own run-to-run noise stays low. Two separate runs

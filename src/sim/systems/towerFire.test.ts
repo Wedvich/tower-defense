@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, Pitch, Position, PreviousFacing, PreviousPosition, Projectile, Renderable } from '../components.ts';
-import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE, TOWER_PITCH_TOLERANCE } from '../config.ts';
+import { Facing, Health, Pitch, Position, PreviousFacing, PreviousPosition, Projectile, Renderable, Tower } from '../components.ts';
+import { PROJECTILE_SPEED, TICK_RATE, TOWER_AIM_TOLERANCE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_TOLERANCE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { selectClock, selectEvents } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
@@ -14,6 +14,11 @@ import { addEnemy, addTower, field, projectiles } from './testing.ts';
 const TOP = field(5, 2.5);
 /** Two tiles south of `TOP`, inside the U. */
 const SOUTH = field(5, 4.5);
+/**
+ * For a test that plays a real game for minutes of ticks: ~0.1 s alone, but a parallel `pnpm test` runs ~3x slower
+ * and heavy load another 2-3x; the 10-minute version of it reached 6.5 s, past Vitest's 5 s default (#350).
+ */
+const LONG_GAME_TIMEOUT_MS = 10_000;
 
 describe('TowerFire', () => {
   it('fires as soon as it has a target, then once every fireIntervalTicks', () => {
@@ -253,19 +258,23 @@ describe('TowerFire pitch gate (#166)', () => {
     expect(world.get(projectile, Projectile)?.launchPitch).toBe(desired);
   });
 
-  it('never fires off its launch pitch or heading, on seed 1 over 10 minutes with a second tower that idles between enemies', () => {
+  it('never fires off its launch pitch or heading, on seed 1 over 2 minutes with a second tower that idles between enemies', { timeout: LONG_GAME_TIMEOUT_MS }, () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
+    const [[first] = []] = world.query(Tower);
+    if (first === undefined) throw new Error('setupGame placed no tower');
     // (9, 6): the tile #166's log found every shot after an idle gap leaving up to 15.6° low.
     const second = world.create();
     addTowerComponents((def, data) => world.add(second, def, data), field(9, 6));
-    const seen = new Set<Entity>();
     const shots = new Map<Entity, number>();
-    for (let i = 0; i < 36_000; i++) {
+    const lastShot = new Map<Entity, number>();
+    let secondAfterIdle = 0;
+    // 2 minutes, not 10: over 10, seed 1's second tower comes back from idle 5 times, the last on tick 6471, then never (#360).
+    for (let i = 0; i < 2 * 60 * TICK_RATE; i++) {
       step(world);
-      for (const [bolt, projectile] of world.query(Projectile)) {
-        if (seen.has(bolt)) continue;
-        seen.add(bolt);
+      const { tick } = selectClock(world);
+      for (const [, projectile] of world.query(Projectile)) {
+        if (projectile.launchTick !== tick) continue;
         const position = world.get(projectile.source, Position);
         const pitch = world.get(projectile.source, Pitch);
         const facing = world.get(projectile.source, Facing);
@@ -275,8 +284,14 @@ describe('TowerFire pitch gate (#166)', () => {
         expect(Math.abs(angleDelta(facing.angle, headingTo(position, aim)))).toBeLessThanOrEqual(TOWER_AIM_TOLERANCE);
         expect(projectile.launchPitch).toBe(pitch.angle);
         shots.set(projectile.source, (shots.get(projectile.source) ?? 0) + 1);
+        const previous = lastShot.get(projectile.source);
+        if (projectile.source === second && previous !== undefined && tick - previous > 2 * TOWER_FIRE_INTERVAL_TICKS) secondAfterIdle++;
+        lastShot.set(projectile.source, tick);
       }
     }
-    expect(shots.get(second)).toBeGreaterThan(300);
+    expect(shots.get(first)).toBeGreaterThan(50);
+    expect(shots.get(second)).toBeGreaterThan(50);
+    // The case this test exists for; fails if a wave change moves the idle gaps past 2 minutes.
+    expect(secondAfterIdle).toBeGreaterThanOrEqual(5);
   });
 });

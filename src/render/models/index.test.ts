@@ -1,6 +1,6 @@
 import { Box3, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModel, setLook } from './index.ts';
+import { createModel, isInstanced, setLook } from './index.ts';
 import { FinishPartsMaterial } from './merge.ts';
 import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 
@@ -26,6 +26,21 @@ describe('createModel', () => {
       expect.stringContaining('test.other'),
     ]);
   });
+});
+
+describe('isInstanced', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['enemy.grunt', 'enemy.brute', 'indicator.healthbar', 'test.unknown'])(
+    'is false for %s until its parts are registered, and never warns',
+    (assetId) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(isInstanced(assetId)).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('registered models', () => {

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TICK_RATE } from '../../src/sim/index.ts';
+import { parkMouse } from './mouse.ts';
 
 /**
  * Probe for the world text (#240): `effect.damageText` and `effect.goldText`. Each label is one mesh drawn with one
@@ -49,6 +50,15 @@ declare global {
   }
 }
 
+/**
+ * The draw calls the probe patches, typed as functions that take the context as `this`: lib.dom declares them as
+ * methods, so saving one unbound reads as a `this` bug, but the probe calls the saved one with `.call(this, …)`.
+ */
+interface DrawCalls {
+  drawArrays: (this: WebGL2RenderingContext, ...args: Parameters<WebGL2RenderingContext['drawArrays']>) => void;
+  drawElements: (this: WebGL2RenderingContext, ...args: Parameters<WebGL2RenderingContext['drawElements']>) => void;
+}
+
 export const damageLabels = (frame: TextFrame): number => frame.labels.filter((count) => count === DAMAGE_INDICES).length;
 
 /** Wraps rAF and WebGL draws so each game frame records its tick and the labels it drew. */
@@ -70,7 +80,7 @@ async function installProbe(page: Page): Promise<void> {
         }
         labels.push(count);
       };
-      const gl = WebGL2RenderingContext.prototype;
+      const gl: DrawCalls = WebGL2RenderingContext.prototype;
       const drawArrays = gl.drawArrays;
       gl.drawArrays = function (mode, first, count) {
         record(this, count);
@@ -135,6 +145,7 @@ export async function startGame(page: Page, speed: number, pauseWhen?: PauseWhen
   await installProbe(page);
   await page.goto('/?debug=1&seed=1');
   await page.waitForFunction(() => window.__game !== undefined && (window.__textProbe?.frames.length ?? 0) > 0);
+  await parkMouse(page);
   await page.evaluate(
     ({ s, from, when }) => {
       const game = window.__game;

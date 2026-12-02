@@ -42,10 +42,6 @@
     "unicorn/no-useless-spread": "off",
     // Flags `new Array<number>(n).fill(0)`: deliberate preallocation, faster than `Array.from({ length })`. See #328.
     "unicorn/no-new-array": "off",
-    // Type-aware correctness rules that flag existing code; findings listed on #325.
-    "typescript/no-misused-spread": "off",
-    "typescript/restrict-template-expressions": "off",
-    "typescript/unbound-method": "off",
 
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "typescript/consistent-type-imports": "error",

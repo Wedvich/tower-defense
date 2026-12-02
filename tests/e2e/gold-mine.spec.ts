@@ -3,8 +3,13 @@ import type {} from '../../src/debug.ts';
 import { MINE_COST, MINE_INTERVAL_TICKS, MINE_YIELD, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
 import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
+import { CHEAP_VIEWPORT } from './viewport.ts';
+import { parkMouse } from './mouse.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
+
+// Clicks on tiles and the Build menu, not layout: hud-pause-layout.spec.ts and top-bar.spec.ts own that. See viewport.ts.
+test.use({ viewport: CHEAP_VIEWPORT });
 
 interface ClientPoint {
   readonly clientX: number;
@@ -47,6 +52,7 @@ const hud = (page: Page) =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -148,7 +154,7 @@ test('a mine on the deposit costs its price, then pays its yield every interval'
   const built = await placeMine(page);
   await expect(page.getByTestId('hud-gold')).toHaveText(String(before.gold - cost));
   expect((await hud(page)).gold).toBe(before.gold - cost);
-  await page.mouse.move(0, 0);
+  await parkMouse(page);
   await nextFrames(page);
   await page.screenshot({ path: 'test-results/gold-mine-built.png' });
 
@@ -227,7 +233,8 @@ test('the mine control is disabled while gold is below its cost', async ({ page 
 });
 
 test('Restart removes the mine and leaves the deposit', async ({ page }) => {
-  // About ten menu clicks plus two restarts: 29 s of the 30 s budget on the CI runner.
+  // About ten menu clicks plus two restarts: up to 41 s on the CI runner at 1280×720, about 16 s at CHEAP_VIEWPORT (#352),
+  // still too close to 30 s to drop the slow mark.
   test.slow();
   const errors = collectErrors(page);
   await openPaused(page);

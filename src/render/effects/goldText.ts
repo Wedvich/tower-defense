@@ -66,7 +66,9 @@ export function createGoldText(): GoldText {
       offsetX = (sequence(seed)() * 2 - 1) * SPREAD_X;
       update(0);
     },
-    show: text.show,
+    show(gold) {
+      text.show(gold);
+    },
     lift(elevation) {
       object.position.y = elevation;
     },

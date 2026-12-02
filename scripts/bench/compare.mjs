@@ -209,7 +209,7 @@ export function formatComparison(before, after, { paired }) {
           FLOORS[engine].sim,
         );
         ({ change, before: vb, after: va } = modal);
-        rowLabel = `${label} (${modal.mode})`;
+        rowLabel = `${String(label)} (${modal.mode})`;
         changeText = modal.changeText ?? percent(change);
         if (modal.rerun) {
           failing++;
@@ -240,6 +240,9 @@ export function formatComparison(before, after, { paired }) {
   }
 
   const warnings = [];
+  // Files from before #331 have no scenario: they are all stress runs.
+  const scenario = (result) => result.config.scenario ?? 'stress';
+  if (scenario(before) !== scenario(after)) warnings.push(`scenario differs: ${scenario(before)} → ${scenario(after)}; the rows compare different scenes`);
   for (const key of ['runs', 'rounds', 'warmup', 'ticks', 'frames']) {
     if (before.config[key] !== after.config[key]) warnings.push(`config.${key} differs: ${before.config[key]} → ${after.config[key]}`);
   }

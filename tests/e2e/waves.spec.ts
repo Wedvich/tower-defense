@@ -2,8 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { TICK_RATE, WAVE_BREAK_TICKS } from '../../src/sim/config.ts';
 import type { Hud } from '../../src/sim/index.ts';
+import { CHEAP_VIEWPORT } from './viewport.ts';
+import { parkMouse } from './mouse.ts';
 
 // Wave HUD (#276, checked by #277), production build, seed 1, driven by stepping ticks through the debug hook.
+
+// Wave readout text and buttons, not layout: top-bar.spec.ts owns where the wave readout sits. See viewport.ts.
+test.use({ viewport: CHEAP_VIEWPORT });
 
 /** Whole seconds a full break starts at, as the status rounds it (up). */
 const BREAK_SECONDS = Math.ceil(WAVE_BREAK_TICKS / TICK_RATE);
@@ -23,16 +28,27 @@ function collectErrors(page: Page): string[] {
 const statusFor = (hud: Hud): string =>
   hud.wavePhase === 'break' ? `Next wave in ${Math.ceil(hud.breakSecondsLeft)} s` : 'Spawning';
 
-/** Two frames, so the HUD has drawn the world as it is now. */
-const nextFrames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
+/**
+ * The HUD on each of the next `frames` frames, in one round trip: under software WebGL each round trip waits out a
+ * rendered frame of its own, so one per frame would cost double (#352).
+ */
+const hudEachFrame = (page: Page, frames: number): Promise<Hud[]> =>
+  page.evaluate(async (n) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('no __game');
+    const huds: Hud[] = [];
+    for (let i = 0; i < n; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      huds.push(game.hud());
+    }
+    return huds;
+  }, frames);
 
 /** A fresh seed-1 game, restarted and paused in one task so no frame runs on it first. */
 async function openPaused(page: Page): Promise<Hud> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   return page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
@@ -126,8 +142,8 @@ test('the countdown goes down in game time and holds while paused', async ({ pag
 
   const held = await readHud(page);
   expect(held.paused).toBe(true);
-  for (let i = 0; i < 30; i++) await nextFrames(page);
-  expect(await readHud(page)).toEqual(held);
+  // Sixty frames, and the HUD unchanged on every one of them.
+  expect(await hudEachFrame(page, 60)).toEqual(Array.from({ length: 60 }, () => held));
   await expect(status).toHaveText(statusFor(held));
   await page.screenshot({ path: 'test-results/waves-countdown-paused.png' });
 

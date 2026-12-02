@@ -3,6 +3,7 @@ import type {} from '../../src/debug.ts';
 import { TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
 import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field } from './startMap.ts';
+import { parkMouse, resizeViewport } from './mouse.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -53,6 +54,7 @@ const nextFrames = (page: Page): Promise<void> =>
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('perf-fps')).toHaveText(/^\d+$/);
   await page.evaluate(() => {
@@ -315,9 +317,16 @@ const measureTowerPanel = (page: Page): Promise<{ fontSize: string; width: numbe
     return { fontSize: getComputedStyle(element).fontSize, width, height };
   });
 
+/**
+ * Layout here follows width only (styles.css has no height queries), so this test keeps its widths and saves on height:
+ * every round trip waits out a frame under software WebGL, and 540 has 75% of 720's pixels (#352). 540 still leaves
+ * the corner tile's lower half below the one-line bar at 1280.
+ */
+const PANEL_TEST_HEIGHT = 540;
+
 test('the tower panel keeps its size below 1024 wide: the narrow overrides apply only to the bar', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1280, height: PANEL_TEST_HEIGHT });
   await openPaused(page);
   const { bar } = await measureBar(page);
   // The corner tile below the bar, as in the click test above.
@@ -336,7 +345,7 @@ test('the tower panel keeps its size below 1024 wide: the narrow overrides apply
   await expect(page.getByTestId('selection-panel')).toBeVisible();
   const wide = await measureTowerPanel(page);
 
-  await page.setViewportSize({ width: 1023, height: 720 });
+  await resizeViewport(page, { width: 1023, height: PANEL_TEST_HEIGHT });
   await nextFrames(page);
   await expect(page.getByTestId('selection-panel')).toBeVisible();
   // The overrides do apply to the bar here, so this test would notice if the breakpoint stopped matching.

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES, STARTING_LIVES } from '../../src/sim/config.ts';
+import { parkMouse } from './mouse.ts';
 
 /** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
 const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
@@ -38,6 +39,7 @@ test('MVP loop: the HUD tracks kills and leaks after 9,000 ticks, and Restart st
   const errors = collectErrors(page);
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
+  await parkMouse(page);
   for (const id of ['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks']) await expect(page.getByTestId(id)).toBeVisible();
 
   const after = await stepPaused(page, 9_000);

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { parkMouse } from './mouse.ts';
 
 /**
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze
@@ -28,6 +29,14 @@ interface Probe {
   pausedAt: number | undefined;
 }
 
+/**
+ * `drawArrays` typed as a function that takes the context as `this`: lib.dom declares it as a method, so saving it
+ * unbound reads as a `this` bug, but the probe calls the saved one with `.call(this, …)`.
+ */
+interface DrawArrays {
+  drawArrays: (this: WebGL2RenderingContext, ...args: Parameters<WebGL2RenderingContext['drawArrays']>) => void;
+}
+
 declare global {
   interface Window {
     __probe?: Probe;
@@ -45,8 +54,9 @@ async function installProbe(page: Page): Promise<void> {
       window.__probe = probe;
       let draws = 0;
       let puffs = 0;
-      const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
-      WebGL2RenderingContext.prototype.drawArrays = function (mode, first, count) {
+      const gl: DrawArrays = WebGL2RenderingContext.prototype;
+      const drawArrays = gl.drawArrays;
+      gl.drawArrays = function (mode, first, count) {
         draws++;
         if (count === puffVertices) puffs++;
         drawArrays.call(this, mode, first, count);
@@ -93,6 +103,7 @@ test('death effects freeze on pause at ×4 and carry on after resume (#58)', asy
   await installProbe(page);
   await page.goto('/?debug=1&seed=1');
   await page.waitForFunction(() => window.__game !== undefined && (window.__probe?.frames.length ?? 0) > 0);
+  await parkMouse(page);
 
   // Find the first kill after tick 1100 with hook steps, whose events never reach the effects.
   const killTick = await page.evaluate(() => {
