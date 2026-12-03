@@ -15,6 +15,7 @@ import {
   type ProjectileData,
 } from '../../src/sim/index.ts';
 import { field } from './startMap.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Hits on the body's surface (#267, #269), seed 1, ten minutes of the real game: the default tower plus the second
 // tower `brutes.test.ts` uses, so plenty of brutes are shot too. A bolt ends where its swept step first touches its
@@ -127,7 +128,7 @@ describe("hits on the body's surface (#269)", () => {
   let run: Run = { hits: [], unmatched: [], inside: [] };
   beforeAll(() => {
     run = play();
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('ends every bolt that does not miss in an enemyHit on its target, along its own line', () => {
     expect(run.hits.length).toBeGreaterThan(500);

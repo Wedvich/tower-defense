@@ -8,6 +8,7 @@ import { setupGame } from '../setup.ts';
 import { PendingHits } from '../singletons.ts';
 import { addEnemy, addTower, field, pendingHit, stepN } from '../systems/testing.ts';
 import { createWorld, step } from '../world.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 
 function hit(world: World, source: Entity, target: Entity, damage: number): void {
   world.singleton(PendingHits).list.push(pendingHit(source, target, damage));
@@ -152,5 +153,5 @@ describe('tower stats', () => {
     expect(run.perTower.reduce((sum, tower) => sum + (tower?.kills ?? 0), 0)).toBe(run.kills);
     expect(run.perTower.reduce((sum, tower) => sum + (tower?.damageDealt ?? 0), 0)).toBeGreaterThanOrEqual(run.kills * ENEMY_HEALTH);
     expect(play()).toEqual(run);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });

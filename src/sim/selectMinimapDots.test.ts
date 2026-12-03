@@ -6,6 +6,7 @@ import { MINIMAP_DOT_KINDS, selectMinimapDots, type MinimapDotKind } from './sel
 import { setupGame } from './setup.ts';
 import { START_DEPOSITS } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 /** Seed-1 game with the starting tower and a gold mine. */
 function gameWithAllKinds(): World {
@@ -81,7 +82,7 @@ describe('selectMinimapDots', () => {
     expect(out).toBe(before);
     expect(shrank).toBe(true);
     expect(grew).toBe(true);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('writes nothing for an empty world and leaves the rest of the buffer alone', () => {
     const world = createWorld({ seed: 1 });

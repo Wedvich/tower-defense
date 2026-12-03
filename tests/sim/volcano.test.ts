@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, selectEvents, selectHud, selectVolcano, setupGame, step, type GameEvent, type World } from '../../src/sim/index.ts';
 import { builtGame } from './builtGame.ts';
 import { startLane } from './startMap.ts';
-import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // The volcano's first eruptions on seed 1 (#444, design #439 §2): each leak adds its type's fill to the meter, and the
 // meter erupts on reaching its threshold, 20, then 25, then 31, keeping the excess. No map has a crater yet, so an
@@ -54,7 +54,7 @@ describe('the volcano on seed 1 (#444)', () => {
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('carries the excess over when a brute leaks at one short of the threshold, in the built game', () => {
     const { world, stepTo } = builtGame(SEED);
@@ -93,5 +93,5 @@ describe('the volcano on seed 1 (#444)', () => {
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 });

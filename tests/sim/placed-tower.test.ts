@@ -15,7 +15,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field, mapDeposits } from './startMap.ts';
-import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #98, seed 1: a tower the player places is the starting tower in every way that plays,
 // once it has landed (#99). The loop's first step is the first running one, so the placed tower lands on step
@@ -123,5 +123,5 @@ describe('a placed tower', () => {
     expect(shots).toBeGreaterThan(0);
     expect(aimed).toBeGreaterThan(0);
     expect(selectHud(placed).kills).toBeGreaterThan(0);
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 });

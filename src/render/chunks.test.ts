@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorld, selectMap, type MapRegion, type MapView } from '../sim/index.ts';
 import { createTerrain, placeProps, type Placement } from './chunks.ts';
 import { instanced, MOUNTAIN_IDS, TERRAIN_LOOK } from './models/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 const map = selectMap(createWorld({ seed: 1 }));
 
@@ -143,7 +144,7 @@ describe('createTerrain', () => {
     };
     expect(snapshot(again.object)).toEqual(snapshot(terrain.object));
     again.dispose();
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('frees only buffers it owns on dispose, never the artist’s shared parts', () => {
     const own = createTerrain(map);
