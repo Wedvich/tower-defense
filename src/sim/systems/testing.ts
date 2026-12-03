@@ -70,11 +70,11 @@ export function stepN(world: World, ticks: number): void {
 
 /**
  * A grunt `distance` tiles along lane `lane` (by default the lane `Spawn` starts on), with the immediate API, bypassing the spawner: 10 health, a 2-gold bounty,
- * walking at `tilesPerSecond` and costing `leakLives` when it leaks.
+ * walking at `tilesPerSecond` and adding `fill` to the meter when it leaks.
  */
-export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1, lane = START_LANE_INDEX): Entity {
+export function addEnemy(world: World, distance: number, tilesPerSecond: number, fill = 1, lane = START_LANE_INDEX): Entity {
   const entity = world.create();
-  const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, meterFill: leakLives };
+  const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, meterFill: fill };
   addEnemyComponents((def, data) => world.add(entity, def, data), world, lane, type, distance);
   return entity;
 }

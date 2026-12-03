@@ -21,7 +21,6 @@ const base: Hud = {
   tick: 0,
   paused: false,
   speed: 1,
-  lives: 20,
   kills: 0,
   leaks: 0,
   volcano: { crater: null, fill: 0, threshold: 20, eruptions: 0 },

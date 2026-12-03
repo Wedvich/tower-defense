@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
-import { STARTING_GOLD, STARTING_LIVES, type GameSpeed } from './config.ts';
+import { STARTING_GOLD, type GameSpeed } from './config.ts';
 import type { GameEvent } from './events.ts';
 import { buildMap, type GameMapData } from './map/build.ts';
 import { FIRST_MAP } from './map/first.ts';
@@ -18,9 +18,8 @@ export const Commands = defineSingleton<CommandsData>('Commands', () => ({ queue
 export type EventsData = { list: GameEvent[] };
 export const Events = defineSingleton<EventsData>('Events', () => ({ list: [] }));
 
-export type GameStateData = { lives: number; kills: number; leaks: number };
+export type GameStateData = { kills: number; leaks: number };
 export const GameState = defineSingleton<GameStateData>('GameState', () => ({
-  lives: STARTING_LIVES,
   kills: 0,
   leaks: 0,
 }));
