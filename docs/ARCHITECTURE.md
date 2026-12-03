@@ -247,7 +247,7 @@ The map is square regions of terrain, with lanes and deposits. It's map data, bu
 - **`Targeting`**, which skips enemies in the fog, so towers can't shoot what the player can't see. On `FIRST_MAP`, where every lane walks out of the fog and never back into it (its lanes stay in their spawn region and the start region and never leave the start region once in it; `build.test.ts` checks this, see #448), that means no hit, death or bounty plays inside the fog, so effects need no fog culling.
 - **`select`**, which `ApplyCommands` ignores for an entity in the fog (see "Input and selection").
 
-Render hides enemies in the fog by its own measure, `fogCover` (see "Rendering"), which never reaches the sim.
+Render hides enemies in the fog by its own measure, `fogCover` (see "Rendering"), which never reaches the sim. The two measures differ in the gradient's band on the locked side of a border: there an enemy is in the fog for the sim but its cover is below `FOG_HIDE`, so it's drawn and can be hovered, while `select` ignores it and `Targeting` skips it.
 
 **`{ type: 'unlockRegion', region }`** is the only way to unlock. `ApplyCommands` applies it when the region is locked, shares an edge with an unlocked region, and the player can afford `unlockCost(world, region)`. It pays, sets the flag and emits `regionUnlocked`. **`unlockCost(world, region): Cost` in `src/sim/utils/regions.ts` is the one place the cost rule lives.** For now it's gold rising with the number of regions already unlocked, as constants there. When the unlock mechanic changes (the tech tree), only that utility and its rule change; the command, the event and `selectRegions` stay.
 
