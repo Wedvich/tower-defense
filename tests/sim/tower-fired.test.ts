@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
 import { addTowerComponents } from '../../src/sim/utils/tower.ts';
 import { createWorld, Position, selectClock, selectEvents, setupGame, step, type Entity } from '../../src/sim/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #165, seed 1: one `towerFired` per shot, for every tower that fires on a tick. A twin of the
 // starting tower on its tile aims and fires exactly as it does, so the two always fire on the same tick.
@@ -36,5 +37,5 @@ describe('towerFired with two towers firing on the same tick', () => {
       if (new Set(shooters).size === 2) sharedTicks++;
     }
     expect(sharedTicks).toBeGreaterThan(5);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });

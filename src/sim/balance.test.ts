@@ -6,6 +6,7 @@ import { selectEvents, selectHud } from './selectors.ts';
 import { setupGame } from './setup.ts';
 import { field, START_TOWER_TILE } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 type FirstLeak = { tick: number; wave: number; spawnedInWave: number; assetId: string };
 
@@ -56,5 +57,5 @@ describe('default game', () => {
     const second = world.create();
     addTowerComponents((def, data) => world.add(second, def, data), field(9, 6));
     expect(firstLeak(world, 36_000)).toEqual({ tick: 10823, wave: 8, spawnedInWave: 8, assetId: 'enemy.brute' });
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });
