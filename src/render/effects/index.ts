@@ -4,7 +4,7 @@
  * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
- *   `towerFired` → `effect.muzzle` (muzzle.ts).
+ *   `towerFired` → `effect.muzzle` (muzzle.ts), `volcanoErupted` → `effect.eruption` (eruption.ts).
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are shared where possible.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
@@ -15,6 +15,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { createDamageText, type DamageText } from './damageText.ts';
 import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
+import { createEruption } from './eruption.ts';
 import { createGoldText, type GoldText } from './goldText.ts';
 import { createHit, type Hit } from './hit.ts';
 import { createMiss, type Miss } from './miss.ts';
@@ -44,6 +45,8 @@ const MISS_CAP = 24;
 const TOWER_LAND_CAP = 8;
 // A puff lasts 12 ticks against a 51-tick fire interval, so about one per four towers plays at once; 16 covers 64.
 const MUZZLE_CAP = 16;
+// Eruptions are a whole threshold of leaks apart (20 or more), so two overlap only under a flood of leaks.
+const ERUPTION_CAP = 2;
 
 interface Pool<E extends Effect = Effect> {
   readonly build: () => E;
@@ -61,8 +64,9 @@ export function createEffects(scene: Scene): Effects {
   const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [] };
   const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [] };
   const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [] };
+  const eruptions: Pool = { build: createEruption, cap: ERUPTION_CAP, free: [], active: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
-  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, muzzles];
+  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, muzzles, eruptions];
 
   function play<E extends Effect>(pool: Pool<E>, x: number, y: number, seed: number): E {
     const recycled = pool.active.length >= pool.cap ? pool.active.shift() : undefined;
@@ -94,7 +98,7 @@ export function createEffects(scene: Scene): Effects {
         } else if (event.type === 'towerLanded') play(landings, event.x, event.y, event.entity * 31 + event.tick);
         else if (event.type === 'towerFired') {
           play(muzzles, event.x, event.y, event.entity * 31 + event.tick).aim(event.angle, event.pitch);
-        }
+        } else if (event.type === 'volcanoErupted') play(eruptions, event.x, event.y, event.eruption * 31 + event.tick);
       }
     },
     update(gameSeconds) {

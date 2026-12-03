@@ -7,6 +7,8 @@ import { PALETTE } from './palette.ts';
  * Low enough that, from the isometric camera, the near rim hides a grunt standing on it.
  */
 export const CRATER_LAVA_HEIGHT = 0.2;
+/** Height of the crater's rim, in tiles: where `effect.eruption` throws its lava from. */
+export const CRATER_RIM_HEIGHT = 1.9;
 
 const SEGMENTS = 16;
 
@@ -32,7 +34,7 @@ const RINGS: readonly Ring[] = [
   { radius: 1.55, height: 0.48, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.06 },
   { radius: 1.22, height: 1.02, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.08 },
   { radius: 0.98, height: 1.6, color: PALETTE.volcanoRock, lit: 0, roughness: 0.05, bumps: 0.06 },
-  { radius: 0.9, height: 1.9, color: PALETTE.volcanoAsh, lit: 0, roughness: 0.05, bumps: 0.05 },
+  { radius: 0.9, height: CRATER_RIM_HEIGHT, color: PALETTE.volcanoAsh, lit: 0, roughness: 0.05, bumps: 0.05 },
   { radius: 0.72, height: 1.86, color: PALETTE.volcanoAsh, lit: 0.08, roughness: 0.04, bumps: 0.04 },
   { radius: 0.55, height: 1.15, color: PALETTE.volcanoDark, lit: 0.4, roughness: 0.05, bumps: 0.05 },
   { radius: 0.42, height: CRATER_LAVA_HEIGHT + 0.03, color: PALETTE.volcanoDark, lit: 1, roughness: 0.04, bumps: 0 },
