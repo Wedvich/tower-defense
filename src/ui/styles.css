@@ -15,11 +15,11 @@
   --ui-divider: rgb(242 239 232 / 0.2);
   /* Volcano meter's bar and eruption flash. */
   --ui-lava: #ff7a2e;
-  --ui-lava-flash: rgb(255 122 46 / 0.55);
+  --ui-lava-flash: rgb(255 122 46 / 0.8);
   /* Same hex as render's PALETTE.gold (the world "+N" text, #208), so gold reads as one colour; UI may not import render. */
   --ui-gold: #ffc83d;
   --ui-label-size: 0.75em;
-  /* HUD spacing, tight enough that the row with Build fits at the supported 768px (#133). */
+  /* HUD spacing, tight enough that the HUD row fits at the supported 768px (#133). */
   --hud-font-size: 15px;
   --hud-gap: 8px;
   --hud-button-padding-x: 6px;
@@ -128,18 +128,29 @@ body {
 }
 
 .hud-volcano .hud-stat-value {
-  min-width: 7ch;
+  /* "99 / 99" with the tightened spaces below is about 5.2ch: two digits last through threshold 95, the 8th eruption's. */
+  min-width: 5.5ch;
 }
 
 .hud-eruptions .hud-stat-value {
   min-width: 2ch;
 }
 
-/* Thin bar after the meter's text, centred on it rather than on the baseline the stat's items share. */
+/*
+ * Thin bar under the meter's text, out of flow: beside it, it would push the readout onto a second line at 1280px. Spans the value's
+ * reserved width, so it doesn't change length as the digits do. Tighter spaces around the slash save width for the same reason.
+ */
+.hud-volcano .hud-stat-value {
+  position: relative;
+  word-spacing: -0.1em;
+}
+
 .hud-volcano-bar {
-  align-self: center;
-  width: 2.5em;
-  height: 4px;
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 3px;
   border-radius: 2px;
   background: var(--ui-divider);
   overflow: hidden;
@@ -164,11 +175,15 @@ body {
   animation: hud-erupt-b 1.2s ease-out;
 }
 
+.hud-volcano[data-flash] .hud-stat-label {
+  color: var(--ui-fg);
+}
+
 @keyframes hud-erupt-a {
   0%,
   30% {
     background: var(--ui-lava-flash);
-    box-shadow: 0 0 12px 2px var(--ui-lava);
+    box-shadow: 0 0 14px 4px var(--ui-lava);
   }
 }
 
@@ -176,7 +191,7 @@ body {
   0%,
   30% {
     background: var(--ui-lava-flash);
-    box-shadow: 0 0 12px 2px var(--ui-lava);
+    box-shadow: 0 0 14px 4px var(--ui-lava);
   }
 }
 
@@ -333,8 +348,8 @@ body {
 /*
  * Wave readout makes the bar's first line about 1265px at 15px with macOS fonts and 1320px with CI's Linux fonts. The compact spacing below
  * brings that to about 1155px and 1210px, so up to 1440px the bar uses it. From 1280px everything fits one line, which matters: at 1280 the
- * map's top tile starts 27px down, so a two-line bar would hide it (#228). Tighter HUD spacing also keeps the HUD and Build menu on one line
- * at the supported 768px (#133). Scoped to the bar so the tower panel keeps its size.
+ * map's top tile starts 27px down, so a two-line bar would hide it (#228). The volcano meter (#443) added about 65px to the HUD line, which
+ * the 1280px line still fits. Scoped to the bar so the tower panel keeps its size.
  */
 @media (width < 1440px) {
   .top-bar {
@@ -346,8 +361,8 @@ body {
 
 /*
  * Too narrow for one line: the wave readout takes a line of its own, after the readout in flex order, so the readout keeps its place at the
- * right end of the HUD line (#228). Below 1024px no rule is needed: the HUD and Build menu fill line one, and the wave readout and the readout
- * share line two, readout at the right end.
+ * right end of the HUD line (#228). Below 1024px no rule is needed: the HUD fills line one, and Build (below about 830px, since the volcano
+ * meter, #443), the wave readout and the readout share line two, readout at the right end.
  */
 @media (1024px <= width < 1280px) {
   .hud-waves {

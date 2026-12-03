@@ -59,7 +59,7 @@ export function createHud(
   const kills = createStat('Kills', 'hud-kills');
   const eruptions = createStat('Eruptions', 'hud-eruptions');
   const goldAmount = createCost('gold');
-  // The coin is the label: the word too would push Build onto the bar's second line at 768px (QA on #404). Its alt still says gold.
+  // The coin is the label: the word too would cost the bar width it has little of (QA on #404). Its alt still says gold.
   const gold = createStat(null, 'hud-gold', goldAmount.element);
 
   const pause = createButton(() => send({ type: 'togglePause' }));
@@ -193,7 +193,9 @@ interface VolcanoMeter {
  * carried-over excess, not to 0.
  */
 function createVolcanoMeter(): VolcanoMeter {
-  const stat = createStat('Volcano', 'hud-volcano');
+  const text = document.createElement('span');
+  const value = document.createElement('span');
+  const stat = createStat('Volcano', 'hud-volcano', value);
   const track = document.createElement('span');
   track.className = 'hud-volcano-bar';
   // The text already says it; the bar is decoration for screen readers.
@@ -202,14 +204,15 @@ function createVolcanoMeter(): VolcanoMeter {
   bar.className = 'hud-volcano-fill';
   bar.setAttribute('data-testid', 'hud-volcano-bar');
   track.append(bar);
-  stat.element.append(track);
+  // Bar inside the value, so CSS can lay it under the text; the value's text stays the bare "7 / 20".
+  value.append(text, track);
   // Flash restarts on each eruption by swapping between two identical keyframes: a new animation-name restarts it without a forced reflow.
   stat.element.addEventListener('animationend', () => stat.element.removeAttribute('data-flash'));
 
   return {
     element: stat.element,
     update({ fill, threshold }, erupted) {
-      setText(stat.value, `${fill} / ${threshold}`);
+      setText(text, `${fill} / ${threshold}`);
       const width = `${(Math.min(fill / threshold, 1) * 100).toFixed(1)}%`;
       if (bar.style.width !== width) bar.style.width = width;
       if (!erupted) return;
