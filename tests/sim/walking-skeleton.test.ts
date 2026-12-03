@@ -8,6 +8,7 @@ import {
   selectEvents,
   selectHud,
   selectMap,
+  selectVolcano,
   serialize,
   setupGame,
   step,
@@ -48,12 +49,12 @@ function renderables(world: World): { assetId: string; x: number; y: number }[] 
 describe('walking skeleton', () => {
   it('starts a new game with only the tower and the deposits at tick 0, running at ×1, then spawns an enemy.grunt', () => {
     const world = newGame();
-    // Before wave 1's first spawn the HUD reads wave 0, spawning, with nothing to call (#274).
-    expect(selectHud(world)).toEqual({
+    // Before wave 1's first spawn the HUD reads wave 0, spawning, with nothing to call (#274). toMatchObject only while
+    // the sim's HUD still carries the field the volcano replaced (#445 removes it, and can make this toEqual again).
+    expect(selectHud(world)).toMatchObject({
       tick: 0,
       paused: false,
       speed: 1,
-      lives: 20,
       kills: 0,
       leaks: 0,
       gold: 50,
@@ -65,6 +66,7 @@ describe('walking skeleton', () => {
       canCallWave: false,
       volcano: { crater: null, fill: 0, threshold: 20, eruptions: 0 },
     });
+    expect(selectVolcano(world)).toEqual({ crater: null, fill: 0, threshold: 20, eruptions: 0 });
     const tower = { assetId: 'tower.basic', ...field(world, { x: 6.5, y: 6.5 }) };
     expect(renderables(world)).toEqual([tower, ...depositRenderables(world)]);
     step(world);
