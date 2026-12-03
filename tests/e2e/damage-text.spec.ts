@@ -6,6 +6,7 @@ import {
   damageLabels,
   expectLifetime,
   goldIndices,
+  labelSpans,
   nextFrame,
   readProbe,
   restartAndRecord,
@@ -18,8 +19,9 @@ import {
 
 /**
  * #87, redone for #240's world text: floating damage numbers on `enemyHit`. Every hit deals 5 (`TOWER_DAMAGE`), and
- * with ?seed=1 the first grunt takes its first hit just after tick 720 and dies to the second 48 ticks later, so at
- * most one number is on screen at a time. worldTextProbe.ts says how the probe sees a label.
+ * with ?seed=1 the first grunt takes its first hit at tick 723 and dies to the second at 771 (#448's lanes), exactly one
+ * number lifetime later: at most one number is on screen at a time, but no frame goes without one between them, so the
+ * lifetime tests follow each number by its mesh (`labelSpans`). worldTextProbe.ts says how the probe sees a label.
  *
  * These tests wait out real frames, and at 1280×720 each costs a lot under software WebGL (#352). The probe counts
  * labels from draw calls, so layout doesn't matter here, but the screenshots must still show the number: at 768×432 the
@@ -45,7 +47,7 @@ test('each hit shows its number for about 0.8 s at ×1, the killing hit too', as
   ).toEqual([]);
   expect(frames.some((frame) => frame.drawnUnder), 'labels drawn after every depth-tested draw').toBe(false);
 
-  const [firstHit, killingHit] = spans(frames, showsDamage);
+  const [firstHit, killingHit] = labelSpans(frames, DAMAGE_INDICES);
   expectLifetime(firstHit, DAMAGE_TEXT_SECONDS, 1);
   expectLifetime(killingHit, DAMAGE_TEXT_SECONDS, 1);
   expect(firstHit?.frames, 'about 48 frames: 0.8 s at 60 fps').toBeGreaterThanOrEqual(LIFETIME_TICKS - 2);
@@ -93,7 +95,7 @@ test('a damage number freezes on pause, pixel for pixel, and carries on after re
 test('at ×4 a damage number lasts the same game time in a quarter of the frames', async ({ page }) => {
   await startGame(page, 4);
   await page.waitForFunction((until) => (window.__textProbe?.frames.at(-1)?.tick ?? 0) > until, 900);
-  const [first] = spans((await readProbe(page)).frames, showsDamage);
+  const [first] = labelSpans((await readProbe(page)).frames, DAMAGE_INDICES);
   expectLifetime(first, DAMAGE_TEXT_SECONDS, 4);
   // About 12 frames, or 0.2 s at 60 fps, against about 48 at ×1.
   expect(first?.frames).toBeGreaterThanOrEqual(LIFETIME_TICKS / 4 - 2);

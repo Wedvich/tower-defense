@@ -144,10 +144,15 @@ describe("hits on the body's surface (#269)", () => {
 
   it('hits where the bolt stands, a step at most inside, when the target walks onto a bolt that was just outside it', () => {
     // Swept contact checks the bolt's own step against where the target is this tick. A target that turns a corner
-    // can step onto a bolt hovering just outside it, so the step starts inside and contact is at its start. With
-    // seed 1 that happens a few times in ten minutes, never deeper than the target's own step.
+    // can step onto a bolt hovering just outside it, so the step starts inside and contact is at its start. Walk-ins
+    // happen where a target changes heading, so mostly at lane corners; the rate depends on how many shots the towers
+    // take at corners. The depth bound is the invariant. The rate is a tripwire for walk-ins becoming routine (e.g.
+    // swept contact regressing to checking only the bolt's start). Seed 1 on the lanes to the crater (#448): 26 of
+    // 1042 hits, 25 from the starting tower at (4, 12) in the west lane's crook, 1 from the tower at (1, 17). Limit
+    // 1 in 20 is twice that margin. If a layout pushes past it, check the depth bound first, then re-measure and set a
+    // limit with a stated margin; don't just raise it until it passes.
     const walkedIn = run.hits.filter(walkedInto);
-    expect(walkedIn.length).toBeLessThan(run.hits.length / 50);
+    expect(walkedIn.length).toBeLessThan(run.hits.length / 20);
     for (const hit of walkedIn) {
       expect(-depth(hit), describeHit(hit)).toBeLessThanOrEqual(ENEMY_TYPES[hit.type].tilesPerSecond * DT + EPSILON);
     }
