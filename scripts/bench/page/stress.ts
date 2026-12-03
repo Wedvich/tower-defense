@@ -10,16 +10,19 @@ import { ENEMY_TYPES } from '../../../src/sim/config.ts';
 import type { GameEvent, Point, World } from '../../../src/sim/index.ts';
 import { createWorld, enqueueCommand, selectEvents, selectMap, setupGame, step } from '../../../src/sim/index.ts';
 import { GameMap } from '../../../src/sim/singletons.ts';
+import { liveLanes } from '../../../src/sim/utils/lane.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
 import { addEnemy, assertFlow, leftField, type Lane, type Scenario } from './scene.ts';
 
-/** The lane enemies walk: the start region's first, the one lane the old field had. */
+/**
+ * The lane enemies walk: the first live one, which on `FIRST_MAP` is the start region's, the one lane the old field had.
+ * Goes through the sim's `liveLanes` like `bigmap.ts`, so it doesn't depend on how a lane records its region.
+ */
 function startLane(world: World): Lane {
-  const { lanes, start } = world.singleton(GameMap);
-  const index = lanes.findIndex(({ region }) => region === start);
-  const lane = lanes[index];
-  if (lane === undefined) throw new Error('stress: the start region has no lane');
+  const [index] = liveLanes(world);
+  const lane = index === undefined ? undefined : world.singleton(GameMap).lanes[index];
+  if (index === undefined || lane === undefined) throw new Error('stress: no lane is live');
   return { index, geometry: lane.geometry };
 }
 
