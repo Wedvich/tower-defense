@@ -28,14 +28,17 @@ import {
   Speed,
   Tower,
   createWorld,
+  selectClock,
   selectMap,
   setupGame,
   type Entity,
+  type GameEvent,
   type World,
 } from '../sim/index.ts';
 import { CAMERA_ROTATION, createIsoCamera } from './camera.ts';
 import { toScene } from './coords.ts';
 import { EnemyInstances, HEALTH_BAR_ID, INITIAL_CAPACITY, type EnemyArt, type EnemyPose } from './enemies.ts';
+import { HOP_TICKS, hopLift } from './hop.ts';
 import { GRUNT_STRIDE, setWalkPhase } from './models/grunt.ts';
 import { INSTANCE_FADE, createModel, healthBarFill, instanced, isInstanced, type InstancedPart } from './models/index.ts';
 import { pickAt, projectTo } from './pick.ts';
@@ -102,7 +105,7 @@ function testArt(ids: readonly string[] = [GRUNT, HEALTH_BAR_ID]): TestArt {
 }
 
 function pose(x: number, overrides: Partial<EnemyPose> = {}): EnemyPose {
-  return { x, y: 2, yaw: 0.3, walked: 1, fade: 1, health: 1, ...overrides };
+  return { x, y: 2, lift: 0, yaw: 0.3, walked: 1, fade: 1, health: 1, ...overrides };
 }
 
 function meshNamed(parent: Object3D, name: string): InstancedMesh {
@@ -358,9 +361,29 @@ describe('EnemyInstances meshes', () => {
     expect(instances.has(1)).toBe(true);
     expect(instances.hasBar(1)).toBe(false);
   });
+
+  it('raises an instance and its bar by its lift', () => {
+    const scene = new Group();
+    const instances = new EnemyInstances(scene, testArt().art);
+    instances.set(1, GRUNT, pose(4, { lift: 1.5 }));
+    instances.end();
+    const anchor = createModel(GRUNT).getObjectByName('healthBarAnchor')?.position.y ?? Number.NaN;
+    const at = (name: string): Vector3 => new Vector3().setFromMatrixPosition(meshNamed(scene, name).getMatrixAt(0, new Matrix4()));
+    expect(at('body').y).toBeCloseTo(1.5);
+    expect(at('backing').y).toBeCloseTo(1.5 + anchor);
+  });
 });
 
 /** An enemy as `addEnemyComponents` builds one, standing still at `(x, y)` `distance` along its lane. */
+/** An entity id no world here creates: a leaked enemy the sim has already destroyed. */
+const GONE = 9999;
+/** A crater due east of where the test hops leak. */
+const CRATER = { x: 12.5, y: 4 } as const;
+
+function leaked(entity: Entity, x: number, y: number, tick: number): GameEvent {
+  return { type: 'enemyLeaked', entity, x, y, assetId: GRUNT, fill: 1, tick };
+}
+
 function addEnemy(world: World, x: number, y: number, distance = 2): Entity {
   const entity = world.create();
   world.add(entity, Enemy, { type: 'grunt' });
@@ -479,6 +502,53 @@ describe('EntitySync with instances', () => {
     sync.clear();
     expect(instances.has(enemy)).toBe(false);
   });
+
+  it('draws a leak\'s hop as an instance of its type, without a bar, in the meshes walkers already use', () => {
+    const { world, scene, sync, instances } = synced();
+    addEnemy(world, 3, 4);
+    sync.update(world, 0.5);
+    const meshes = instancedMeshes(scene);
+    const before = { children: scene.children.length, meshes: meshes.length };
+
+    sync.handle([leaked(GONE, 6, 4, 0)], CRATER);
+    sync.update(world, 0.5);
+    expect(instances.has(GONE)).toBe(true);
+    expect(instances.hasBar(GONE)).toBe(false);
+    // No new object or mesh, so no draw call: the hop is one more instance in the grunt's body mesh.
+    expect({ children: scene.children.length, meshes: instancedMeshes(scene).length }).toEqual(before);
+    expect(instancedMeshes(scene)).toEqual(meshes);
+    expect(meshNamed(scene, 'body').count).toBe(2);
+    expect(meshNamed(scene, 'fill').count).toBe(1);
+    // Slot 1, after the walker's: half a tick into the hop, as the clock's tick 0 plus alpha 0.5.
+    const hop = new Vector3().setFromMatrixPosition(meshNamed(scene, 'body').getMatrixAt(1, new Matrix4()));
+    expectClose(hop.toArray(), toScene(6 + (CRATER.x - 6) * (0.5 / HOP_TICKS), 4, hopLift(0.5 / HOP_TICKS), new Vector3()).toArray());
+    expect(meshNamed(scene, 'body').geometry.getAttribute(INSTANCE_FADE).getX(1)).toBe(1);
+  });
+
+  it('drops the hop once it lands, and on clear', () => {
+    const { world, sync, instances } = synced();
+    sync.handle([leaked(GONE, 6, 4, 0)], CRATER);
+    sync.update(world, 0);
+    expect(instances.has(GONE)).toBe(true);
+    sync.clear();
+    sync.update(world, 0);
+    expect(instances.has(GONE)).toBe(false);
+
+    // Leaked HOP_TICKS before the clock's tick 0, so it has just landed.
+    sync.handle([leaked(GONE, 6, 4, -HOP_TICKS)], CRATER);
+    sync.update(world, 0);
+    expect(instances.has(GONE)).toBe(false);
+    sync.handle([leaked(GONE, 6, 4, 1 - HOP_TICKS)], CRATER);
+    sync.update(world, 0);
+    expect(instances.has(GONE)).toBe(true);
+  });
+
+  it('draws no hop on a map without a crater, so the enemy vanishes at the exit', () => {
+    const { world, sync, instances } = synced();
+    sync.handle([leaked(GONE, 6, 4, 0)], null);
+    sync.update(world, 0);
+    expect(instances.has(GONE)).toBe(false);
+  });
 });
 
 describe('pickAt with instanced enemies', () => {
@@ -589,6 +659,23 @@ describe('pickAt with instanced enemies', () => {
     world.remove(enemy, Selectable);
     draw();
     expect(pick(x + 3, y + 0.5, 0.3)).not.toBe(enemy);
+  });
+
+  it('never picks a hop, even under the cursor', () => {
+    const { world, tower, draw, pick, instances, sync } = game();
+    const { x, y } = towerAt(world, tower);
+    const at = { x: Math.floor(x) + 3.5, y: Math.floor(y) + 0.5 };
+    sync.handle([leaked(GONE, at.x, at.y, selectClock(world).tick)], selectMap(world).crater);
+    draw();
+    expect(instances.has(GONE)).toBe(true);
+    const lift = hopLift(1 / HOP_TICKS);
+    expect(pick(at.x, at.y, lift + 0.6)).not.toBe(GONE);
+
+    // The same spot with a walker on it picks the walker: only the hop is skipped.
+    const enemy = addEnemy(world, at.x, at.y);
+    world.add(enemy, PreviousPosition, at);
+    draw();
+    expect(pick(at.x, at.y, 0.6)).toBe(enemy);
   });
 
   it('casts against nothing before the first instance', () => {
