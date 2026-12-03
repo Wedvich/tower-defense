@@ -2,6 +2,7 @@ import { AmbientLight, Color, type Object3D, PCFShadowMap, Scene, WebGLRenderer 
 import { selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
 import { groundAt, pickAt, projectTo, type ClientPoint, type Pick } from './pick.ts';
+import { wantsAntialias } from './softwareGl.ts';
 import { aimSun, createSun } from './sun.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
@@ -31,7 +32,7 @@ export interface Renderer {
 
 /** Mounts a canvas in `container` and keeps it sized to the container. */
 export function createRenderer(container: HTMLElement): Renderer {
-  const renderer = new WebGLRenderer({ antialias: true });
+  const renderer = new WebGLRenderer({ antialias: wantsAntialias() });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
