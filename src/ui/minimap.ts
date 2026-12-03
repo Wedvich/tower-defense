@@ -132,7 +132,10 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   for (const key of PING_COUNT_KEY) canvas.dataset[key] = '0';
   canvas.dataset['fogRegions'] = '0';
   root.append(canvas);
-  const context = canvas.getContext('2d');
+  // Software-drawn from the first frame. Chrome moves a GPU canvas to software after a few `getImageData` reads, and the
+  // two round the map's anti-aliased edge differently, so the same frame could draw differently before and after
+  // (seen in CI on macOS, #458). A canvas this small costs little to draw in software.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   const listeners = new AbortController();
   const { signal } = listeners;
 
