@@ -291,8 +291,8 @@ describe('Spawn over lanes (#336)', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     while (selectHud(world).wave < 9) step(world);
-    const { kills, leaks, gold, lives, tick } = selectHud(world);
-    expect({ kills, leaks, gold, lives, tick }).toEqual({ kills: 37, leaks: 32, gold: 87, lives: -21, tick: 10_921 });
+    const { kills, leaks, gold, volcano, tick } = selectHud(world);
+    expect({ kills, leaks, gold, fill: volcano.fill, eruptions: volcano.eruptions, tick }).toEqual({ kills: 37, leaks: 32, gold: 87, fill: 21, eruptions: 1, tick: 10_921 });
   });
 });
 

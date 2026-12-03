@@ -34,15 +34,14 @@ export interface GoldView {
 }
 
 export interface Hud extends Clock, GoldView, WaveView {
-  readonly lives: number;
   readonly kills: number;
   readonly leaks: number;
   readonly volcano: VolcanoView;
 }
 
 export function selectHud(world: WorldReader): Hud {
-  const { lives, kills, leaks } = world.singleton(GameState);
-  return { ...selectClock(world), lives, kills, leaks, volcano: selectVolcano(world), ...selectGold(world), ...selectWave(world) };
+  const { kills, leaks } = world.singleton(GameState);
+  return { ...selectClock(world), kills, leaks, volcano: selectVolcano(world), ...selectGold(world), ...selectWave(world) };
 }
 
 export interface VolcanoView {
