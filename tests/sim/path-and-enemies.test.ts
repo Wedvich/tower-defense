@@ -233,7 +233,7 @@ describe('path and enemies (#5)', () => {
     expect(leakTick).toBeGreaterThanOrEqual(1 + WALK_TICKS);
     expect(leakTick).toBeLessThanOrEqual(2 + WALK_TICKS);
     const exit = startLane(world).waypoints.at(-1);
-    expect(leakEvents(world)).toEqual([{ type: 'enemyLeaked', entity: grunt, x: exit?.x, y: exit?.y, tick: leakTick }]);
+    expect(leakEvents(world)).toEqual([{ type: 'enemyLeaked', entity: grunt, x: exit?.x, y: exit?.y, assetId: 'enemy.grunt', fill: 1, tick: leakTick }]);
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 
@@ -257,7 +257,7 @@ describe('path and enemies (#5)', () => {
         events += 1;
         const type = Object.values(ENEMY_TYPES).find(({ assetId }) => assetId === assets.get(entity));
         if (type === undefined) throw new Error('leaked an enemy of no known type');
-        livesLost += type.livesPerLeak;
+        livesLost += type.meterFill;
       }
       assets = new Map([...world.query(Enemy, Renderable)].map(([entity, , { assetId }]) => [entity, assetId]));
       const { lives } = selectHud(world);

@@ -63,6 +63,7 @@ describe('walking skeleton', () => {
       wavePhase: 'spawning',
       breakSecondsLeft: 0,
       canCallWave: false,
+      volcano: { crater: null, fill: 0, threshold: 20, eruptions: 0 },
     });
     const tower = { assetId: 'tower.basic', ...field(world, { x: 6.5, y: 6.5 }) };
     expect(renderables(world)).toEqual([tower, ...depositRenderables(world)]);

@@ -5,7 +5,7 @@ import { parkMouse } from './mouse.ts';
 import { collectErrors } from './errors.ts';
 
 /** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
-const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
+const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ meterFill }) => meterFill);
 
 /** Steps `ticks` paused from wherever the page is, so the HUD settles on one state; returns `hud()`. */
 const stepPaused = (page: Page, ticks: number) =>

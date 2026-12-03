@@ -55,7 +55,7 @@ function enemies(world: World): Entity[] {
 function leakCostOf(assetId: string): number {
   const type = Object.values(ENEMY_TYPES).find((row) => row.assetId === assetId);
   if (type === undefined) throw new Error(`no enemy type for ${assetId}`);
-  return type.livesPerLeak;
+  return type.meterFill;
 }
 
 /** Every spawn of ten uncalled minutes. */

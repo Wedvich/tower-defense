@@ -9,7 +9,7 @@ import { collectErrors } from './errors.ts';
 test.use({ viewport: REVIEW_VIEWPORT });
 
 /** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
-const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
+const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ meterFill }) => meterFill);
 
 const hud = (page: Page) =>
   page.evaluate(() => {
