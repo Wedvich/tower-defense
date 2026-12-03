@@ -58,7 +58,7 @@ export class WorldView {
 
   update(world: WorldReader, frame: RenderFrame): void {
     if (world !== this.world) this.bind(world);
-    this.sync.handle(frame.events);
+    this.sync.handle(frame.events, selectMap(world).crater);
     const { hovered, selection } = lookedAt(world, frame.overlay);
     this.looked.clear();
     if (hovered !== null) this.looked.add(hovered);

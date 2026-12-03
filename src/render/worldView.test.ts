@@ -264,6 +264,20 @@ describe('WorldView enemy instances', () => {
     view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true }, placing: 'tower' }));
     expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
   });
+
+  it('hops a leaked enemy toward the map’s crater, and drops the hop for a new world (Restart)', () => {
+    const { view, world } = game();
+    const crater = selectMap(world).crater;
+    if (crater === null) throw new Error('the first map has a crater');
+    const gone = 9999;
+    const leak: GameEvent = { type: 'enemyLeaked', entity: gone, x: crater.x - 2, y: crater.y, assetId: 'enemy.grunt', fill: 1, tick: 0 };
+    view.update(world, frame([leak]));
+    expect(view.instances.has(gone)).toBe(true);
+
+    const { world: next } = game();
+    view.update(next, frame());
+    expect(view.instances.has(gone)).toBe(false);
+  });
 });
 
 describe('WorldView site markers', () => {

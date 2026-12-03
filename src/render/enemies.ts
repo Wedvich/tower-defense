@@ -42,6 +42,8 @@ export interface EnemyPose {
   /** Drawn (interpolated) sim position, in tiles. */
   readonly x: number;
   readonly y: number;
+  /** Height above the ground, in tiles: 0 for a walker, the arc of a hop into the crater (`hop.ts`). */
+  readonly lift: number;
   /** Drawn facing, sim radians. */
   readonly yaw: number;
   /** Drawn distance along its path, which the walk steps by; undefined stands at the rest pose. */
@@ -179,18 +181,21 @@ class InstanceGroup {
     for (const mesh of this.meshes) mesh.count = 0;
   }
 
-  /** The nearest instance under the ray. Only the first `count` instances are tested. */
-  raycast(raycaster: Raycaster, hits: Intersection[]): InstanceHit | null {
+  /** The nearest instance under the ray whose entity isn't `skipped`. Only the first `count` instances are tested. */
+  raycast(raycaster: Raycaster, hits: Intersection[], skipped: ReadonlySet<Entity>): InstanceHit | null {
     let nearest: InstanceHit | null = null;
     for (const mesh of this.meshes) {
       // Three caches the bounding sphere of every instance on the first raycast and skips the mesh when the ray misses
       // it, but enemies move every frame.
       mesh.boundingSphere = null;
       hits.length = 0;
-      const [hit] = raycaster.intersectObject(mesh, false, hits);
-      const entity = hit?.instanceId === undefined ? undefined : this.entities[hit.instanceId];
-      if (hit === undefined || entity === undefined) continue;
-      if (nearest === null || hit.distance < nearest.distance) nearest = { entity, distance: hit.distance };
+      // Sorted nearest first, so the first hit not skipped is this mesh's nearest.
+      for (const hit of raycaster.intersectObject(mesh, false, hits)) {
+        const entity = hit.instanceId === undefined ? undefined : this.entities[hit.instanceId];
+        if (entity === undefined || skipped.has(entity)) continue;
+        if (nearest === null || hit.distance < nearest.distance) nearest = { entity, distance: hit.distance };
+        break;
+      }
     }
     return nearest;
   }
@@ -301,6 +306,8 @@ interface EnemyType {
 export class EnemyInstances {
   private readonly types = new Map<string, EnemyType>();
   private bars: InstanceGroup | undefined;
+  /** Entities drawn as hops this frame: drawn like any instance, never picked. */
+  private readonly hops = new Set<Entity>();
   private frame = 0;
   private readonly matrix = new Matrix4();
   private readonly barMatrix = new Matrix4();
@@ -327,6 +334,7 @@ export class EnemyInstances {
 
   begin(): void {
     this.frame++;
+    this.hops.clear();
   }
 
   /** Draws `entity` this frame. Only for an `assetId` it `accepts`. */
@@ -334,7 +342,7 @@ export class EnemyInstances {
     const type = this.typeOf(assetId);
     const { group, scratch, anchor } = type;
     const slot = group.slotFor(entity, this.frame);
-    this.position.copy(toScene(pose.x, pose.y, 0, this.position));
+    this.position.copy(toScene(pose.x, pose.y, pose.lift, this.position));
     this.rotation.setFromEuler(this.euler.set(0, toSceneYaw(pose.yaw), 0));
     this.matrix.compose(this.position, this.rotation, this.unit);
     for (let part = 0; part < group.meshes.length; part++) group.writeMatrix(part, slot, this.matrix);
@@ -347,6 +355,15 @@ export class EnemyInstances {
     if (pose.health !== undefined && anchor !== undefined) this.setBar(entity, pose, anchor);
   }
 
+  /**
+   * Draws a hop into the crater (`hop.ts`) this frame, as an instance the raycast skips. Its entity is gone from the
+   * world, and entity ids are never reused, so it can't clash with a live enemy's slot.
+   */
+  setHop(entity: Entity, assetId: string, pose: EnemyPose): void {
+    this.hops.add(entity);
+    this.set(entity, assetId, pose);
+  }
+
   /** Frees the slots of enemies not `set` since `begin`, and flags every mesh for upload. */
   end(): void {
     for (const { group } of this.types.values()) group.end(this.frame);
@@ -357,6 +374,7 @@ export class EnemyInstances {
   reset(): void {
     for (const { group } of this.types.values()) group.reset();
     this.bars?.reset();
+    this.hops.clear();
   }
 
   has(entity: Entity): boolean {
@@ -370,11 +388,14 @@ export class EnemyInstances {
     return this.bars?.has(entity) ?? false;
   }
 
-  /** The nearest instanced enemy under the ray, as drawn last frame. Bars aren't hit, as an object's bar isn't. */
+  /**
+   * The nearest instanced enemy under the ray, as drawn last frame. Bars aren't hit, as an object's bar isn't, and nor
+   * are hops.
+   */
   raycast(raycaster: Raycaster): InstanceHit | null {
     let nearest: InstanceHit | null = null;
     for (const { group } of this.types.values()) {
-      const hit = group.raycast(raycaster, this.hits);
+      const hit = group.raycast(raycaster, this.hits, this.hops);
       if (hit !== null && (nearest === null || hit.distance < nearest.distance)) nearest = hit;
     }
     return nearest;
@@ -407,7 +428,7 @@ export class EnemyInstances {
     });
     const bars = this.bars;
     const slot = bars.slotFor(entity, this.frame);
-    this.barMatrix.compose(toScene(pose.x, pose.y, anchor, this.position), this.barRotation, this.unit);
+    this.barMatrix.compose(toScene(pose.x, pose.y, pose.lift + anchor, this.position), this.barRotation, this.unit);
     this.art.healthBarFill(pose.health ?? 0, this.fill);
     this.fillMatrix.multiplyMatrices(this.barMatrix, this.fill.matrix);
     for (let part = 0; part < bars.meshes.length; part++) {
