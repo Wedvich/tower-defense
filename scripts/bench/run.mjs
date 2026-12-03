@@ -169,7 +169,7 @@ function otherBenches() {
 }
 
 /**
- * `ref`'s `src/` with this checkout's bench page next to it, under node_modules so imports of `three` resolve to this
+ * `ref`'s `src/` (and `assets/`) with this checkout's bench page next to it, under node_modules so imports of `three` resolve to this
  * checkout's dependencies. The page has to be the same on both sides; only the game code differs.
  */
 function extractBase(ref) {
@@ -177,10 +177,16 @@ function extractBase(ref) {
   const root = join(repo, 'node_modules/.tmp/bench-base');
   rmSync(root, { recursive: true, force: true });
   mkdirSync(root, { recursive: true });
-  const tar = execFileSync('git', ['archive', '--format=tar', baseSha, 'src'], { cwd: repo, maxBuffer: 1 << 30 });
+  // `src/` imports from `assets/` (the cost icons since #392); older refs have no `assets/`, and archiving a
+  // missing path fails.
+  const paths = ['src', 'assets'].filter((path) => git('ls-tree', '--name-only', baseSha, path) !== '');
+  const tar = execFileSync('git', ['archive', '--format=tar', baseSha, ...paths], { cwd: repo, maxBuffer: 1 << 30 });
   execFileSync('tar', ['-x', '-C', root], { input: tar });
-  cpSync(join(here, 'page'), join(root, 'scripts/bench/page'), { recursive: true });
-  return { sha: baseSha, page: join(root, 'scripts/bench/page') };
+  const page = join(root, 'scripts/bench/page');
+  cpSync(join(here, 'page'), page, { recursive: true });
+  // Before the minimap (#418) `src/` has no `createMinimap`: build the page without one, so its minimap phase is empty.
+  if (!readFileSync(join(root, 'src/ui/index.ts'), 'utf8').includes('createMinimap')) cpSync(join(page, 'no-minimap.ts'), join(page, 'minimap.ts'));
+  return { sha: baseSha, page };
 }
 
 // Unminified, so profiles name functions as in the source; minification renames locals, not properties, so the JIT

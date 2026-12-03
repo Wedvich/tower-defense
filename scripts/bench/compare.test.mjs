@@ -92,7 +92,7 @@ describe('tail rows in a paired comparison', () => {
     // The medians differ by the full gap between the modes: what #190 saw as +19.5% and −19.6%.
     for (const row of p95) expect(row.verdict).toBe('not judged');
     expect(Math.abs(Number.parseFloat(p95[0].change))).toBeGreaterThan(30);
-    for (const row of rows(text).filter((row) => row.metric.includes('p99 sim+input+camera+hud'))) expect(row.verdict).toBe('neutral');
+    for (const row of rows(text).filter((row) => row.metric.includes('p99 sim+input+camera+minimap+hud'))) expect(row.verdict).toBe('neutral');
   });
 
   // PR #197: Firefox's sim got 64% cheaper and its ×4 whole-frame p99 read +53%, all of it in render (#198).
@@ -105,7 +105,7 @@ describe('tail rows in a paired comparison', () => {
       for (const speed of ['×1', '×4']) {
         expect(row(text, engine, `frame ${speed} p99 ms`)).toMatchObject({ change: '+53.0%', verdict: 'not judged' });
         expect(row(text, engine, `frame ${speed} p99 render ms`)).toMatchObject({ change: '+53.0%', verdict: 'not judged' });
-        expect(verdict(text, engine, `frame ${speed} p99 sim+input+camera+hud ms`)).toBe('win');
+        expect(verdict(text, engine, `frame ${speed} p99 sim+input+camera+minimap+hud ms`)).toBe('win');
       }
     }
   });
@@ -124,7 +124,7 @@ describe('tail rows in a paired comparison', () => {
 
       expect(over.failing).toBeGreaterThan(0);
       for (const speed of ['×1', '×4']) {
-        const judged = `frame ${speed} p99 sim+input+camera+hud ms`;
+        const judged = `frame ${speed} p99 sim+input+camera+minimap+hud ms`;
         expect(verdict(over.text, engine, judged)).toBe('**regression**');
         expect(verdict(under.text, engine, judged)).toBe('neutral');
         expect(verdict(faster.text, engine, judged)).toBe('win');
@@ -143,7 +143,7 @@ describe('tail rows in a paired comparison', () => {
     expect(after.engines.firefox.frames.x4.phasesP99.nonRender).toBeCloseTo(NON_RENDER_P99 * 3, 1);
     expect(failing).toBe(0);
     for (const engine of ['chromium', 'firefox', 'webkit']) {
-      for (const speed of ['×1', '×4']) expect(verdict(text, engine, `frame ${speed} p99 sim+input+camera+hud ms`)).toBe('neutral');
+      for (const speed of ['×1', '×4']) expect(verdict(text, engine, `frame ${speed} p99 sim+input+camera+minimap+hud ms`)).toBe('neutral');
     }
   });
 });
@@ -307,7 +307,7 @@ describe('bigmap', () => {
         .filter((r) => !(r.engine === 'firefox' && r.metric.startsWith('sim')))
         .map((r) => [r.engine, r.metric, r.threshold]);
     expect(thresholds('bigmap')).toEqual(thresholds('stress'));
-    expect(thresholds('bigmap')).toContainEqual(['firefox', 'frame ×4 p99 sim+input+camera+hud ms', '±15.0%']);
+    expect(thresholds('bigmap')).toContainEqual(['firefox', 'frame ×4 p99 sim+input+camera+minimap+hud ms', '±15.0%']);
   });
 });
 
@@ -334,7 +334,7 @@ describe('camera views', () => {
     for (const engine of ['chromium', 'firefox', 'webkit']) {
       expect(row(text, engine, 'zoomedOut: frame ×1 p50 ms')).toMatchObject({ change: '+20.0%', verdict: '**regression**' });
       expect(verdict(text, engine, 'zoomedOut: frame ×1 p99 render ms')).toBe('not judged');
-      expect(row(text, engine, 'panning: frame ×1 p99 sim+input+camera+hud ms')).toMatchObject({ change: '+3.0%', verdict: 'neutral' });
+      expect(row(text, engine, 'panning: frame ×1 p99 sim+input+camera+minimap+hud ms')).toMatchObject({ change: '+3.0%', verdict: 'neutral' });
       expect(verdict(text, engine, 'panning: frame ×1 p50 ms')).toBe('neutral');
       // The default view's rows are unchanged, and views run ×1 only.
       expect(verdict(text, engine, 'frame ×1 p50 ms')).toBe('neutral');
