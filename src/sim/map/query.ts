@@ -1,4 +1,4 @@
-import { REGION_CORE, type Point } from '../config.ts';
+import { CRATER_RING, CRATER_SIZE, REGION_CORE, type Point } from '../config.ts';
 import type { GameMapData, MapRegion } from './build.ts';
 import { TERRAIN, TERRAIN_KINDS } from './terrain.ts';
 import type { TerrainKind } from './types.ts';
@@ -34,6 +34,15 @@ export function regionOf(map: Pick<GameMapData, 'width' | 'height' | 'regions'>,
 export function isLaneTile(map: Pick<GameMapData, 'width' | 'height' | 'laneTile'>, tile: Point): boolean {
   const index = tileIndex(map, tile);
   return index !== -1 && map.laneTile[index] === true;
+}
+
+/** Tiles from the crater's centre tile to the edge of its ring, on either axis. */
+const CRATER_REACH = (CRATER_SIZE - 1) / 2 + CRATER_RING;
+
+/** Whether integer `tile` is on the crater's footprint or its ring. False on a map without a crater. */
+export function isCraterTile(map: Pick<GameMapData, 'width' | 'height' | 'crater'>, tile: Point): boolean {
+  if (map.crater === null || tileIndex(map, tile) === -1) return false;
+  return Math.abs(tile.x - Math.floor(map.crater.x)) <= CRATER_REACH && Math.abs(tile.y - Math.floor(map.crater.y)) <= CRATER_REACH;
 }
 
 /** A region's lane core: `REGION_CORE` tiles square, centred in the region. `x, y` is its north-west tile. */

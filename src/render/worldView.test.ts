@@ -12,6 +12,7 @@ import {
   enqueueCommand,
   selectBuildSites,
   selectMap,
+  selectVolcano,
   setupGame,
   step,
   type Entity,
@@ -21,6 +22,7 @@ import {
 import type { Effects } from './effects/index.ts';
 import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
 import { createModel, healthBarFill, type InstancedPart } from './models/index.ts';
+import { VolcanoMaterial } from './models/volcano.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 interface RecordingEffects extends Effects {
@@ -110,7 +112,33 @@ describe('WorldView', () => {
     const terrains = scene.children.filter((child) => child.name === 'terrain');
     expect(terrains).toHaveLength(1);
     expect(terrains[0]?.children).toHaveLength(selectMap(next.world).regions.length);
-    expect(scene.children).toHaveLength(1 + 1); // the terrain and one enemy
+    expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
+    expect(scene.children).toHaveLength(1 + 1 + 1); // the terrain, the volcano and one enemy
+  });
+
+  it('stands one volcano on the crater and shows the meter’s fill on it each frame', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects());
+    // ×4, so the first leak (in wave 2) comes within a few hundred frames.
+    const { world, play } = playedGame(view, 4);
+    play(1);
+    const volcanoes = scene.children.filter((child) => child.name === 'volcano');
+    expect(volcanoes).toHaveLength(1);
+    const [volcano] = volcanoes;
+    if (!(volcano instanceof Mesh) || !(volcano.material instanceof VolcanoMaterial)) throw new Error('the volcano is not volcano.crater');
+    const crater = selectMap(world).crater;
+    // Scene x is the map's x, scene z its y (coords.ts).
+    expect([volcano.position.x, volcano.position.y, volcano.position.z]).toEqual([crater?.x, 0, crater?.y]);
+
+    expect(volcano.material.fill).toBe(0);
+    for (let frames = 0; selectVolcano(world).fill === 0 && frames < 2_000; frames++) play(1);
+    const { fill, threshold } = selectVolcano(world);
+    expect(fill).toBeGreaterThan(0);
+    expect(volcano.material.fill).toBe(fill / threshold);
+
+    view.update(createWorld({ seed: 1 }), frame());
+    expect(volcano.parent).toBeNull();
+    expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
   });
 
   it('passes each frame to effects, and clears them when the world changes', () => {

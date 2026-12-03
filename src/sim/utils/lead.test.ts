@@ -22,7 +22,7 @@ const U: PathSampler = uLane();
 
 function uLane(): PathSampler {
   const world = createWorld({ seed: 1 });
-  useMap(world, { regions: [[grassRegion([{ waypoints: U_WAYPOINTS }])]], start: { x: 0, y: 0 } });
+  useMap(world, { regions: [[grassRegion()]], start: { x: 0, y: 0 }, lanes: [{ waypoints: U_WAYPOINTS }] });
   return (distance) => laneSample(world, 0, distance);
 }
 
@@ -83,7 +83,7 @@ describe('leadPoint', () => {
     // Two parallel lanes, 6 tiles apart; the shot comes from 2 tiles south of the southern one.
     const world = createWorld({ seed: 1 });
     const lane = (y: number): { waypoints: Point[] } => ({ waypoints: [{ x: 0, y }, { x: 15, y }] });
-    useMap(world, { regions: [[grassRegion([lane(2.5), lane(8.5)])]], start: { x: 0, y: 0 } });
+    useMap(world, { regions: [[grassRegion()]], start: { x: 0, y: 0 }, lanes: [lane(2.5), lane(8.5)] });
     const north = addEnemy(world, 5, 1.5, 1, 0);
     const south = addEnemy(world, 5, 1.5, 1, 1);
     const from = { x: 5, y: 10.5 };

@@ -25,11 +25,11 @@ export function laneSample(world: WorldReader, lane: number, distance: number): 
 }
 
 /**
- * Whether lane `lane` spawns enemies. Until the `Regions` singleton exists (#262 §11 step 8) a lane is live when its
- * region is the start region; this is the one place that rule lives, for step 8 to replace with the unlock flags.
+ * Whether lane `lane` spawns enemies: the one live-lane rule. Until the lane schedule (B2 of #439) only the first lane
+ * in `MapDef` order is live.
  */
 function isLive(map: GameMapData, lane: number): boolean {
-  return map.lanes[lane]?.region === map.start;
+  return lane === 0 && map.lanes[lane] !== undefined;
 }
 
 /** The live lanes, as indexes into `GameMap.lanes`, in lane-index order. */

@@ -6,8 +6,8 @@ import type { MapDef } from './types.ts';
 /** A region's square of tiles: `x, y` is its north-west tile, in world tiles. */
 export type MapRegion = { readonly x: number; readonly y: number; readonly size: number };
 
-/** A lane in world tiles. `region` is the region whose unlock makes it live, nothing more: the lane may leave it. */
-export type MapLane = { readonly region: number; readonly geometry: PathGeometry };
+/** A lane in world tiles. It belongs to the map: no region owns it, and it may cross several. */
+export type MapLane = { readonly geometry: PathGeometry };
 
 /** A deposit in world tiles, and the region that lists it. */
 export type MapDeposit = { readonly resource: ResourceType; readonly tile: Point; readonly region: number };
@@ -25,18 +25,20 @@ export type GameMapData = {
   readonly regions: readonly MapRegion[];
   /** The start region's index into `regions`. */
   readonly start: number;
-  /** Every region's lanes, in region-index order, then in the order its `RegionDef` lists them. */
+  /** The map's lanes, in `MapDef` order, which is the order they open. */
   readonly lanes: readonly MapLane[];
   /** Per tile, whether any lane covers it. */
   readonly laneTile: readonly boolean[];
-  /** Every region's deposits, in the same order as `lanes`. */
+  /** Every region's deposits, in region-index order, then in the order its `RegionDef` lists them. */
   readonly deposits: readonly MapDeposit[];
+  /** The crater footprint's centre point, half a tile past `MapDef.crater`'s tile; null on a map without one. */
+  readonly crater: Point | null;
 };
 
 /**
  * Builds the world-coordinate map from `def`. Pure: no world, no `Rng`, no config beyond `REGION_SIZE`, so a generated
  * `MapDef` goes through it as well as a hand-written one. Throws on a ragged region grid, a region of the wrong size, an
- * unknown terrain char or a start outside the grid.
+ * unknown terrain char, a start outside the grid or a crater off the map.
  */
 export function buildMap(def: MapDef): GameMapData {
   const rows = def.regions.length;
@@ -46,7 +48,6 @@ export function buildMap(def: MapDef): GameMapData {
   const height = rows * REGION_SIZE;
   const terrain = new Array<number>(width * height).fill(0);
   const regions: MapRegion[] = [];
-  const lanes: MapLane[] = [];
   const deposits: MapDeposit[] = [];
   const offset = (origin: MapRegion, { x, y }: Point): Point => ({ x: origin.x + x, y: origin.y + y });
 
@@ -61,9 +62,6 @@ export function buildMap(def: MapDef): GameMapData {
       readTerrain(region.terrain, `region (${rx}, ${ry})`, (x, y, kind) => {
         terrain[(origin.y + y) * width + origin.x + x] = kind;
       });
-      for (const lane of region.lanes) {
-        lanes.push({ region: index, geometry: buildPath(lane.waypoints.map((point) => offset(origin, point))) });
-      }
       for (const { resource, tile } of region.deposits) deposits.push({ resource, tile: offset(origin, tile), region: index });
     }
   }
@@ -73,6 +71,12 @@ export function buildMap(def: MapDef): GameMapData {
     throw new Error(`buildMap: start region (${sx}, ${sy}) is outside the ${columns}×${rows} grid`);
   }
 
+  const crater = def.crater ?? null;
+  if (crater !== null && !(Number.isInteger(crater.x) && Number.isInteger(crater.y) && crater.x >= 0 && crater.y >= 0 && crater.x < width && crater.y < height)) {
+    throw new Error(`buildMap: crater (${crater.x}, ${crater.y}) is not a tile on the ${width}×${height} map`);
+  }
+
+  const lanes: MapLane[] = def.lanes.map(({ waypoints }) => ({ geometry: buildPath(waypoints) }));
   const laneTile = new Array<boolean>(width * height).fill(false);
   for (const { geometry } of lanes) {
     // A lane entering from the map's edge may start off the map; only its tiles on the map are lane tiles.
@@ -81,7 +85,17 @@ export function buildMap(def: MapDef): GameMapData {
     }
   }
 
-  return { width, height, terrain, regions, start: sy * columns + sx, lanes, laneTile, deposits };
+  return {
+    width,
+    height,
+    terrain,
+    regions,
+    start: sy * columns + sx,
+    lanes,
+    laneTile,
+    deposits,
+    crater: crater === null ? null : { x: crater.x + 0.5, y: crater.y + 0.5 },
+  };
 }
 
 function readTerrain(rows: readonly string[], name: string, set: (x: number, y: number, kind: number) => void): void {

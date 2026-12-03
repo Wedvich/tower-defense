@@ -1,6 +1,6 @@
 import { ERUPTION_FIRST_THRESHOLD, ERUPTION_THRESHOLD_GROWTH, type Point } from '../config.ts';
 import type { World, WorldReader } from '../ecs/world.ts';
-import { Time, Volcano } from '../singletons.ts';
+import { GameMap, Time, Volcano } from '../singletons.ts';
 import { emitEvent } from './events.ts';
 
 /**
@@ -14,9 +14,9 @@ export function eruptionThreshold(eruptions: number): number {
   return Math.round(threshold);
 }
 
-/** The crater's centre, or null on a map without one. No map has a crater until map-level craters land (B1 of #439). */
-export function craterCentre(_world: WorldReader): Point | null {
-  return null;
+/** The crater footprint's centre point, or null on a map without one. */
+export function craterCentre(world: WorldReader): Point | null {
+  return world.singleton(GameMap).crater;
 }
 
 /**

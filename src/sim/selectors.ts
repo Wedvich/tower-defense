@@ -3,7 +3,7 @@ import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import type { GameMapData, MapRegion } from './map/build.ts';
-import { isBuildable, isLaneTile, regionCore } from './map/query.ts';
+import { isBuildable, isCraterTile, isLaneTile, regionCore } from './map/query.ts';
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
 import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano } from './singletons.ts';
@@ -139,8 +139,6 @@ export function selectBuildSites(world: WorldReader, kind: BuildKind): Point[] {
 }
 
 export interface LaneView {
-  /** Index of the region whose unlock makes the lane live. The lane may run outside it. */
-  readonly region: number;
   /** In walking order, in world tiles: the first is the spawn, the last the exit. */
   readonly waypoints: readonly Point[];
   /** Integer tiles the lane covers, on the map or not; tile `(x, y)` spans `[x, x+1) × [y, y+1)`. */
@@ -161,7 +159,7 @@ export interface MapView {
   /** Per tile, row-major: whether any lane covers it. */
   readonly laneTile: readonly boolean[];
   /**
-   * Per tile, row-major: whether a tower could stand on it as far as the static map goes (terrain and lanes). Units,
+   * Per tile, row-major: whether a tower could stand on it as far as the static map goes (terrain, crater and lanes). Units,
    * deposits and buildings can still block it; `selectPlacement` has the whole rule.
    */
   readonly buildable: readonly boolean[];
@@ -169,7 +167,10 @@ export interface MapView {
   readonly regions: readonly RegionView[];
   /** The start region's index into `regions`. */
   readonly start: number;
+  /** In `MapDef` order, which is the order they open. */
   readonly lanes: readonly LaneView[];
+  /** The crater footprint's centre point, or null on a map without a crater. */
+  readonly crater: Point | null;
 }
 
 /** One view per map; the map never changes after it's built. */
@@ -187,14 +188,15 @@ export function selectMap(world: WorldReader): MapView {
     laneTile: map.laneTile,
     buildable: map.terrain.map((_, index) => {
       const tile = { x: index % map.width, y: Math.floor(index / map.width) };
-      return isBuildable(map, tile) && !isLaneTile(map, tile);
+      return isBuildable(map, tile) && !isCraterTile(map, tile) && !isLaneTile(map, tile);
     }),
     regions: map.regions.map((region) => ({ ...region, core: regionCore(region) })),
     start: map.start,
-    lanes: map.lanes.map(({ region, geometry }) => {
+    lanes: map.lanes.map(({ geometry }) => {
       const waypoints = geometry.waypoints.map(({ x, y }) => ({ x, y }));
-      return { region, waypoints, tiles: pathTiles(waypoints) };
+      return { waypoints, tiles: pathTiles(waypoints) };
     }),
+    crater: map.crater,
   };
   mapViews.set(map, view);
   return view;

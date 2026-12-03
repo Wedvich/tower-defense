@@ -262,12 +262,12 @@ describe('Spawn waves', () => {
 });
 
 describe('Spawn over lanes (#336)', () => {
-  it('alternates its enemies between two live lanes, each starting at its own lane’s spawn, and none on a dormant one', () => {
+  it('spawns every enemy at the first lane’s spawn, and none on a dormant lane', () => {
     const world = createWorld({ seed: 1 });
     const east = { waypoints: [{ x: 2, y: 3.5 }, { x: 12, y: 3.5 }] };
     const south = { waypoints: [{ x: 15.5, y: 2 }, { x: 15.5, y: 12 }] };
-    // Region 1 isn't the start, so its lane is dormant.
-    useMap(world, { regions: [[grassRegion([east, south]), grassRegion([east])]], start: { x: 0, y: 0 } });
+    // Until the lane schedule only lane 0 is live, so `south` stays dormant.
+    useMap(world, { regions: [[grassRegion()]], start: { x: 0, y: 0 }, lanes: [east, south] });
     world.singleton(Spawner).nextSpawnTick = 1;
 
     const spawned = new Map<number, { lane: number; x: number; y: number }>();
@@ -280,9 +280,9 @@ describe('Spawn over lanes (#336)', () => {
 
     expect([...spawned.values()]).toEqual([
       { lane: 0, x: 2, y: 3.5 },
-      { lane: 1, x: 15.5, y: 2 },
       { lane: 0, x: 2, y: 3.5 },
-      { lane: 1, x: 15.5, y: 2 },
+      { lane: 0, x: 2, y: 3.5 },
+      { lane: 0, x: 2, y: 3.5 },
     ]);
   });
 
