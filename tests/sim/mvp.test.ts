@@ -23,15 +23,15 @@ import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 // MVP acceptance criteria from #12, seed 1 and default config.
 // Defaults from #5 and #7: 20 lives, 1 life per grunt's leak; since #258 each bag of
 // BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak costs its own row's lives. Tower at the centre of
-// tile (6, 6) of the old field since #65; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
+// start-region tile (4, 12) since #448, in the crook of the west lane's first turn; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
 // apart within a wave with a break between waves, so spawn counts come from the schedule in waveSchedule.ts.
 const SEED = 1;
 // Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
 // which the leak loop's +10 slack covers.
 const WALK_TICKS = Math.ceil((pathLength(startLane(createWorld({ seed: SEED })).waypoints) * TICK_RATE) / ENEMY_SPEED);
 const STARTING_LIVES = 20;
-/** On the old field. */
-const TOWER = { x: 6.5, y: 6.5 };
+/** Start-region local. */
+const TOWER = { x: 4.5, y: 12.5 };
 const TEN_MINUTES = 36_000;
 
 function newGame(): World {
@@ -137,7 +137,7 @@ describe('MVP loop (#12)', () => {
 
   it('lets a grunt out of the tower’s reach walk the whole path and leak, costing exactly 1 life', () => {
     const world = newGame();
-    // Move the tower far west of the map: every point of the U is then more than its range away.
+    // Move the tower far west of the map: every point of the west lane is then more than its range away.
     const [tower] = withAsset(world, 'tower.basic');
     if (tower === undefined) throw new Error('no tower');
     for (const [entity, position] of world.query(Position)) {

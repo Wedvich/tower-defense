@@ -13,51 +13,51 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { Enemy } from '../../src/sim/components.ts';
-import { ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
+import { CRATER_RING, CRATER_SIZE, ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
+import { selectMap } from '../../src/sim/selectors.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
-import { field, startCore, startLane } from './startMap.ts';
+import { startLane } from './startMap.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
-// Waypoints from #65: 7 rows (3–9) between the long legs. Defaults from #5: 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
+// Waypoints from #448: the west lane, the first to open. Defaults from #5: 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first. Since #274 enemies come in
 // waves: one spawn every 1.5 s within a wave, then a break; spawn counts come from the schedule in waveSchedule.ts.
-// The U below is written in tiles of the old 16×13 field, which now sits at the start core's north-west corner (#285);
-// `local` moves a world point onto it.
+// The lane is written in world tiles: it spawns in the west region, enters the start region along row 35, turns north
+// up column 25 and east along row 30 to the crater's ring.
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 const WAYPOINTS: readonly Point[] = [
-  { x: 0, y: 2.5 },
-  { x: 12.5, y: 2.5 },
-  { x: 12.5, y: 10.5 },
-  { x: 0, y: 10.5 },
+  { x: 4.5, y: 35.5 },
+  { x: 25.5, y: 35.5 },
+  { x: 25.5, y: 30.5 },
+  { x: 28.5, y: 30.5 },
 ];
 const R = PATH_CORNER_RADIUS;
 type Piece =
   | { readonly kind: 'line'; readonly a: Point; readonly b: Point; readonly length: number }
-  /** Quarter arc around `centre`, from polar angle `from` sweeping +π/2 (both U corners turn the same way). */
-  | { readonly kind: 'arc'; readonly centre: Point; readonly from: number; readonly length: number };
+  /** Quarter arc around `centre`, from polar angle `from` sweeping π/2 in direction `turn` (+1 right, −1 left on screen). */
+  | { readonly kind: 'arc'; readonly centre: Point; readonly from: number; readonly turn: 1 | -1; readonly length: number };
 const line = (a: Point, b: Point): Piece => ({ kind: 'line', a, b, length: Math.hypot(b.x - a.x, b.y - a.y) });
-const arc = (centre: Point, from: number): Piece => ({ kind: 'arc', centre, from, length: (Math.PI / 2) * R });
-// The walked U written out by hand from R, independent of `samplePath`: each 90° corner is cut
-// R tiles before and after its waypoint by a quarter circle of radius R.
+const arc = (centre: Point, from: number, turn: 1 | -1): Piece => ({ kind: 'arc', centre, from, turn, length: (Math.PI / 2) * R });
+// The walked lane written out by hand from R, independent of `samplePath`: each 90° corner is cut
+// R tiles before and after its waypoint by a quarter circle of radius R. The first corner turns left, the second right.
 const PIECES: readonly Piece[] = [
-  line({ x: 0, y: 2.5 }, { x: 12.5 - R, y: 2.5 }),
-  arc({ x: 12.5 - R, y: 2.5 + R }, -Math.PI / 2),
-  line({ x: 12.5, y: 2.5 + R }, { x: 12.5, y: 10.5 - R }),
-  arc({ x: 12.5 - R, y: 10.5 - R }, 0),
-  line({ x: 12.5 - R, y: 10.5 }, { x: 0, y: 10.5 }),
+  line({ x: 4.5, y: 35.5 }, { x: 25.5 - R, y: 35.5 }),
+  arc({ x: 25.5 - R, y: 35.5 - R }, Math.PI / 2, -1),
+  line({ x: 25.5, y: 35.5 - R }, { x: 25.5, y: 30.5 + R }),
+  arc({ x: 25.5 + R, y: 30.5 + R }, Math.PI, 1),
+  line({ x: 25.5 + R, y: 30.5 }, { x: 28.5, y: 30.5 }),
 ];
 const HAND_PATH_LENGTH = PIECES.reduce((sum, { length }) => sum + length, 0);
 const PATH_LENGTH = pathLength(startLane(createWorld({ seed: SEED })).waypoints);
 const TILES_PER_TICK = ENEMY_SPEED / TICK_RATE;
-// Moves needed to cover the whole U; float drift in the sim may cost one more, so leak checks allow +1.
+// Moves needed to cover the whole lane; float drift in the sim may cost one more, so leak checks allow +1.
 const WALK_TICKS = Math.ceil((PATH_LENGTH * TICK_RATE) / ENEMY_SPEED);
 
-/** World point `p` in old-field tiles. */
-function local(world: World, p: Point): Point {
-  const core = startCore(world);
-  return { x: p.x - core.x, y: p.y - core.y };
+/** `angle` in (−π, π], as `Facing` holds it. */
+function wrap(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 function newGame(): World {
@@ -66,7 +66,7 @@ function newGame(): World {
   return world;
 }
 
-/** A new game with the tower removed, so every grunt walks the whole U. */
+/** A new game with the tower removed, so every grunt walks the whole lane. */
 function newGameWithoutTower(): World {
   const world = newGame();
   const towers = [...world.query(Position, Renderable)].filter(([, , { assetId }]) => assetId === 'tower.basic');
@@ -107,10 +107,11 @@ function nearestOnPiece(p: Point, piece: Piece): Omit<Nearest, 'along'> & { read
     const distance = Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
     return { distance, offset: t * length, heading: Math.atan2(dy, dx) };
   }
-  const { centre, from } = piece;
-  const polar = Math.max(from, Math.min(from + Math.PI / 2, Math.atan2(p.y - centre.y, p.x - centre.x)));
+  const { centre, from, turn } = piece;
+  const swept = Math.max(0, Math.min(Math.PI / 2, turn * wrap(Math.atan2(p.y - centre.y, p.x - centre.x) - from)));
+  const polar = from + turn * swept;
   const distance = Math.hypot(p.x - (centre.x + R * Math.cos(polar)), p.y - (centre.y + R * Math.sin(polar)));
-  return { distance, offset: (polar - from) * R, heading: polar + Math.PI / 2 };
+  return { distance, offset: swept * R, heading: wrap(polar + (turn * Math.PI) / 2) };
 }
 
 /** Nearest point on the walked path (straight runs and corner arcs) to `p`. */
@@ -136,15 +137,20 @@ function distanceToRoadCentreline(p: Point): number {
 }
 
 describe('path and enemies (#5)', () => {
-  it('exposes the west-opening U and its 33 tiles without duplicates', () => {
+  it('exposes the west lane as lanes[0], ending on the crater’s ring, and its 30 tiles without duplicates', () => {
     const world = newGame();
     const { waypoints, tiles } = startLane(world);
-    expect(waypoints).toEqual(WAYPOINTS.map((point) => field(world, point)));
-    expect(tiles).toHaveLength(33);
+    expect(waypoints).toEqual(WAYPOINTS);
+    const crater = selectMap(world).crater;
+    const exit = waypoints.at(-1);
+    if (crater === null || exit === undefined) throw new Error('no crater or no exit');
+    // On the ring's middle tile on the crater's west side: one tile out from the footprint's edge.
+    expect({ dx: exit.x - crater.x, dy: exit.y - crater.y }).toEqual({ dx: -((CRATER_SIZE - 1) / 2 + CRATER_RING), dy: 0 });
+    expect(tiles).toHaveLength(30);
     expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(tiles.length);
     for (const { x, y } of tiles) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
-      expect(distanceToRoadCentreline(local(world, { x: x + 0.5, y: y + 0.5 }))).toBeLessThan(1e-9);
+      expect(distanceToRoadCentreline({ x: x + 0.5, y: y + 0.5 })).toBeLessThan(1e-9);
     }
   });
 
@@ -153,7 +159,7 @@ describe('path and enemies (#5)', () => {
     step(world);
     const [first] = grunts(world);
     if (first === undefined) throw new Error('no grunt after tick 1');
-    expect(world.get(first, Position)).toEqual(field(world, { x: 0, y: 2.5 }));
+    expect(world.get(first, Position)).toEqual(WAYPOINTS[0]);
 
     // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked. Ten spawns cross
     // wave 1's break into wave 2.
@@ -168,14 +174,14 @@ describe('path and enemies (#5)', () => {
     expect(selectHud(world).kills).toBeGreaterThan(0);
   });
 
-  it('walks the U length worked out by hand from the corner radius', () => {
-    // 33 tiles of polyline (12.5 + 8 + 12.5, #65); each corner swaps 2R of it for a quarter circle of
+  it('walks the lane length worked out by hand from the corner radius', () => {
+    // 29 tiles of polyline (21 + 5 + 3, #448); each corner swaps 2R of it for a quarter circle of
     // radius R (#43).
-    expect(HAND_PATH_LENGTH).toBeCloseTo(33 - 4 * R + Math.PI * R, 12);
+    expect(HAND_PATH_LENGTH).toBeCloseTo(29 - 4 * R + Math.PI * R, 12);
     expect(PATH_LENGTH).toBeCloseTo(HAND_PATH_LENGTH, 9);
   });
 
-  it('walks a grunt along the U at ENEMY_SPEED, on the road tiles, curving through each corner facing its tangent', () => {
+  it('walks a grunt along the lane at ENEMY_SPEED, on the road tiles, curving through each corner facing its tangent', () => {
     const world = newGameWithoutTower();
     step(world);
     const [grunt] = grunts(world);
@@ -189,7 +195,7 @@ describe('path and enemies (#5)', () => {
       const position = world.get(grunt, Position);
       const facing = world.get(grunt, Facing);
       if (position === undefined || facing === undefined) throw new Error(`grunt gone after ${i + 2} ticks`);
-      const { distance, along, heading } = nearestOnPath(local(world, position));
+      const { distance, along, heading } = nearestOnPath(position);
       expect(distance).toBeLessThan(1e-9);
       expect(roadTiles.has(`${Math.floor(position.x)},${Math.floor(position.y)}`)).toBe(true);
       // Measured along the path, so a step that enters or leaves an arc must carry its leftover distance onto the next piece.
@@ -200,25 +206,28 @@ describe('path and enemies (#5)', () => {
     }
 
     expect(lastAlong).toBeCloseTo((WALK_TICKS - 1) * TILES_PER_TICK, 6);
-    // Heading never snaps: it only ever turns right, by at most one tick's worth of arc.
+    // Heading never snaps: it turns only left up to the north leg, then only right, by at most one tick's worth of arc.
     const maxTurnPerTick = TILES_PER_TICK / R + 1e-9;
+    const north = headings.indexOf(-Math.PI / 2);
+    expect(north).toBeGreaterThan(0);
     for (const [i, angle] of headings.slice(1).entries()) {
       const delta = angle - (headings[i] ?? angle);
-      expect(delta).toBeGreaterThanOrEqual(0);
-      expect(delta).toBeLessThanOrEqual(maxTurnPerTick);
+      if (i + 1 <= north) expect(delta).toBeLessThanOrEqual(0);
+      else expect(delta).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(delta)).toBeLessThanOrEqual(maxTurnPerTick);
     }
     expect(headings[0]).toBe(0);
-    expect(headings.at(-1)).toBe(Math.PI);
+    expect(headings.at(-1)).toBe(0);
     // Each corner turns over about a quarter second: πR/2 tiles at ENEMY_SPEED.
     const cornerTicks = (Math.PI / 2) * R / TILES_PER_TICK;
-    for (const [low, high] of [[0, Math.PI / 2], [Math.PI / 2, Math.PI]] as const) {
-      const turning = headings.filter((angle) => angle > low && angle < high).length;
+    for (const corner of [headings.slice(0, north), headings.slice(north)]) {
+      const turning = corner.filter((angle) => angle > -Math.PI / 2 && angle < 0).length;
       expect(turning).toBeGreaterThanOrEqual(Math.floor(cornerTicks));
       expect(turning).toBeLessThanOrEqual(Math.ceil(cornerTicks));
     }
   });
 
-  it('removes a grunt that reaches the west exit, costing one life and counting one leak, once', () => {
+  it('removes a grunt that reaches the crater rim, costing one life and counting one leak, once', () => {
     const world = newGameWithoutTower();
     step(world);
     const [grunt] = grunts(world);
@@ -233,7 +242,18 @@ describe('path and enemies (#5)', () => {
     expect(leakTick).toBeGreaterThanOrEqual(1 + WALK_TICKS);
     expect(leakTick).toBeLessThanOrEqual(2 + WALK_TICKS);
     const exit = startLane(world).waypoints.at(-1);
-    expect(leakEvents(world)).toEqual([{ type: 'enemyLeaked', entity: grunt, x: exit?.x, y: exit?.y, assetId: 'enemy.grunt', fill: 1, tick: leakTick }]);
+    // At the exit up to float drift: the lane's end is sampled by interpolating its last straight run.
+    expect(leakEvents(world)).toEqual([
+      {
+        type: 'enemyLeaked',
+        entity: grunt,
+        x: expect.closeTo(exit?.x ?? Infinity, 9),
+        y: expect.closeTo(exit?.y ?? Infinity, 9),
+        assetId: 'enemy.grunt',
+        fill: 1,
+        tick: leakTick,
+      },
+    ]);
     expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 

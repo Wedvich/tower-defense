@@ -5,9 +5,9 @@ import { parkMouse, resizeViewport } from './mouse.ts';
 import { lookHome, screenOf, type ClientPoint } from './tiles.ts';
 import { collectErrors } from './errors.ts';
 
-const TOWER = field({ x: 6.5, y: 6.5 });
+const TOWER = field({ x: 4.5, y: 12.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
-const PATH = field({ x: 6.5, y: 2.5 });
+const PATH = field({ x: 2.5, y: 15.5 });
 
 /** Two frames, so the renderer has drawn the current world at the current size. */
 const nextFrames = (page: Page): Promise<void> =>

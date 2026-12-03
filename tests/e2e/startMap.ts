@@ -3,11 +3,10 @@ import { createWorld, selectMap, type MapView, type Point } from '../../src/sim/
 import { field as fieldOf, mapDeposits, startCore } from '../sim/startMap.ts';
 
 // The game's map, read from a world built here: every world has the same map whatever its seed, so these are the
-// page's tiles too. Tiles in specs are offsets on the 16×13 field the game had before the big map (#285), which now
-// sits at the start core's north-west corner.
+// page's tiles too. Tiles in specs are start-region-local, as in `tests/sim/startMap.ts`.
 const MAP_WORLD = createWorld({ seed: 1 });
 
-/** Point `offset` of the old field, in world tiles. */
+/** Start-region point `offset`, in world tiles. */
 export function field(offset: Point): Point {
   return fieldOf(MAP_WORLD, offset);
 }
@@ -18,7 +17,7 @@ export const MAP: MapView = selectMap(MAP_WORLD);
 /** The view a game opens in, and the one Home returns to. */
 export const START_VIEW: CameraView = defaultView(MAP_WORLD);
 
-/** The start region's lane core, which the default camera frames. */
+/** The start region's core, which the default camera frames. */
 export const START_CORE = startCore(MAP_WORLD);
 
 /** The first gold deposit's tile, in world tiles. */

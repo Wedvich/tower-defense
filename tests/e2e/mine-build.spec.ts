@@ -11,9 +11,9 @@ import { collectErrors } from './errors.ts';
 // Acceptance criteria from #394, seed 1: mine-site markers (#391), the deposit panel's Build button (#393) and the coin
 // in front of every cost (#392). Game time advances only through `step` (#368).
 
-/** Tile centres: the gold deposit, and a free grass tile inside the U (gold-mine.spec.ts builds a tower there). */
+/** Tile centres: the gold deposit, and a free grass tile beside the west lane's last leg (gold-mine.spec.ts builds a tower there). */
 const DEPOSIT: Point = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0.5 };
-const GRASS: Point = field({ x: 9.5, y: 6.5 });
+const GRASS: Point = field({ x: 7.5, y: 11.5 });
 
 /**
  * What `selectBuildSites` says for a mine in a fresh game, and after a mine is built on the deposit. Placement reads

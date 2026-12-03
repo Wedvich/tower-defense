@@ -38,8 +38,8 @@ const CLICK_TILES: readonly Point[] = [
   { x: 45, y: 15 },
 ];
 
-/** Where the tower goes in the pixel test: a free tile inside the start field's U (placement.spec.ts). */
-const TOWER_CENTRE = field({ x: 9.5, y: 6.5 });
+/** Where the tower goes in the pixel test: a free tile beside the west lane's last leg (placement.spec.ts). */
+const TOWER_CENTRE = field({ x: 7.5, y: 11.5 });
 
 /** Ticks of real frames to run before the first leak: more than the catch-up the first frame after a clock jump runs. */
 const FRAMED_TICKS_BEFORE_LEAK = 30;

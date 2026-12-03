@@ -13,7 +13,7 @@ test.use({ viewport: REVIEW_VIEWPORT });
 
 type Rgb = readonly [number, number, number];
 
-const TOWER = field({ x: 6.5, y: 6.5 });
+const TOWER = field({ x: 4.5, y: 12.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
 
 const selectedEntity = (page: Page): Promise<number | null> =>

@@ -18,7 +18,7 @@ import {
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
-/** Longer than any enemy takes to walk the whole U or die on it. */
+/** Longer than any enemy takes to walk the whole lane or die on it. */
 const LIFETIME_TICKS = 6_000;
 
 function newGame(): World {
@@ -27,7 +27,7 @@ function newGame(): World {
   return world;
 }
 
-/** A new game with its tower removed, so every enemy walks the whole U and leaks. */
+/** A new game with its tower removed, so every enemy walks the whole lane and leaks. */
 function newGameWithoutTower(): World {
   const world = newGame();
   const towers = [...world.query(Renderable)].filter(([, { assetId }]) => assetId === 'tower.basic');

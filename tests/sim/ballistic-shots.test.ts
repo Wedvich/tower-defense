@@ -25,17 +25,17 @@ const TEN_MINUTES = 36_000;
 // Float error in positions and angles, far below a visible difference.
 const EPSILON = 1e-9;
 
-// Seed 1's own tower covers only the two long legs of the U, far from the corners, and never wastes a shot. This
-// layout replaces it with what it lacks. The corner towers reach only their corner and deal 1 damage, so grunts walk
-// round the corner under fire; their interval doesn't divide the spawn interval, so they fire at every point of the
-// turn over the run. The exit tower reaches only the last 1.4 tiles of the path but stands 4 tiles from it, so its
-// second shot at a grunt lands after the grunt leaked.
-// `at` is a tile of the old field.
+// Seed 1's own tower stands in the crook of the west lane's first turn, in reach of both turns, and kills most there.
+// This layout replaces it with towers that isolate each case. The corner towers stand inside their corner, reach only
+// it and deal 1 damage, so grunts walk round the corner under fire; their interval doesn't divide the spawn interval,
+// so they fire at every point of the turn over the run. The exit tower reaches only the last 1.4 tiles of the lane, on
+// the crater's ring, but stands 4 tiles from it, so its second shot at a grunt lands after the grunt leaked.
+// `at` is a start-region point (#448): the corners are at (5.5, 15.5) and (5.5, 10.5), the exit at (8.5, 10.5).
 type Layout = { at: Point; range: number; damage: number; fireIntervalTicks: number };
 const CORNERS_AND_EXIT: readonly Layout[] = [
-  { at: { x: 11.5, y: 3.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
-  { at: { x: 11.5, y: 9.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
-  { at: { x: 0.5, y: 6.5 }, range: 4.1, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 4.5, y: 14.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 6.5, y: 11.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 8, y: 6.5 }, range: 4.1, damage: 1, fireIntervalTicks: 31 },
 ];
 
 type Shot = {
@@ -197,12 +197,13 @@ describe('ballistic leading shots (#109)', () => {
 
   it('hits every target still alive at the end of its shot, on the line between the tower and the landing point', () => {
     const live = game.filter((shot) => shot.targetAliveAtEnd);
-    expect(live.length).toBeGreaterThan(500);
+    // Enough shots for the check to mean something: 498 on seed 1 on the lanes to the crater (#448), from over 500 before.
+    expect(live.length).toBeGreaterThan(450);
     expectHitOnPath(live);
     expectHitOnPath(withCornerTowers.filter((shot) => shot.targetAliveAtEnd));
   });
 
-  it('leads exactly around the corners of the U: a target that turns a corner in flight is still hit', () => {
+  it('leads exactly around the corners of the lane: a target that turns a corner in flight is still hit', () => {
     // The legs are axis-aligned, so a target that stayed on one leg shares an x or a y with where the shot lands.
     const turned = withCornerTowers.filter(
       ({ targetAliveAtEnd, targetAtFire, land }) =>
@@ -212,7 +213,7 @@ describe('ballistic leading shots (#109)', () => {
         Math.abs(targetAtFire.y - land.y) > EPSILON,
     );
     // Without such shots this test checks nothing; both corners should supply some.
-    const middle = field(createWorld({ seed: SEED }), { x: 0, y: 6.5 }).y;
+    const middle = field(createWorld({ seed: SEED }), { x: 0, y: 13 }).y;
     expect(new Set(turned.map(({ land }) => land.y < middle))).toEqual(new Set([true, false]));
     expectHitOnPath(turned);
   });

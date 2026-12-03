@@ -61,7 +61,7 @@ describe('selection', () => {
     select(world, tower);
     expect(selectSelection(world)).toEqual({
       entity: tower,
-      ...field(world, { x: 6.5, y: 6.5 }),
+      ...field(world, { x: 4.5, y: 12.5 }),
       range: 4.5,
       stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5 },
       enemy: null,

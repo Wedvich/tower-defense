@@ -16,8 +16,8 @@ interface Box {
   readonly height: number;
 }
 
-/** A free grass tile inside the U (placement.spec.ts builds a tower there). */
-const GRASS = field({ x: 9.5, y: 6.5 });
+/** A free grass tile beside the west lane's last leg (placement.spec.ts builds a tower there). */
+const GRASS = field({ x: 7.5, y: 11.5 });
 
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');

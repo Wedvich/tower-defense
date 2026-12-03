@@ -32,10 +32,10 @@ const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
 /**
- * Where the PR measured a second tower stopping every leak (#182), on the old field; it keeps the first brute in range
+ * South of the west lane's straight approach (start-region tiles), where a second tower keeps the first brute in range
  * until it dies.
  */
-const SECOND_TOWER = { x: 9, y: 6 };
+const SECOND_TOWER = { x: 1, y: 17 };
 
 /**
  * `BRUTE_BAG_SIZE`, checked to hold a real mix: some brutes and some grunts in every bag, not all of one (which would
@@ -78,7 +78,7 @@ function newGame(seed = SEED): World {
   return world;
 }
 
-/** A new game with its tower removed, so every enemy walks the whole U and leaks. */
+/** A new game with its tower removed, so every enemy walks the whole lane and leaks. */
 function newGameWithoutTower(seed = SEED): World {
   const world = newGame(seed);
   const towers = [...world.query(Renderable)].filter(([, { assetId }]) => assetId === 'tower.basic');
@@ -212,7 +212,7 @@ describe('brutes (#182, #183)', () => {
     let assets = enemyAssets(world);
     let lives = selectHud(world).lives;
     const leaked: { assetId: string; cost: number }[] = [];
-    // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole U, with a few ticks for float drift.
+    // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole lane, with a few ticks for float drift.
     const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(startLane(world).waypoints) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
     for (let i = 0; i < ticks; i++) {
       step(world);

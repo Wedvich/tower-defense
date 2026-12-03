@@ -25,10 +25,10 @@ import { field } from './startMap.ts';
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
-/** Where a second tower stops every leak (#182), so kills come steadily; this and the next are old-field tiles. */
-const FIRST_PLACED: Point = { x: 9, y: 6 };
-/** Beside the path's first tile. */
-const SECOND_PLACED: Point = { x: 1, y: 3 };
+/** Beside the west lane's last leg, so the two towers kill steadily; this and the next are start-region tiles. */
+const FIRST_PLACED: Point = { x: 7, y: 11 };
+/** Beside the west lane where it enters the start region. */
+const SECOND_PLACED: Point = { x: 1, y: 14 };
 const TEN_MINUTES = 36_000;
 
 function newGame(): World {

@@ -20,24 +20,25 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 
-// Two live lanes (#337, design #262 §11 step 7), seed 1. Both lanes are in the start region of a one-region test map,
-// so both are live through the map alone. They run in opposite directions 10 tiles apart, so each has its own exit and
-// a tower near one is out of range of the other. Numbers are pinned from the first run on `main` after #336.
+// Two lanes on a one-region test map (#337, design #262 §11 step 7), seed 1. Since the lanes to the crater (#448) only
+// the map's first lane is live until the lane schedule (B2 of #439) opens the others, so the second stays dormant: these
+// tests pin that, where they pinned the two lanes taking turns before. They run in opposite directions 10 tiles apart,
+// so each has its own exit and a tower near one is out of range of the other. Numbers are pinned at 4d98448.
 const SEED = 1;
 const NORTH = 0;
 const SOUTH = 1;
-/** Each lane's row: it walks along `y`, in world tiles (the map's one region sits at the origin). */
-const LANE_Y = { [NORTH]: 4.5, [SOUTH]: 14.5 } as const;
+/**
+ * Each lane's row: it walks along `y`, in world tiles (the map's one region sits at the origin). `setupGame`'s tower
+ * stands at (4.5, 12.5), 4 tiles from the north lane and 6 from the south.
+ */
+const LANE_Y = { [NORTH]: 8.5, [SOUTH]: 18.5 } as const;
 const TWO_LANES: MapDef = {
-  regions: [
-    [
-      grassRegion([
-        { waypoints: [{ x: 2, y: LANE_Y[NORTH] }, { x: 18, y: LANE_Y[NORTH] }] },
-        { waypoints: [{ x: 18, y: LANE_Y[SOUTH] }, { x: 2, y: LANE_Y[SOUTH] }] },
-      ]),
-    ],
-  ],
+  regions: [[grassRegion()]],
   start: { x: 0, y: 0 },
+  lanes: [
+    { waypoints: [{ x: 2, y: LANE_Y[NORTH] }, { x: 18, y: LANE_Y[NORTH] }] },
+    { waypoints: [{ x: 18, y: LANE_Y[SOUTH] }, { x: 2, y: LANE_Y[SOUTH] }] },
+  ],
 };
 /** Enemies in waves 1–3: 6, 7 and 8. */
 const THREE_WAVES = 21;
@@ -101,21 +102,20 @@ function count(enemies: readonly Tracked[], lane: number, outcome: Outcome): num
   return enemies.filter((enemy) => enemy.lane === lane && enemy.outcome === outcome).length;
 }
 
-describe('two live lanes (#337)', () => {
-  it('has both lanes of the start region live on the test map', () => {
+describe('two lanes, one live (#337, #448)', () => {
+  it('has both lanes on the test map, in MapDef order', () => {
     const world = newTwoLaneGame();
-    const { lanes, start } = selectMap(world);
-    expect(lanes.map(({ region }) => region)).toEqual([start, start]);
+    expect(selectMap(world).lanes.map(({ waypoints }) => waypoints)).toEqual(TWO_LANES.lanes.map(({ waypoints }) => waypoints));
   });
 
-  it('alternates enemies between the lanes over three waves, and each leaks at its own lane’s exit, costing lives', () => {
+  it('puts every enemy of three waves on the first lane, where each leaks at its exit, costing lives; the second stays empty', () => {
     const world = newTwoLaneGame();
     for (const tower of towers(world)) world.destroy(tower);
 
     const enemies = play(world).slice(0, THREE_WAVES);
 
     expect(enemies).toHaveLength(THREE_WAVES);
-    expect(enemies.map(({ lane }) => lane)).toEqual(Array.from({ length: THREE_WAVES }, (_, i) => (i % 2 === 0 ? NORTH : SOUTH)));
+    expect(enemies.map(({ lane }) => lane)).toEqual(Array.from({ length: THREE_WAVES }, () => NORTH));
     for (const enemy of enemies) {
       expect(enemy.outcome).toBe('leaked');
       const exit = exitOf(world, enemy.lane);
@@ -124,19 +124,18 @@ describe('two live lanes (#337)', () => {
     }
     const livesLost = (lane: number): number =>
       enemies.filter((enemy) => enemy.lane === lane).reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
-    // Seed 1's brutes in waves 1–3 are spawns 3, 14 and 21 (waves 1, 3 and 3): odd spawns walk north, even south.
-    expect({ north: livesLost(NORTH), south: livesLost(SOUTH) }).toEqual({ north: 13, south: 11 });
+    // Seed 1's brutes in waves 1–3 are spawns 3, 14 and 21 (waves 1, 3 and 3), all on the north lane.
+    expect({ north: livesLost(NORTH), south: livesLost(SOUTH) }).toEqual({ north: 24, south: 0 });
     const { lives, leaks } = selectHud(world);
     expect({ lives, leaks }).toEqual({ lives: STARTING_LIVES - 24, leaks: THREE_WAVES });
   });
 
-  it('has a tower by each lane kill only on its own lane, and a leak on either lane costs lives', () => {
+  it('has the tower by the live lane kill only there, and the one by the dormant lane kill nothing', () => {
     const world = newTwoLaneGame();
     const [north] = towers(world);
     if (north === undefined) throw new Error('setupGame made no tower');
-    // setupGame's tower stands at (8.5, 8.5): 4 tiles from the north lane and 6 from the south. The player buys a
-    // second, 2 tiles from the south lane and 8 from the north.
-    enqueueCommand(world, { type: 'placeTower', x: 8, y: 12 });
+    // The player buys a second tower, 2 tiles from the south lane and 8 from the north.
+    enqueueCommand(world, { type: 'placeTower', x: 8, y: 16 });
     step(world);
     const south = towers(world).find((tower) => tower !== north);
     if (south === undefined) throw new Error('the second tower was not placed');
@@ -151,7 +150,9 @@ describe('two live lanes (#337)', () => {
     for (const enemy of all.filter(({ outcome }) => outcome === 'killed')) {
       expect(enemy.at?.y).toBeCloseTo(enemy.lane === NORTH ? LANE_Y[NORTH] : LANE_Y[SOUTH], 5);
     }
+    expect(all.filter(({ lane }) => lane === SOUTH)).toEqual([]);
     const kills = (tower: Entity): number => world.get(tower, TowerStats)?.kills ?? -1;
+    expect(kills(south)).toBe(0);
     expect({ north: kills(north), south: kills(south) }).toEqual({
       north: count(all, NORTH, 'killed'),
       south: count(all, SOUTH, 'killed'),
@@ -159,8 +160,8 @@ describe('two live lanes (#337)', () => {
     expect({
       north: { killed: count(enemies, NORTH, 'killed'), leaked: count(enemies, NORTH, 'leaked') },
       south: { killed: count(enemies, SOUTH, 'killed'), leaked: count(enemies, SOUTH, 'leaked') },
-    }).toEqual({ north: { killed: 9, leaked: 2 }, south: { killed: 9, leaked: 1 } });
+    }).toEqual({ north: { killed: 5, leaked: 16 }, south: { killed: 0, leaked: 0 } });
     const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
-    expect({ leakedCost, lives: selectHud(world).lives }).toEqual({ leakedCost: 6, lives: STARTING_LIVES - 6 });
+    expect({ leakedCost, lives: selectHud(world).lives }).toEqual({ leakedCost: 19, lives: STARTING_LIVES - 19 });
   });
 });

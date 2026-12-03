@@ -20,8 +20,8 @@ export const INDICES_PER_GLYPH = 12;
 export const DAMAGE_INDICES = INDICES_PER_GLYPH;
 export const goldIndices = (bounty: number): number => INDICES_PER_GLYPH * (String(bounty).length + 1);
 const FRAME_MS = 1000 / 60;
-/** Hook steps to here from a restart: just before the first hit (just after tick 200), so runs stay short. */
-const FIRST_HIT_SOON = 180;
+/** Hook steps to here from a restart: just before the first hit (just after tick 720), so runs stay short. */
+const FIRST_HIT_SOON = 700;
 
 export interface TextFrame {
   readonly tick: number;
@@ -227,6 +227,6 @@ export async function restartAndRecord(page: Page, via: 'button' | 'debug hook',
   else await page.evaluate(() => window.__game?.restart());
   await page.waitForFunction(() => (window.__textProbe?.frames.at(-1)?.tick ?? Infinity) < 60);
   await page.screenshot({ path: screenshot });
-  // The old game stays paused past tick 200 until the restart lands, so earlier ticks are the new game's.
+  // The old game stays paused past tick 720 until the restart lands, so earlier ticks are the new game's.
   return (await readProbe(page)).frames.slice(before).filter((frame) => frame.tick < 60);
 }

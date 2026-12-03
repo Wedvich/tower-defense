@@ -21,7 +21,7 @@ import { field } from './startMap.ts';
 // target's body circle, `ENEMY_TYPES[type].hitRadius` around the target's position that tick.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
-const SECOND_TOWER = { x: 9, y: 6 };
+const SECOND_TOWER = { x: 1, y: 17 };
 // Float error in positions, far below a visible difference.
 const EPSILON = 1e-9;
 
@@ -67,7 +67,10 @@ function play(): Run {
     step(world);
     const events = selectEvents(world);
     const missed = new Set(events.filter((event) => event.type === 'projectileMissed').map(({ entity }) => entity));
-    const killedAt = new Map(events.filter((event) => event.type === 'enemyKilled').map(({ entity, x, y }) => [entity, { x, y }]));
+    // Where each enemy that died or leaked this tick stood: it is gone after the step.
+    const goneAt = new Map(
+      events.flatMap((event) => (event.type === 'enemyKilled' || event.type === 'enemyLeaked' ? [[event.entity, { x: event.x, y: event.y }] as const] : [])),
+    );
     const hits = events.filter((event) => event.type === 'enemyHit');
     for (const [enemy, { type }] of world.query(Enemy)) types.set(enemy, type);
 
@@ -77,8 +80,8 @@ function play(): Run {
       const land = { x: projectile.landX, y: projectile.landY };
       const hit = hits.find((event) => event.entity === projectile.target && onSegment(event, launch, land));
       const type = types.get(projectile.target);
-      // An enemy killed this tick is gone; it died where it stood when hit.
-      const centre = world.get(projectile.target, Position) ?? killedAt.get(projectile.target);
+      // An enemy killed or leaked this tick is gone; it died or left where it stood when hit.
+      const centre = world.get(projectile.target, Position) ?? goneAt.get(projectile.target);
       if (hit === undefined || type === undefined || centre === undefined) {
         run.unmatched.push(`bolt ${bolt} at enemy ${projectile.target}, tick ${tick}`);
         continue;

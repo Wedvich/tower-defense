@@ -28,9 +28,9 @@ const CLICK_OFFSET_PX = 3;
  * The top corner of what the default camera frames: the start core's north-west tile, grass. `CORNER_FAR` is that tile's
  * bottom corner, straight below on screen, and `CORNER_CENTRE` its centre.
  */
-const CORNER = field({ x: 0, y: 0 });
-const CORNER_FAR = field({ x: 1, y: 1 });
-const CORNER_CENTRE = field({ x: 0.5, y: 0.5 });
+const CORNER = field({ x: 2, y: 2 });
+const CORNER_FAR = field({ x: 3, y: 3 });
+const CORNER_CENTRE = field({ x: 2.5, y: 2.5 });
 
 /** Two frames, so input has re-picked under the pointer and the renderer has drawn the current world at the current size. */
 const nextFrames = (page: Page): Promise<void> =>

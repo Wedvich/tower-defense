@@ -10,11 +10,14 @@ import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
-/** Tile centres: a free tile inside the U, and a tile on the path's first leg. */
-const FREE = field({ x: 9.5, y: 6.5 });
-const PATH = field({ x: 4.5, y: 2.5 });
+/** Tile centres: a free tile beside the west lane's last leg, and a tile on the west lane's first leg. */
+const FREE = field({ x: 7.5, y: 11.5 });
+const PATH = field({ x: 2.5, y: 15.5 });
 /** The tile under FREE. */
-const FREE_TILE = field({ x: 9, y: 6 });
+const FREE_TILE = field({ x: 7, y: 11 });
+/** Tile centres on the crater (#448): its footprint's centre, under the volcano, and a corner of its ring. */
+const CRATER = field({ x: 10.5, y: 10.5 });
+const CRATER_RING = field({ x: 12.5, y: 8.5 });
 
 const build = (page: Page) =>
   page.evaluate(() => {
@@ -107,6 +110,27 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
 
   await expectLandedAt(page, FREE);
   await expect(button).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('the ghost shows the crater’s footprint and ring as not buildable, and a click there places nothing (#449)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  await pickBuild(page, 'tower');
+
+  for (const [name, tile] of [['footprint', CRATER], ['ring', CRATER_RING]] as const) {
+    await hoverTile(page, FREE);
+    await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
+    await hoverTile(page, tile);
+    await expect(canvas(page), name).toHaveCSS('cursor', 'not-allowed');
+    await nextFrames(page);
+    await page.screenshot({ path: `test-results/placement-ghost-crater-${name}.png` });
+
+    await clickTile(page, tile);
+    await nextFrames(page);
+    expect(await build(page), name).toEqual({ gold: STARTING_GOLD, pending: null });
+    await expectPlacing(page, 'tower');
+  }
   expect(errors).toEqual([]);
 });
 
