@@ -205,7 +205,7 @@ export const TOWER_DROP_HEIGHT = 0.75;
  * Acceleration of a dropping tower, in tiles/s². Kept from the original 1.5-tile, 0.35 s drop (#145), so any
  * height falls the same way instead of a fixed duration making low drops floaty.
  */
-export const TOWER_DROP_GRAVITY = (2 * 1.5) / 0.35 ** 2;
+export const TOWER_DROP_GRAVITY = (2 * 1.5) / (0.35 * 0.35);
 
 /** Whole ticks a fall from rest takes to cover `height` tiles at `TOWER_DROP_GRAVITY`: √(2h/g). */
 export function fallTicks(height: number): number {

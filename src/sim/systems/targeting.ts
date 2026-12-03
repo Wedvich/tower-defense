@@ -3,6 +3,7 @@ import { DT, PROJECTILE_SPEED } from '../config.ts';
 import { defineSystem, type Entity, type World } from '../ecs/world.ts';
 import { headingTo, turnToward } from '../utils/angle.ts';
 import { isDead } from '../utils/damage.ts';
+import { hypot } from '../utils/detMath.ts';
 import { launchPitch, stepToward } from '../utils/launch.ts';
 import { leadPoint } from '../utils/lead.ts';
 import { inFog } from '../utils/regions.ts';
@@ -49,5 +50,5 @@ function chooseTarget(world: World, from: PositionData, range: number): Entity |
 }
 
 function inRange(from: PositionData, to: PositionData, range: number): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) <= range;
+  return hypot(to.x - from.x, to.y - from.y) <= range;
 }
