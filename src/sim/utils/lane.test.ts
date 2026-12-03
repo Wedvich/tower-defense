@@ -3,7 +3,8 @@ import type { Point } from '../config.ts';
 import type { World } from '../ecs/world.ts';
 import { grassRegion, useMap } from '../systems/testing.ts';
 import { createWorld } from '../world.ts';
-import { laneSample, liveLanes, spawnLane } from './lane.ts';
+import { Spawner } from '../singletons.ts';
+import { laneOpenWave, laneSample, liveLaneCount, liveLanes, spawnLane } from './lane.ts';
 
 type Waypoints = readonly Point[];
 
@@ -45,15 +46,50 @@ describe('laneSample', () => {
   });
 });
 
+describe('liveLaneCount', () => {
+  it('opens one lane at the start and one more every 5 waves, up to all 4', () => {
+    const waves = [0, 1, 5, 6, 10, 11, 15, 16, 100];
+    expect(waves.map((wave) => liveLaneCount(4, wave))).toEqual([1, 1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+
+  it('never counts more lanes than the map has', () => {
+    expect([0, 6, 100].map((wave) => liveLaneCount(1, wave))).toEqual([1, 1, 1]);
+    expect([0, 6, 100].map((wave) => liveLaneCount(0, wave))).toEqual([0, 0, 0]);
+  });
+
+  it('agrees with laneOpenWave: each lane goes live in the wave it opens in, and not the wave before', () => {
+    for (const lane of [0, 1, 2, 3]) {
+      const wave = laneOpenWave(lane);
+      expect(liveLaneCount(4, wave)).toBe(lane + 1);
+      expect(liveLaneCount(4, wave - 1)).toBe(Math.max(1, lane));
+    }
+    expect([0, 1, 2, 3].map(laneOpenWave)).toEqual([1, 6, 11, 16]);
+  });
+});
+
 describe('spawnLane', () => {
   const east = [{ x: 2, y: 3.5 }, { x: 12, y: 3.5 }];
   const south = [{ x: 3.5, y: 2 }, { x: 3.5, y: 12 }];
+  const west = [{ x: 12, y: 8.5 }, { x: 2, y: 8.5 }];
 
-  it('puts every enemy on the first lane: until the lane schedule, it is the only live one', () => {
+  it('puts every enemy on the first lane through wave 5, the only live one', () => {
     const world = worldWith([east, south]);
-    expect(liveLanes(world)).toEqual([0]);
-    expect([1, 2, 3].map((n) => spawnLane(world, n))).toEqual([0, 0, 0]);
+    for (const wave of [0, 1, 5]) {
+      world.singleton(Spawner).wave = wave;
+      expect(liveLanes(world)).toEqual([0]);
+      expect([1, 2, 3].map((n) => spawnLane(world, n))).toEqual([0, 0, 0]);
+    }
     expect(laneSample(world, spawnLane(world, 1), 0)).toMatchObject({ x: 2, y: 3.5 });
+  });
+
+  it('takes the live lanes in turn, in lane-index order, as they open', () => {
+    const world = worldWith([east, south, west]);
+    world.singleton(Spawner).wave = 6;
+    expect(liveLanes(world)).toEqual([0, 1]);
+    expect([1, 2, 3, 4].map((n) => spawnLane(world, n))).toEqual([0, 1, 0, 1]);
+    world.singleton(Spawner).wave = 11;
+    expect(liveLanes(world)).toEqual([0, 1, 2]);
+    expect([7, 8, 9, 10].map((n) => spawnLane(world, n))).toEqual([0, 1, 2, 0]);
   });
 
   it('throws when the map has no lane', () => {

@@ -50,6 +50,11 @@ export const WAVE_BREAK_TICKS = 10 * TICK_RATE;
  * waves 2–6 (11–15 health) and 4 from wave 7.
  */
 export const WAVE_HEALTH_STEP = 0.1;
+/**
+ * Waves between one lane going live and the next (#439 §4): lane 0 is live from the start, and lanes 1, 2, 3 open at
+ * waves 6, 11 and 16. A wave's size doesn't grow with it: its enemies split over the live lanes.
+ */
+export const LANE_OPEN_EVERY_WAVES = 5;
 
 /** Every enemy type's key. `ENEMY_TYPES` must have exactly these keys, each row naming its own. */
 export type EnemyTypeName = 'grunt' | 'brute';

@@ -44,13 +44,13 @@ describe('the volcano on seed 1 (#444)', () => {
         meter: { fill: 0, threshold: 25, eruptions: 1 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 9_700 },
-        leaks: 38,
+        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 10_938 },
+        leaks: 37,
         meter: { fill: 0, threshold: 31, eruptions: 2 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 14_470 },
-        leaks: 65,
+        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 16_185 },
+        leaks: 64,
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);
@@ -76,8 +76,8 @@ describe('the volcano on seed 1 (#444)', () => {
       36_000,
     );
 
-    // A brute (2) at 19 of 20 leaves 1 of 25; a brute at 23 of 25 and another at 29 of 31 reach theirs exactly.
-    expect(before).toEqual([19, 23, 29]);
+    // A brute (2) at 19 of 20 leaves 1 of 25; a grunt at 24 of 25 and another at 30 of 31 reach theirs exactly.
+    expect(before).toEqual([19, 24, 30]);
     expect(seen).toEqual([
       {
         event: { type: 'volcanoErupted', eruption: 1, threshold: 20, ...crater, tick: 6_340 },
@@ -85,13 +85,13 @@ describe('the volcano on seed 1 (#444)', () => {
         meter: { fill: 1, threshold: 25, eruptions: 1 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 14_740 },
-        leaks: 35,
+        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 12_708 },
+        leaks: 40,
         meter: { fill: 0, threshold: 31, eruptions: 2 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 25_840 },
-        leaks: 56,
+        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 18_585 },
+        leaks: 68,
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);

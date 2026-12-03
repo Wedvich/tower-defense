@@ -1,9 +1,9 @@
 import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_TYPES, SPAWN_INTERVAL_TICKS, WAVE_BREAK_TICKS, type EnemyTypeName } from '../config.ts';
 import { defineSystem } from '../ecs/world.ts';
-import { Rng, Spawner, Time } from '../singletons.ts';
+import { GameMap, Rng, Spawner, Time } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
 import { emitEvent } from '../utils/events.ts';
-import { spawnLane } from '../utils/lane.ts';
+import { laneSample, liveLaneCount, spawnLane } from '../utils/lane.ts';
 import { createRngState, nextInt, nextUint32, type RngState } from '../utils/random.ts';
 import { waveHealth, waveSize } from '../utils/wave.ts';
 
@@ -41,7 +41,8 @@ export function spawnType(seed: number, n: number): EnemyTypeName {
 /**
  * Spawns an enemy at the start of a live lane, the live lanes in turn (`spawnLane`), whenever `Spawner.nextSpawnTick` comes due, with its type's stats and its
  * wave's health. A spawn due in a break starts the next wave first and emits `waveStarted`. After a wave's last spawn
- * the next wave is due `WAVE_BREAK_TICKS` later, whether or not its enemies are still alive.
+ * the next wave is due `WAVE_BREAK_TICKS` later, whether or not its enemies are still alive. A wave that starts with
+ * more live lanes than the last emits `laneOpened` for each new one, before its first spawn.
  */
 export const Spawn = defineSystem('Spawn', (world) => {
   const spawner = world.singleton(Spawner);
@@ -52,6 +53,11 @@ export const Spawn = defineSystem('Spawn', (world) => {
     spawner.wave += 1;
     spawner.leftInWave = waveSize(spawner.wave);
     emitEvent(world, { type: 'waveStarted', wave: spawner.wave, size: spawner.leftInWave, tick });
+    const lanes = world.singleton(GameMap).lanes.length;
+    for (let lane = liveLaneCount(lanes, spawner.wave - 1); lane < liveLaneCount(lanes, spawner.wave); lane++) {
+      const { x, y } = laneSample(world, lane, 0);
+      emitEvent(world, { type: 'laneOpened', lane, x, y, tick });
+    }
   }
   spawner.leftInWave -= 1;
   spawner.nextSpawnTick = tick + (spawner.leftInWave > 0 ? SPAWN_INTERVAL_TICKS : WAVE_BREAK_TICKS);

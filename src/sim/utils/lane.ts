@@ -1,6 +1,6 @@
 import type { WorldReader } from '../ecs/world.ts';
-import type { GameMapData } from '../map/build.ts';
-import { GameMap } from '../singletons.ts';
+import { LANE_OPEN_EVERY_WAVES } from '../config.ts';
+import { GameMap, Spawner } from '../singletons.ts';
 import { samplePath, type PathSample } from './path.ts';
 
 /** A point on a lane, from `laneSample`. */
@@ -25,17 +25,29 @@ export function laneSample(world: WorldReader, lane: number, distance: number): 
 }
 
 /**
- * Whether lane `lane` spawns enemies: the one live-lane rule. Until the lane schedule (B2 of #439) only the first lane
- * in `MapDef` order is live.
+ * How many of a map's `lanes` are live in wave `wave`: one, then one more every `LANE_OPEN_EVERY_WAVES` waves, up to all
+ * of them. Wave 0, before the first spawn, counts as wave 1.
  */
-function isLive(map: GameMapData, lane: number): boolean {
-  return lane === 0 && map.lanes[lane] !== undefined;
+export function liveLaneCount(lanes: number, wave: number): number {
+  return Math.min(lanes, 1 + Math.floor((Math.max(1, wave) - 1) / LANE_OPEN_EVERY_WAVES));
+}
+
+/** The wave lane `lane` goes live in, the inverse of `liveLaneCount`: wave 1 for lane 0, then every `LANE_OPEN_EVERY_WAVES`. */
+export function laneOpenWave(lane: number): number {
+  return 1 + lane * LANE_OPEN_EVERY_WAVES;
+}
+
+/**
+ * Whether lane `lane` spawns enemies: the one live-lane rule. Lanes open in `MapDef` order by `Spawner.wave`; whether
+ * a region is unlocked plays no part.
+ */
+function isLive(world: WorldReader, lane: number): boolean {
+  return lane < liveLaneCount(world.singleton(GameMap).lanes.length, world.singleton(Spawner).wave);
 }
 
 /** The live lanes, as indexes into `GameMap.lanes`, in lane-index order. */
 export function liveLanes(world: WorldReader): number[] {
-  const map = world.singleton(GameMap);
-  return map.lanes.flatMap((_lane, index) => (isLive(map, index) ? [index] : []));
+  return world.singleton(GameMap).lanes.flatMap((_lane, index) => (isLive(world, index) ? [index] : []));
 }
 
 /**

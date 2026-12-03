@@ -18,10 +18,11 @@ import type { World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { FIRST_MAP } from '../map/first.ts';
 import type { MapDef } from '../map/types.ts';
-import { selectClock, selectEvents, selectHud } from '../selectors.ts';
+import { selectClock, selectEvents, selectHud, type Hud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
+import { laneOpenWave } from '../utils/lane.ts';
 import { spawnType } from './spawn.ts';
 import { grassRegion, START_LANE, START_LANE_INDEX, stepN, useMap } from './testing.ts';
 
@@ -263,24 +264,33 @@ describe('Spawn waves', () => {
   });
 });
 
-describe('Spawn over lanes (#336)', () => {
-  it('spawns every enemy at the first lane’s spawn, and none on a dormant lane', () => {
+describe('Spawn over lanes (#336, #450)', () => {
+  const east = { waypoints: [{ x: 2, y: 3.5 }, { x: 12, y: 3.5 }] };
+  const south = { waypoints: [{ x: 15.5, y: 2 }, { x: 15.5, y: 12 }] };
+
+  /** A towerless world on a grass map with `east` and `south`, its first spawn due on tick 1. */
+  function twoLanes(): World {
     const world = createWorld({ seed: 1 });
-    const east = { waypoints: [{ x: 2, y: 3.5 }, { x: 12, y: 3.5 }] };
-    const south = { waypoints: [{ x: 15.5, y: 2 }, { x: 15.5, y: 12 }] };
-    // Until the lane schedule only lane 0 is live, so `south` stays dormant.
     useMap(world, { regions: [[grassRegion()]], start: { x: 0, y: 0 }, lanes: [east, south] });
     world.singleton(Spawner).nextSpawnTick = 1;
+    return world;
+  }
 
+  /** Each new enemy's lane and spawn point, in spawn order, over `ticks` steps. */
+  function spawnsOver(world: World, ticks: number): { lane: number; x: number; y: number }[] {
     const spawned = new Map<number, { lane: number; x: number; y: number }>();
-    for (let i = 0; i < 3 * SPAWN_INTERVAL_TICKS + 1; i++) {
+    for (let i = 0; i < ticks; i++) {
       step(world);
       for (const [entity, progress, position] of world.query(PathProgress, Position)) {
         if (!spawned.has(entity)) spawned.set(entity, { lane: progress.lane, x: position.x, y: position.y });
       }
     }
+    return [...spawned.values()];
+  }
 
-    expect([...spawned.values()]).toEqual([
+  it('spawns every enemy of wave 1 at the first lane’s spawn, and none on a lane not yet open', () => {
+    const world = twoLanes();
+    expect(spawnsOver(world, 3 * SPAWN_INTERVAL_TICKS + 1)).toEqual([
       { lane: 0, x: 2, y: 3.5 },
       { lane: 0, x: 2, y: 3.5 },
       { lane: 0, x: 2, y: 3.5 },
@@ -288,16 +298,81 @@ describe('Spawn over lanes (#336)', () => {
     ]);
   });
 
-  it('plays seed 1 the same with FIRST_MAP’s dormant lanes as without them, up to wave 9', () => {
-    function play(def: MapDef): unknown {
+  it('opens the second lane with wave 6: laneOpened at its spawn on the wave’s first tick, then the lanes in turn', () => {
+    const world = twoLanes();
+    const spawner = world.singleton(Spawner);
+    spawner.wave = 5;
+    step(world);
+
+    const events = selectEvents(world);
+    expect(events.filter(({ type }) => type === 'waveStarted' || type === 'laneOpened')).toEqual([
+      { type: 'waveStarted', wave: 6, size: 11, tick: 1 },
+      { type: 'laneOpened', lane: 1, x: 15.5, y: 2, tick: 1 },
+    ]);
+    // The wave keeps its size: 11 enemies over both lanes, not 11 a lane.
+    expect(spawnsOver(world, 10 * SPAWN_INTERVAL_TICKS).map(({ lane }) => lane)).toEqual([0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+    expect(spawner.spawned).toBe(11);
+    expect(selectHud(world)).toMatchObject({ wave: 6, wavePhase: 'break', lanesLive: 2, nextLaneWave: null });
+  });
+
+  it('emits no laneOpened for a wave that opens no lane, nor for wave 1', () => {
+    const world = twoLanes();
+    const opened: GameEvent[] = [];
+    while (selectHud(world).wave < 5 || selectHud(world).wavePhase !== 'break') {
+      step(world);
+      opened.push(...selectEvents(world).filter(({ type }) => type === 'laneOpened'));
+    }
+    expect(opened).toEqual([]);
+    expect(selectHud(world)).toMatchObject({ wave: 5, lanesLive: 1, nextLaneWave: 6 });
+  });
+
+  it('opens FIRST_MAP’s lanes W, N, E, S at waves 1, 6, 11 and 16, before each wave’s first spawn', () => {
+    const world = towerless();
+    const opened: GameEvent[] = [];
+    const firstLane = new Map<number, number>();
+    const seen = new Set<number>();
+    while (selectHud(world).wave < 16) {
+      step(world);
+      const events = selectEvents(world);
+      opened.push(...events.filter(({ type }) => type === 'laneOpened'));
+      for (const event of events) {
+        if (event.type === 'laneOpened') expect(selectHud(world)).toMatchObject({ wave: laneOpenWave(event.lane) });
+      }
+      for (const [entity, progress] of world.query(PathProgress)) {
+        if (seen.has(entity)) continue;
+        seen.add(entity);
+        if (!firstLane.has(progress.lane)) firstLane.set(progress.lane, selectHud(world).wave);
+      }
+    }
+
+    const spawnPoint = (lane: number): { x: number; y: number } => {
+      const at = FIRST_MAP.lanes[lane]?.waypoints[0];
+      if (at === undefined) throw new Error(`FIRST_MAP has no lane ${lane}`);
+      return { x: at.x, y: at.y };
+    };
+    expect(opened).toEqual([
+      { type: 'laneOpened', lane: 1, ...spawnPoint(1), tick: expect.any(Number) },
+      { type: 'laneOpened', lane: 2, ...spawnPoint(2), tick: expect.any(Number) },
+      { type: 'laneOpened', lane: 3, ...spawnPoint(3), tick: expect.any(Number) },
+    ]);
+    // A lane gets its first enemy in the wave it opens in.
+    expect(Object.fromEntries(firstLane)).toEqual({ 0: 1, 1: 6, 2: 11, 3: 16 });
+    expect(selectHud(world)).toMatchObject({ lanesLive: 4, nextLaneWave: null });
+  });
+
+  it('plays seed 1 the same with FIRST_MAP’s later lanes as without them, up to wave 6’s first spawn', () => {
+    function play(def: MapDef): Omit<Hud, 'lanesLive' | 'nextLaneWave'> {
       const world = createWorld({ seed: 1 });
       useMap(world, def);
       setupGame(world);
-      while (selectHud(world).wave < 9) step(world);
-      return selectHud(world);
+      while (selectHud(world).wave < 6) step(world);
+      // Only the schedule's own fields differ: FIRST_MAP has opened its second lane, the one-lane map has none to open.
+      const { lanesLive: _lanesLive, nextLaneWave: _nextLaneWave, ...rest } = selectHud(world);
+      return rest;
     }
     const withAll = play(FIRST_MAP);
-    expect(withAll).toMatchObject({ wave: 9, tick: 10_921 });
+    expect(withAll).toMatchObject({ wave: 6, tick: 6_151 });
+    // Wave 6's first spawn is the game's 41st: lane 0 on both maps.
     expect(play({ ...FIRST_MAP, lanes: FIRST_MAP.lanes.slice(0, 1) })).toEqual(withAll);
   });
 });

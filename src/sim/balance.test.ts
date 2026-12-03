@@ -43,7 +43,9 @@ describe('default game', () => {
    * Waves (#274), seed 1, no commands: wave k has 5 + k enemies 1.5 s apart, a 10 s break after each, and +10% health a
    * wave. On the west lane to the crater (#448), one tower first leaks at tick 2920, while wave 3 spawns: a grunt of
    * wave 2; on the U it was tick 1493, wave 1's brute. A second tower beside it in the west lane's kink, the start
-   * region's tile (1, 12), holds until tick 8290, in wave 7: wave 6's brute. There is no lose state yet.
+   * region's tile (1, 12), holds the west lane until tick 7578, in wave 6, when a brute of that wave leaks on the north
+   * lane, which opens with wave 6 (#450); before the lane schedule it held until tick 8290, in wave 7, wave 6's brute.
+   * There is no lose state yet.
    */
   it('with seed 1 and one tower, first leaks in wave 3: a grunt of wave 2, at tick 2920', () => {
     const world = createWorld({ seed: 1 });
@@ -51,12 +53,12 @@ describe('default game', () => {
     expect(firstLeak(world, 36_000)).toEqual({ tick: 2920, wave: 3, spawnedInWave: 2, assetId: 'enemy.grunt' });
   });
 
-  it('with seed 1 and a second tower at the start region’s (1, 12), leaks nothing until wave 7: wave 6’s brute, at tick 8290', () => {
+  it('with seed 1 and a second tower at the start region’s (1, 12), leaks nothing until wave 6: a brute of it on the newly opened north lane, at tick 7578', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const second = world.create();
     // The start region's tile (1, 12), from its core's north-west tile (2, 2).
     addTowerComponents((def, data) => world.add(second, def, data), field(-1, 10));
-    expect(firstLeak(world, 36_000)).toEqual({ tick: 8290, wave: 7, spawnedInWave: 6, assetId: 'enemy.brute' });
+    expect(firstLeak(world, 36_000)).toEqual({ tick: 7578, wave: 6, spawnedInWave: 6, assetId: 'enemy.brute' });
   }, LONG_TEST_TIMEOUT_MS);
 });
