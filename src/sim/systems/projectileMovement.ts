@@ -3,6 +3,7 @@ import { DT, type Point } from '../config.ts';
 import { defineSystem, type World } from '../ecs/world.ts';
 import { PendingHits, Time } from '../singletons.ts';
 import { firstContact } from '../utils/contact.ts';
+import { hypot } from '../utils/detMath.ts';
 import { emitEvent } from '../utils/events.ts';
 import { boltHeight } from '../utils/launch.ts';
 
@@ -47,7 +48,7 @@ export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => 
 function stepEnd(projectile: ProjectileData, position: PositionData): Point {
   const dx = projectile.landX - position.x;
   const dy = projectile.landY - position.y;
-  const distance = Math.hypot(dx, dy);
+  const distance = hypot(dx, dy);
   const stepLength = projectile.tilesPerSecond * DT;
   if (distance <= stepLength) return { x: projectile.landX, y: projectile.landY };
   return { x: position.x + (dx / distance) * stepLength, y: position.y + (dy / distance) * stepLength };

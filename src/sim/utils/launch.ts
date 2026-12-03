@@ -9,6 +9,7 @@ import {
   type Point,
 } from '../config.ts';
 import type { ProjectileData } from '../components.ts';
+import { atan, cos, hypot, sin, tan } from './detMath.ts';
 
 /**
  * The barrel pitch whose muzzle tip launches the standard arc (bulging BOLT_ARC_APEX_RATIO of its distance above the
@@ -23,15 +24,15 @@ export function launchPitch(tower: Point, aim: Point, from = 0): number {
   const range = Math.sqrt(dx * dx + dy * dy);
   let pitch = from;
   for (let i = 0; i < 30; i++) {
-    const sin = Math.sin(pitch);
-    const cos = Math.cos(pitch);
-    const distance = range - BARREL_PIVOT_OFFSET - BARREL_LENGTH * cos;
+    const sinPitch = sin(pitch);
+    const cosPitch = cos(pitch);
+    const distance = range - BARREL_PIVOT_OFFSET - BARREL_LENGTH * cosPitch;
     if (distance <= 0) return BARREL_PITCH_MIN;
-    const rise = HIT_HEIGHT - MUZZLE_HEIGHT - BARREL_LENGTH * sin;
+    const rise = HIT_HEIGHT - MUZZLE_HEIGHT - BARREL_LENGTH * sinPitch;
     const slope = rise / distance + 4 * BOLT_ARC_APEX_RATIO;
     // F(p) = p - atan(slope(p)); F'(p) = 1 - slope'(p) / (1 + slope²).
-    const slopeDerivative = (-BARREL_LENGTH * (cos * distance + rise * sin)) / (distance * distance);
-    const residual = pitch - Math.atan(slope);
+    const slopeDerivative = (-BARREL_LENGTH * (cosPitch * distance + rise * sinPitch)) / (distance * distance);
+    const residual = pitch - atan(slope);
     const next = clamp(pitch - residual / (1 - slopeDerivative / (1 + slope * slope)), BARREL_PITCH_MIN, BARREL_PITCH_MAX);
     if (Math.abs(next - pitch) < 1e-7) return next;
     pitch = next;
@@ -41,11 +42,11 @@ export function launchPitch(tower: Point, aim: Point, from = 0): number {
 
 /** Where a bolt leaves the barrel: the muzzle tip of a tower at `tower` whose barrel points along `yaw` and `pitch`. */
 export function muzzleTip(tower: Point, yaw: number, pitch: number): Point & { readonly height: number } {
-  const reach = BARREL_PIVOT_OFFSET + BARREL_LENGTH * Math.cos(pitch);
+  const reach = BARREL_PIVOT_OFFSET + BARREL_LENGTH * cos(pitch);
   return {
-    x: tower.x + Math.cos(yaw) * reach,
-    y: tower.y + Math.sin(yaw) * reach,
-    height: MUZZLE_HEIGHT + BARREL_LENGTH * Math.sin(pitch),
+    x: tower.x + cos(yaw) * reach,
+    y: tower.y + sin(yaw) * reach,
+    height: MUZZLE_HEIGHT + BARREL_LENGTH * sin(pitch),
   };
 }
 
@@ -66,7 +67,7 @@ export function arcSlope(launchHeight: number, launchPitch: number, distance: nu
 }
 
 function arc(launchHeight: number, launchPitch: number, distance: number): { rise: number; bend: number } {
-  const rise = Math.tan(launchPitch) * distance;
+  const rise = tan(launchPitch) * distance;
   return { rise, bend: HIT_HEIGHT - launchHeight - rise };
 }
 
@@ -76,11 +77,11 @@ function arc(launchHeight: number, launchPitch: number, distance: number): { ris
  */
 export function boltHeight(projectile: ProjectileData, at: Point): number {
   const { launchX, launchY, landX, landY, launchAngle, launchPitch } = projectile;
-  const total = Math.hypot(landX - launchX, landY - launchY);
+  const total = hypot(landX - launchX, landY - launchY);
   const tip = muzzleTip({ x: launchX, y: launchY }, launchAngle, launchPitch);
-  const distance = Math.hypot(landX - tip.x, landY - tip.y);
+  const distance = hypot(landX - tip.x, landY - tip.y);
   if (total <= 0 || distance <= 0) return HIT_HEIGHT;
-  const progress = Math.min(1, Math.max(0, Math.hypot(at.x - launchX, at.y - launchY) / total));
+  const progress = Math.min(1, Math.max(0, hypot(at.x - launchX, at.y - launchY) / total));
   return arcHeight(tip.height, launchPitch, distance, progress);
 }
 
