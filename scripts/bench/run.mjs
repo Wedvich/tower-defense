@@ -23,7 +23,7 @@
  *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
  *   frame   full frames (sim, input, camera, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the
  *           runs, and each phase's p99 (and of every phase but render). Then ×1 again in each other camera view
- *           (`VIEWS` in page/bench.js: zoomedOut, panning).
+ *           (`VIEWS` in page/bench.ts: zoomedOut, panning).
  *   draws   WebGL calls, triangles and draw calls per owner per frame, untimed, in every camera view.
  *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
  *           Firefox and WebKit expose neither to Playwright.
@@ -84,7 +84,7 @@ if (!Number.isInteger(config.runs / config.rounds)) throw new Error(`--runs (${c
 const engines = opts.engines.split(',').map((name) => name.trim());
 const ENGINES = { chromium, firefox, webkit };
 for (const name of engines) if (!(name in ENGINES)) throw new Error(`unknown engine '${name}'`);
-// The page knows the scenarios (`SCENARIOS` in page/bench.js) and throws on an unknown one at its first `prepare`.
+// The page knows the scenarios (`SCENARIOS` in page/bench.ts) and throws on an unknown one at its first `prepare`.
 const scenarios = opts.scenarios.split(',').map((name) => name.trim());
 
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
@@ -232,7 +232,7 @@ async function benchEngine(name, scenario) {
       await open(page, side.url, scenario);
       failOnPageErrors();
       const runs = acc[side.name];
-      // The camera passes besides the default (`VIEWS` in page/bench.js): frames ×1 and drawStats each.
+      // The camera passes besides the default (`VIEWS` in page/bench.ts): frames ×1 and drawStats each.
       const views = (await page.evaluate(() => window.__bench.views)).filter((view) => view !== 'default');
       const call = (fn, args, speed = 1) => async () => {
         await page.evaluate((args) => window.__bench.prepare(args), { scenario, speed });

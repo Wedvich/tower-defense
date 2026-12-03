@@ -18,13 +18,20 @@ cross-origin isolated (so every engine gets its finest `performance.now()`), and
 Chromium (V8), Firefox (SpiderMonkey) and WebKit (JSC). Headless Chromium is started with GPU flags; without them it
 falls back to SwiftShader and frame times mean nothing. The run warns if any engine reports software WebGL.
 
+**The page is TypeScript, type-checked by `pnpm check`** (#414). `tsconfig.app.json` includes `page/`, so it is
+checked against `src/`'s types with `src/`'s strictness: when `src/main.ts` changes how it wires a frame (a field
+`Overlay` requires, an option `createInput` requires), the page fails `pnpm typecheck` until it follows. Before
+#414 two such drifts went unnoticed until a run threw (#405) or a review read the page (#407). The page's tests
+(`page/*.test.mjs`) stay JavaScript like the other scripts' tests, and import the `.ts` modules; `stats.mjs` imports
+`page/draws.ts` in Node, which strips its types (Node 22.18 or later).
+
 `--scenarios` picks the scenes, in order (default `stress`). Each scenario runs through every engine before the next
 starts, and writes its own result file (`…-<scenario>.json`, recorded as `config.scenario`), table and, with `--base`,
-verdicts. `compare.mjs` warns when two files are different scenarios. Each scenario module (`page/stress.js`,
-`page/bigmap.js`) exports one object with the same shape (`page/scene.js`), and `page/bench.js` lists them in
+verdicts. `compare.mjs` warns when two files are different scenarios. Each scenario module (`page/stress.ts`,
+`page/bigmap.ts`) exports one object with the same shape (`page/scene.ts`), and `page/bench.ts` lists them in
 `SCENARIOS`.
 
-**Stress scenario** (`page/stress.js`, seed 1): `setupGame`, 29 more built towers (30 in all), 200 enemies spread along
+**Stress scenario** (`page/stress.ts`, seed 1): `setupGame`, 29 more built towers (30 in all), 200 enemies spread along
 the path with 15 health. Every enemy killed or leaked is replaced at the path start, so ~200 stay live and all 30
 towers fire continuously. At 15 health both paths run all the time: over the timed ticks about two thirds of the
 enemies that leave the field are killed and one third leak. (At 30 health nearly all of them leaked, so `Death`, the
@@ -37,7 +44,7 @@ hand-built enemy without `LeakCost` silently stopped leaking after #182 (#218). 
 result's `kills` and `leaks` count the timed ticks only. `page/stress.test.mjs` runs the same check in CI. The guard
 needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies have left yet for both shares to show.
 
-**Bigmap scenario** (`page/bigmap.js`, seed 1, #331): the big map's "before" for every step under #249 (design #262
+**Bigmap scenario** (`page/bigmap.ts`, seed 1, #331): the big map's "before" for every step under #249 (design #262
 §9). `setupGame` on `FIRST_MAP` (3×3 regions of 20×20 tiles), 59 more built towers (60 in all) and 400 grunts with 15
 health: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
 land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: the start region's, which
@@ -52,11 +59,11 @@ imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 | sim | `ticks` scenario steps (step + top-up) in the page; median and noise over the runs. A second pass times each system separately (shares only: timer overhead inflates its total). |
 | frame | Frames as `src/main.ts` runs them (driver, input, camera controller, renderer, HUD and selection panel), one per `requestAnimationFrame`, each fed exactly 1/60 s so ×1 runs 1 step and ×4 runs 4; the camera's `update` gets the same 1/60 s. CPU time per frame; the GPU only shows when WebGL calls block. p50/p95/p99 pooled over all runs; noise is the spread of each run's p50. Each frame is also split into phases (sim, input, camera, render, HUD), with a mean and a p99 per phase and for every phase but render (sim + input + camera + HUD). ×1 and ×4 in the default view, then ×1 in each other camera view (below). |
 | scene sync | `WorldView.update` into a detached scene: our render code without Three.js's draw submission. |
-| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass, in every camera view). Shadow pass included. The draw-call row adds up all four draw methods, instanced ones included (#372: without them `bigmap` read 676 for 682). The same pass counts draws per owner (`ownersPerFrame` in the result file): each drawn object's top-level scene object by name (`ownerOf` in `page/draws.js`), from `Material.onBeforeRender` (main pass) and `Object3D.onBeforeShadow` (shadow pass). Its total matches the GL count. The terrain row adds up the `terrain` owner (#358's chunks; `ground` and `path` on an older `--base`); deposits are entities, so they aren't in it. |
+| draw calls | WebGL calls per frame, counted by wrapping the context (untimed pass, in every camera view). Shadow pass included. The draw-call row adds up all four draw methods, instanced ones included (#372: without them `bigmap` read 676 for 682). The same pass counts draws per owner (`ownersPerFrame` in the result file): each drawn object's top-level scene object by name (`ownerOf` in `page/draws.ts`), from `Material.onBeforeRender` (main pass) and `Object3D.onBeforeShadow` (shadow pass). Its total matches the GL count. The terrain row adds up the `terrain` owner (#358's chunks; `ground` and `path` on an older `--base`); deposits are entities, so they aren't in it. |
 | triangles | Triangles per frame, in the same pass: each draw call's count as Three.js counts `renderer.info.render.triangles` (`count / 3` times instances for `TRIANGLES` draws; like Three.js, other modes count none). The renderer's `WebGLRenderer` is private to `src/render/`, so the bench counts at the context. Shadow pass included, as in `renderer.info`. |
 | alloc, GC | Chromium only, via CDP: sampled heap profile including collected objects (bytes allocated per tick or frame, top sites) and V8 GC trace events. CPU profile top functions too. Firefox and WebKit expose neither to Playwright. |
 
-**Camera views** (`VIEWS` in `page/bench.js`, #406). The page mounts the camera controller as `src/main.ts` does and
+**Camera views** (`VIEWS` in `page/bench.ts`, #406). The page mounts the camera controller as `src/main.ts` does and
 sets each view through it, so `frames` and `drawStats` take a `view`:
 
 - `default`: the camera's home, the view a new game starts at.
@@ -105,7 +112,7 @@ no fog yet.
 
 Not in the bench yet; each comes with its own step, and the hook for it is in place:
 
-- **Minimap phase** (minimap step): a phase of its own in `PHASES` and `runFrame` (`page/bench.js`), between render and
+- **Minimap phase** (minimap step): a phase of its own in `PHASES` and `runFrame` (`page/bench.ts`), between render and
   HUD. The judged tail (`nonRender` in `stats.mjs`) adds up every phase but render, so it takes it in; add it to the
   table's phase columns (`PHASE_COLUMNS` in `stats.mjs`). `drawStats` counts every WebGL context on the
   page, so if the minimap draws with WebGL, its draw calls and triangles land in the draw-call and triangle rows too.
@@ -137,7 +144,7 @@ p99 by itself. The threshold is that engine's noise floor for the metric kind (`
 change seen between identical interleaved runs on a Mac with other agents running, with margin.
 
 **Frames are padded to a fixed duty cycle** (#198). Each timed frame busy-waits, untimed, until 10 ms after it
-started (`FRAME_PAD_MS` in `page/bench.js`). Without it, a change that makes frames lighter leaves the main thread idle
+started (`FRAME_PAD_MS` in `page/bench.ts`). Without it, a change that makes frames lighter leaves the main thread idle
 for more of each 16.7 ms interval, macOS lowers its clock or moves it to an efficiency core, and every phase gets
 slower: PR #199 made ×1 frames lighter, and Chromium ×1 p99 read +44% in every run while the unchanged sim phase inside
 those frames got ~20% slower. With padding, both sides keep the same duty cycle whatever the code costs. 10 ms is above

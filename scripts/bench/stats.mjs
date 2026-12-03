@@ -1,5 +1,5 @@
 /** Statistics and table formatting shared by run.mjs and compare.mjs. */
-import { drawCalls, terrainDrawCalls } from './page/draws.js';
+import { drawCalls, terrainDrawCalls } from './page/draws.ts';
 
 export function quantile(sorted, q) {
   if (sorted.length === 0) return Number.NaN;

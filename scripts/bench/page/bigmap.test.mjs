@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Tower } from '../../../src/sim/components.ts';
 import { selectHud, selectMap } from '../../../src/sim/index.ts';
-import { BIGMAP, bigmap } from './bigmap.js';
+import { BIGMAP, bigmap } from './bigmap.ts';
 
 /** The bench's timed span: `prepare` primes 600 ticks, then `sim` times 1200 (`run.mjs` defaults). */
 const PRIME = 600;
