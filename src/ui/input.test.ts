@@ -7,6 +7,7 @@ import {
   selectEvents,
   selectMap,
   selectPlacement,
+  selectRegions,
   setupGame,
   step,
   type BuildKind,
@@ -183,6 +184,80 @@ describe('createInput', () => {
     expect(menu.defaultPrevented).toBe(false);
     // The move after dispose went unrecorded: the pick is still at the old position.
     expect(picks).toEqual([{ clientX: 30, clientY: 40 }]);
+  });
+});
+
+describe('clicks on the fog', () => {
+  let canvas: HTMLElement;
+  let sent: Command[];
+  let shown: (number | null)[];
+  let under: PickResult;
+  let input: InputController;
+  let world: World;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    sent = [];
+    shown = [];
+    under = NOTHING;
+    world = createWorld({ seed: 1 });
+    setupGame(world);
+    input = createInput(canvas, {
+      send: (command) => sent.push(command),
+      pick: () => under,
+      camera: cameraFor(world),
+      showRegion: (region) => shown.push(region),
+    });
+    input.update(world);
+  });
+
+  afterEach(() => input.dispose());
+
+  function click(): void {
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: 50, clientY: 60, button: 0, cancelable: true }));
+  }
+
+  /** A tile inside the region at `index` of `selectRegions`. */
+  function tileIn(index: number): Point {
+    const region = selectRegions(world)[index] ?? fail(`no region ${index}`);
+    return { x: region.x + 3, y: region.y + 5 };
+  }
+
+  const lockedIndex = (): number => selectRegions(world).findIndex((region) => !region.unlocked);
+  const startIndex = (): number => selectMap(world).start;
+
+  it('opens the region panel on the locked region under a click, and still deselects', () => {
+    const locked = lockedIndex();
+    under = { entity: null, tile: tileIn(locked) };
+    click();
+    expect(shown).toEqual([locked]);
+    expect(sent).toEqual([{ type: 'select', entity: null }]);
+  });
+
+  it('closes it on a click on unlocked ground, on an entity or off the map', () => {
+    under = { entity: null, tile: tileIn(startIndex()) };
+    click();
+    under = { entity: TOWER, tile: tileIn(startIndex()) };
+    click();
+    under = NOTHING;
+    click();
+    expect(shown).toEqual([null, null, null]);
+  });
+
+  it('closes it on Escape and when placement starts', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    input.startPlacement('tower');
+    expect(shown).toEqual([null, null]);
+  });
+
+  it('opens nothing on a fog click while placing: the sim rejects building there', () => {
+    input.startPlacement('tower');
+    shown = [];
+    under = { entity: null, tile: tileIn(lockedIndex()) };
+    click();
+    expect(shown).toEqual([]);
   });
 });
 
