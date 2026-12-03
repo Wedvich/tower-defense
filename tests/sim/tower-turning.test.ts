@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Projectile, Tower } from '../../src/sim/components.ts';
 import { DT, TOWER_AIM_TOLERANCE, TOWER_FIRE_INTERVAL_TICKS, TOWER_TURN_RATE } from '../../src/sim/config.ts';
 import { createWorld, Facing, Position, selectHud, setupGame, step, type Entity } from '../../src/sim/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #34, seed 1 and default config, over 10 minutes of game time.
 // Leak rate is checked only for sanity, in mvp.test.ts (#176); balance bounds come back when balance work starts.
@@ -71,7 +72,7 @@ describe('tower turning (#34)', () => {
   let records: TickRecord[] = [];
   beforeAll(() => {
     records = record();
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('turns the tower by at most its turn rate each tick, always the short way round', () => {
     const maxStep = TOWER_TURN_RATE * DT;

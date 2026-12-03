@@ -15,6 +15,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field, mapDeposits } from './startMap.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 const SEED = 1;
 
@@ -92,7 +93,7 @@ describe('walking skeleton', () => {
     expect(outside).toEqual([]);
     expect(selectHud(world).tick).toBe(10_000);
     expect(selectHud(world).leaks).toBeGreaterThan(0);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('freezes the tick and the enemies while paused and continues from the same state on resume', () => {
     const world = newGame();

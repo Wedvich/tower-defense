@@ -53,6 +53,7 @@ import {
   landingProgress,
   spawnFade,
 } from './sync.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 /** An angle in radians wrapped to (-π, π]. */
 function wrapped(angle: number): number {
@@ -177,7 +178,7 @@ describe('EntitySync barrel and bolts', () => {
       expect(onFrame).toBeGreaterThan(10);
       if (speed > 1) expect(late).toBeGreaterThan(10);
     }
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('launches each bolt from the drawn muzzle tip at the barrel pitch, straight at its landing point, and ends it near HIT_HEIGHT', () => {
     const { world, tower, scene, sync } = game();

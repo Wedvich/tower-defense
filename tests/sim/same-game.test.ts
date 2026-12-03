@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, Extractor, selectHud, selectVolcano, setupGame, step, Tower, type World } from '../../src/sim/index.ts';
 import { builtGame } from './builtGame.ts';
-import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // "Same game as today" from #285 and #286: moving the old 16×13 field into the start core of the 3×3 map changes no
 // play. The numbers are what `main` gave at 2afb0dd, before the move, for seed 1 over ten minutes. Retune them only
@@ -24,7 +24,7 @@ describe('the same game as before the big map (#286)', () => {
     setupGame(world);
     while (selectHud(world).tick < TEN_MINUTES) step(world);
     expect(outcome(world)).toEqual({ kills: 45, leaks: 239, gold: 95, volcano: { fill: 50, eruptions: 6 } });
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('ends ten minutes of seed 1 with a mine and two more towers built with 234 kills, 52 leaks and 281 gold', () => {
     const { world, stepTo } = builtGame(SEED);
@@ -34,5 +34,5 @@ describe('the same game as before the big map (#286)', () => {
     expect([...world.query(Extractor)]).toHaveLength(1);
     expect([...world.query(Tower)]).toHaveLength(3);
     expect(outcome(world)).toEqual({ kills: 234, leaks: 52, gold: 281, volcano: { fill: 9, eruptions: 3 } });
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 });

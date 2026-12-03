@@ -18,7 +18,7 @@ import { Enemy } from '../../src/sim/components.ts';
 import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_SPEED, ENEMY_TYPES, TICK_RATE, TOWER_RANGE } from '../../src/sim/config.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 import { field, startLane } from './startMap.ts';
-import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
@@ -133,7 +133,7 @@ describe('MVP loop (#12)', () => {
   let tenMinutes: TenMinutes = { ticks: [], hud: selectHud(newGame()), serialized: '', leakedBrutes: 0, spawnedBrutes: 0 };
   beforeAll(() => {
     tenMinutes = playTenMinutes();
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 
   // Seed 1's first bag puts its brute 3rd (#258), so its first enemy is a grunt; another seed's could be a brute.
   it('spawns an enemy (a grunt first, on seed 1) on tick 1 and then the rest of each wave 90 ticks apart, with a break between waves', () => {
@@ -266,5 +266,5 @@ describe('MVP loop (#12)', () => {
     expect(selectHud(world).tick).toBe(TEN_MINUTES);
     expect(tenMinutes.hud.tick).toBe(TEN_MINUTES);
     expect(serialize(world)).toBe(tenMinutes.serialized);
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 });
