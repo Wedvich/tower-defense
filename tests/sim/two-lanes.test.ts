@@ -24,13 +24,14 @@ import {
 // Two lanes on a one-region test map (#337, design #262 §11 step 7), seed 1. Since the lanes to the crater (#448) only
 // the map's first lane is live until the lane schedule (B2 of #439) opens the others, so the second stays dormant: these
 // tests pin that, where they pinned the two lanes taking turns before. They run in opposite directions 10 tiles apart,
-// so each has its own exit and a tower near one is out of range of the other. Numbers are pinned at 4d98448.
+// so each has its own exit and a tower near one is out of range of the other. Numbers are pinned at b96331a, where the
+// starting tower moved a tile west to (3, 12) (#448).
 const SEED = 1;
 const NORTH = 0;
 const SOUTH = 1;
 /**
  * Each lane's row: it walks along `y`, in world tiles (the map's one region sits at the origin). `setupGame`'s tower
- * stands at (4.5, 12.5), 4 tiles from the north lane and 6 from the south.
+ * stands at (3.5, 12.5), 4 tiles from the north lane and 6 from the south.
  */
 const LANE_Y = { [NORTH]: 8.5, [SOUTH]: 18.5 } as const;
 const TWO_LANES: MapDef = {
@@ -162,9 +163,9 @@ describe('two lanes, one live (#337, #448)', () => {
     expect({
       north: { killed: count(enemies, NORTH, 'killed'), leaked: count(enemies, NORTH, 'leaked') },
       south: { killed: count(enemies, SOUTH, 'killed'), leaked: count(enemies, SOUTH, 'leaked') },
-    }).toEqual({ north: { killed: 5, leaked: 16 }, south: { killed: 0, leaked: 0 } });
+    }).toEqual({ north: { killed: 6, leaked: 15 }, south: { killed: 0, leaked: 0 } });
     const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
     const { fill, eruptions } = selectVolcano(world);
-    expect({ leakedCost, fill, eruptions }).toEqual({ leakedCost: 19, fill: 19, eruptions: 0 });
+    expect({ leakedCost, fill, eruptions }).toEqual({ leakedCost: 18, fill: 18, eruptions: 0 });
   });
 });

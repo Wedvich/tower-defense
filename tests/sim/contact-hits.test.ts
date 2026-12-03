@@ -149,7 +149,7 @@ describe("hits on the body's surface (#269)", () => {
     // happen where a target changes heading, so mostly at lane corners; the rate depends on how many shots the towers
     // take at corners. The depth bound is the invariant. The rate is a tripwire for walk-ins becoming routine (e.g.
     // swept contact regressing to checking only the bolt's start). Seed 1 on the lanes to the crater (#448): 26 of
-    // 1042 hits, 25 from the starting tower at (4, 12) in the west lane's crook, 1 from the tower at (1, 17). Limit
+    // 1118 hits, 17 from the starting tower at (3, 12) inside the west lane's kink, 9 from the tower at (1, 17). Limit
     // 1 in 20 is twice that margin. If a layout pushes past it, check the depth bound first, then re-measure and set a
     // limit with a stated margin; don't just raise it until it passes.
     const walkedIn = run.hits.filter(walkedInto);

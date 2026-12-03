@@ -19,16 +19,16 @@ interface EnemyState {
   readonly health: number;
 }
 
-const TOWER = field({ x: 4.5, y: 12.5 });
+const TOWER = field({ x: 3.5, y: 12.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
 /**
- * Seed 1 on the lanes to the crater (#448): at tick 700 the first enemy, a grunt, walks the west lane's first leg at the
- * start core's west edge, not yet hit, the next grunt over two tiles behind it. The tower kills wave 1's brute, so the
- * brute here is wave 3's first spawn (tick 2191, 48 health from the wave ramp), the first brute that leaks: at tick
- * 2900 it stands where the grunt stood at 700, not yet hit, the grunt behind it over two tiles away.
+ * Seed 1 on the lanes to the crater (#448): at tick 860 the first enemy, a grunt, walks the west lane into the start
+ * region along its row 13, at (20, 33.5), not yet hit, the next grunt over two tiles behind it. The tower kills wave 1's
+ * brute, so the brute here is wave 3's first spawn (tick 2191, 48 health from the wave ramp), the first brute that
+ * leaks: at tick 3050 it stands where the grunt stood at 860, not yet hit, the grunt behind it over two tiles away.
  */
-const GRUNT_TICK = 700;
-const BRUTE_TICK = 2_900;
+const GRUNT_TICK = 860;
+const BRUTE_TICK = 3_050;
 /** Longer than any enemy takes to walk the whole lane or die on it. */
 const LIFETIME_TICKS = 6_000;
 

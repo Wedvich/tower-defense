@@ -5,7 +5,7 @@ import { selectMap, type LaneView, type MapRegion, type MapView, type Point, typ
 // Tiles in scenarios are offsets into the start region, read from the world's map, so a scenario keeps meaning the
 // same place when the map around the start region changes. They are the region-local tiles `FIRST_MAP` writes the
 // start region's deposit and the starting tower in: the crater's centre is (10, 10), the west lane comes in along row
-// 15, turns up column 5 and ends on the ring at (8, 10), and the starting tower stands at (4, 12), in the crook of its first turn (#448).
+// 13, kinks north round the starting tower at (3, 12) and east along row 9, and ends on the ring at (8, 10) (#448).
 
 /** The start region's core in `world`, which the default camera frames. */
 export function startCore(world: WorldReader): MapRegion {

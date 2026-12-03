@@ -13,8 +13,8 @@ import { parkMouse } from './mouse.ts';
  * The probe feeds the game a steady 60 fps clock, one frame per real frame, so game time per frame is the same on a
  * loaded CI runner as on a fast laptop.
  *
- * Two labels of one kind can follow each other with no frame between them (seed 1's first grunt takes its two hits
- * exactly one damage-number lifetime apart since #448), so counts alone can merge them. Each label is its own pooled
+ * Two labels of one kind can overlap or follow each other with no frame between them (seed 1's first grunt takes its two
+ * hits 44 ticks apart since #448, 4 short of a damage number's lifetime), so counts alone can merge them. Each label is its own pooled
  * mesh with its own geometry, so the probe also keys every label draw by its vertex array object: `labelSpans` follows
  * each label on its own.
  *
@@ -33,8 +33,8 @@ export const goldIndices = (bounty: number): number => INDICES_PER_GLYPH * (Stri
  * shrink, so every frame steps exactly one tick per ×1 and spans are the same on every machine.
  */
 const FRAME_MS = 1000 / 60 + 1e-6;
-/** Hook steps to here from a restart: just before the first hit (just after tick 720), so runs stay short. */
-const FIRST_HIT_SOON = 700;
+/** Hook steps to here from a restart: just before the first hit (tick 885 since #448), so runs stay short. */
+const FIRST_HIT_SOON = 860;
 
 export interface TextFrame {
   readonly tick: number;
@@ -280,6 +280,6 @@ export async function restartAndRecord(page: Page, via: 'button' | 'debug hook',
   else await page.evaluate(() => window.__game?.restart());
   await page.waitForFunction(() => (window.__textProbe?.frames.at(-1)?.tick ?? Infinity) < 60);
   await page.screenshot({ path: screenshot });
-  // The old game stays paused past tick 720 until the restart lands, so earlier ticks are the new game's.
+  // The old game stays paused past tick 860 until the restart lands, so earlier ticks are the new game's.
   return (await readProbe(page)).frames.slice(before).filter((frame) => frame.tick < 60);
 }

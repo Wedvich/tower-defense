@@ -34,10 +34,10 @@ describe('bigmap scene', () => {
 
     const kills = after.kills - before.kills;
     const leaks = after.leaks - before.leaks;
-    // A share far off the measured one means the scene changed. Since #448 (the west lane to the crater, 29 tiles, the
-    // only live one) seeds 1-5 give 243-245 kills and 244-246 leaks; seed 1, the one run here, 245 and 244. Floors
-    // sit ~18% under that, 45 enemies: the scene is deterministic, so only a sim change moves it. At #331, on the
-    // old U, it was ~350 kills and ~120 leaks, floored at 250 and 80.
+    // A share far off the measured one means the scene changed. Since #448 (the west lane to the crater, 33 tiles, the
+    // only live one, walked at `BIGMAP.enemySpeed`) seeds 1-5 give 315-320 kills and 291-295 leaks; seed 1, the one run
+    // here, 318 and 293. Floors sit over 30% under that: the scene is deterministic, so only a sim change moves it. At
+    // #331, on the old U, it was ~350 kills and ~120 leaks, floored at 250 and 80.
     expect(kills).toBeGreaterThan(200);
     expect(leaks).toBeGreaterThan(200);
     expect(() => bigmap.assertFlow({ kills, leaks })).not.toThrow();

@@ -178,10 +178,11 @@ describe('waves (#274, #275)', () => {
 
   /*
    * The starting tower against waves, seed 1, no commands, on the lanes to the crater (#448). Wave 1 is held in full,
-   * its brute too. Wave 2 loses only its last grunt, which is the game's first leak, at tick 2743 once wave 3 spawns.
+   * its brute too. Wave 2 loses only its last grunt, which is the game's first leak, at tick 2920 in the break after
+   * wave 3 has spawned (the approved layout lengthened the lane to 33.2 tiles, so it comes later than the first layout's 2743).
    * Wave 3 opens with a brute that soaks nine bolts and leaks, and the tower falls behind: every wave 3 enemy leaks.
    */
-  it('first leaks at tick 2743, during wave 3: wave 2’s last grunt; holds wave 1 and falls behind in wave 3', () => {
+  it('first leaks at tick 2920, in the break after wave 3: wave 2’s last grunt; holds wave 1 and falls behind in wave 3', () => {
     const world = newGame();
     const seen = new Set<Entity>();
     const waveOf = new Map<Entity, Spawn>();
@@ -211,9 +212,9 @@ describe('waves (#274, #275)', () => {
     }
 
     expect(firstLeak).toEqual({
-      tick: 2743,
+      tick: 2920,
       hudWave: 3,
-      wavePhase: 'spawning',
+      wavePhase: 'break',
       spawn: { entity: expect.any(Number), tick: 1 + 5 * SPAWN_INTERVAL + BREAK_TICKS + 6 * SPAWN_INTERVAL, wave: 2, assetId: ENEMY_TYPES.grunt.assetId },
     });
     expect([1, 2, 3].map((wave) => tally.get(wave))).toEqual([

@@ -24,14 +24,14 @@ import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 // MVP acceptance criteria from #12, seed 1 and default config.
 // Defaults from #5 and #7: a grunt's leak adds 1 to the volcano's meter (#438); since #258 each bag of
 // BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak adds its own row's fill. Tower at the centre of
-// start-region tile (4, 12) since #448, in the crook of the west lane's first turn; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
+// start-region tile (3, 12) since #448, inside the west lane's kink; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
 // apart within a wave with a break between waves, so spawn counts come from the schedule in waveSchedule.ts.
 const SEED = 1;
 // Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
 // which the leak loop's +10 slack covers.
 const WALK_TICKS = Math.ceil((pathLength(startLane(createWorld({ seed: SEED })).waypoints) * TICK_RATE) / ENEMY_SPEED);
 /** Start-region local. */
-const TOWER = { x: 4.5, y: 12.5 };
+const TOWER = { x: 3.5, y: 12.5 };
 const TEN_MINUTES = 36_000;
 
 function newGame(): World {

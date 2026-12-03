@@ -43,10 +43,10 @@ interface Walked extends WalkShots {
 }
 
 /**
- * Seed 1: at tick 700 the first enemy, a grunt, walks the west lane's first leg at the start core's west edge, out of
- * the fog and not yet hit, with no other enemy within two tiles of it.
+ * Seed 1 on the lanes to the crater (#448): at tick 860 the first enemy, a grunt, walks the west lane into the start
+ * region along its row 13, at (20, 33.5), out of the fog and not yet hit, with no other enemy within two tiles of it.
  */
-const GRUNT_TICK = 700;
+const GRUNT_TICK = 860;
 /** Far from the lane and the tower, so the cursor here hovers nothing. */
 const GRASS = field({ x: 14.5, y: 11.5 });
 /** The default framing: the start core's centre at zoom 1. Set explicitly, since edge scroll may move it at load. */

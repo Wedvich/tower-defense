@@ -24,32 +24,47 @@ import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first. Since #274 enemies come in
 // waves: one spawn every 1.5 s within a wave, then a break; spawn counts come from the schedule in waveSchedule.ts.
-// The lane is written in world tiles: it spawns in the west region, enters the start region along row 35, turns north
-// up column 25 and east along row 30 to the crater's ring.
+// The lane is written in world tiles: it spawns in the west region's meadow, runs east and down through the forest pass,
+// crosses the field to the start region, kinks round the starting tower and ends on the crater's west ring tile (#448).
 const SEED = 1;
 const SPAWN_INTERVAL = 90;
 const WAYPOINTS: readonly Point[] = [
-  { x: 4.5, y: 35.5 },
-  { x: 25.5, y: 35.5 },
-  { x: 25.5, y: 30.5 },
-  { x: 28.5, y: 30.5 },
-];
+  [4, 23], [8, 23], [10, 27], [10, 30], [14, 32], [19, 33], [22, 33], [23, 29], [25, 29], [27, 30], [28, 30],
+].map(([x = 0, y = 0]) => ({ x: x + 0.5, y: y + 0.5 }));
 const R = PATH_CORNER_RADIUS;
 type Piece =
   | { readonly kind: 'line'; readonly a: Point; readonly b: Point; readonly length: number }
-  /** Quarter arc around `centre`, from polar angle `from` sweeping π/2 in direction `turn` (+1 right, −1 left on screen). */
-  | { readonly kind: 'arc'; readonly centre: Point; readonly from: number; readonly turn: 1 | -1; readonly length: number };
+  /** Arc of radius R around `centre`, from polar angle `from` sweeping `sweep` in direction `turn` (+1 right, −1 left on screen). */
+  | { readonly kind: 'arc'; readonly centre: Point; readonly from: number; readonly sweep: number; readonly turn: 1 | -1; readonly length: number };
 const line = (a: Point, b: Point): Piece => ({ kind: 'line', a, b, length: Math.hypot(b.x - a.x, b.y - a.y) });
-const arc = (centre: Point, from: number, turn: 1 | -1): Piece => ({ kind: 'arc', centre, from, turn, length: (Math.PI / 2) * R });
-// The walked lane written out by hand from R, independent of `samplePath`: each 90° corner is cut
-// R tiles before and after its waypoint by a quarter circle of radius R. The first corner turns left, the second right.
-const PIECES: readonly Piece[] = [
-  line({ x: 4.5, y: 35.5 }, { x: 25.5 - R, y: 35.5 }),
-  arc({ x: 25.5 - R, y: 35.5 - R }, Math.PI / 2, -1),
-  line({ x: 25.5, y: 35.5 - R }, { x: 25.5, y: 30.5 + R }),
-  arc({ x: 25.5 + R, y: 30.5 + R }, Math.PI, 1),
-  line({ x: 25.5 + R, y: 30.5 }, { x: 28.5, y: 30.5 }),
-];
+/**
+ * The walked lane written out by hand from R, independent of `samplePath`: each corner, turning by θ, is cut R·tan(θ/2)
+ * tiles before and after its waypoint by an arc of radius R tangent to both legs. Every leg here is long enough that no
+ * cut is clamped (the shortest, 1 tile, loses 0.06 to its corner).
+ */
+function handPieces(waypoints: readonly Point[]): Piece[] {
+  const pieces: Piece[] = [];
+  let from = waypoints[0] ?? { x: 0, y: 0 };
+  for (let i = 1; i < waypoints.length - 1; i++) {
+    const [a, w, b] = [waypoints[i - 1], waypoints[i], waypoints[i + 1]];
+    if (a === undefined || w === undefined || b === undefined) throw new Error('bad waypoints');
+    const inHeading = Math.atan2(w.y - a.y, w.x - a.x);
+    const theta = wrap(Math.atan2(b.y - w.y, b.x - w.x) - inHeading);
+    const turn = theta > 0 ? 1 : -1;
+    const cut = R * Math.tan(Math.abs(theta) / 2);
+    const enter = { x: w.x - Math.cos(inHeading) * cut, y: w.y - Math.sin(inHeading) * cut };
+    // The centre is R to the inside of the turn, square to the incoming leg.
+    const centre = { x: enter.x - Math.sin(inHeading) * turn * R, y: enter.y + Math.cos(inHeading) * turn * R };
+    pieces.push(line(from, enter));
+    pieces.push({ kind: 'arc', centre, from: inHeading - (turn * Math.PI) / 2, sweep: Math.abs(theta), turn, length: R * Math.abs(theta) });
+    const outHeading = inHeading + theta;
+    from = { x: w.x + Math.cos(outHeading) * cut, y: w.y + Math.sin(outHeading) * cut };
+  }
+  pieces.push(line(from, waypoints.at(-1) ?? from));
+  return pieces;
+}
+const PIECES: readonly Piece[] = handPieces(WAYPOINTS);
+const ARCS = PIECES.filter((piece) => piece.kind === 'arc');
 const HAND_PATH_LENGTH = PIECES.reduce((sum, { length }) => sum + length, 0);
 const PATH_LENGTH = pathLength(startLane(createWorld({ seed: SEED })).waypoints);
 const TILES_PER_TICK = ENEMY_SPEED / TICK_RATE;
@@ -108,11 +123,21 @@ function nearestOnPiece(p: Point, piece: Piece): Omit<Nearest, 'along'> & { read
     const distance = Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
     return { distance, offset: t * length, heading: Math.atan2(dy, dx) };
   }
-  const { centre, from, turn } = piece;
-  const swept = Math.max(0, Math.min(Math.PI / 2, turn * wrap(Math.atan2(p.y - centre.y, p.x - centre.x) - from)));
+  const { centre, from, sweep, turn } = piece;
+  const swept = Math.max(0, Math.min(sweep, turn * wrap(Math.atan2(p.y - centre.y, p.x - centre.x) - from)));
   const polar = from + turn * swept;
   const distance = Math.hypot(p.x - (centre.x + R * Math.cos(polar)), p.y - (centre.y + R * Math.sin(polar)));
   return { distance, offset: swept * R, heading: wrap(polar + (turn * Math.PI) / 2) };
+}
+
+/** Each piece with where it starts and ends along the walked path. */
+function spans(pieces: readonly Piece[]): { readonly piece: Piece; readonly start: number; readonly end: number }[] {
+  let start = 0;
+  return pieces.map((piece) => {
+    const span = { piece, start, end: start + piece.length };
+    start = span.end;
+    return span;
+  });
 }
 
 /** Nearest point on the walked path (straight runs and corner arcs) to `p`. */
@@ -127,18 +152,32 @@ function nearestOnPath(p: Point): Nearest {
   return best;
 }
 
-/** Distance from `p` to the road's centreline: the polyline through the waypoints, which the tiles follow. */
-function distanceToRoadCentreline(p: Point): number {
-  return Math.min(
-    ...WAYPOINTS.slice(1).map((b, i) => {
-      const a = WAYPOINTS[i] ?? b;
-      return nearestOnPiece(p, line(a, b)).distance;
-    }),
-  );
+/** Whether segment `a`–`b` passes through the inside of tile `(x, y)`, the square [x, x+1] × [y, y+1] (slab clipping). */
+function crossesTile(a: Point, b: Point, x: number, y: number): boolean {
+  let enter = 0;
+  let leave = 1;
+  for (const [p, d, lo] of [
+    [a.x, b.x - a.x, x],
+    [a.y, b.y - a.y, y],
+  ] as const) {
+    if (d === 0) {
+      if (p <= lo || p >= lo + 1) return false;
+      continue;
+    }
+    const [t0, t1] = [(lo - p) / d, (lo + 1 - p) / d].sort((m, n) => m - n);
+    enter = Math.max(enter, t0 ?? 0);
+    leave = Math.min(leave, t1 ?? 1);
+  }
+  return leave - enter > 1e-9;
+}
+
+/** Whether the road's centreline, the polyline through the waypoints, passes through the inside of tile `(x, y)`. */
+function onRoadCentreline(x: number, y: number): boolean {
+  return WAYPOINTS.slice(1).some((b, i) => crossesTile(WAYPOINTS[i] ?? b, b, x, y));
 }
 
 describe('path and enemies (#5)', () => {
-  it('exposes the west lane as lanes[0], ending on the crater’s ring, and its 30 tiles without duplicates', () => {
+  it('exposes the west lane as lanes[0], ending on the crater’s ring, and its 39 tiles without duplicates', () => {
     const world = newGame();
     const { waypoints, tiles } = startLane(world);
     expect(waypoints).toEqual(WAYPOINTS);
@@ -147,11 +186,11 @@ describe('path and enemies (#5)', () => {
     if (crater === null || exit === undefined) throw new Error('no crater or no exit');
     // On the ring's middle tile on the crater's west side: one tile out from the footprint's edge.
     expect({ dx: exit.x - crater.x, dy: exit.y - crater.y }).toEqual({ dx: -((CRATER_SIZE - 1) / 2 + CRATER_RING), dy: 0 });
-    expect(tiles).toHaveLength(30);
+    expect(tiles).toHaveLength(39);
     expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(tiles.length);
     for (const { x, y } of tiles) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
-      expect(distanceToRoadCentreline({ x: x + 0.5, y: y + 0.5 })).toBeLessThan(1e-9);
+      expect(onRoadCentreline(x, y)).toBe(true);
     }
   });
 
@@ -176,9 +215,12 @@ describe('path and enemies (#5)', () => {
   });
 
   it('walks the lane length worked out by hand from the corner radius', () => {
-    // 29 tiles of polyline (21 + 5 + 3, #448); each corner swaps 2R of it for a quarter circle of
-    // radius R (#43).
-    expect(HAND_PATH_LENGTH).toBeCloseTo(29 - 4 * R + Math.PI * R, 12);
+    // 13 + 5√5 + √26 + √17 tiles of polyline (#448): five straight legs of 4, 3, 3, 2 and 1, two legs of √20, one of √5,
+    // one of √26 and one of √17. Each corner turning by θ swaps 2R·tan(θ/2) of it for an arc of R·θ (#43).
+    const polyline = 13 + 5 * Math.sqrt(5) + Math.sqrt(26) + Math.sqrt(17);
+    const saved = ARCS.reduce((sum, { sweep }) => sum + 2 * R * Math.tan(sweep / 2) - R * sweep, 0);
+    expect(ARCS).toHaveLength(WAYPOINTS.length - 2);
+    expect(HAND_PATH_LENGTH).toBeCloseTo(polyline - saved, 12);
     expect(PATH_LENGTH).toBeCloseTo(HAND_PATH_LENGTH, 9);
   });
 
@@ -190,6 +232,7 @@ describe('path and enemies (#5)', () => {
     const roadTiles = new Set(startLane(world).tiles.map(({ x, y }) => `${x},${y}`));
 
     const headings: number[] = [];
+    const alongs: number[] = [];
     let lastAlong = 0;
     for (let i = 0; i < WALK_TICKS - 1; i++) {
       step(world);
@@ -203,28 +246,32 @@ describe('path and enemies (#5)', () => {
       expect(along - lastAlong).toBeCloseTo(TILES_PER_TICK, 9);
       expect(facing.angle).toBeCloseTo(heading, 9);
       headings.push(facing.angle);
+      alongs.push(along);
       lastAlong = along;
     }
 
     expect(lastAlong).toBeCloseTo((WALK_TICKS - 1) * TILES_PER_TICK, 6);
-    // Heading never snaps: it turns only left up to the north leg, then only right, by at most one tick's worth of arc.
+    // Heading never snaps: it turns only while the grunt is on a corner's arc, only the way that corner turns, and by at
+    // most one tick's worth of arc.
     const maxTurnPerTick = TILES_PER_TICK / R + 1e-9;
-    const north = headings.indexOf(-Math.PI / 2);
-    expect(north).toBeGreaterThan(0);
+    const arcSpans = spans(PIECES).filter(({ piece }) => piece.kind === 'arc');
     for (const [i, angle] of headings.slice(1).entries()) {
-      const delta = angle - (headings[i] ?? angle);
-      if (i + 1 <= north) expect(delta).toBeLessThanOrEqual(0);
-      else expect(delta).toBeGreaterThanOrEqual(0);
+      const delta = wrap(angle - (headings[i] ?? angle));
+      const [before, after] = [alongs[i] ?? 0, alongs[i + 1] ?? 0];
+      const touched = arcSpans.filter(({ start, end }) => start < after && end > before);
+      expect(touched.length).toBeLessThanOrEqual(1);
+      const [corner] = touched;
+      if (corner === undefined || corner.piece.kind !== 'arc') expect(delta).toBe(0);
+      else expect(Math.sign(delta)).toBe(corner.piece.turn);
       expect(Math.abs(delta)).toBeLessThanOrEqual(maxTurnPerTick);
     }
     expect(headings[0]).toBe(0);
     expect(headings.at(-1)).toBe(0);
-    // Each corner turns over about a quarter second: πR/2 tiles at ENEMY_SPEED.
-    const cornerTicks = (Math.PI / 2) * R / TILES_PER_TICK;
-    for (const corner of [headings.slice(0, north), headings.slice(north)]) {
-      const turning = corner.filter((angle) => angle > -Math.PI / 2 && angle < 0).length;
-      expect(turning).toBeGreaterThanOrEqual(Math.floor(cornerTicks));
-      expect(turning).toBeLessThanOrEqual(Math.ceil(cornerTicks));
+    // Each corner turns over its arc's length at ENEMY_SPEED: R·θ tiles.
+    for (const { start, end } of arcSpans) {
+      const turning = alongs.filter((along) => along > start + 1e-9 && along < end - 1e-9).length;
+      expect(turning).toBeGreaterThanOrEqual(Math.floor((end - start) / TILES_PER_TICK));
+      expect(turning).toBeLessThanOrEqual(Math.ceil((end - start) / TILES_PER_TICK));
     }
   });
 

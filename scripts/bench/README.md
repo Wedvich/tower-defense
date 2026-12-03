@@ -49,12 +49,13 @@ needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies h
 
 **Bigmap scenario** (`page/bigmap.ts`, seed 1, #331): the big map's "before" for every step under #249 (design #262
 §9). `setupGame` on `FIRST_MAP` (3×3 regions of 20×20 tiles), 59 more built towers (60 in all) and 400 grunts with 15
-health: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
+health, walking at 2 tiles per second: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
 land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: today only the west
 lane to the crater (#448), until the lane schedule makes more live. Towers stand on the buildable, non-lane tiles
 nearest a live lane (ties north, then west, first), so all of them fire. Top-up keeps ~400 live as in stress. At 15
-health the timed ticks see 245 kills and 244 leaks (about 350 and 120 on the old U); health goes in whole hits, and on
-the U 18 already halved the kills and 30 left almost none. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
+health and 2 tiles per second the timed ticks see 318 kills and 293 leaks (about 350 and 120 on the old U). Health goes
+in whole hits: on the U 18 already halved the kills and 30 left almost none, and on the 33-tile lane to the crater 15
+leaves 108 leaks at a grunt's 1.5 tiles per second and 16 leaves 189 kills, so the grunts walk faster instead. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
 imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 
 | Metric | How |

@@ -13,7 +13,7 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
-import { field } from './startMap.ts';
+import { field, startLane } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time, updated for hits on the body's
@@ -25,17 +25,18 @@ const TEN_MINUTES = 36_000;
 // Float error in positions and angles, far below a visible difference.
 const EPSILON = 1e-9;
 
-// Seed 1's own tower stands in the crook of the west lane's first turn, in reach of both turns, and kills most there.
+// Seed 1's own tower stands inside the west lane's kink, in reach of both its turns, and kills most there.
 // This layout replaces it with towers that isolate each case. The corner towers stand inside their corner, reach only
 // it and deal 1 damage, so grunts walk round the corner under fire; their interval doesn't divide the spawn interval,
-// so they fire at every point of the turn over the run. The exit tower reaches only the last 1.4 tiles of the lane, on
-// the crater's ring, but stands 4 tiles from it, so its second shot at a grunt lands after the grunt leaked.
-// `at` is a start-region point (#448): the corners are at (5.5, 15.5) and (5.5, 10.5), the exit at (8.5, 10.5).
+// so they fire at every point of the turn over the run. The exit tower reaches only the last 0.9 tiles of the lane,
+// ending on the crater's ring, but stands 4 tiles from its end, so its second shot at a grunt lands after the grunt
+// leaked. `at` is a start-region point (#448): the kink's corners, a 76° left turn then a 76° right one, are at
+// (2.5, 13.5) and (3.5, 9.5), the exit at (8.5, 10.5).
 type Layout = { at: Point; range: number; damage: number; fireIntervalTicks: number };
 const CORNERS_AND_EXIT: readonly Layout[] = [
-  { at: { x: 4.5, y: 14.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
-  { at: { x: 6.5, y: 11.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
-  { at: { x: 8, y: 6.5 }, range: 4.1, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 1.5, y: 12.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 4.5, y: 10.5 }, range: 1.5, damage: 1, fireIntervalTicks: 31 },
+  { at: { x: 8.5, y: 6.5 }, range: 4.1, damage: 1, fireIntervalTicks: 31 },
 ];
 
 type Shot = {
@@ -204,16 +205,18 @@ describe('ballistic leading shots (#109)', () => {
   });
 
   it('leads exactly around the corners of the lane: a target that turns a corner in flight is still hit', () => {
-    // The legs are axis-aligned, so a target that stayed on one leg shares an x or a y with where the shot lands.
+    // A target that stayed on one straight leg was, at the fire tick, on the same leg as where the shot lands.
+    const { waypoints } = startLane(createWorld({ seed: SEED }));
+    const legs = waypoints.slice(1).map((b, i) => [waypoints[i] ?? b, b] as const);
     const turned = withCornerTowers.filter(
       ({ targetAliveAtEnd, targetAtFire, land }) =>
         targetAliveAtEnd &&
         targetAtFire !== null &&
-        Math.abs(targetAtFire.x - land.x) > EPSILON &&
-        Math.abs(targetAtFire.y - land.y) > EPSILON,
+        !legs.some(([a, b]) => onSegment(targetAtFire, a, b) && onSegment(land, a, b)),
     );
-    // Without such shots this test checks nothing; both corners should supply some.
-    const middle = field(createWorld({ seed: SEED }), { x: 0, y: 13 }).y;
+    // Without such shots this test checks nothing; both corners should supply some. Between them, the lane climbs
+    // through start-region row 11.
+    const middle = field(createWorld({ seed: SEED }), { x: 0, y: 11.5 }).y;
     expect(new Set(turned.map(({ land }) => land.y < middle))).toEqual(new Set([true, false]));
     expectHitOnPath(turned);
   });

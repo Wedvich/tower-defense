@@ -17,7 +17,7 @@ const DEPOSIT: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0
 /** Near a corner of the deposit's tile, off the mine's model: picking falls back to the tile there. */
 const DEPOSIT_EDGE: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.1, y: GOLD_DEPOSIT_TILE.y + 0.9 };
 /** Seed 1's starting tower, and an empty grass tile (as in selection.spec.ts). */
-const TOWER: Tile = field({ x: 4.5, y: 12.5 });
+const TOWER: Tile = field({ x: 3.5, y: 12.5 });
 const GRASS: Tile = field({ x: 14.5, y: 11.5 });
 
 async function click(page: Page, tile: Tile): Promise<void> {

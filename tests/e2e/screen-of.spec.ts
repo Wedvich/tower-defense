@@ -5,9 +5,9 @@ import { parkMouse, resizeViewport } from './mouse.ts';
 import { lookHome, screenOf, type ClientPoint } from './tiles.ts';
 import { collectErrors } from './errors.ts';
 
-const TOWER = field({ x: 4.5, y: 12.5 });
+const TOWER = field({ x: 3.5, y: 12.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
-const PATH = field({ x: 2.5, y: 15.5 });
+const PATH = field({ x: 4.5, y: 9.5 });
 
 /** Two frames, so the renderer has drawn the current world at the current size. */
 const nextFrames = (page: Page): Promise<void> =>
@@ -67,7 +67,7 @@ type Rgb = readonly [number, number, number];
 const isSand = ([r, g, b]: Rgb): boolean => r > g + 10 && g > b + 10;
 const isGrass = ([r, g, b]: Rgb): boolean => g > r + 15 && g > b + 15;
 
-/** Tower, a grass tile away from the path, and the middle of the path's first leg. */
+/** Tower, a grass tile away from the path, and a tile on the west lane where it runs east along start-region row 9. */
 async function landmarks(page: Page): Promise<{ tower: ClientPoint; grass: ClientPoint; path: ClientPoint }> {
   return {
     tower: await screenOf(page, TOWER),

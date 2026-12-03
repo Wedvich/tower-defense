@@ -10,9 +10,9 @@ import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
-/** Tile centres: a free tile beside the west lane's last leg, and a tile on the west lane's first leg. */
+/** Tile centres: a free tile beside the west lane's last leg, and a tile on the west lane where it runs east along row 9. */
 const FREE = field({ x: 7.5, y: 11.5 });
-const PATH = field({ x: 2.5, y: 15.5 });
+const PATH = field({ x: 4.5, y: 9.5 });
 /** The tile under FREE. */
 const FREE_TILE = field({ x: 7, y: 11 });
 /** Tile centres on the crater (#448): its footprint's centre, under the volcano, and a corner of its ring. */

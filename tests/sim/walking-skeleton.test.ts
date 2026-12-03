@@ -68,7 +68,7 @@ describe('walking skeleton', () => {
       volcano: { crater: field(world, { x: 10.5, y: 10.5 }), fill: 0, threshold: 20, eruptions: 0 },
     });
     expect(selectVolcano(world)).toEqual({ crater: field(world, { x: 10.5, y: 10.5 }), fill: 0, threshold: 20, eruptions: 0 });
-    const tower = { assetId: 'tower.basic', ...field(world, { x: 4.5, y: 12.5 }) };
+    const tower = { assetId: 'tower.basic', ...field(world, { x: 3.5, y: 12.5 }) };
     expect(renderables(world)).toEqual([tower, ...depositRenderables(world)]);
     step(world);
     expect(renderables(world)).toEqual([

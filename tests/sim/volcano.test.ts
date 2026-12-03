@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, selectEvents, selectHud, selectVolcano, setupGame, step, type GameEvent, type World } from '../../src/sim/index.ts';
 import { builtGame } from './builtGame.ts';
-import { startLane } from './startMap.ts';
+import { field } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // The volcano's first eruptions on seed 1 (#444, design #439 §2): each leak adds its type's fill to the meter, and the
-// meter erupts on reaching its threshold, 20, then 25, then 31, keeping the excess. No map has a crater yet, so an
-// eruption happens at the exit of the leak that set it off.
+// meter erupts on reaching its threshold, 20, then 25, then 31, keeping the excess. Since #448 `FIRST_MAP` has a crater,
+// so every eruption happens at its centre, (30.5, 30.5) in world tiles.
 const SEED = 1;
 
 type Eruption = Extract<GameEvent, { type: 'volcanoErupted' }>;
@@ -28,37 +28,39 @@ function eruptions(world: World, count: number, stepOnce: () => void, ticks: num
 }
 
 describe('the volcano on seed 1 (#444)', () => {
-  it('first erupts on tick 7,553 in an untouched game, then needs 25 and 31, each reached exactly', () => {
+  it('first erupts on tick 6,340 in an untouched game, then needs 25 and 31, each reached exactly', () => {
     const world = createWorld({ seed: SEED });
     setupGame(world);
-    const exit = startLane(world).waypoints.at(-1);
-    expect(selectVolcano(world)).toEqual({ crater: null, fill: 0, threshold: 20, eruptions: 0 });
+    const crater = field(world, { x: 10.5, y: 10.5 });
+    expect(selectVolcano(world)).toEqual({ crater, fill: 0, threshold: 20, eruptions: 0 });
 
     const seen = eruptions(world, 3, () => step(world), 36_000);
 
-    // The first leak comes on tick 1,493 (the first brute); the 14th, a brute at 18 fill, sets off the first eruption.
+    // The first leak comes on tick 2,920 (wave 2's last grunt, #448); the 16th, a grunt at 19 fill, sets off the first eruption.
     expect(seen).toEqual([
       {
-        event: { type: 'volcanoErupted', eruption: 1, threshold: 20, x: exit?.x, y: exit?.y, tick: 7_553 },
-        leaks: 14,
+        event: { type: 'volcanoErupted', eruption: 1, threshold: 20, ...crater, tick: 6_340 },
+        leaks: 16,
         meter: { fill: 0, threshold: 25, eruptions: 1 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, x: exit?.x, y: exit?.y, tick: 11_453 },
-        leaks: 36,
+        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 9_700 },
+        leaks: 38,
         meter: { fill: 0, threshold: 31, eruptions: 2 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, x: exit?.x, y: exit?.y, tick: 15_863 },
-        leaks: 63,
+        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 14_470 },
+        leaks: 65,
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);
   }, LONG_TEST_TIMEOUT_MS);
 
-  it('carries the excess over when a brute leaks at one short of the threshold, in the built game', () => {
-    const { world, stepTo } = builtGame(SEED);
-    const exit = startLane(world).waypoints.at(-1);
+  it('carries the excess over when a brute leaks at one short of the threshold, in the built game on seed 2', () => {
+    // Seed 2, not 1: on the lanes to the crater (#448) seed 1's built game reaches each of its thresholds exactly, so it
+    // no longer has the carry-over this test is about. Seed 2's first eruption has it.
+    const { world, stepTo } = builtGame(2);
+    const crater = field(world, { x: 10.5, y: 10.5 });
     const before: number[] = [];
     let fill = 0;
     // The fill on the tick before each eruption, to show what the leak that set it off added.
@@ -74,22 +76,22 @@ describe('the volcano on seed 1 (#444)', () => {
       36_000,
     );
 
-    // A brute (2) at 19 of 20 leaves 1 of 25, and again at 24 of 25 leaves 1 of 31; the third is reached exactly.
-    expect(before).toEqual([19, 24, 30]);
+    // A brute (2) at 19 of 20 leaves 1 of 25; a brute at 23 of 25 and another at 29 of 31 reach theirs exactly.
+    expect(before).toEqual([19, 23, 29]);
     expect(seen).toEqual([
       {
-        event: { type: 'volcanoErupted', eruption: 1, threshold: 20, x: exit?.x, y: exit?.y, tick: 10_823 },
-        leaks: 13,
+        event: { type: 'volcanoErupted', eruption: 1, threshold: 20, ...crater, tick: 6_340 },
+        leaks: 17,
         meter: { fill: 1, threshold: 25, eruptions: 1 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, x: exit?.x, y: exit?.y, tick: 24_563 },
-        leaks: 26,
-        meter: { fill: 1, threshold: 31, eruptions: 2 },
+        event: { type: 'volcanoErupted', eruption: 2, threshold: 25, ...crater, tick: 14_740 },
+        leaks: 35,
+        meter: { fill: 0, threshold: 31, eruptions: 2 },
       },
       {
-        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, x: exit?.x, y: exit?.y, tick: 34_793 },
-        leaks: 45,
+        event: { type: 'volcanoErupted', eruption: 3, threshold: 31, ...crater, tick: 25_840 },
+        leaks: 56,
         meter: { fill: 0, threshold: 39, eruptions: 3 },
       },
     ]);
