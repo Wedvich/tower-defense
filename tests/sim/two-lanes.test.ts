@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, TowerStats } from '../../src/sim/components.ts';
-import { ENEMY_TYPES, STARTING_LIVES, TOWER_RANGE } from '../../src/sim/config.ts';
+import { ENEMY_TYPES, TOWER_RANGE } from '../../src/sim/config.ts';
 import type { MapDef } from '../../src/sim/map/types.ts';
 import { grassRegion, useMap } from '../../src/sim/systems/testing.ts';
 import {
@@ -12,6 +12,7 @@ import {
   selectEvents,
   selectHud,
   selectMap,
+  selectVolcano,
   setupGame,
   step,
   Tower,
@@ -108,7 +109,7 @@ describe('two lanes, one live (#337, #448)', () => {
     expect(selectMap(world).lanes.map(({ waypoints }) => waypoints)).toEqual(TWO_LANES.lanes.map(({ waypoints }) => waypoints));
   });
 
-  it('puts every enemy of three waves on the first lane, where each leaks at its exit, costing lives; the second stays empty', () => {
+  it('puts every enemy of three waves on the first lane, where each leaks at its exit, filling the volcano; the second stays empty', () => {
     const world = newTwoLaneGame();
     for (const tower of towers(world)) world.destroy(tower);
 
@@ -122,12 +123,13 @@ describe('two lanes, one live (#337, #448)', () => {
       // A 1.5 tiles/s walker is at most 0.025 tiles short of the exit on the step before it leaks.
       expect(Math.hypot((enemy.at?.x ?? Infinity) - exit.x, (enemy.at?.y ?? Infinity) - exit.y)).toBeLessThan(0.05);
     }
-    const livesLost = (lane: number): number =>
+    const fillAdded = (lane: number): number =>
       enemies.filter((enemy) => enemy.lane === lane).reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
     // Seed 1's brutes in waves 1–3 are spawns 3, 14 and 21 (waves 1, 3 and 3), all on the north lane.
-    expect({ north: livesLost(NORTH), south: livesLost(SOUTH) }).toEqual({ north: 24, south: 0 });
-    const { lives, leaks } = selectHud(world);
-    expect({ lives, leaks }).toEqual({ lives: STARTING_LIVES - 24, leaks: THREE_WAVES });
+    expect({ north: fillAdded(NORTH), south: fillAdded(SOUTH) }).toEqual({ north: 24, south: 0 });
+    // 24 fill: the first eruption used 20 of it.
+    const { fill, eruptions } = selectVolcano(world);
+    expect({ fill, eruptions, leaks: selectHud(world).leaks }).toEqual({ fill: 24 - 20, eruptions: 1, leaks: THREE_WAVES });
   });
 
   it('has the tower by the live lane kill only there, and the one by the dormant lane kill nothing', () => {
@@ -162,6 +164,7 @@ describe('two lanes, one live (#337, #448)', () => {
       south: { killed: count(enemies, SOUTH, 'killed'), leaked: count(enemies, SOUTH, 'leaked') },
     }).toEqual({ north: { killed: 5, leaked: 16 }, south: { killed: 0, leaked: 0 } });
     const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
-    expect({ leakedCost, lives: selectHud(world).lives }).toEqual({ leakedCost: 19, lives: STARTING_LIVES - 19 });
+    const { fill, eruptions } = selectVolcano(world);
+    expect({ leakedCost, fill, eruptions }).toEqual({ leakedCost: 19, fill: 19, eruptions: 0 });
   });
 });

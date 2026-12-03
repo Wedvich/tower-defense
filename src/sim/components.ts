@@ -22,7 +22,7 @@ export const Selectable = defineComponent<Record<string, never>>('Selectable');
 export type LandingData = { elapsedTicks: number; durationTicks: number };
 export const Landing = defineComponent<LandingData>('Landing');
 
-/** Lives the enemy costs when it reaches the end of the path; `Spawn` copies it from the enemy's type. */
+/** Meter fill the enemy adds when it reaches the end of the path; `Spawn` copies it from the enemy's type. */
 export type LeakCostData = { fill: number };
 export const LeakCost = defineComponent<LeakCostData>('LeakCost');
 

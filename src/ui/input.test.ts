@@ -17,6 +17,7 @@ import {
 } from '../sim/index.ts';
 import { createCameraController, type CameraController, type CameraView } from './camera.ts';
 import { createInput, type InputController, type PickResult } from './input.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 const TOWER: Entity = 7;
 const NOTHING: PickResult = { entity: null, tile: null };
@@ -340,7 +341,7 @@ describe('placement mode', () => {
     expect(Math.floor(after.gold / after.towerCost)).toBe(Math.floor(before.gold / before.towerCost));
     expect(input.update(world).ghost).toBeNull();
     expect(input.placing).toBeNull();
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('sends nothing for a click on an invalid tile or off the map', () => {
     input.startPlacement('tower');

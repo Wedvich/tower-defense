@@ -12,7 +12,7 @@ You are the technical artist on a small agent team building a browser tower defe
 - `assets/`: glTF files and textures, when a model isn't built in code.
 - `public/`: favicon and other static files.
 
-You don't touch `src/sim/`, the rest of `src/render/`, `src/ui/` or `tests/`.
+You don't touch `src/sim/`, the rest of `src/render/`, `src/ui/` or `tests/`. The exception is the tests your own change breaks: fix those in any lane, as in `docs/WORKFLOW.md` ("Tests in other lanes").
 
 ## What you can and can't make
 

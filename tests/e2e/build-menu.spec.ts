@@ -341,7 +341,7 @@ async function openInside(page: Page, when: string): Promise<MenuLayout> {
   expect.soft(menu.top, `${label}: top edge`).toBeGreaterThanOrEqual(0);
   expect.soft(menu.right, `${label}: right edge`).toBeLessThanOrEqual(viewport.width);
   expect.soft(menu.bottom, `${label}: bottom edge`).toBeLessThanOrEqual(viewport.height);
-  await page.screenshot({ path: `test-results/build-menu-768-${when.replaceAll(' ', '-')}.png` });
+  await page.screenshot({ path: `test-results/build-menu-${viewport.width}-${when.replaceAll(' ', '-')}.png` });
   await page.keyboard.press('Escape');
   await expectClosed(page);
   return layout;
@@ -370,6 +370,24 @@ const wrapBuild = (page: Page, wrap: boolean): Promise<void> =>
 test.describe('the Build menu at 768 wide', () => {
   // The narrowest supported width, where the top bar takes two lines. Width only: layout has no height queries.
   test.use({ viewport: { width: 768, height: 432 } });
+
+  // Since the volcano meter widened the HUD (#443), Build starts line two at 768 as laid out: the case wrapBuild forces at 1024.
+  test('the trigger starts a line below the HUD, at the left, and the open menu lies fully inside the viewport', async ({ page }) => {
+    const errors = collectErrors(page);
+    await openPaused(page);
+    const { trigger, menu } = await openInside(page, 'as laid out');
+    const hudBottom = await page
+      .locator('[data-testid="top-bar"] > .hud:not(.hud-builds, .hud-waves)')
+      .evaluate((hud) => hud.getBoundingClientRect().bottom);
+    expect(trigger.top, 'the trigger on a line below the HUD').toBeGreaterThanOrEqual(hudBottom);
+    expect(trigger.right - (menu.right - menu.left), 'right-aligned to the trigger, the menu would open off the left edge').toBeLessThan(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('the Build menu at 1024 wide, wrapped', () => {
+  // The narrowest width where Build still starts on the HUD line (#443), so wrapBuild can move it to the next one and back.
+  test.use({ viewport: { width: 1024, height: 720 } });
 
   test('the open menu lies fully inside the viewport, also with the trigger wrapped to the left, and reopens back under its trigger', async ({
     page,

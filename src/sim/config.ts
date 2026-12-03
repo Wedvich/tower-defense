@@ -114,11 +114,6 @@ export const ENEMY_HEALTH = ENEMY_TYPES.grunt.health;
 /** Grunt walking speed in tiles per second. */
 export const ENEMY_SPEED = ENEMY_TYPES.grunt.tilesPerSecond;
 
-/** Lives at the start of a game. */
-export const STARTING_LIVES = 20;
-/** Lives lost when a grunt reaches the end of the path: its meter fill, until the meter replaces lives (#438). */
-export const LIVES_PER_LEAK = ENEMY_TYPES.grunt.meterFill;
-
 /** The volcano's meter fill that sets off the first eruption (#438). */
 export const ERUPTION_FIRST_THRESHOLD = 20;
 /** Each eruption multiplies the next one's threshold by this, before rounding: 20, 25, 31, 39, 49, … */

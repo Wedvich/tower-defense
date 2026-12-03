@@ -4,7 +4,6 @@ import {
   BRUTE_BAG_SIZE,
   BRUTES_PER_BAG,
   ENEMY_TYPES,
-  STARTING_LIVES,
   TICK_RATE,
   TOWER_DAMAGE,
   type EnemyType,
@@ -16,6 +15,7 @@ import {
   Renderable,
   selectEvents,
   selectHud,
+  selectVolcano,
   setupGame,
   Speed,
   step,
@@ -206,11 +206,12 @@ describe('brutes (#182, #183)', () => {
     expect(world.exists(brute)).toBe(false);
   });
 
-  it('costs a leaked brute its row’s lives and a leaked grunt 1, with lives going below zero', () => {
+  it('fills the volcano by a leaked brute’s row and a leaked grunt’s 1, and erupts', () => {
     const size = bagSize();
     const world = newGameWithoutTower();
     let assets = enemyAssets(world);
-    let lives = selectHud(world).lives;
+    let fill = selectVolcano(world).fill;
+    let erupted: Extract<GameEvent, { type: 'volcanoErupted' }>[] = [];
     const leaked: { assetId: string; cost: number }[] = [];
     // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole lane, with a few ticks for float drift.
     const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(startLane(world).waypoints) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
@@ -218,10 +219,14 @@ describe('brutes (#182, #183)', () => {
       step(world);
       const leaks = eventsOf(world, 'enemyLeaked');
       expect(leaks.length).toBeLessThanOrEqual(1);
-      const hud = selectHud(world);
-      for (const { entity } of leaks) leaked.push({ assetId: assets.get(entity) ?? 'unknown', cost: lives - hud.lives });
-      if (leaks.length === 0) expect(hud.lives).toBe(lives);
-      lives = hud.lives;
+      const volcano = selectVolcano(world);
+      // An eruption on the tick used up its threshold: what the leak added is the change in fill plus that.
+      const eruptions = eventsOf(world, 'volcanoErupted');
+      erupted = [...erupted, ...eruptions];
+      const usedUp = eruptions.reduce((sum, { threshold }) => sum + threshold, 0);
+      for (const { entity } of leaks) leaked.push({ assetId: assets.get(entity) ?? 'unknown', cost: volcano.fill - fill + usedUp });
+      if (leaks.length === 0) expect({ fill: volcano.fill, usedUp }).toEqual({ fill, usedUp: 0 });
+      fill = volcano.fill;
       assets = enemyAssets(world);
     }
 
@@ -233,7 +238,10 @@ describe('brutes (#182, #183)', () => {
     expect(GRUNT.meterFill).toBe(1);
     const { leaks } = selectHud(world);
     expect(leaks).toBe(leaked.length);
-    expect(lives).toBe(STARTING_LIVES - leaked.reduce((sum, { cost }) => sum + cost, 0));
-    expect(lives).toBeLessThan(0);
+    // Every leak's fill is on the meter or used up by an eruption, and there was at least one.
+    const usedUp = erupted.reduce((sum, { threshold }) => sum + threshold, 0);
+    expect(fill + usedUp).toBe(leaked.reduce((sum, { cost }) => sum + cost, 0));
+    expect(erupted.length).toBeGreaterThan(0);
+    expect(selectVolcano(world).eruptions).toBe(erupted.length);
   });
 });

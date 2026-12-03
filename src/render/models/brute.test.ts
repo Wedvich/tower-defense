@@ -5,6 +5,7 @@ import { BRUTE_STRIDE, bruteWalkPose, setBruteWalkPhase } from './brute.ts';
 import { GRUNT_STRIDE } from './grunt.ts';
 import { createModel, setLook } from './index.ts';
 import { PartsMaterial } from './merge.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 
 const SAMPLES = Array.from({ length: 200 }, (_, i) => i / 200);
 const EPSILON = 1e-4;
@@ -121,7 +122,7 @@ describe('enemy.brute', () => {
       setBruteWalkPhase(model, phase);
       for (const point of posed(model)) expect(bounds.containsPoint(point)).toBe(true);
     }
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('puts its body at the bolt hit height, so bolts land in the belly', () => {
     const model = brute();

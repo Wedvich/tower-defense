@@ -14,7 +14,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field } from './startMap.ts';
-import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time, updated for hits on the body's
 // surface (#267, #269): a bolt now ends where it first touches its target's body, on its way to the landing point.
@@ -184,10 +184,10 @@ describe('ballistic leading shots (#109)', () => {
   // One world per hook, so each gets the whole timeout. Stepping is nearly all the cost, and the tests need every tick.
   beforeAll(() => {
     game = play();
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
   beforeAll(() => {
     withCornerTowers = play(CORNERS_AND_EXIT);
-  }, TEN_MINUTE_GAME_TIMEOUT_MS);
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('flies every bolt straight, seen from above, to a landing point fixed at the fire tick', () => {
     expect(game.length).toBeGreaterThan(500);

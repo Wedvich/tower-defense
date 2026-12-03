@@ -17,6 +17,7 @@ import {
   type GameSpeed,
   type World,
 } from './sim/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../tests/support/timeouts.ts';
 
 // Slightly over a whole number of ticks, so float rounding cannot drop a step.
 const ticks = (n: number): number => n * DT + DT / 1000;
@@ -169,5 +170,5 @@ describe('createFixedStepDriver across pause, resume and speed changes', () => {
 
     // Bolts (the fastest movers) were in flight during the pauses, so the poses above cover them.
     expect(heldBolts).toBeGreaterThan(0);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });

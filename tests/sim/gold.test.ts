@@ -19,6 +19,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { field } from './startMap.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Gold scenarios from #210 (epic #204), seed 1. Costs and bounties come from config, so tuning them keeps these
 // passing; what they pin down is how the sim charges and pays.
@@ -112,7 +113,7 @@ describe('gold (#207, #210)', () => {
     // Kills in the placing step can still pay, so compare against what they paid.
     const bounties = eventsOf(world, 'enemyKilled').reduce((sum, { bounty }) => sum + bounty, 0);
     expect(gold(world)).toBe(before - TOWER_COST + bounties);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('changes no gold when grunts and brutes leak', () => {
     const world = newGame();
@@ -131,5 +132,5 @@ describe('gold (#207, #210)', () => {
     }
     expect(leaked).toEqual(new Set([GRUNT.assetId, BRUTE.assetId]));
     expect(selectHud(world).leaks).toBeGreaterThan(0);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });

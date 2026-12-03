@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Enemy, Tower } from '../../../src/sim/components.ts';
 import { selectHud, selectMap } from '../../../src/sim/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 import { BIGMAP, bigmap } from './bigmap.ts';
 
 /** The bench's timed span: `prepare` primes 600 ticks, then `sim` times 1200 (`run.mjs` defaults). */
@@ -42,7 +43,7 @@ describe('bigmap scene', () => {
     expect(() => bigmap.assertFlow({ kills, leaks })).not.toThrow();
     // Top-up replaces every enemy that left; `Spawn` adds its waves on top.
     expect(count(world, Enemy)).toBeGreaterThanOrEqual(BIGMAP.enemies);
-  }, 30_000);
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('rejects a timed span where kills or leaks all but stopped', () => {
     expect(() => bigmap.assertFlow({ kills: 2, leaks: 369 })).toThrow(/bigmap scene broken: 2 kills/);

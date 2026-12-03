@@ -14,7 +14,7 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 
-// Selected enemies over their lives, from #233 (sim: #232, epic #230), seed 1.
+// Selected enemies from spawn to death or leak, from #233 (sim: #232, epic #230), seed 1.
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;

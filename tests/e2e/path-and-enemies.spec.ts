@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { ENEMY_TYPES, STARTING_LIVES } from '../../src/sim/config.ts';
+import { ENEMY_TYPES } from '../../src/sim/config.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
 import { collectErrors } from './errors.ts';
+import { sacrificed } from './volcano.ts';
 
 // The path and enemies on screen are this spec's review evidence (#399).
 test.use({ viewport: REVIEW_VIEWPORT });
 
-/** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
+/** Fill a leak can add to the volcano, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
 const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ meterFill }) => meterFill);
 
 const hud = (page: Page) =>
@@ -28,21 +29,21 @@ async function startPaused(page: Page): Promise<void> {
 // Ticks are relative to wherever the page was when paused, so screenshots show "about" this state.
 // With seed 1 the tower (#7) holds every enemy until the first leak at about tick 2,740, wave 2's last grunt, on the
 // crater's rim (#448).
-// Lives per leaked enemy type are checked exactly in tests/sim; here lives only have to fall within their range.
-test('enemies walk the west lane and leak at the crater rim, raising leaks and lowering lives', async ({ page }) => {
+// Fill per leaked enemy type is checked exactly in tests/sim; here the volcano only has to fall within its range.
+test('enemies walk the west lane and leak at the crater rim, raising leaks and filling the volcano', async ({ page }) => {
   const errors = collectErrors(page);
   await startPaused(page);
 
   await page.evaluate(() => window.__game?.step(600));
   await page.screenshot({ path: 'test-results/path-and-enemies-600.png' });
-  expect(await hud(page)).toMatchObject({ leaks: 0, lives: 20 });
+  expect(await hud(page)).toMatchObject({ leaks: 0, volcano: { fill: 0, threshold: 20, eruptions: 0 } });
 
   await page.evaluate(() => window.__game?.step(8_400));
   await page.screenshot({ path: 'test-results/path-and-enemies-9000.png' });
-  const { leaks, lives } = await hud(page);
+  const { leaks, volcano } = await hud(page);
   expect(leaks).toBeGreaterThan(0);
-  expect(lives).toBeLessThanOrEqual(STARTING_LIVES - Math.min(...LEAK_COSTS) * leaks);
-  expect(lives).toBeGreaterThanOrEqual(STARTING_LIVES - Math.max(...LEAK_COSTS) * leaks);
+  expect(sacrificed(volcano)).toBeGreaterThanOrEqual(Math.min(...LEAK_COSTS) * leaks);
+  expect(sacrificed(volcano)).toBeLessThanOrEqual(Math.max(...LEAK_COSTS) * leaks);
   expect(errors).toEqual([]);
 });
 

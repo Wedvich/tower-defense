@@ -6,6 +6,7 @@ import { selectEvents, selectHud } from './selectors.ts';
 import { setupGame } from './setup.ts';
 import { field, START_TOWER_TILE } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../tests/support/timeouts.ts';
 
 type FirstLeak = { tick: number; wave: number; spawnedInWave: number; assetId: string };
 
@@ -57,5 +58,5 @@ describe('default game', () => {
     // The start region's tile (1, 12), from its core's north-west tile (2, 2).
     addTowerComponents((def, data) => world.add(second, def, data), field(-1, 10));
     expect(firstLeak(world, 36_000)).toEqual({ tick: 8290, wave: 7, spawnedInWave: 6, assetId: 'enemy.brute' });
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 });

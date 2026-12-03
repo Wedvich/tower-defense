@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { selectHud } from '../../../src/sim/index.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 import { stress } from './stress.ts';
 
 /** The bench's timed span: `prepare` primes 600 ticks, then `sim` times 1200 (`run.mjs` defaults). */
 const PRIME = 600;
 const TIMED = 1200;
-/**
- * The timed-span test steps 1800 ticks of 200 enemies and 30 towers: ~0.4 s alone, nearly all of it in the sim's own
- * systems, so nothing in the test to trim. A parallel `pnpm test` runs it ~3x slower and heavy load another 2-3x; it
- * reached 5.9 s, past Vitest's 5 s default (#350, #363).
- */
-const TIMED_SPAN_TIMEOUT_MS = 20_000;
 
 describe('stress scene', () => {
   // Runs in CI, unlike the bench: a sim change that stops the scene's enemies leaking or dying fails here first (#218).
-  it('kills and leaks enemies during the timed span', { timeout: TIMED_SPAN_TIMEOUT_MS }, () => {
+  it('kills and leaks enemies during the timed span', { timeout: LONG_TEST_TIMEOUT_MS }, () => {
     const world = stress.create();
     for (let i = 0; i < PRIME; i++) stress.step(world);
     const before = selectHud(world);

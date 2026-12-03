@@ -3,8 +3,9 @@ import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES } from '../../src/sim/config.ts';
 import { parkMouse } from './mouse.ts';
 import { collectErrors } from './errors.ts';
+import { barPercent, meterText, stepUntilVolcano } from './volcano.ts';
 
-/** The most lives one leak can cost (#182: a brute's 2). */
+/** The most fill one leak can add to the volcano (#182: a brute's 2). */
 const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ meterFill }) => meterFill));
 
 function collectSeeds(page: Page): number[] {
@@ -50,7 +51,7 @@ test('restart with ?seed=1 starts over at tick 0 and replays the same game exact
 
   const hud = await restartPaused(page);
   // Step applying Pause still runs its tick (#53), so restarted game freezes at tick 1.
-  expect(hud).toMatchObject({ tick: 1, leaks: 0, kills: 0, lives: 20 });
+  expect(hud).toMatchObject({ tick: 1, leaks: 0, kills: 0, volcano: { fill: 0, threshold: 20, eruptions: 0 } });
   await page.screenshot({ path: 'test-results/restart-tick1.png' });
 
   expect(await stepAndSerialize(page, 1_500)).toBe(first);
@@ -76,17 +77,7 @@ test('restart without ?seed logs a new seed and keeps the game running', async (
   expect(errors).toEqual([]);
 });
 
-/** Steps paused, one tick at a time, until lives drop to `target` or below; returns the HUD. */
-const stepUntilLives = (page: Page, target: number) =>
-  page.evaluate((t) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    game.pause();
-    for (let i = 0; i < 100_000 && game.hud().lives > t; i++) game.step(1);
-    return game.hud();
-  }, target);
-
-test('the HUD marks lives at 0 and below, and its Restart button works by mouse and keyboard', async ({ page }) => {
+test('the volcano meter resets on Restart, by mouse and keyboard', async ({ page }) => {
   const errors = collectErrors(page);
   // Software WebGL is fill-bound and each of this test's ~40 round trips waits out a frame: at the default 1280×720
   // it ran close to its 30s timeout on CI (#347). Smallest supported HUD width at 16:9 has 36% of the pixels; HUD
@@ -96,41 +87,36 @@ test('the HUD marks lives at 0 and below, and its Restart button works by mouse 
   await expect(page.locator('#game canvas')).toBeVisible();
   await parkMouse(page);
 
-  const lives = page.getByTestId('hud-lives');
-  const leaks = page.getByTestId('hud-leaks');
-  const livesStat = page.locator('.hud-stat', { has: lives });
+  const meter = page.getByTestId('hud-volcano');
+  const eruptions = page.getByTestId('hud-eruptions');
   const restart = page.getByTestId('hud-restart');
-  await expect(lives).toHaveText('20');
+  await expect(meter).toHaveText('0 / 20');
   await expect(page.getByTestId('hud-kills')).toHaveText('0');
-  await expect(leaks).toHaveText('0');
-  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+  await expect(eruptions).toHaveText('0');
+  await expect.poll(() => barPercent(page)).toBe(0);
 
-  // A leak costs up to MAX_LEAK_COST lives (a brute's, #182), so lives can skip 1; stopping at MAX_LEAK_COST or below
-  // still lands on a low but positive count.
-  const low = await stepUntilLives(page, MAX_LEAK_COST);
-  expect(low.lives).toBeGreaterThan(0);
-  expect(low.lives).toBeLessThanOrEqual(MAX_LEAK_COST);
-  await expect(lives).toHaveText(String(low.lives));
-  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+  // A leak adds up to MAX_LEAK_COST (a brute's, #182), so the meter can skip one; stopping MAX_LEAK_COST short of the
+  // threshold or above still lands before the eruption.
+  const near = await stepUntilVolcano(page, { eruptions: 0, fill: 20 - MAX_LEAK_COST });
+  expect(near.volcano).toMatchObject({ threshold: 20, eruptions: 0 });
+  expect(near.volcano.fill).toBeLessThan(20);
+  await expect(meter).toHaveText(meterText(near.volcano));
+  await expect.poll(() => barPercent(page)).toBeCloseTo((near.volcano.fill / 20) * 100, 1);
 
-  const zero = await stepUntilLives(page, 0);
-  await expect(lives).toHaveText(String(zero.lives));
-  await expect(leaks).toHaveText(String(zero.leaks));
-  await expect(livesStat).toHaveClass(/hud-stat-danger/);
-
-  const negative = await stepUntilLives(page, -3);
-  expect(negative.lives).toBeLessThanOrEqual(-3);
-  await expect(lives).toHaveText(String(negative.lives));
-  await expect(livesStat).toHaveClass(/hud-stat-danger/);
-  await page.screenshot({ path: 'test-results/hud-lives-negative.png' });
+  // Past the first eruption, with fill on the meter again.
+  const erupted = await stepUntilVolcano(page, { eruptions: 1, fill: 1 });
+  expect(erupted.volcano).toMatchObject({ threshold: 25, eruptions: 1 });
+  await expect(meter).toHaveText(meterText(erupted.volcano));
+  await expect(eruptions).toHaveText('1');
+  await page.screenshot({ path: 'test-results/hud-volcano-erupted.png' });
 
   await restart.click();
-  await expect(lives).toHaveText('20');
-  await expect(leaks).toHaveText('0');
-  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+  await expect(meter).toHaveText('0 / 20');
+  await expect(eruptions).toHaveText('0');
+  await expect.poll(() => barPercent(page)).toBe(0);
 
-  await stepUntilLives(page, -1);
-  await expect(livesStat).toHaveClass(/hud-stat-danger/);
+  await stepUntilVolcano(page, { eruptions: 1, fill: 1 });
+  await expect(eruptions).toHaveText('1');
   // Reach the button with Tab from the start of the page, not by focusing it directly.
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -143,8 +129,9 @@ test('the HUD marks lives at 0 and below, and its Restart button works by mouse 
   }
   await expect(restart).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(lives).toHaveText('20');
-  await expect(livesStat).not.toHaveClass(/hud-stat-danger/);
+  await expect(meter).toHaveText('0 / 20');
+  await expect(eruptions).toHaveText('0');
+  await expect.poll(() => barPercent(page)).toBe(0);
   await page.screenshot({ path: 'test-results/hud-after-restart.png' });
   expect(errors).toEqual([]);
 });

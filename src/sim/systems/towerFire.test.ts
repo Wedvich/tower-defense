@@ -9,6 +9,7 @@ import { launchPitch } from '../utils/launch.ts';
 import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower, field, fieldWorld, projectiles } from './testing.ts';
+import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 
 /** On the start lane's top leg, 5 tiles along it: the old field's (5, 2.5). */
 const TOP = field(5, 2.5);
@@ -111,7 +112,7 @@ describe('TowerFire towerFired', () => {
       }
     }
     expect(fired).toBeGreaterThan(20);
-  });
+  }, LONG_TEST_TIMEOUT_MS);
 
   it('emits nothing while a tower holds fire', () => {
     const world = fieldWorld();

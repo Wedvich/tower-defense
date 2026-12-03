@@ -6,6 +6,7 @@ import {
   Renderable,
   selectEvents,
   selectHud,
+  selectVolcano,
   setupGame,
   step,
   type Entity,
@@ -13,13 +14,13 @@ import {
   type World,
 } from '../../src/sim/index.ts';
 import { Enemy } from '../../src/sim/components.ts';
-import { CRATER_RING, CRATER_SIZE, ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, STARTING_LIVES, TICK_RATE, type Point } from '../../src/sim/config.ts';
+import { CRATER_RING, CRATER_SIZE, ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS, TICK_RATE, type Point } from '../../src/sim/config.ts';
 import { selectMap } from '../../src/sim/selectors.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 import { startLane } from './startMap.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
-// Waypoints from #448: the west lane, the first to open. Defaults from #5: 20 lives, 1 life per grunt's leak. Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
+// Waypoints from #448: the west lane, the first to open. Defaults from #5: a grunt's leak adds 1 to the volcano's meter (#438). Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
 // Walking and leaking are tested without the tower (#7), which would kill the grunts first. Since #274 enemies come in
 // waves: one spawn every 1.5 s within a wave, then a break; spawn counts come from the schedule in waveSchedule.ts.
@@ -254,7 +255,8 @@ describe('path and enemies (#5)', () => {
         tick: leakTick,
       },
     ]);
-    expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1, kills: 0 });
+    expect(selectHud(world)).toMatchObject({ leaks: 1, kills: 0 });
+    expect(selectVolcano(world)).toMatchObject({ fill: 1, threshold: 20, eruptions: 0 });
     expect(world.get(grunt, Position)).toBeUndefined();
 
     // The next enemy, in the same wave, is 90 ticks behind; nothing else leaks before then.
@@ -262,13 +264,16 @@ describe('path and enemies (#5)', () => {
       step(world);
       expect(leakEvents(world)).toEqual([]);
     }
-    expect(selectHud(world)).toMatchObject({ lives: 19, leaks: 1 });
+    expect(selectHud(world)).toMatchObject({ leaks: 1 });
+    expect(selectVolcano(world)).toMatchObject({ fill: 1, threshold: 20, eruptions: 0 });
   });
 
-  it('without the tower, keeps leaking every enemy of every wave, one at a time, each costing its type’s lives, with lives going below zero', () => {
+  it('without the tower, keeps leaking every enemy of every wave, one at a time, each adding its type’s fill to the volcano, which erupts', () => {
     const world = newGameWithoutTower();
     let events = 0;
-    let livesLost = 0;
+    let fillAdded = 0;
+    // The thresholds of the eruptions so far, from their events.
+    let usedUp = 0;
     // Each enemy's type, kept from the tick before: a leaked enemy is gone by the time its event is read.
     let assets = new Map<Entity, string>();
     for (let i = 0; i < 6_000; i++) {
@@ -277,22 +282,24 @@ describe('path and enemies (#5)', () => {
         events += 1;
         const type = Object.values(ENEMY_TYPES).find(({ assetId }) => assetId === assets.get(entity));
         if (type === undefined) throw new Error('leaked an enemy of no known type');
-        livesLost += type.meterFill;
+        fillAdded += type.meterFill;
       }
+      for (const event of selectEvents(world)) if (event.type === 'volcanoErupted') usedUp += event.threshold;
       assets = new Map([...world.query(Enemy, Renderable)].map(([entity, , { assetId }]) => [entity, assetId]));
-      const { lives } = selectHud(world);
-      expect(lives).toBe(STARTING_LIVES - livesLost);
+      const { fill, threshold } = selectVolcano(world);
+      expect(fill).toBe(fillAdded - usedUp);
+      expect(fill).toBeLessThan(threshold);
       // Spawns are never closer than 1.5 s, so never more enemies alive than fit on the path at that spacing.
       expect(enemies(world).length).toBeLessThanOrEqual(Math.ceil(WALK_TICKS / SPAWN_INTERVAL) + 1);
       expect(leakEvents(world).length).toBeLessThanOrEqual(1);
     }
-    const { leaks, lives } = selectHud(world);
+    const { leaks } = selectHud(world);
     expect(events).toBe(leaks);
     // Each enemy leaks WALK_TICKS after its spawn, or one later from float drift; 6,000 ticks cross several waves.
     const schedule = spawnSchedule(6_000);
     expect(schedule.at(-1)?.wave).toBeGreaterThan(3);
     expect(leaks).toBeGreaterThanOrEqual(spawnedBy(schedule, 6_000 - 1 - WALK_TICKS));
     expect(leaks).toBeLessThanOrEqual(spawnedBy(schedule, 6_000 - WALK_TICKS));
-    expect(lives).toBeLessThan(0);
+    expect(selectVolcano(world).eruptions).toBeGreaterThan(0);
   });
 });
