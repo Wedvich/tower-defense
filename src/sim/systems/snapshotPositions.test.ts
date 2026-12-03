@@ -12,7 +12,7 @@ describe('SnapshotFacings', () => {
 
     let last = world.get(tower, Facing)?.angle;
     let turned = 0;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1_200; i++) {
       step(world);
       const facing = world.get(tower, Facing)?.angle;
       expect(world.get(tower, PreviousFacing)?.angle).toBe(last);
@@ -32,7 +32,7 @@ describe('SnapshotPitches', () => {
 
     let last = world.get(tower, Pitch)?.angle;
     let tilted = 0;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1_200; i++) {
       step(world);
       const pitch = world.get(tower, Pitch)?.angle;
       expect(world.get(tower, PreviousPitch)?.angle).toBe(last);

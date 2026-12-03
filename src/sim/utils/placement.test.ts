@@ -16,7 +16,7 @@ import { selectBuild, selectClock, selectEvents, selectHud, selectMap, selectPla
 import { setupGame } from '../setup.ts';
 import { TERRAIN_KINDS } from '../map/terrain.ts';
 import { Build, GameMap, Spawner } from '../singletons.ts';
-import { field, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
+import { field, fieldWorld, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { checkPlacement } from './placement.ts';
 
@@ -25,10 +25,14 @@ const FREE_TILE: Point = field(5, 3);
 /** On the start lane's top leg. */
 const LANE_TILE: Point = field(0, 2);
 /** The map every new world gets. */
-const MAP = selectMap(createWorld({ seed: 1 }));
+const MAP = selectMap(fieldWorld());
 
-function newGame(): World {
-  const world = createWorld({ seed: 1 });
+/**
+ * A started game on the old U lane, or on `FIRST_MAP` for the starting tower's tile: that tile sits on the U's bottom
+ * leg, so on the U it reports path before occupied.
+ */
+function newGame(map: 'field' | 'first' = 'field'): World {
+  const world = map === 'field' ? fieldWorld() : createWorld({ seed: 1 });
   setupGame(world);
   return world;
 }
@@ -105,7 +109,7 @@ describe('checkPlacement', () => {
   });
 
   it("rejects the starting tower's tile as occupied", () => {
-    expect(checkPlacement(newGame(), START_TOWER_TILE, 'tower')).toEqual({ ok: false, reason: 'occupied' });
+    expect(checkPlacement(newGame('first'), START_TOWER_TILE, 'tower')).toEqual({ ok: false, reason: 'occupied' });
   });
 
   it('rejects any tile as gold once gold is below the cost, but reports a worse reason first', () => {
@@ -113,7 +117,9 @@ describe('checkPlacement', () => {
     world.singleton(Build).gold = TOWER_COST - 1;
 
     expect(checkPlacement(world, field(8, 6), 'tower')).toEqual({ ok: false, reason: 'gold' });
-    expect(checkPlacement(world, START_TOWER_TILE, 'tower')).toEqual({ ok: false, reason: 'occupied' });
+    const first = newGame('first');
+    first.singleton(Build).gold = TOWER_COST - 1;
+    expect(checkPlacement(first, START_TOWER_TILE, 'tower')).toEqual({ ok: false, reason: 'occupied' });
   });
 
   it('is what selectPlacement returns, for either kind', () => {
@@ -181,16 +187,16 @@ describe('placeMine', () => {
     expect(selectBuild(world).pending).toBeNull();
   });
 
-  it.each<[string, Point, number]>([
-    ['on grass', FREE_TILE, STARTING_GOLD],
-    ['on the path', LANE_TILE, STARTING_GOLD],
-    ['on the starting tower', START_TOWER_TILE, STARTING_GOLD],
-    ['off the map', { x: MAP.width, y: 0 }, STARTING_GOLD],
-    ['on the deposit one gold short', DEPOSIT_TILE, MINE_COST - 1],
-  ])('changes nothing %s', (_, tile, gold) => {
-    const world = newGame();
+  it.each<[string, Point, number, 'field' | 'first']>([
+    ['on grass', FREE_TILE, STARTING_GOLD, 'field'],
+    ['on the path', LANE_TILE, STARTING_GOLD, 'field'],
+    ['on the starting tower', START_TOWER_TILE, STARTING_GOLD, 'first'],
+    ['off the map', { x: MAP.width, y: 0 }, STARTING_GOLD, 'field'],
+    ['on the deposit one gold short', DEPOSIT_TILE, MINE_COST - 1, 'field'],
+  ])('changes nothing %s', (_, tile, gold, map) => {
+    const world = newGame(map);
     world.singleton(Build).gold = gold;
-    const before = newGame();
+    const before = newGame(map);
     before.singleton(Build).gold = gold;
     step(before);
 
@@ -271,15 +277,14 @@ describe('placeTower', () => {
     expect(world.get(placed, Renderable)).toEqual(world.get(starting, Renderable));
   });
 
-  it.each<[string, Point]>([
-    ['off the map', { x: MAP.width, y: 0 }],
-    ['between tiles', { x: 5.5, y: 3 }],
-    ['on the path', LANE_TILE],
-    ['on the starting tower', START_TOWER_TILE],
-  ])('changes nothing on a tile %s', (_, tile) => {
-    const world = newGame();
-    const before = createWorld({ seed: 1 });
-    setupGame(before);
+  it.each<[string, Point, 'field' | 'first']>([
+    ['off the map', { x: MAP.width, y: 0 }, 'field'],
+    ['between tiles', { x: 5.5, y: 3 }, 'field'],
+    ['on the path', LANE_TILE, 'field'],
+    ['on the starting tower', START_TOWER_TILE, 'first'],
+  ])('changes nothing on a tile %s', (_, tile, map) => {
+    const world = newGame(map);
+    const before = newGame(map);
     step(before);
 
     place(world, tile);
@@ -343,7 +348,7 @@ describe('placeTower', () => {
   });
 
   it('builds a tower that plays: with no other tower, it kills enemies walking past', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     world.singleton(Spawner).nextSpawnTick = 1;
     place(world, FREE_TILE);
 

@@ -8,7 +8,7 @@ import { angleDelta, headingTo } from '../utils/angle.ts';
 import { launchPitch } from '../utils/launch.ts';
 import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, addTower, field, projectiles } from './testing.ts';
+import { addEnemy, addTower, field, fieldWorld, projectiles } from './testing.ts';
 
 /** On the start lane's top leg, 5 tiles along it: the old field's (5, 2.5). */
 const TOP = field(5, 2.5);
@@ -22,7 +22,7 @@ const LONG_GAME_TIMEOUT_MS = 10_000;
 
 describe('TowerFire', () => {
   it('fires as soon as it has a target, then once every fireIntervalTicks', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addTower(world, TOP.x, TOP.y, { range: 2, fireIntervalTicks: 30 });
     const enemy = addEnemy(world, 4, 0);
     world.add(enemy, Health, { current: 1000, max: 1000 });
@@ -41,7 +41,7 @@ describe('TowerFire', () => {
   });
 
   it('holds fire without a target, and fires on the tick one comes into range', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addTower(world, TOP.x, TOP.y, { range: 2 });
     for (let i = 0; i < 10; i++) step(world);
     expect(projectiles(world)).toEqual([]);
@@ -52,7 +52,7 @@ describe('TowerFire', () => {
   });
 
   it('spawns a projectile.bolt at the tower, facing the target, carrying its damage and source', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, SOUTH.x, SOUTH.y, { range: 3, damage: 7 });
     const enemy = addEnemy(world, 5, 0);
     step(world);
@@ -82,7 +82,7 @@ describe('TowerFire', () => {
 
 describe('TowerFire towerFired', () => {
   it('emits one towerFired per projectile, on its fire tick, with the tower, its position and the launch yaw and pitch', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     setupGame(world);
     const seen = new Set<Entity>();
     let fired = 0;
@@ -114,7 +114,7 @@ describe('TowerFire towerFired', () => {
   });
 
   it('emits nothing while a tower holds fire', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addTower(world, TOP.x, TOP.y, { range: 2 });
     for (let i = 0; i < 10; i++) {
       step(world);
@@ -128,7 +128,7 @@ describe('TowerFire alignment', () => {
 
   /** Tower at (5, 2.5) facing east, turning 30° a tick, with a tough enemy due west (180°): a 6-tick turn. */
   function misaligned(nextFireTick: number): { world: World; tower: Entity } {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, TOP.x, TOP.y, { range: 2, nextFireTick, turnRadiansPerSecond: 30 * DEG * TICK_RATE });
     const enemy = addEnemy(world, 4, 0);
     world.add(enemy, Health, { current: 1000, max: 1000 });
@@ -168,7 +168,7 @@ describe('TowerFire alignment', () => {
       [TOWER_AIM_TOLERANCE * 0.99, true],
       [TOWER_AIM_TOLERANCE * 1.01, false],
     ] as const) {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       // Turning is too slow to close the gap within the one tick under test.
       const tower = addTower(world, TOP.x, TOP.y, { range: 2, turnRadiansPerSecond: 0 });
       addEnemy(world, 4, 0);
@@ -179,7 +179,7 @@ describe('TowerFire alignment', () => {
   });
 
   it('launches the projectile facing its landing point, and records the tower facing and tick for the renderer', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, TOP.x, TOP.y, { range: 2, turnRadiansPerSecond: 0 });
     addEnemy(world, 4, 0);
     const facing = Math.PI - TOWER_AIM_TOLERANCE / 2;
@@ -200,7 +200,7 @@ describe('TowerFire pitch gate (#166)', () => {
 
   /** Tower at (5, 2.5) already facing a tough enemy due west, its level barrel tilting `pitchRate` a tick. */
   function facingTarget(pitchRate: number, pitch = 0): { world: World; tower: Entity; desired: number } {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, TOWER_AT.x, TOWER_AT.y, { range: 3 }, { angle: pitch, radiansPerSecond: pitchRate * TICK_RATE });
     world.add(tower, Facing, { angle: Math.PI });
     const enemy = addEnemy(world, 2.5, 0);
@@ -263,13 +263,14 @@ describe('TowerFire pitch gate (#166)', () => {
     setupGame(world);
     const [[first] = []] = world.query(Tower);
     if (first === undefined) throw new Error('setupGame placed no tower');
-    // (9, 6): the tile #166's log found every shot after an idle gap leaving up to 15.6° low.
+    // The start region's (2, 13), beside the west arm's first turn: it idles between enemies, the case #166 fixed (its
+    // log found every shot after an idle gap leaving up to 15.6° low).
     const second = world.create();
-    addTowerComponents((def, data) => world.add(second, def, data), field(9, 6));
+    addTowerComponents((def, data) => world.add(second, def, data), field(0, 11));
     const shots = new Map<Entity, number>();
     const lastShot = new Map<Entity, number>();
     let secondAfterIdle = 0;
-    // 2 minutes, not 10: over 10, seed 1's second tower comes back from idle 5 times, the last on tick 6471, then never (#360).
+    // 2 minutes, not 10, so the test stays quick (#360); seed 1's second tower comes back from idle 5 times in them.
     for (let i = 0; i < 2 * 60 * TICK_RATE; i++) {
       step(world);
       const { tick } = selectClock(world);

@@ -138,7 +138,7 @@ describe('OverlayView', () => {
     expect(rangeCircles(scene)).toHaveLength(1);
     expect(world.get(a, Tower)?.range).toBe(4.5);
     expect(circle.scale.toArray()).toEqual([4.5, 1, 4.5]);
-    expect([circle.position.x, circle.position.z]).toEqual([CORE.x + 6.5, CORE.y + 6.5]);
+    expect([circle.position.x, circle.position.z]).toEqual([CORE.x + 2.5, CORE.y + 10.5]);
 
     select(b);
     draw();
@@ -185,9 +185,9 @@ describe('OverlayView', () => {
 });
 
 /** Off the path and clear of both fixture towers. */
-const FREE_TILE: Point = fieldTile(5, 3);
-/** On the path's top leg. */
-const PATH_TILE: Point = fieldTile(5, 2);
+const FREE_TILE: Point = fieldTile(5, 5);
+/** On the north arm, along the start region's row 5. */
+const PATH_TILE: Point = fieldTile(5, 3);
 
 /** Scene children drawn for a tower-to-be: the ghost model and its tile outline and range circle. */
 function ghostParts(scene: Scene): { tower: Object3D[]; tile: Object3D[]; range: Object3D[] } {
@@ -222,7 +222,7 @@ describe('OverlayView placement', () => {
 
   it('draws the build kind: the tower with its range circle, the gold mine over the deposit with none', () => {
     const { world, scene, draw } = fixture();
-    const deposit: Point = fieldTile(3, 9);
+    const deposit: Point = fieldTile(3, 7);
     expect(selectPlacement(world, deposit, 'mine').ok).toBe(true);
     const tower = selectBuild(world, 'tower');
     expect(selectBuild(world, 'mine')).toMatchObject({ assetId: 'mine.gold', range: 0 });

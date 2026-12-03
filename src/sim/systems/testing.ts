@@ -9,7 +9,7 @@ import { regionCore } from '../map/query.ts';
 import type { PathGeometry } from '../utils/path.ts';
 import { GameMap, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
-import { step } from '../world.ts';
+import { createWorld, step } from '../world.ts';
 
 const START_MAP = buildMap(FIRST_MAP);
 const START_REGION = START_MAP.regions[START_MAP.start] ?? { x: 0, y: 0, size: 0 };
@@ -30,6 +30,33 @@ function startLane(): PathGeometry {
   const lane = START_MAP.lanes[START_LANE_INDEX];
   if (lane === undefined) throw new Error('FIRST_MAP has no lanes');
   return lane.geometry;
+}
+
+/**
+ * `FIRST_MAP` with the start region's lane from before the crater (#448) as its only lane, and no crater: a U opening
+ * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5. System tests that walk
+ * enemies past towers use it, so a new `FIRST_MAP` layout doesn't move every enemy they place.
+ */
+export const FIELD_MAP: MapDef = {
+  regions: FIRST_MAP.regions,
+  start: FIRST_MAP.start,
+  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(0, 10.5)] }],
+};
+
+/** The geometry of `FIELD_MAP`'s lane. */
+export const FIELD_LANE: PathGeometry = fieldLane();
+
+function fieldLane(): PathGeometry {
+  const lane = buildMap(FIELD_MAP).lanes[0];
+  if (lane === undefined) throw new Error('FIELD_MAP has no lane');
+  return lane.geometry;
+}
+
+/** A new world on `FIELD_MAP`. */
+export function fieldWorld(seed = 1): World {
+  const world = createWorld({ seed });
+  useMap(world, FIELD_MAP);
+  return world;
 }
 
 /** A region of plain grass with no deposits, for test maps. */

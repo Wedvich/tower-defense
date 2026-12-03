@@ -829,12 +829,12 @@ describe('EntitySync health bars', () => {
   });
 });
 
-/** A buildable tile in the start region's core, off the lane: the old field's (5, 3), which sits in the core since #285. */
+/** A buildable tile in the start region, off the lanes and the crater: its tile (7, 7). */
 function freeTile(world: World): { x: number; y: number } {
   const { regions, start } = selectMap(world);
   const core = regions[start]?.core;
   if (core === undefined) throw new Error('no start region');
-  return { x: core.x + 5, y: core.y + 3 };
+  return { x: core.x + 5, y: core.y + 5 };
 }
 
 describe('EntitySync landing drop', () => {

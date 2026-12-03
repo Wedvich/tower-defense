@@ -7,9 +7,9 @@ import { setupGame } from '../setup.ts';
 import { GameState, PendingHits, Spawner, Volcano } from '../singletons.ts';
 import { eruptionThreshold } from '../utils/volcano.ts';
 import { createWorld, step } from '../world.ts';
-import { addEnemy, NO_SOURCE, pendingHit, START_LANE, START_LANE_INDEX, stepN } from './testing.ts';
+import { addEnemy, FIELD_LANE, fieldWorld, NO_SOURCE, pendingHit, START_LANE_INDEX, stepN } from './testing.ts';
 
-const LENGTH = START_LANE.length;
+const LENGTH = FIELD_LANE.length;
 
 /** The last waypoint of lane `lane` in `world`'s map: where its enemies leave it. */
 function exitOf(world: World, lane: number): Point {
@@ -20,7 +20,7 @@ function exitOf(world: World, lane: number): Point {
 
 describe('Leak', () => {
   it('fills the meter, costs lives, counts one leak, emits one event and destroys the enemy, exactly once', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, LENGTH - 0.01, 1.5);
     const bystander = addEnemy(world, 0, 1.5);
 
@@ -39,7 +39,7 @@ describe('Leak', () => {
   });
 
   it('costs each enemy its own LeakCost, in fill and lives: 2 for a brute, 1 for a grunt', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addEnemy(world, LENGTH, 1.5, 2);
     step(world);
     expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - 2, leaks: 1, volcano: { fill: 2 } });
@@ -50,7 +50,7 @@ describe('Leak', () => {
   });
 
   it('erupts the volcano at its exit when a leak reaches the threshold, carrying the excess over', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     world.singleton(Volcano).fill = 19;
     const heavy = addEnemy(world, LENGTH, 1.5, 2);
     step(world);
@@ -62,18 +62,29 @@ describe('Leak', () => {
     ]);
   });
 
-  it("leaks at the exit of the enemy's own lane, on any lane", () => {
+  it("leaks at the exit of the enemy's own lane, on any lane: on FIRST_MAP, the crater's rim", () => {
     const world = createWorld({ seed: 1 });
     const lanes = selectMap(world).lanes;
     expect(lanes.length).toBeGreaterThan(1);
     const enemies = lanes.map((_lane, index) => addEnemy(world, Number.MAX_SAFE_INTEGER, 1.5, 1, index));
     step(world);
     const leaks = selectEvents(world).filter((event) => event.type === 'enemyLeaked');
-    expect(leaks).toEqual(enemies.map((entity, lane) => expect.objectContaining({ entity, ...exitOf(world, lane) })));
+    expect(leaks).toEqual(enemies.map((entity) => expect.objectContaining({ entity })));
+    // Each exit is the centre of the ring tile two tiles from the crater's centre tile (30, 30).
+    const rim = [
+      [28.5, 30.5],
+      [30.5, 28.5],
+      [32.5, 30.5],
+      [30.5, 32.5],
+    ];
+    for (const [lane, event] of leaks.entries()) {
+      expect(event.x).toBeCloseTo(rim[lane]?.[0] ?? Number.NaN, 9);
+      expect(event.y).toBeCloseTo(rim[lane]?.[1] ?? Number.NaN, 9);
+    }
   });
 
   it('lets lives go below zero', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     world.singleton(GameState).lives = 0;
     addEnemy(world, LENGTH, 1.5);
     addEnemy(world, LENGTH, 1.5);
@@ -82,7 +93,7 @@ describe('Leak', () => {
   });
 
   it('does not count an enemy that died this tick, even at the end of the path: it is a kill', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, LENGTH - 0.01, 1.5);
     world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, enemy, 10));
 
@@ -94,7 +105,7 @@ describe('Leak', () => {
   });
 
   it('in a real game, every spawned enemy is counted once (killed, leaked or still on the path), and costs its own lives', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     setupGame(world);
     const costs = new Map<Entity, number>();
     const lanes = new Map<Entity, number>();

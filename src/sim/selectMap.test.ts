@@ -12,12 +12,23 @@ describe('selectMap', () => {
       for (let x = 0; x < map.width; x++) {
         const index = y * map.width + x;
         const placement = selectPlacement(world, { x, y });
-        const blockedByMap = !placement.ok && (placement.reason === 'terrain' || placement.reason === 'path');
+        const blockedByMap = !placement.ok && (placement.reason === 'terrain' || placement.reason === 'crater' || placement.reason === 'path');
         expect(map.buildable[index], `(${x}, ${y})`).toBe(!blockedByMap);
         if (map.buildable[index] === true) buildable++;
       }
     }
     expect(buildable).toBeGreaterThan(0);
+  });
+
+  it('has the crater’s centre, and leaves its 5×5 unbuildable', () => {
+    expect(map.crater).toEqual({ x: 30.5, y: 30.5 });
+    for (let y = 28; y <= 32; y++) {
+      for (let x = 28; x <= 32; x++) {
+        expect(map.buildable[y * map.width + x], `(${x}, ${y})`).toBe(false);
+        expect(selectPlacement(world, { x, y })).toEqual({ ok: false, reason: 'crater' });
+      }
+    }
+    expect(map.buildable[27 * map.width + 27]).toBe(true);
   });
 
   it('marks every lane tile on the map, and only those', () => {

@@ -7,15 +7,15 @@ import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectPlacement, selectSelection } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Build } from '../singletons.ts';
-import { createWorld, step } from '../world.ts';
+import { step } from '../world.ts';
 import { GAMEPLAY_SYSTEMS } from './order.ts';
-import { addEnemy, addTower, field, projectiles, stepN } from './testing.ts';
+import { addEnemy, addTower, field, fieldWorld, projectiles, stepN } from './testing.ts';
 
 /** Off the path and the starting tower's tile. */
 const FREE_TILE: Point = field(5, 3);
 
 function newGame(): World {
-  const world = createWorld({ seed: 1 });
+  const world = fieldWorld();
   setupGame(world);
   return world;
 }
@@ -104,7 +104,7 @@ describe('Landing', () => {
 
 describe('a tower that is still landing', () => {
   it('neither targets nor fires, and does both from the step after it lands', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const { x, y } = field(5, 2.5);
     const tower = addTower(world, x, y, { range: 2 });
     world.add(tower, LandingComponent, { elapsedTicks: 0, durationTicks: 3 });

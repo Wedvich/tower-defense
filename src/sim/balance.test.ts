@@ -28,7 +28,7 @@ function firstLeak(world: World, maxTicks: number): FirstLeak {
 }
 
 describe('default game', () => {
-  it('starts with one tower.basic inside the U', () => {
+  it('starts with one tower.basic inside the west arm', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const towers = [...world.query(Tower, Position, Renderable)];
@@ -40,21 +40,22 @@ describe('default game', () => {
 
   /*
    * Waves (#274), seed 1, no commands: wave k has 5 + k enemies 1.5 s apart, a 10 s break after each, and +10% health a
-   * wave. One tower first leaks at tick 1493, while wave 2 spawns: wave 1's brute (its 3rd spawn). Kills soon stop
-   * keeping up: by about wave 10 (4 min) nearly every enemy leaks. A second tower at (9, 6) holds until tick 10823,
-   * still in wave 8: that wave's brute, at 68 health. There is no lose state yet.
+   * wave. On the west lane to the crater (#448), one tower first leaks at tick 2743, while wave 3 spawns: a grunt of
+   * wave 2; on the U it was tick 1493, wave 1's brute. A second tower beside it in the crook of the west arm's first turn, the
+   * start region's tile (2, 13), holds until tick 8113, in wave 7: wave 6's brute. There is no lose state yet.
    */
-  it('with seed 1 and one tower, first leaks in wave 2: wave 1’s brute, at tick 1493', () => {
+  it('with seed 1 and one tower, first leaks in wave 3: a grunt of wave 2, at tick 2743', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    expect(firstLeak(world, 36_000)).toEqual({ tick: 1493, wave: 2, spawnedInWave: 1, assetId: 'enemy.brute' });
+    expect(firstLeak(world, 36_000)).toEqual({ tick: 2743, wave: 3, spawnedInWave: 2, assetId: 'enemy.grunt' });
   });
 
-  it('with seed 1 and a second tower at (9, 6), leaks nothing until wave 8: its brute, at tick 10823', () => {
+  it('with seed 1 and a second tower at the start region’s (2, 13), leaks nothing until wave 7: wave 6’s brute, at tick 8113', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const second = world.create();
-    addTowerComponents((def, data) => world.add(second, def, data), field(9, 6));
-    expect(firstLeak(world, 36_000)).toEqual({ tick: 10823, wave: 8, spawnedInWave: 8, assetId: 'enemy.brute' });
+    // The start region's tile (2, 13), from its core's north-west tile (2, 2).
+    addTowerComponents((def, data) => world.add(second, def, data), field(0, 11));
+    expect(firstLeak(world, 36_000)).toEqual({ tick: 8113, wave: 7, spawnedInWave: 6, assetId: 'enemy.brute' });
   });
 });

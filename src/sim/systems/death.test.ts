@@ -4,12 +4,12 @@ import { ENEMY_TYPES, STARTING_GOLD } from '../config.ts';
 import { selectEvents, selectHud } from '../selectors.ts';
 import { PendingHits } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
-import { createWorld, step } from '../world.ts';
-import { addEnemy, ANY_CONTACT, field, NO_SOURCE, pendingHit, START_LANE, START_LANE_INDEX, stepN } from './testing.ts';
+import { step } from '../world.ts';
+import { addEnemy, ANY_CONTACT, field, FIELD_LANE, fieldWorld, NO_SOURCE, pendingHit, START_LANE_INDEX, stepN } from './testing.ts';
 
 describe('ApplyDamage and Death', () => {
   it('a hit takes health and emits enemyHit; a hit to zero kills, counts one kill and emits enemyKilled', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, 3, 0);
     const hits = world.singleton(PendingHits).list;
 
@@ -33,7 +33,7 @@ describe('ApplyDamage and Death', () => {
   });
 
   it('several lethal hits in one tick all hit, with full damage, and kill once', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, 3, 0);
     world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, enemy, 10), pendingHit(NO_SOURCE, enemy, 10));
     step(world);
@@ -48,7 +48,7 @@ describe('ApplyDamage and Death', () => {
   });
 
   it('ignores hits on entities that are gone or have no health, and never kills non-enemies', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const prop = world.create();
     world.add(prop, Position, { x: 1, y: 1 });
     const gone = addEnemy(world, 3, 0);
@@ -61,7 +61,7 @@ describe('ApplyDamage and Death', () => {
   });
 
   it("pays each enemy's own Bounty into gold: 4 for a brute, 1 for a grunt", () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const brute = world.create();
     addEnemyComponents((def, data) => world.add(brute, def, data), world, START_LANE_INDEX, ENEMY_TYPES.brute, 3);
     const grunt = addEnemy(world, 4, 0);
@@ -77,7 +77,7 @@ describe('ApplyDamage and Death', () => {
   });
 
   it('still kills an enemy without Bounty, paying nothing', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, 3, 0);
     world.remove(enemy, Bounty);
     world.singleton(PendingHits).list.push(pendingHit(NO_SOURCE, enemy, 10));
@@ -89,8 +89,8 @@ describe('ApplyDamage and Death', () => {
   });
 
   it('pays nothing for a leak', () => {
-    const world = createWorld({ seed: 1 });
-    addEnemy(world, START_LANE.length, 1.5);
+    const world = fieldWorld();
+    addEnemy(world, FIELD_LANE.length, 1.5);
     step(world);
 
     expect(selectHud(world)).toMatchObject({ leaks: 1, kills: 0, gold: STARTING_GOLD });

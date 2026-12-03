@@ -6,7 +6,7 @@ import type { Entity, World } from '../ecs/world.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { PendingHits } from '../singletons.ts';
-import { addEnemy, addTower, field, pendingHit, stepN } from '../systems/testing.ts';
+import { addEnemy, addTower, field, fieldWorld, pendingHit, stepN } from '../systems/testing.ts';
 import { createWorld, step } from '../world.ts';
 
 function hit(world: World, source: Entity, target: Entity, damage: number): void {
@@ -23,7 +23,7 @@ function towers(world: World): Entity[] {
 
 describe('tower stats', () => {
   it('credits each tower the damage it removed, and the kill to the tower whose hit crossed zero', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const first = addTower(world, 1.5, 1.5);
     const second = addTower(world, 3.5, 1.5);
     const enemy = addEnemy(world, 3, 0);
@@ -43,7 +43,7 @@ describe('tower stats', () => {
   });
 
   it('counts a hit that lands exactly on zero as the kill, with no overkill', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, 1.5, 1.5);
     const enemy = addEnemy(world, 3, 0);
 
@@ -54,7 +54,7 @@ describe('tower stats', () => {
 
   it('splits one tick between two towers in the order the hits land: the second, lethal hit takes the kill', () => {
     function tick(order: 'firstThenSecond' | 'secondThenFirst'): { first: unknown; second: unknown } {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       const first = addTower(world, 1.5, 1.5);
       const second = addTower(world, 3.5, 1.5);
       const enemy = addEnemy(world, 3, 0);
@@ -75,7 +75,7 @@ describe('tower stats', () => {
   });
 
   it('credits damage but no kill for taking a non-enemy to zero', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, 1.5, 1.5);
     const prop = world.create();
     world.add(prop, Position, { x: 1, y: 1 });
@@ -89,7 +89,7 @@ describe('tower stats', () => {
   });
 
   it('credits nothing for overkill, or for a bolt landing on an enemy that died earlier the same tick', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const killer = addTower(world, 1.5, 1.5);
     const late = addTower(world, 3.5, 1.5);
     const enemy = addEnemy(world, 3, 0);
@@ -105,7 +105,7 @@ describe('tower stats', () => {
   });
 
   it('credits nobody when the source tower is gone, and a leak credits nobody', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, 1.5, 1.5);
     const gone = addTower(world, 3.5, 1.5);
     world.destroy(gone);
@@ -124,7 +124,7 @@ describe('tower stats', () => {
   });
 
   it('starts the starting tower and every placed tower at zero', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     setupGame(world);
     expect(towers(world).map((tower) => stats(world, tower))).toEqual([{ kills: 0, damageDealt: 0 }]);
 
@@ -140,7 +140,8 @@ describe('tower stats', () => {
     function play(): { kills: number; perTower: ({ kills: number; damageDealt: number } | undefined)[] } {
       const world = createWorld({ seed: 7 });
       setupGame(world);
-      enqueueCommand(world, { type: 'placeTower', ...field(5, 3) });
+      // The start region's (2, 13), beside the west arm's first turn.
+      enqueueCommand(world, { type: 'placeTower', ...field(0, 11) });
       stepN(world, 10_000);
       return { kills: selectHud(world).kills, perTower: towers(world).map((tower) => structuredClone(stats(world, tower))) };
     }

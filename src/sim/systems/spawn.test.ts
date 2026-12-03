@@ -16,12 +16,14 @@ import {
 } from '../config.ts';
 import type { World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
+import { FIRST_MAP } from '../map/first.ts';
+import type { MapDef } from '../map/types.ts';
 import { selectClock, selectEvents, selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { Spawner } from '../singletons.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { spawnType } from './spawn.ts';
-import { field, grassRegion, START_LANE_INDEX, stepN, useMap } from './testing.ts';
+import { grassRegion, START_LANE, START_LANE_INDEX, stepN, useMap } from './testing.ts';
 
 function enemyCount(world: ReturnType<typeof createWorld>): number {
   return [...world.query(Enemy)].length;
@@ -37,8 +39,8 @@ describe('Spawn', () => {
 
     const [entity] = [...world.query(Enemy)].map(([e]) => e);
     if (entity === undefined) throw new Error('no enemy spawned');
-    expect(world.get(entity, Position)).toEqual(field(0, 2.5));
-    expect(world.get(entity, PreviousPosition)).toEqual(field(0, 2.5));
+    expect(world.get(entity, Position)).toEqual(START_LANE.waypoints[0]);
+    expect(world.get(entity, PreviousPosition)).toEqual(START_LANE.waypoints[0]);
     expect(world.get(entity, Facing)).toEqual({ angle: 0 });
     expect(world.get(entity, PreviousFacing)).toEqual({ angle: 0 });
     expect(world.get(entity, Health)).toEqual({ current: ENEMY_HEALTH, max: ENEMY_HEALTH });
@@ -286,13 +288,17 @@ describe('Spawn over lanes (#336)', () => {
     ]);
   });
 
-  it('plays seed 1 as before the other regions had lanes: 37 kills, 32 leaks and 87 gold when wave 9 starts', () => {
-    // Pinned from `main` before #336, when the start lane was the map's only lane: the dormant lanes change nothing.
-    const world = createWorld({ seed: 1 });
-    setupGame(world);
-    while (selectHud(world).wave < 9) step(world);
-    const { kills, leaks, gold, lives, tick } = selectHud(world);
-    expect({ kills, leaks, gold, lives, tick }).toEqual({ kills: 37, leaks: 32, gold: 87, lives: -21, tick: 10_921 });
+  it('plays seed 1 the same with FIRST_MAP’s dormant lanes as without them, up to wave 9', () => {
+    function play(def: MapDef): unknown {
+      const world = createWorld({ seed: 1 });
+      useMap(world, def);
+      setupGame(world);
+      while (selectHud(world).wave < 9) step(world);
+      return selectHud(world);
+    }
+    const withAll = play(FIRST_MAP);
+    expect(withAll).toMatchObject({ wave: 9, tick: 10_921 });
+    expect(play({ ...FIRST_MAP, lanes: FIRST_MAP.lanes.slice(0, 1) })).toEqual(withAll);
   });
 });
 
