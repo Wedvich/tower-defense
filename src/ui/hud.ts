@@ -5,6 +5,7 @@ import {
   type Command,
   type GameEvent,
   type Hud,
+  type Point,
   type VolcanoView,
 } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
@@ -16,12 +17,15 @@ export type { BuildControls } from './build-menu.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
 const NEXT_WAVE_KEY = 'n';
+/** How long "A new lane opens from …" stays up, in real seconds: long enough to read at ×4. */
+export const LANE_OPENED_SECONDS = 5;
 
 export interface HudView {
   /**
    * Call once per frame; touches the DOM only when something changed.
    * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
-   * `events` are the frame's sim events: a `volcanoErupted` among them flashes the volcano meter.
+   * `events` are the frame's sim events: a `volcanoErupted` among them flashes the volcano meter, and a `laneOpened`
+   * shows which side the new lane comes from for `LANE_OPENED_SECONDS`.
    */
   update(hud: Hud, build?: BuildControls, events?: readonly GameEvent[]): void;
   /** Removes the window key listener for N. */
@@ -34,13 +38,17 @@ export interface HudOptions {
   readonly restart: () => void;
   /** Enters placement mode for `kind`. Without it the HUD has no build menu. */
   readonly build?: (kind: BuildKind) => void;
-  /** Real milliseconds for the FPS/UPS readout; Time is game time from `Hud.tick`. Defaults to `performance.now`. */
+  /**
+   * Real milliseconds for the FPS/UPS readout and the new-lane line's lifetime; Time is game time from `Hud.tick`.
+   * Defaults to `performance.now`.
+   */
   readonly now?: () => number;
 }
 
 /**
  * Full-width top bar: time, volcano meter, kills, eruptions and gold readouts and the pause, speed and restart buttons on the left, then the Build menu,
- * then the wave readout with its Next wave button; FPS/UPS readout on the right. N calls the next wave. Never touches the world.
+ * then the wave readout with its Next wave button; FPS/UPS readout on the right. Under the bar, outside it so its layout never moves, the wave the
+ * next lane opens in and, for a few seconds after one opens, the side it comes from. N calls the next wave. Never touches the world.
  */
 export function createHud(
   root: HTMLElement,
@@ -122,7 +130,17 @@ export function createHud(
   bar.append(panel);
   if (buildMenu) bar.append(buildMenu.element);
   bar.append(waves, perf);
-  root.append(bar);
+
+  const nextLane = createLaneLine('hud-next-lane');
+  const laneOpened = createLaneLine('hud-lane-opened');
+  // Announced once as it appears; the next-lane line is always there to read.
+  laneOpened.setAttribute('role', 'status');
+  const top = document.createElement('div');
+  top.className = 'hud-top';
+  top.append(bar, nextLane, laneOpened);
+  root.append(top);
+  /** Real time, in ms, at which the new-lane line hides. */
+  let laneOpenedUntil = 0;
 
   let shown: Hud | undefined;
   const listeners = new AbortController();
@@ -139,6 +157,7 @@ export function createHud(
   );
   return {
     update(hud, controls, events = []) {
+      const nowMs = now();
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
       volcano.update(hud.volcano, events.some((event) => event.type === 'volcanoErupted'));
       if (hud.kills !== shown?.kills) kills.value.textContent = String(hud.kills);
@@ -152,11 +171,20 @@ export function createHud(
       setText(waveStatus, waveStatusText(hud));
       if (hud.canCallWave !== shown?.canCallWave) nextWave.disabled = !hud.canCallWave;
       // Tick running backwards is a restart, from the button or the debug hook: a menu left open would offer the old game.
-      if (shown !== undefined && hud.tick < shown.tick) buildMenu?.close();
+      const restarted = shown !== undefined && hud.tick < shown.tick;
+      if (restarted) buildMenu?.close();
+      setLaneLine(nextLane, hud.nextLaneWave === null ? null : `New lane at wave ${hud.nextLaneWave}`);
+      const opened = events.findLast((event) => event.type === 'laneOpened');
+      if (opened !== undefined) {
+        setLaneLine(laneOpened, laneOpenedText(opened, hud.volcano.crater));
+        laneOpenedUntil = nowMs + LANE_OPENED_SECONDS * 1000;
+      } else if (restarted || nowMs >= laneOpenedUntil) {
+        setLaneLine(laneOpened, null);
+      }
       if (controls) buildMenu?.update(hud.gold, controls);
       shown = hud;
 
-      const rates = meter.sample(now(), hud.tick);
+      const rates = meter.sample(nowMs, hud.tick);
       if (!rates) return;
       setText(fps.value, String(rates.fps));
       setText(ups.value, String(rates.ups));
@@ -170,6 +198,37 @@ export function createHud(
 /** Writes only on a visible change: these run every frame. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
+}
+
+/** A line under the bar, hidden while it has nothing to say. */
+function createLaneLine(testId: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = `hud-lane-line ${testId}`;
+  line.setAttribute('data-testid', testId);
+  line.hidden = true;
+  return line;
+}
+
+/** Shows `text` in `line`, or hides it on null. */
+function setLaneLine(line: HTMLElement, text: string | null): void {
+  const hidden = text === null;
+  if (line.hidden !== hidden) line.hidden = hidden;
+  setText(line, text ?? '');
+}
+
+export type Side = 'north' | 'east' | 'south' | 'west';
+
+/** The side of `centre` that `point` lies on, by the larger offset; +y is south. A diagonal counts as north or south. */
+export function sideOf(point: Point, centre: Point): Side {
+  const dx = point.x - centre.x;
+  const dy = point.y - centre.y;
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'east' : 'west';
+  return dy > 0 ? 'south' : 'north';
+}
+
+/** The side is the spawn's against the crater; a map without one has no centre to name a side by. */
+function laneOpenedText(spawn: Point, crater: Point | null): string {
+  return crater === null ? 'A new lane opens' : `A new lane opens from the ${sideOf(spawn, crater)}`;
 }
 
 /** Whole game seconds, rounded up, so it reads 1 s until the wave starts rather than 0 s for most of the last second. */

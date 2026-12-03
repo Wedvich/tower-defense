@@ -183,7 +183,7 @@ describe('createMinimap pointer input', () => {
   });
 });
 
-describe('createMinimap leak pings', () => {
+describe('createMinimap pings', () => {
   let minimap: Minimap | null = null;
   afterEach(() => {
     minimap?.dispose();
@@ -199,9 +199,24 @@ describe('createMinimap leak pings', () => {
     fill: 1,
     tick: 1,
   });
+  const laneOpened = (x: number, y: number): GameEvent => ({ type: 'laneOpened', lane: 1, x, y, tick: 1 });
+  const erupted = (x: number, y: number): GameEvent => ({
+    type: 'volcanoErupted',
+    eruption: 1,
+    threshold: 20,
+    x,
+    y,
+    tick: 1,
+  });
 
-  /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads `data-pings`. */
-  function mount(): (events: readonly GameEvent[], realTime: number) => string {
+  interface Counts {
+    readonly all: string;
+    readonly lane: string;
+    readonly eruption: string;
+  }
+
+  /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads its live ping counts. */
+  function mount(): (events: readonly GameEvent[], realTime: number) => Counts {
     const created = createMinimap(document.createElement('div'), {
       groundAt: () => null,
       lookAt: () => undefined,
@@ -213,33 +228,40 @@ describe('createMinimap leak pings', () => {
     setupGame(world);
     return (events, realTime) => {
       created.update(world, { events, realTime });
-      return created.element.dataset['pings'] ?? '';
+      const { dataset } = created.element;
+      return { all: dataset['pings'] ?? '', lane: dataset['pingsLane'] ?? '', eruption: dataset['pingsEruption'] ?? '' };
     };
   }
 
-  it('counts no pings before anything leaks', () => {
+  it('counts no pings of any kind before anything happens', () => {
     const pings = mount();
-    expect(pings([], 0)).toBe('0');
+    expect(pings([], 0)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
-  it('starts a ping for each leak in a frame, and ignores other events', () => {
+  it('pings each new lane and each eruption by kind, and ignores leaks and other events', () => {
     const pings = mount();
     const other: GameEvent = { type: 'enemyKilled', entity: 2, x: 3, y: 4, bounty: 1, tick: 1 };
-    expect(pings([leak(0, 30), other, leak(59, 30), leak(59, 30)], 10)).toBe('3');
+    const events = [leak(30, 28), laneOpened(5, 30), other, erupted(30.5, 30.5), leak(30, 33), laneOpened(30, 55)];
+    expect(pings(events, 10)).toEqual({ all: '3', lane: '2', eruption: '1' });
+  });
+
+  it('never pings a leak', () => {
+    const pings = mount();
+    expect(pings([leak(30, 28), leak(30, 33)], 10)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
   it('keeps a ping for its lifetime of real time, then drops it', () => {
     const pings = mount();
-    pings([leak(0, 30)], 10);
-    expect(pings([], 10 + PING_SECONDS / 2)).toBe('1');
-    expect(pings([leak(59, 30)], 10 + PING_SECONDS - 0.01)).toBe('2');
-    expect(pings([], 10 + PING_SECONDS)).toBe('1');
-    expect(pings([], 10 + 2 * PING_SECONDS)).toBe('0');
+    pings([laneOpened(0, 30)], 10);
+    expect(pings([], 10 + PING_SECONDS / 2).all).toBe('1');
+    expect(pings([erupted(30.5, 30.5)], 10 + PING_SECONDS - 0.01)).toEqual({ all: '2', lane: '1', eruption: '1' });
+    expect(pings([], 10 + PING_SECONDS)).toEqual({ all: '1', lane: '0', eruption: '1' });
+    expect(pings([], 10 + 2 * PING_SECONDS)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
-  it('caps live pings however many leak at once', () => {
+  it('caps live pings however many start at once', () => {
     const pings = mount();
-    const burst = Array.from({ length: MAX_PINGS + 10 }, (_, i) => leak(i, 0));
-    expect(pings(burst, 10)).toBe(String(MAX_PINGS));
+    const burst = Array.from({ length: MAX_PINGS + 10 }, (_, i) => (i % 2 === 0 ? laneOpened(i, 0) : erupted(i, 0)));
+    expect(pings(burst, 10)).toEqual({ all: String(MAX_PINGS), lane: String(MAX_PINGS / 2), eruption: String(MAX_PINGS / 2) });
   });
 });

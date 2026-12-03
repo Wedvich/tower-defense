@@ -1,6 +1,7 @@
 /**
  * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with enemy, tower and
- * mine dots, the camera's view outlined, a ring where an enemy leaks, and click or drag to look there. It draws in the
+ * mine dots, the crater marked, the camera's view outlined, a ring where a lane opens or the volcano erupts, and click
+ * or drag to look there. It draws in the
  * view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
  * number `main.ts` passes.
  */
@@ -16,7 +17,7 @@ import {
   type WorldReader,
 } from '../sim/index.ts';
 import type { CanvasRect } from './camera.ts';
-import { createLeakPings, type PingView } from './minimap-pings.ts';
+import { createMinimapPings, PING_KINDS, type PingKind, type PingView } from './minimap-pings.ts';
 
 export interface MinimapOptions {
   /** Render's `groundAt`: unbounded ground point under a client pixel, as last drawn; null before the first frame. */
@@ -31,18 +32,18 @@ export interface MinimapOptions {
 
 /** What the minimap needs from the frame besides the world. */
 export interface MinimapFrame {
-  /** The frame's events, read only: each `enemyLeaked` starts a ping. */
+  /** The frame's events, read only: each `laneOpened` and `volcanoErupted` starts a ping. */
   readonly events: readonly GameEvent[];
   /** Real time in seconds, which pings age by, so they fade while the game is paused too. */
   readonly realTime: number;
 }
 
 export interface Minimap {
-  /** Carries `data-pings`: the number of live leak pings. */
+  /** Carries `data-pings`, the number of live pings, and per kind `data-pings-lane` and `data-pings-eruption`. */
   readonly element: HTMLCanvasElement;
   /**
-   * Once per frame, after render: redraws terrain when `world` has a new map, then the dots, the view outline and the
-   * leak pings.
+   * Once per frame, after render: redraws terrain when `world` has a new map, then the crater, the dots, the view
+   * outline and the pings.
    */
   update(world: WorldReader, frame: MinimapFrame): void;
   dispose(): void;
@@ -53,9 +54,13 @@ const INSET = 4;
 /** Half a dot's side, in CSS px, by `MINIMAP_DOT_KINDS` value. Buildings sit larger than the enemies walking past them. */
 const DOT_RADIUS = [1, 1.5, 1.5] as const satisfies Record<MinimapDotKind, number>;
 const PRIMARY_BUTTON = 0;
-/** A ping's radius across the ground, in CSS px, as it starts and as it ends. */
-const PING_RADIUS_START = 2;
-const PING_RADIUS_END = 12;
+/** A ping's radius across the ground, in CSS px, as it starts and as it ends, by kind. An eruption rings the crater wider. */
+const PING_RADIUS_START = [3, 4] as const satisfies Record<PingKind, number>;
+const PING_RADIUS_END = [14, 26] as const satisfies Record<PingKind, number>;
+/** `data-*` keys of the per-kind live counts, by kind. */
+const PING_COUNT_KEY = ['pingsLane', 'pingsEruption'] as const satisfies Record<PingKind, string>;
+/** The crater's footprint, in tiles (the sim's `CRATER_SIZE`, which the UI can't import): the mark covers it. */
+const CRATER_MARK_TILES = 3;
 
 /** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
 export interface MutablePoint {
@@ -107,7 +112,10 @@ interface Colors {
   readonly tower: string;
   readonly mine: string;
   readonly view: string;
-  readonly ping: string;
+  /** By `PingKind`. */
+  readonly ping: Readonly<Record<PingKind, string>>;
+  readonly crater: string;
+  readonly craterLava: string;
 }
 
 /** Draws the minimap into a new `.ui-interactive` canvas appended to `root`. */
@@ -117,6 +125,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Minimap');
   canvas.dataset['pings'] = '0';
+  for (const key of PING_COUNT_KEY) canvas.dataset[key] = '0';
   root.append(canvas);
   const context = canvas.getContext('2d');
   const listeners = new AbortController();
@@ -124,8 +133,8 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
 
   const dots: number[] = [];
   const scratch: MutablePoint = { x: 0, y: 0 };
-  const pings = createLeakPings();
-  const ping: PingView = { x: 0, y: 0, progress: 0 };
+  const pings = createMinimapPings();
+  const ping: PingView = { x: 0, y: 0, progress: 0, kind: PING_KINDS.lane };
   const squash = Math.sin(pitch);
   let map: MapView | null = null;
   let terrain: HTMLCanvasElement | null = null;
@@ -215,6 +224,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       context.setTransform(t[0] * r, t[1] * r, t[2] * r, t[3] * r, t[4] * r, t[5] * r);
       context.imageSmoothingEnabled = false;
       context.drawImage(terrain, 0, 0);
+      if (next.crater !== null) drawCrater(context, next.crater, colors);
       context.setTransform(r, 0, 0, r, 0, 0);
 
       const count = selectMinimapDots(world, dots);
@@ -240,25 +250,39 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   };
 
   function trackPings(newMap: boolean, events: readonly GameEvent[], realTime: number): void {
-    // A new map's exits are elsewhere, so the old map's pings would point at nothing.
+    // A new map's spawns and crater are elsewhere, so the old map's pings would point at nothing.
     if (newMap) pings.clear();
     pings.prune(realTime);
+    // Leaks don't ping: every one ends at the crater, so it would say nothing about where (#451).
     for (const event of events) {
-      if (event.type === 'enemyLeaked') pings.add(event.x, event.y, realTime);
+      if (event.type === 'laneOpened') pings.add(PING_KINDS.lane, event.x, event.y, realTime);
+      else if (event.type === 'volcanoErupted') pings.add(PING_KINDS.eruption, event.x, event.y, realTime);
     }
-    const count = String(pings.count);
-    if (canvas.dataset['pings'] !== count) canvas.dataset['pings'] = count;
+    setData('pings', pings.count);
+    setData(PING_COUNT_KEY[PING_KINDS.lane], pings.countOf(PING_KINDS.lane));
+    setData(PING_COUNT_KEY[PING_KINDS.eruption], pings.countOf(PING_KINDS.eruption));
+  }
+
+  function setData(key: string, value: number): void {
+    const text = String(value);
+    if (canvas.dataset[key] !== text) canvas.dataset[key] = text;
   }
 
   /** Each ping as a ring on the ground, so squashed like the map, growing and fading out. */
-  function drawPings(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string, now: number): void {
+  function drawPings(
+    target: CanvasRenderingContext2D,
+    fitted: MinimapProjection,
+    color: Colors['ping'],
+    now: number,
+  ): void {
     if (pings.count === 0) return;
-    target.strokeStyle = color;
     target.lineWidth = 1.5;
     for (let i = 0; i < pings.count; i++) {
       pings.read(i, now, ping);
       fitted.toMinimap(ping.x, ping.y, scratch);
-      const radius = PING_RADIUS_START + (PING_RADIUS_END - PING_RADIUS_START) * ping.progress;
+      const start = PING_RADIUS_START[ping.kind];
+      const radius = start + (PING_RADIUS_END[ping.kind] - start) * ping.progress;
+      target.strokeStyle = color[ping.kind];
       target.globalAlpha = 1 - ping.progress;
       target.beginPath();
       target.ellipse(scratch.x, scratch.y, radius, radius * squash, 0, 0, Math.PI * 2);
@@ -312,8 +336,22 @@ function readColors(element: HTMLElement): Colors {
     tower: style.getPropertyValue('--minimap-tower'),
     mine: style.getPropertyValue('--minimap-mine'),
     view: style.getPropertyValue('--minimap-view'),
-    ping: style.getPropertyValue('--minimap-ping'),
+    ping: [style.getPropertyValue('--minimap-ping-lane'), style.getPropertyValue('--minimap-ping-eruption')],
+    crater: style.getPropertyValue('--minimap-crater'),
+    craterLava: style.getPropertyValue('--minimap-crater-lava'),
   };
+}
+
+/**
+ * The crater as a fixed mark: its footprint in rock with a lava tile at the centre, drawn in tile coordinates under
+ * the terrain's transform, so it turns and squashes with the map.
+ */
+function drawCrater(target: CanvasRenderingContext2D, crater: Point, colors: Colors): void {
+  const half = CRATER_MARK_TILES / 2;
+  target.fillStyle = colors.crater;
+  target.fillRect(crater.x - half, crater.y - half, CRATER_MARK_TILES, CRATER_MARK_TILES);
+  target.fillStyle = colors.craterLava;
+  target.fillRect(crater.x - 0.5, crater.y - 0.5, 1, 1);
 }
 
 /** Per terrain kind, plus lane tiles, which draw over their terrain. */
