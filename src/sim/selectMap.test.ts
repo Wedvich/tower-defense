@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { Regions } from './singletons.ts';
 import { createWorld } from './world.ts';
 import { selectMap, selectPlacement } from './selectors.ts';
 
 describe('selectMap', () => {
   const world = createWorld({ seed: 1 });
+  // `buildable` is the static map; a locked region (`'locked'`) is game state, and would hide the map's own reason.
+  world.singleton(Regions).unlocked.fill(true);
   const map = selectMap(world);
 
   it('marks each tile buildable exactly when an empty tower placement there would pass the map’s rules', () => {

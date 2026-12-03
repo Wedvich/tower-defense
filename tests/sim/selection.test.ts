@@ -15,15 +15,17 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
-import { field } from './startMap.ts';
+import { field, unlockAll } from './startMap.ts';
 
-// Acceptance criteria from #97 (design: #88, points 1 to 3), seed 1.
+// Acceptance criteria from #97 (design: #88, points 1 to 3), seed 1. Enemies spawn in the fog, where they can't be
+// selected (#455), so every region is unlocked to select one as it spawns.
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 
 function newGame(): World {
   const world = createWorld({ seed: SEED });
   setupGame(world);
+  unlockAll(world);
   return world;
 }
 

@@ -64,6 +64,13 @@ export const PendingHits = defineSingleton<PendingHitsData>('PendingHits', () =>
 export type SelectionData = { entity: Entity | null };
 export const Selection = defineSingleton<SelectionData>('Selection', () => ({ entity: null }));
 
+/**
+ * Which regions the player has unlocked, indexed like `GameMap.regions`. `createWorld` (and a test's `useMap`) set it
+ * from the map with `startRegions`: only the start region. Change it only through `unlockRegion` (utils/regions.ts).
+ */
+export type RegionsData = { unlocked: boolean[] };
+export const Regions = defineSingleton<RegionsData>('Regions', () => ({ unlocked: [] }));
+
 /** The player's gold: placing a tower spends it, kills pay it. A new world starts with `STARTING_GOLD`, so restart resets it. */
 export type BuildData = { gold: number };
 export const Build = defineSingleton<BuildData>('Build', () => ({ gold: STARTING_GOLD }));

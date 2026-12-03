@@ -4,7 +4,10 @@ import {
   Deposit,
   Extractor,
   Health,
+  inFog,
   Position,
+  PreviousPosition,
+  Renderable,
   Selectable,
   Tower,
   createWorld,
@@ -88,6 +91,23 @@ function fixture(): Fixture {
   };
 }
 
+/** Steps until the first enemy has spawned, and returns it. */
+function firstEnemy(game: Fixture): Entity {
+  for (let tick = 0; tick < 600; tick++) {
+    step(game.world);
+    const [enemy] = [...game.world.query(Health)].map(([entity]) => entity);
+    if (enemy !== undefined) return enemy;
+  }
+  throw new Error('no enemy spawned');
+}
+
+/** Stands `entity` still at `at` and draws it there. */
+function moveTo(game: Fixture, entity: Entity, at: Point): void {
+  game.world.add(entity, Position, { ...at });
+  game.world.add(entity, PreviousPosition, { ...at });
+  game.draw();
+}
+
 describe('pickAt', () => {
   it('returns the starting tower at its projected position', () => {
     const game = fixture();
@@ -114,15 +134,10 @@ describe('pickAt', () => {
 
   it('returns an enemy when the cursor is over its model', () => {
     const game = fixture();
-    let enemy: Entity | undefined;
-    for (let tick = 0; tick < 600 && enemy === undefined; tick++) {
-      step(game.world);
-      [enemy] = [...game.world.query(Health)].map(([entity]) => entity);
-    }
-    if (enemy === undefined) throw new Error('no enemy spawned');
-    game.draw();
-    const position = game.world.get(enemy, Position);
-    if (position === undefined) throw new Error('enemy has no Position');
+    const enemy = firstEnemy(game);
+    // It spawns in the fog, where nothing picks (#455): stand it in the start region, on the west lane's row.
+    const position = game.fieldTile(4.5, 7.5);
+    moveTo(game, enemy, position);
 
     const point = game.project(position.x, position.y, 0.3);
     expect(game.rayHits(enemy, point)).toBe(true);
@@ -163,6 +178,71 @@ describe('pickAt', () => {
     game.pick(game.projectField(1.5, 10.5));
     game.pick(game.projectField(1.5, 1.5));
     expect(serialize(game.world)).toBe(before);
+  });
+});
+
+describe('pickAt and the fog (#455)', () => {
+  /** The start region's north-west tile; every other region starts locked, in the fog. */
+  function startOrigin(game: Fixture): Point {
+    const map = selectMap(game.world);
+    const start = map.regions[map.start];
+    if (start === undefined) throw new Error('no start region');
+    return { x: start.x, y: start.y };
+  }
+
+  /** A gold deposit's entity at the centre of integer `tile`, as `setupGame` makes one. */
+  function addDeposit(game: Fixture, tile: Point): Entity {
+    const deposit = game.world.create();
+    game.world.add(deposit, Position, { x: tile.x + 0.5, y: tile.y + 0.5 });
+    game.world.add(deposit, Deposit, { resource: 'gold' });
+    game.world.add(deposit, Renderable, { assetId: 'deposit.gold' });
+    game.world.add(deposit, Selectable, {});
+    game.draw();
+    return deposit;
+  }
+
+  it('gives no entity, and the tile, for an enemy and a deposit in a locked region', () => {
+    const game = fixture();
+    game.showWholeMap();
+    const start = startOrigin(game);
+    const enemy = firstEnemy(game);
+    const enemyTile = { x: start.x - 6, y: start.y + 4 };
+    moveTo(game, enemy, { x: enemyTile.x + 0.5, y: enemyTile.y + 0.5 });
+    const depositTile = { x: start.x - 9, y: start.y + 7 };
+    const deposit = addDeposit(game, depositTile);
+
+    for (const [entity, tile, elevation] of [
+      [enemy, enemyTile, 0.3],
+      [deposit, depositTile, 0.1],
+    ] as const) {
+      const centre = { x: tile.x + 0.5, y: tile.y + 0.5 };
+      expect(inFog(game.world, centre)).toBe(true);
+      // On the model: the mesh hit is dropped.
+      const onModel = game.project(centre.x, centre.y, elevation);
+      expect(game.rayHits(entity, onModel)).toBe(true);
+      expect(game.pick(onModel).entity).toBeNull();
+      // On the ground at its centre: the tile still picks, the tile fallback finds nothing.
+      expect(game.pick(game.project(centre.x, centre.y))).toEqual({ entity: null, tile });
+    }
+  });
+
+  it('still picks an enemy in the start region next to the border, and drops it once it stands across', () => {
+    const game = fixture();
+    game.showWholeMap();
+    const start = startOrigin(game);
+    const enemy = firstEnemy(game);
+    const inside = { x: start.x + 0.5, y: start.y + 13.5 };
+    moveTo(game, enemy, inside);
+    expect(inFog(game.world, inside)).toBe(false);
+    const insidePoint = game.project(inside.x, inside.y, 0.3);
+    expect(game.rayHits(enemy, insidePoint)).toBe(true);
+    expect(game.pick(insidePoint).entity).toBe(enemy);
+
+    const across = { x: start.x - 0.5, y: start.y + 13.5 };
+    moveTo(game, enemy, across);
+    const acrossPoint = game.project(across.x, across.y, 0.3);
+    expect(game.rayHits(enemy, acrossPoint)).toBe(true);
+    expect(game.pick(acrossPoint).entity).toBeNull();
   });
 });
 

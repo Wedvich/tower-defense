@@ -14,12 +14,13 @@ import {
   type Point,
   type ProjectileData,
 } from '../../src/sim/index.ts';
-import { field } from './startMap.ts';
+import { field, unlockAll } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Hits on the body's surface (#267, #269), seed 1, ten minutes of the real game: the default tower plus the second
 // tower `brutes.test.ts` uses, so plenty of brutes are shot too. A bolt ends where its swept step first touches its
-// target's body circle, `ENEMY_TYPES[type].hitRadius` around the target's position that tick.
+// target's body circle, `ENEMY_TYPES[type].hitRadius` around the target's position that tick. Every region is unlocked,
+// so the towers shoot into the west region as they did before the fog (#455), and the counts below still hold.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
 const SECOND_TOWER = { x: 1, y: 17 };
@@ -59,6 +60,7 @@ function onSegment(p: Point, a: Point, b: Point): boolean {
 function play(): Run {
   const world = createWorld({ seed: SEED });
   setupGame(world);
+  unlockAll(world);
   enqueueCommand(world, { type: 'placeTower', ...field(world, SECOND_TOWER) });
   const bolts = new Map<Entity, { projectile: ProjectileData; from: Point }>();
   const types = new Map<Entity, EnemyTypeName>();

@@ -132,8 +132,8 @@ export const CRATER_RING = 1;
 /**
  * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the
  * first (west) lane's kink before the crater, within reach of its run in from the west and of both turns. Seed 1 with
- * this tower alone leaks first at tick 2920; the best tile beside the straighter approach (#448's first draft) leaked
- * wave 1's brute at 1644.
+ * this tower alone leaked first at tick 2920 (1600 since the fog, #455, which hides the lane's run in from the west);
+ * the best tile beside the straighter approach (#448's first draft) leaked wave 1's brute at 1644.
  */
 export const START_TOWER_TILE: Point = { x: 3, y: 12 };
 /**

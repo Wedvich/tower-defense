@@ -12,6 +12,7 @@ import {
   Quaternion,
   Raycaster,
   Scene,
+  Vector2,
   Vector3,
   type Object3D,
 } from 'three';
@@ -644,12 +645,28 @@ describe('pickAt with instanced enemies', () => {
     expect(pick(x + 3, y + 0.5, 0.3)).toBe(enemy);
 
     // Mid-tile, aimed high on the body: the ray meets the ground a tile further on, so only the instance hit finds it.
-    const away = { x: Math.floor(x) - 3.5, y: Math.floor(y) + 3.5 };
+    // North-east of the tower, in the start region; to its south-west lies the west region, in the fog (#455).
+    const away = { x: Math.floor(x) + 3.5, y: Math.floor(y) - 3.5 };
     world.add(enemy, Position, away);
     world.add(enemy, PreviousPosition, away);
     draw();
     expect(pickObjects(away.x, away.y, 0.6)).not.toBe(enemy);
     expect(pick(away.x, away.y, 0.6)).toBe(enemy);
+  });
+
+  it('drops the instance hit, and the tile fallback, for an enemy in the fog (#455)', () => {
+    const { world, tower, draw, pick, instances, camera } = game();
+    const { x, y } = towerAt(world, tower);
+    // South-west of the tower, across the start region's west border: the west region is locked.
+    const fogged = { x: Math.floor(x) - 3.5, y: Math.floor(y) + 3.5 };
+    const enemy = addEnemy(world, fogged.x, fogged.y);
+    draw();
+    const raycaster = new Raycaster();
+    const ndc = toScene(fogged.x, fogged.y, 0.6, new Vector3()).project(camera);
+    raycaster.setFromCamera(new Vector2(ndc.x, ndc.y), camera);
+    expect(instances.raycast(raycaster)?.entity).toBe(enemy);
+    expect(pick(fogged.x, fogged.y, 0.6)).toBeNull();
+    expect(pick(fogged.x, fogged.y, 0)).toBeNull();
   });
 
   it('ignores an instance whose entity is not Selectable', () => {

@@ -19,7 +19,7 @@ import {
   type Point,
   type World,
 } from '../../src/sim/index.ts';
-import { field } from './startMap.ts';
+import { field, unlockAll } from './startMap.ts';
 
 // Acceptance criteria from #103, seed 1 and the default map. `tower-landing.test.ts` (#99) already covers the drop
 // itself, cancelling at each stage and the same-step pause; this suite covers what placing accepts and rejects, the
@@ -32,7 +32,8 @@ const MAP_WORLD = createWorld({ seed: SEED });
 const MAP = selectMap(MAP_WORLD);
 /**
  * Beside the west lane in the west region, where it comes out of the forest pass, so grunts walk into range soon after
- * the tower lands. Since #448 the lane crosses the start region's edge more than 19 tiles in, too late for that.
+ * the tower lands. Since #448 the lane crosses the start region's edge more than 19 tiles in, too late for that. The
+ * west region is locked in a new game, so `newGame` unlocks it (#455).
  */
 const BY_THE_PASS: Point = field(MAP_WORLD, { x: -12, y: 5 });
 /** Another free tile, inside the south lane's arm. */
@@ -45,6 +46,7 @@ const CRATER_REACH = (CRATER_SIZE - 1) / 2 + CRATER_RING;
 function newGame(): World {
   const world = createWorld({ seed: SEED });
   setupGame(world);
+  unlockAll(world);
   return world;
 }
 

@@ -1,6 +1,6 @@
 import type { GameMapData } from '../../src/sim/map/build.ts';
-import { GameMap } from '../../src/sim/singletons.ts';
-import { selectMap, type LaneView, type MapRegion, type MapView, type Point, type WorldReader } from '../../src/sim/index.ts';
+import { GameMap, Regions } from '../../src/sim/singletons.ts';
+import { selectMap, type LaneView, type MapRegion, type MapView, type Point, type World, type WorldReader } from '../../src/sim/index.ts';
 
 // Tiles in scenarios are offsets into the start region, read from the world's map, so a scenario keeps meaning the
 // same place when the map around the start region changes. They are the region-local tiles `FIRST_MAP` writes the
@@ -35,4 +35,13 @@ export function startLane(world: WorldReader): LaneView {
 /** Every deposit on the map, in world tiles; `setupGame` creates one entity for each. */
 export function mapDeposits(world: WorldReader): GameMapData['deposits'] {
   return world.singleton(GameMap).deposits;
+}
+
+/**
+ * Unlocks every region of `world`'s map, paying nothing and emitting no event, for a scenario that builds or fights
+ * outside the start region and isn't about unlocking (#455). A game unlocks only through `unlockRegion`.
+ */
+export function unlockAll(world: World): void {
+  const regions = world.singleton(Regions);
+  regions.unlocked = regions.unlocked.map(() => true);
 }

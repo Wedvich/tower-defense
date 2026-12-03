@@ -205,7 +205,7 @@ const measureItems = async (page: Page): Promise<Box[]> => {
 };
 
 // The meter reserves room for "99 / 99" (#443), so a single-digit fill, a two-digit one and the next threshold after an
-// eruption all fit it. Seed 1's untouched game reaches 19 / 20 and first erupts on tick 6,340 (tests/sim/volcano.test.ts).
+// eruption all fit it. Seed 1's untouched game reaches 19 / 20 and first erupts on tick 6,250 (tests/sim/volcano.test.ts).
 for (const width of [1280, 768] as const) {
   test.describe(`the volcano meter at ${width} wide`, () => {
     test.use({ viewport: { width, height: 720 } });

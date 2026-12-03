@@ -230,9 +230,12 @@ describe('WorldView enemy instances', () => {
 
   function game(): { view: WorldView; world: World; enemy: Entity } {
     const world = createWorld({ seed: 1 });
+    const map = selectMap(world);
+    const start = map.regions[map.start] ?? { x: 0, y: 0 };
     const enemy = world.create();
     world.add(enemy, Enemy, { type: 'grunt' });
-    world.add(enemy, Position, { x: 2, y: 2 });
+    // In the start region: anywhere else is in the fog, where `select` ignores it (#455).
+    world.add(enemy, Position, { x: start.x + 2, y: start.y + 2 });
     world.add(enemy, Health, { current: 5, max: 10 });
     world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
     world.add(enemy, Selectable, {});
