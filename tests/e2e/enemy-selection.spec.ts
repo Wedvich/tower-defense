@@ -19,17 +19,17 @@ interface EnemyState {
   readonly health: number;
 }
 
-const TOWER = field({ x: 6.5, y: 6.5 });
+const TOWER = field({ x: 3.5, y: 12.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });
 /**
- * Seed 1: at tick 200 the first enemy, a grunt, walks the top row a tile and a half short of the tower's range, the
- * next grunt over two tiles behind it and the first brute just spawned. Seed 1's first brute is its 3rd spawn (tick
- * 181; brutes come by seeded chance since #258), so at tick 250 it has just entered, the grunt ahead of it over two
- * tiles away and the one after it not yet spawned.
+ * Seed 1 on the lanes to the crater (#448): at tick 860 the first enemy, a grunt, walks the west lane into the start
+ * region along its row 13, at (20, 33.5), not yet hit, the next grunt over two tiles behind it. The tower kills wave 1's
+ * brute, so the brute here is wave 3's first spawn (tick 2191, 48 health from the wave ramp), the first brute that
+ * leaks: at tick 3050 it stands where the grunt stood at 860, not yet hit, the grunt behind it over two tiles away.
  */
-const GRUNT_TICK = 200;
-const BRUTE_TICK = 250;
-/** Longer than any enemy takes to walk the whole U or die on it. */
+const GRUNT_TICK = 860;
+const BRUTE_TICK = 3_050;
+/** Longer than any enemy takes to walk the whole lane or die on it. */
 const LIFETIME_TICKS = 6_000;
 
 /** Every living enemy, read from the world's plain-data snapshot so the test needs no sim imports in the page. */
@@ -216,15 +216,15 @@ test('clicking a brute shows it in the panel, and the panel hides the step it le
   const errors = collectErrors(page);
   await open(page, BRUTE_TICK);
   const brute = await firstEnemyOfType(page, 'brute');
-  expect(brute.health).toBe(40);
+  expect(brute.health).toBe(48);
 
-  await test.step('clicking the brute selects it and shows Brute, 40 / 40 and 1.5', async () => {
+  await test.step('clicking the brute selects it and shows Brute, 48 / 48 and 1.5', async () => {
     await clickEnemy(page, brute);
-    await Promise.all(expectEnemyPanel(page, 'Brute', '40 / 40'));
+    await Promise.all(expectEnemyPanel(page, 'Brute', '48 / 48'));
     await page.screenshot({ path: 'test-results/enemy-selection-brute.png' });
   });
 
-  // Seed 1's first brute outlives the tower's shots and is the game's first leak (see path-and-enemies.spec.ts).
+  // Wave 3's first brute outlives the tower's shots and leaks (tests/sim/waves.test.ts).
   const leakedAt = await goneAtTick(page, brute.entity);
 
   await test.step(`replayed, the panel shows the brute at tick ${leakedAt - 1} and hides at ${leakedAt}, when it leaks`, async () => {

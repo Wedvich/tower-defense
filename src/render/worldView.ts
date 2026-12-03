@@ -1,10 +1,11 @@
-import type { Scene } from 'three';
-import { DT, selectClock, selectMap, type Entity, type GameEvent, type WorldReader } from '../sim/index.ts';
+import { Vector3, type Object3D, type Scene } from 'three';
+import { DT, selectClock, selectMap, selectVolcano, type Entity, type GameEvent, type Point, type WorldReader } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
 import { createTerrain, type Terrain } from './chunks.ts';
 import { EnemyInstances, type EnemyArt } from './enemies.ts';
-import { createModel, healthBarFill, instanced, isInstanced } from './models/index.ts';
+import { toScene } from './coords.ts';
+import { createModel, healthBarFill, instanced, isInstanced, setVolcanoFill } from './models/index.ts';
 import { OverlayView, lookedAt, type Overlay } from './overlay.ts';
 import { SiteMarkers } from './siteMarkers.ts';
 import { EntitySync } from './sync.ts';
@@ -40,6 +41,8 @@ export class WorldView {
   private readonly effects: Effects;
   private world: WorldReader | undefined;
   private terrain: Terrain | undefined;
+  /** The volcano on the crater: static for the world's lifetime, not an entity. Undefined on a map without a crater. */
+  private volcano: Object3D | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
   private readonly looked = new Set<Entity>();
@@ -61,6 +64,10 @@ export class WorldView {
     if (hovered !== null) this.looked.add(hovered);
     if (selection !== null) this.looked.add(selection.entity);
     this.sync.update(world, frame.alpha, this.looked);
+    if (this.volcano !== undefined) {
+      const { fill, threshold } = selectVolcano(world);
+      setVolcanoFill(this.volcano, fill / threshold);
+    }
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
     this.effects.handle(frame.events);
@@ -90,7 +97,19 @@ export class WorldView {
     // Fixed for the lifetime of a world, so built once per world.
     this.terrain = createTerrain(selectMap(world));
     this.scene.add(this.terrain.object);
+    if (this.volcano !== undefined) this.scene.remove(this.volcano);
+    this.volcano = createVolcano(selectMap(world).crater);
+    if (this.volcano !== undefined) this.scene.add(this.volcano);
     this.world = world;
     this.lastGameTicks = undefined;
   }
+}
+
+/** The volcano's model at the crater's centre, or undefined without a crater. */
+function createVolcano(crater: Point | null): Object3D | undefined {
+  if (crater === null) return undefined;
+  const volcano = createModel('volcano.crater');
+  volcano.name = 'volcano';
+  volcano.position.copy(toScene(crater.x, crater.y, 0, new Vector3()));
+  return volcano;
 }

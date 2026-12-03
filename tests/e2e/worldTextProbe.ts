@@ -13,15 +13,28 @@ import { parkMouse } from './mouse.ts';
  * The probe feeds the game a steady 60 fps clock, one frame per real frame, so game time per frame is the same on a
  * loaded CI runner as on a fast laptop.
  *
+ * Two labels of one kind can overlap or follow each other with no frame between them (seed 1's first grunt takes its two
+ * hits 44 ticks apart since #448, 4 short of a damage number's lifetime), so counts alone can merge them. Each label is its own pooled
+ * mesh with its own geometry, so the probe also keys every label draw by its vertex array object: `labelSpans` follows
+ * each label on its own.
+ *
  * Real frames on purpose (#368): labels start only from events of the loop's own steps, never the hook's, and their
  * lifetime is counted in frames. Frame cost changes how long a test takes, not what it sees.
  */
 export const INDICES_PER_GLYPH = 12;
 export const DAMAGE_INDICES = INDICES_PER_GLYPH;
 export const goldIndices = (bounty: number): number => INDICES_PER_GLYPH * (String(bounty).length + 1);
-const FRAME_MS = 1000 / 60;
-/** Hook steps to here from a restart: just before the first hit (just after tick 200), so runs stay short. */
-const FIRST_HIT_SOON = 180;
+/**
+ * A hair over 1/60 s (1 ns). The game takes each frame's time as the difference of two summed clock values, and at
+ * exactly 1000 / 60 rounding leaves some frames a hair short of a tick: the loop steps 0 ticks there and 2 on a later
+ * frame. Game time (tick + alpha) still runs evenly, so a label shows its full 47 frames, but when only the 0 falls
+ * inside its life its tick span reads one short (45, #449). Which frames do that depends on how many real frames ran
+ * before the test resumed, so it came and went with the runner. The extra nanosecond makes the remainder grow, never
+ * shrink, so every frame steps exactly one tick per ×1 and spans are the same on every machine.
+ */
+const FRAME_MS = 1000 / 60 + 1e-6;
+/** Hook steps to here from a restart: just before the first hit (tick 885 since #448), so runs stay short. */
+const FIRST_HIT_SOON = 860;
 
 export interface TextFrame {
   readonly tick: number;
@@ -30,6 +43,8 @@ export interface TextFrame {
   readonly gold: number;
   /** Index count of every draw without a depth test this frame, in draw order: one per label. */
   readonly labels: readonly number[];
+  /** Key of each label's mesh (its vertex array object), parallel to `labels`: the same for as long as one label shows. */
+  readonly keys: readonly number[];
   /** A depth-tested draw came after a label this frame. */
   readonly drawnUnder: boolean;
   readonly hash: number | undefined;
@@ -72,6 +87,18 @@ async function installProbe(page: Page): Promise<void> {
       window.__textProbe = probe;
       let draws = 0;
       let labels: number[] = [];
+      let keys: number[] = [];
+      const meshKeys = new WeakMap<object, number>();
+      let nextKey = 0;
+      const keyOf = (context: WebGL2RenderingContext): number => {
+        const vao: unknown = context.getParameter(context.VERTEX_ARRAY_BINDING);
+        if (!(vao instanceof WebGLVertexArrayObject)) return -1;
+        const known = meshKeys.get(vao);
+        if (known !== undefined) return known;
+        nextKey++;
+        meshKeys.set(vao, nextKey);
+        return nextKey;
+      };
       let drawnUnder = false;
       let shownSince: number | undefined;
 
@@ -82,6 +109,7 @@ async function installProbe(page: Page): Promise<void> {
           return;
         }
         labels.push(count);
+        keys.push(keyOf(context));
       };
       const gl: DrawCalls = WebGL2RenderingContext.prototype;
       const drawArrays = gl.drawArrays;
@@ -115,6 +143,7 @@ async function installProbe(page: Page): Promise<void> {
           }
           draws = 0;
           labels = [];
+          keys = [];
           drawnUnder = false;
           callback(clock);
           // Other rAF users (the FPS readout) draw nothing; only the game's frames count.
@@ -124,7 +153,7 @@ async function installProbe(page: Page): Promise<void> {
           const canvas = probe.hashing ? document.querySelector('#game canvas') : null;
           const context = canvas instanceof HTMLCanvasElement ? canvas.getContext('webgl2') : null;
           const hash = context === null ? undefined : hashPixels(context);
-          probe.frames.push({ tick: hud.tick, paused: hud.paused, kills: hud.kills, gold: hud.gold, labels, drawnUnder, hash });
+          probe.frames.push({ tick: hud.tick, paused: hud.paused, kills: hud.kills, gold: hud.gold, labels, keys, drawnUnder, hash });
           const showsDamage = labels.includes(damageIndices);
           shownSince = showsDamage ? (shownSince ?? hud.tick) : undefined;
           if (probe.pauseWhen === undefined || hud.paused || !shouldPause(probe.pauseWhen, hud.tick, hud.kills)) return;
@@ -211,6 +240,30 @@ export function spans(frames: readonly TextFrame[], shows: (frame: TextFrame) =>
   return result;
 }
 
+/**
+ * Every label drawn with `count` indices, followed on its own by its mesh key: from the first unpaused frame that draws it
+ * to the last before one that doesn't. Labels back to back are separate spans, in order of their first tick. One still on
+ * screen when recording ended is left out.
+ */
+export function labelSpans(frames: readonly TextFrame[], count: number): Span[] {
+  const result: Span[] = [];
+  let open = new Map<number, Span>();
+  for (const frame of frames) {
+    if (frame.paused) continue;
+    const next = new Map<number, Span>();
+    for (const [index, drawn] of frame.labels.entries()) {
+      const key = frame.keys[index];
+      if (drawn !== count || key === undefined) continue;
+      const run = open.get(key);
+      const firstTick = run?.firstTick ?? frame.tick;
+      next.set(key, { firstTick, lastTick: frame.tick, frames: (run?.frames ?? 0) + 1 });
+    }
+    for (const [key, run] of open) if (!next.has(key)) result.push(run);
+    open = next;
+  }
+  return result.sort((a, b) => a.firstTick - b.firstTick);
+}
+
 /** On screen from the frame that runs its event to the last frame before it is `seconds` old, give or take a frame. */
 export function expectLifetime(span: Span | undefined, seconds: number, ticksPerFrame: number): void {
   const lifetime = seconds * TICK_RATE;
@@ -227,6 +280,6 @@ export async function restartAndRecord(page: Page, via: 'button' | 'debug hook',
   else await page.evaluate(() => window.__game?.restart());
   await page.waitForFunction(() => (window.__textProbe?.frames.at(-1)?.tick ?? Infinity) < 60);
   await page.screenshot({ path: screenshot });
-  // The old game stays paused past tick 200 until the restart lands, so earlier ticks are the new game's.
+  // The old game stays paused past tick 860 until the restart lands, so earlier ticks are the new game's.
   return (await readProbe(page)).frames.slice(before).filter((frame) => frame.tick < 60);
 }

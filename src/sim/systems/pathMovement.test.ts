@@ -4,8 +4,8 @@ import { DT, PATH_CORNER_RADIUS, TICK_RATE } from '../config.ts';
 import { GameMap, GameState } from '../singletons.ts';
 import { angleDelta } from '../utils/angle.ts';
 import { buildPath } from '../utils/path.ts';
-import { createWorld, step } from '../world.ts';
-import { addEnemy, FIELD, stepN } from './testing.ts';
+import { step } from '../world.ts';
+import { addEnemy, FIELD, fieldWorld, stepN } from './testing.ts';
 
 const R = PATH_CORNER_RADIUS;
 /** The start lane's legs, in world tiles: the old field's row 2.5, column 12.5 and row 10.5, offset by `FIELD`. */
@@ -17,7 +17,7 @@ const FIRST_ARC = { centre: { x: EAST - R, y: TOP + R }, length: (Math.PI / 2) *
 
 describe('PathMovement', () => {
   it('moves at tiles per second along the first leg', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, 0, 1.5);
     stepN(world, 2 * TICK_RATE);
     expect(world.get(enemy, Position)?.x).toBeCloseTo(FIELD.x + 3, 9);
@@ -26,7 +26,7 @@ describe('PathMovement', () => {
   });
 
   it('rounds the corner and faces along the next leg after it', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     // 1 tile/s from 12 in: one second later, 1 tile walked, of which the arc took its length.
     const enemy = addEnemy(world, 12, 1);
     stepN(world, TICK_RATE);
@@ -41,7 +41,7 @@ describe('PathMovement', () => {
   });
 
   it('walks the corner arc at constant speed, turning a little each tick along its tangent', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const speed = 1.5;
     const enemy = addEnemy(world, 11.5, speed);
     world.add(enemy, PreviousFacing, { angle: 0 });
@@ -81,7 +81,7 @@ describe('PathMovement', () => {
   });
 
   it('keeps last tick position for interpolation', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const enemy = addEnemy(world, 0, 6);
     step(world);
     const before = { ...world.get(enemy, Position) };
@@ -91,7 +91,7 @@ describe('PathMovement', () => {
   });
 
   it("walks and leaks on the world's own lane, not the default U", () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     // A 3-4-5 diagonal: no corners, length 5, nothing like the U.
     Object.assign(world.singleton(GameMap), { lanes: [{ region: 0, geometry: buildPath([{ x: 1, y: 1 }, { x: 4, y: 5 }]) }] });
     const enemy = addEnemy(world, 0, 2.5 * TICK_RATE, 1, 0);

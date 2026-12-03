@@ -1,30 +1,34 @@
 import type { GameMapData } from '../../src/sim/map/build.ts';
 import { GameMap } from '../../src/sim/singletons.ts';
-import { selectMap, type LaneView, type MapRegion, type Point, type WorldReader } from '../../src/sim/index.ts';
+import { selectMap, type LaneView, type MapRegion, type MapView, type Point, type WorldReader } from '../../src/sim/index.ts';
 
-// Tiles in scenarios are offsets into the start region's core, read from the world's map, so a scenario keeps meaning
-// the same place when the map around the core changes. Offsets are tiles of the 16×13 field the game had before the
-// big map (#285); that field now sits at the core's north-west corner.
+// Tiles in scenarios are offsets into the start region, read from the world's map, so a scenario keeps meaning the
+// same place when the map around the start region changes. They are the region-local tiles `FIRST_MAP` writes the
+// start region's deposit and the starting tower in: the crater's centre is (10, 10), the west lane comes in along row
+// 13, kinks north round the starting tower at (3, 12) and east along row 9, and ends on the ring at (8, 10) (#448).
 
-/** The start region's lane core in `world`: the old field, now at its north-west corner. */
+/** The start region's core in `world`, which the default camera frames. */
 export function startCore(world: WorldReader): MapRegion {
+  return startRegion(world).core;
+}
+
+function startRegion(world: WorldReader): MapView['regions'][number] {
   const map = selectMap(world);
   const region = map.regions[map.start];
   if (region === undefined) throw new Error(`map has no start region ${map.start}`);
-  return region.core;
+  return region;
 }
 
-/** Tile `offset` of the old field, in world tiles: an offset from the start core's north-west tile. */
+/** Start-region tile `offset`, in world tiles: an offset from the start region's north-west tile. */
 export function field(world: WorldReader, offset: Point): Point {
-  const core = startCore(world);
-  return { x: core.x + offset.x, y: core.y + offset.y };
+  const region = startRegion(world);
+  return { x: region.x + offset.x, y: region.y + offset.y };
 }
 
-/** The lane enemies walk today: the start region's first. The other regions' lanes stay dormant until unlocked. */
+/** The lane enemies walk today: the map's first, `lanes[0]`. The others stay dormant until the lane schedule opens them. */
 export function startLane(world: WorldReader): LaneView {
-  const map = selectMap(world);
-  const lane = map.lanes.find(({ region }) => region === map.start);
-  if (lane === undefined) throw new Error('map has no lane in its start region');
+  const lane = selectMap(world).lanes[0];
+  if (lane === undefined) throw new Error('map has no lanes');
   return lane;
 }
 

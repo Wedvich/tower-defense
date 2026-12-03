@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS, TOWER_RANGE } from '../../src/sim/config.ts';
 import {
   createWorld,
+  Enemy,
   enqueueCommand,
   Landing,
+  Position,
   selectBuild,
   selectClock,
   selectEvents,
@@ -26,8 +28,8 @@ import { field } from './startMap.ts';
 const SEED = 1;
 /** Gold left once the starting budget has bought a tower. */
 const SPENT = STARTING_GOLD - TOWER_COST;
-/** Beside the path's first tile, so the first grunt (tick 1) is in range for the whole drop; every new world has this map. */
-const BY_THE_SPAWN: Point = field(createWorld({ seed: SEED }), { x: 1, y: 3 });
+/** Beside the west lane where it enters the start region; every new world has this map. */
+const BY_THE_ENTRANCE: Point = field(createWorld({ seed: SEED }), { x: 1, y: 14 });
 /** Running steps from the first one that advances the drop to the one that lands it. */
 const DROP_STEPS = TOWER_LANDING_TICKS + 1;
 
@@ -65,24 +67,41 @@ function elapsed(world: World, tower: Entity): number | undefined {
   return world.get(tower, Landing)?.elapsedTicks;
 }
 
-/** A tower placed on BY_THE_SPAWN in the game's first, running step: pending until the next step starts its drop. */
-function placedOnTickOne(): { world: World; tower: Entity } {
+/**
+ * A tower placed on BY_THE_ENTRANCE in a running step once the first grunt (spawned on tick 1) has walked into the start
+ * region, so it is in range for the whole drop: pending until the next step starts its drop.
+ */
+function placedBesideTheFirstGrunt(): { world: World; tower: Entity } {
   const world = newGame();
-  send(world, { type: 'placeTower', ...BY_THE_SPAWN });
+  const entrance = field(world, { x: 0, y: 0 }).x;
+  for (let i = 0; i < 1_200 && !gruntsAt(world).some(({ x }) => x >= entrance); i++) step(world);
+  if (!gruntsAt(world).some(({ x }) => x >= entrance)) throw new Error('no grunt reached the start region');
+  send(world, { type: 'placeTower', ...BY_THE_ENTRANCE });
   return { world, tower: pending(world) };
 }
 
-/** A tower placed on BY_THE_SPAWN while paused. */
+function gruntsAt(world: World): Point[] {
+  return [...world.query(Enemy, Position)].map(([, , position]) => position);
+}
+
+/** A tower placed on BY_THE_ENTRANCE in the game's first, running step: pending until the next step starts its drop. */
+function placedOnTickOne(): { world: World; tower: Entity } {
+  const world = newGame();
+  send(world, { type: 'placeTower', ...BY_THE_ENTRANCE });
+  return { world, tower: pending(world) };
+}
+
+/** A tower placed on BY_THE_ENTRANCE while paused. */
 function placedWhilePaused(): { world: World; tower: Entity } {
   const world = newGame();
   send(world, { type: 'togglePause' });
-  send(world, { type: 'placeTower', ...BY_THE_SPAWN });
+  send(world, { type: 'placeTower', ...BY_THE_ENTRANCE });
   return { world, tower: pending(world) };
 }
 
 describe('a placed tower landing (#99)', () => {
   it('drops for 22 running steps with a grunt in range, never targeting, firing or selectable, then lands once', () => {
-    const { world, tower } = placedOnTickOne();
+    const { world, tower } = placedBesideTheFirstGrunt();
     const events: GameEvent[] = [];
 
     // Each drop step also tries to select the tower; `select` applies before Landing, so it never sees it landed.
@@ -93,6 +112,8 @@ describe('a placed tower landing (#99)', () => {
       expect(world.get(tower, Tower), `drop step ${i}`).toMatchObject({ target: null, aim: null, nextFireTick: 0 });
       expect(world.has(tower, Selectable)).toBe(false);
       expect(selectSelection(world)).toBeNull();
+      const inRange = gruntsAt(world).some(({ x, y }) => Math.hypot(x - (BY_THE_ENTRANCE.x + 0.5), y - (BY_THE_ENTRANCE.y + 0.5)) <= TOWER_RANGE);
+      expect(inRange, `drop step ${i}`).toBe(true);
     }
     expect(landings(events)).toEqual([]);
 
@@ -100,7 +121,7 @@ describe('a placed tower landing (#99)', () => {
     expect(world.has(tower, Landing)).toBe(false);
     expect(world.has(tower, Selectable)).toBe(true);
     expect(landings(final)).toEqual([
-      { type: 'towerLanded', entity: tower, x: BY_THE_SPAWN.x + 0.5, y: BY_THE_SPAWN.y + 0.5, tick: selectClock(world).tick },
+      { type: 'towerLanded', entity: tower, x: BY_THE_ENTRANCE.x + 0.5, y: BY_THE_ENTRANCE.y + 0.5, tick: selectClock(world).tick },
     ]);
     expect(world.get(tower, Tower)?.target).toBeNull();
 
@@ -139,7 +160,7 @@ describe('a tower placed while paused (#99)', () => {
 
     steps(world, 5_000);
     expect(elapsed(world, tower)).toBe(0);
-    expect(selectBuild(world).pending).toEqual({ entity: tower, tile: BY_THE_SPAWN });
+    expect(selectBuild(world).pending).toEqual({ entity: tower, tile: BY_THE_ENTRANCE });
     expect(world.get(tower, Tower)).toMatchObject({ target: null, nextFireTick: 0 });
 
     send(world, { type: 'togglePause' });
@@ -156,9 +177,9 @@ describe('a tower placed while paused (#99)', () => {
     expect(selectHud(world).gold).toBe(STARTING_GOLD);
     expect(selectBuild(world).pending).toBeNull();
 
-    send(world, { type: 'placeTower', ...BY_THE_SPAWN });
+    send(world, { type: 'placeTower', ...BY_THE_ENTRANCE });
     expect(selectHud(world).gold).toBe(SPENT);
-    expect(selectBuild(world).pending?.tile).toEqual(BY_THE_SPAWN);
+    expect(selectBuild(world).pending?.tile).toEqual(BY_THE_ENTRANCE);
   });
 
   it('refunds once when cancelled twice in one step, and not again in the next', () => {
@@ -197,7 +218,7 @@ describe('a tower placed while paused (#99)', () => {
 describe('placing and pausing around the same step (#99, PR #125)', () => {
   it('leaves the tower pending and cancellable when both apply in the same running step', () => {
     const world = newGame();
-    send(world, { type: 'placeTower', ...BY_THE_SPAWN }, { type: 'togglePause' });
+    send(world, { type: 'placeTower', ...BY_THE_ENTRANCE }, { type: 'togglePause' });
     const tower = pending(world);
 
     steps(world, 100);

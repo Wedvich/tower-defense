@@ -138,7 +138,7 @@ describe('OverlayView', () => {
     expect(rangeCircles(scene)).toHaveLength(1);
     expect(world.get(a, Tower)?.range).toBe(4.5);
     expect(circle.scale.toArray()).toEqual([4.5, 1, 4.5]);
-    expect([circle.position.x, circle.position.z]).toEqual([CORE.x + 6.5, CORE.y + 6.5]);
+    expect([circle.position.x, circle.position.z]).toEqual([CORE.x + 1.5, CORE.y + 10.5]);
 
     select(b);
     draw();
@@ -185,9 +185,9 @@ describe('OverlayView', () => {
 });
 
 /** Off the path and clear of both fixture towers. */
-const FREE_TILE: Point = fieldTile(5, 3);
-/** On the path's top leg. */
-const PATH_TILE: Point = fieldTile(5, 2);
+const FREE_TILE: Point = fieldTile(5, 5);
+/** On the west lane, where it turns north in the start region. */
+const PATH_TILE: Point = fieldTile(0, 11);
 
 /** Scene children drawn for a tower-to-be: the ghost model and its tile outline and range circle. */
 function ghostParts(scene: Scene): { tower: Object3D[]; tile: Object3D[]; range: Object3D[] } {

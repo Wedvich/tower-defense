@@ -42,8 +42,11 @@ interface Walked extends WalkShots {
   readonly at: ClientPoint;
 }
 
-/** Seed 1: at tick 200 the first enemy, a grunt, walks the top row with no other enemy within two tiles of it. */
-const GRUNT_TICK = 200;
+/**
+ * Seed 1 on the lanes to the crater (#448): at tick 860 the first enemy, a grunt, walks the west lane into the start
+ * region along its row 13, at (20, 33.5), out of the fog and not yet hit, with no other enemy within two tiles of it.
+ */
+const GRUNT_TICK = 860;
 /** Far from the lane and the tower, so the cursor here hovers nothing. */
 const GRASS = field({ x: 14.5, y: 11.5 });
 /** The default framing: the start core's centre at zoom 1. Set explicitly, since edge scroll may move it at load. */
@@ -52,7 +55,7 @@ const VIEW = { x: START_CORE.x + START_CORE.size / 2, y: START_CORE.y + START_CO
 const BOX = { left: -45, top: -90, width: 90, height: 110 } as const;
 /**
  * Ticks for the grunt (1.5 tiles a second) to walk a tile, clear of its old box: still alive, and the enemy behind it
- * not yet at its old spot (by 90 ticks the tower has killed it and the brute stands there).
+ * not yet at its old spot (by 90 ticks the tower has killed it and the next grunt stands there).
  */
 const WALK_TICKS = 40;
 /** Ticks the walk-off test walks on after the hover clears: half a tile, clear of the spot where the hover ended. */

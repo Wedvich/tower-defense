@@ -34,9 +34,12 @@ describe('bigmap scene', () => {
 
     const kills = after.kills - before.kills;
     const leaks = after.leaks - before.leaks;
-    // At #331 the timed span saw ~350 kills and ~120 leaks; a share far off that means the scene changed.
-    expect(kills).toBeGreaterThan(250);
-    expect(leaks).toBeGreaterThan(80);
+    // A share far off the measured one means the scene changed. Since #448 (the west lane to the crater, 33 tiles, the
+    // only live one, walked at `BIGMAP.enemySpeed`) seeds 1-5 give 315-320 kills and 291-295 leaks; seed 1, the one run
+    // here, 318 and 293. Floors sit over 30% under that: the scene is deterministic, so only a sim change moves it. At
+    // #331, on the old U, it was ~350 kills and ~120 leaks, floored at 250 and 80.
+    expect(kills).toBeGreaterThan(200);
+    expect(leaks).toBeGreaterThan(200);
     expect(() => bigmap.assertFlow({ kills, leaks })).not.toThrow();
     // Top-up replaces every enemy that left; `Spawn` adds its waves on top.
     expect(count(world, Enemy)).toBeGreaterThanOrEqual(BIGMAP.enemies);
@@ -44,6 +47,6 @@ describe('bigmap scene', () => {
 
   it('rejects a timed span where kills or leaks all but stopped', () => {
     expect(() => bigmap.assertFlow({ kills: 2, leaks: 369 })).toThrow(/bigmap scene broken: 2 kills/);
-    expect(() => bigmap.assertFlow({ kills: 350, leaks: 120 })).not.toThrow();
+    expect(() => bigmap.assertFlow({ kills: 245, leaks: 244 })).not.toThrow();
   });
 });

@@ -303,6 +303,7 @@ describe('EntitySync barrel and bolts', () => {
 
   it('draws a bolt first seen k ticks after launch on the same arc as one drawn from launch (#160)', () => {
     const lag = TOWER_TURN_RATE * DT * 0.5;
+    const pitchLag = TOWER_PITCH_RATE * DT * 0.5;
     let compared = 0;
     for (const k of [1, 3, 10]) {
       // Two identical games: one drawn every tick, one not drawn at all until k ticks after a launch.
@@ -325,11 +326,13 @@ describe('EntitySync barrel and bolts', () => {
         const drawn = objectOf(every.sync, bolt);
         const first = objectOf(late.sync, bolt);
         // Seen on its fire tick, a bolt leaves the barrel as drawn, which a tower mid-turn draws up to `lag` behind its
-        // fire-tick facing; seen later, it leaves along that facing. Nothing else may differ.
-        expect(first.position.y).toBeCloseTo(drawn.position.y, 3);
-        expect(first.position.distanceTo(drawn.position)).toBeLessThan(lag * (BARREL_PIVOT_OFFSET + BARREL_LENGTH));
+        // fire-tick facing and a barrel still tilting up to `pitchLag` behind its pitch (the pitch gate lets it fire
+        // within a degree); seen later, it leaves along that facing and pitch. Nothing else may differ.
+        const reach = BARREL_PIVOT_OFFSET + BARREL_LENGTH;
+        expect(Math.abs(first.position.y - drawn.position.y)).toBeLessThan(pitchLag * reach);
+        expect(first.position.distanceTo(drawn.position)).toBeLessThan((lag + pitchLag) * reach);
         expect(Math.abs(first.rotation.y - drawn.rotation.y)).toBeLessThan(lag);
-        expect(first.rotation.z).toBeCloseTo(drawn.rotation.z, 3);
+        expect(Math.abs(first.rotation.z - drawn.rotation.z)).toBeLessThan(pitchLag);
         compared++;
       }
     }
@@ -830,12 +833,12 @@ describe('EntitySync health bars', () => {
   });
 });
 
-/** A buildable tile in the start region's core, off the lane: the old field's (5, 3), which sits in the core since #285. */
+/** A buildable tile in the start region, off the lanes and the crater: its tile (7, 7). */
 function freeTile(world: World): { x: number; y: number } {
   const { regions, start } = selectMap(world);
   const core = regions[start]?.core;
   if (core === undefined) throw new Error('no start region');
-  return { x: core.x + 5, y: core.y + 3 };
+  return { x: core.x + 5, y: core.y + 5 };
 }
 
 describe('EntitySync landing drop', () => {

@@ -27,10 +27,10 @@ async function startPaused(page: Page): Promise<void> {
 }
 
 // Ticks are relative to wherever the page was when paused, so screenshots show "about" this state.
-// With seed 1 the tower (#7) holds every enemy until the first leak at about tick 1,490, the first brute (seed 1's
-// 3rd spawn, #258).
+// With seed 1 the tower (#7) holds every enemy until the first leak at about tick 2,920, wave 2's last grunt, on the
+// crater's rim (#448).
 // Fill per leaked enemy type is checked exactly in tests/sim; here the volcano only has to fall within its range.
-test('enemies walk the U and leak at the west exit, raising leaks and filling the volcano', async ({ page }) => {
+test('enemies walk the west lane and leak at the crater rim, raising leaks and filling the volcano', async ({ page }) => {
   const errors = collectErrors(page);
   await startPaused(page);
 

@@ -19,7 +19,7 @@ export function sacrificed({ fill, eruptions }: Pick<VolcanoView, 'fill' | 'erup
 
 /**
  * Pauses and steps one tick at a time until the volcano has erupted `eruptions` times and holds at least `fill`, then
- * returns the HUD. Seed 1's untouched game first erupts on tick 7,553 (tests/sim/volcano.test.ts); 60,000 ticks is a
+ * returns the HUD. Seed 1's untouched game first erupts on tick 6,340 (tests/sim/volcano.test.ts); 60,000 ticks is a
  * cap that only a broken game reaches.
  */
 export const stepUntilVolcano = (page: Page, target: { eruptions: number; fill: number }) =>

@@ -4,9 +4,9 @@ import { field } from './startMap.ts';
 /** What the built game builds, and the tick it queues each build on; the step after applies it. */
 const BUILDS = [
   { tick: 2_000, build: 'mine' },
-  // Inside the U and beside the spawn, on the old field.
-  { tick: 6_000, build: { x: 9, y: 6 } },
-  { tick: 12_000, build: { x: 1, y: 3 } },
+  // Beside the west lane's last leg and beside its entrance to the start region (#448).
+  { tick: 6_000, build: { x: 7, y: 11 } },
+  { tick: 12_000, build: { x: 1, y: 14 } },
 ] as const;
 
 /**

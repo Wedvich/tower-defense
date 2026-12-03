@@ -30,10 +30,10 @@ test('an eruption flashes the volcano meter, drops its bar and counts up Eruptio
     game.step(eruptionTick - 1 - game.hud().tick);
     return { eruptionTick, hud: game.hud() };
   });
-  // tests/sim/volcano.test.ts pins seed 1's first eruption to tick 7,553, with a brute leaking at 18 of 20.
-  expect(before.eruptionTick).toBe(7_553);
-  expect(before.hud).toMatchObject({ tick: 7_552, paused: true, volcano: { fill: 18, threshold: 20, eruptions: 0 } });
-  await expect(meter).toHaveText('18 / 20');
+  // tests/sim/volcano.test.ts pins seed 1's first eruption to tick 6,340, with a grunt leaking at 19 of 20 (#448).
+  expect(before.eruptionTick).toBe(6_340);
+  expect(before.hud).toMatchObject({ tick: 6_339, paused: true, volcano: { fill: 19, threshold: 20, eruptions: 0 } });
+  await expect(meter).toHaveText('19 / 20');
   await expect(eruptions).toHaveText('0');
   await expect(stat).not.toHaveAttribute('data-flash');
 
@@ -67,7 +67,7 @@ test('an eruption flashes the volcano meter, drops its bar and counts up Eruptio
       }),
   );
 
-  // The brute's 2 on 18 of 20 erupts exactly: the meter drops to 0 of the next threshold, 25.
+  // The grunt's 1 on 19 of 20 erupts exactly: the meter drops to 0 of the next threshold, 25.
   expect(flashed).toMatchObject({ flash: 'a', meter: meterText({ fill: 0, threshold: 25 }), eruptions: '1', bar: 0 });
   expect(flashed.tick).toBeGreaterThanOrEqual(before.eruptionTick);
   await page.screenshot({ path: 'test-results/volcano-erupted.png' });

@@ -14,7 +14,7 @@ import {
   step,
   type World,
 } from '../../src/sim/index.ts';
-import { field, mapDeposits } from './startMap.ts';
+import { field, mapDeposits, startLane } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 const SEED = 1;
@@ -65,16 +65,16 @@ describe('walking skeleton', () => {
       wavePhase: 'spawning',
       breakSecondsLeft: 0,
       canCallWave: false,
-      volcano: { crater: null, fill: 0, threshold: 20, eruptions: 0 },
+      volcano: { crater: field(world, { x: 10.5, y: 10.5 }), fill: 0, threshold: 20, eruptions: 0 },
     });
-    expect(selectVolcano(world)).toEqual({ crater: null, fill: 0, threshold: 20, eruptions: 0 });
-    const tower = { assetId: 'tower.basic', ...field(world, { x: 6.5, y: 6.5 }) };
+    expect(selectVolcano(world)).toEqual({ crater: field(world, { x: 10.5, y: 10.5 }), fill: 0, threshold: 20, eruptions: 0 });
+    const tower = { assetId: 'tower.basic', ...field(world, { x: 3.5, y: 12.5 }) };
     expect(renderables(world)).toEqual([tower, ...depositRenderables(world)]);
     step(world);
     expect(renderables(world)).toEqual([
       tower,
       ...depositRenderables(world),
-      { assetId: 'enemy.grunt', ...field(world, { x: 0, y: 2.5 }) },
+      { assetId: 'enemy.grunt', ...startLane(world).waypoints[0] },
     ]);
   });
 

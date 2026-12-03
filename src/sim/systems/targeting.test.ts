@@ -3,8 +3,8 @@ import { Facing, Health, PathProgress, Pitch, Position, Tower } from '../compone
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { launchPitch } from '../utils/launch.ts';
-import { createWorld, step } from '../world.ts';
-import { addEnemy, addTower, FIELD } from './testing.ts';
+import { step } from '../world.ts';
+import { addEnemy, addTower, FIELD, fieldWorld } from './testing.ts';
 
 // Tower on the top leg of the U (the old field's y = 2.5) with range 2: an enemy `d` tiles along the lane stands at
 // FIELD + (d, 2.5), so the tower stands over distance TOWER_D.
@@ -15,7 +15,7 @@ const TOWER_Y = FIELD.y + 2.5;
 const SOUTH_Y = FIELD.y + 4.5;
 
 function setup(): { world: World; tower: Entity } {
-  const world = createWorld({ seed: 1 });
+  const world = fieldWorld();
   // Huge cooldown: these tests are about aiming, not firing.
   const tower = addTower(world, TOWER_X, TOWER_Y, { range: 2, nextFireTick: Number.MAX_SAFE_INTEGER });
   return { world, tower };
@@ -97,7 +97,7 @@ describe('Targeting', () => {
   });
 
   it('faces the lead point of a moving target, not where it is now, and clears its aim with no target', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     // Two tiles south of the top leg; the enemy walks east across in front of the tower.
     const tower = addTower(world, TOWER_X, SOUTH_Y, { range: 3, nextFireTick: Number.MAX_SAFE_INTEGER });
     const enemy = addEnemy(world, 4.9, 1.5);
@@ -121,7 +121,7 @@ describe('Targeting turn rate', () => {
 
   /** A tower at (x, y) turning STEP per tick, starting at `startAngle`. */
   function turning(x: number, y: number, startAngle: number): { world: World; tower: Entity } {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(world, x, y, {
       range: 2,
       nextFireTick: Number.MAX_SAFE_INTEGER,
@@ -171,7 +171,7 @@ describe('Targeting pitch (#166)', () => {
 
   /** A tower at the old field's (5, 2.5) tilting 3° a tick from `startPitch`, with a still enemy 3 tiles due west. */
   function tilting(startPitch: number): { world: World; tower: Entity; enemy: Entity; desired: number } {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     const tower = addTower(
       world,
       TOWER_X,

@@ -1,11 +1,11 @@
 import type { Point } from '../config.ts';
-import type { MapDef, RegionDef } from './types.ts';
+import type { LaneDef, MapDef, RegionDef } from './types.ts';
 
 /*
  * The first map, a first draft for Martin to approve from screenshots (#262 §12, choice 18). Each region's terrain is
  * REGION_SIZE rows of TERRAIN chars, north row first: `.` grass, `f` forest, `^` mountain. Mountains ring the map's
- * outer edge, with forests between; the centre region is today's field, with trees only in its ring's corners.
- * Lanes and deposits are region-local: offset by the region's north-west tile.
+ * outer edge, with forests between; the centre region is an open field round the volcano. Deposits are region-local
+ * (offset by the region's north-west tile); lanes and the crater are in world tiles.
  */
 
 const NW: readonly string[] = [
@@ -178,7 +178,7 @@ const S: readonly string[] = [
   '.........fffffffffff',
   '........ffffffffffff',
   '.........fffffffff..',
-  '....ff..f.fffffffff.',
+  '....ff....fffffffff.',
   '..fffff..ffffffff...',
   '..ffffff.fffffffff..',
   'ffffffff..fffff.....',
@@ -215,60 +215,50 @@ const SE: readonly string[] = [
   '^^^^^^^^^^^^^^^^^^^^',
 ];
 
-/**
- * A region around the start, with one lane (waypoints region-local, as `LaneDef`) and no deposits yet: they come with
- * the regions step (#262 §11 step 8). Each lane heads for the start region and stays dormant until its region is unlocked.
- */
-function wild(terrain: readonly string[], waypoints: readonly Point[]): RegionDef {
-  return { terrain, lanes: [{ waypoints }], deposits: [] };
+/** A lane through the centres of `tiles`, given as [x, y] world tiles in walking order. */
+function lane(...tiles: readonly (readonly [number, number])[]): LaneDef {
+  return { waypoints: tiles.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) };
 }
 
-// One lane per region around the start, each inside its region's core (two tiles in from every edge) on grass only.
-/** South down column 12 from the mountains, then east along row 12. */
-const NW_LANE: readonly Point[] = [{ x: 12.5, y: 4 }, { x: 12.5, y: 12.5 }, { x: 17.5, y: 12.5 }];
-/** East along row 7 under the mountains, then south down column 10. */
-const N_LANE: readonly Point[] = [{ x: 2, y: 7.5 }, { x: 10.5, y: 7.5 }, { x: 10.5, y: 17.5 }];
-/** West along row 10 below the mountains, then south down column 10 between the forests. */
-const NE_LANE: readonly Point[] = [{ x: 15.5, y: 10.5 }, { x: 10.5, y: 10.5 }, { x: 10.5, y: 17.5 }];
-/** Round the forest: south, east along row 5, south down column 9, then east along row 14. */
-const W_LANE: readonly Point[] = [{ x: 4.5, y: 2 }, { x: 4.5, y: 5.5 }, { x: 9.5, y: 5.5 }, { x: 9.5, y: 14.5 }, { x: 17.5, y: 14.5 }];
-/** South down column 10, then west along row 6. */
-const E_LANE: readonly Point[] = [{ x: 10.5, y: 2 }, { x: 10.5, y: 6.5 }, { x: 2, y: 6.5 }];
-/** North from the southern edge past the mountains, then east along row 6. */
-const SW_LANE: readonly Point[] = [{ x: 10.5, y: 17.5 }, { x: 10.5, y: 14.5 }, { x: 12.5, y: 14.5 }, { x: 12.5, y: 6.5 }, { x: 17.5, y: 6.5 }];
-/** West along row 14, then north through the gap in the forest, jogging a column at row 9. */
-const S_LANE: readonly Point[] = [{ x: 17.5, y: 14.5 }, { x: 8.5, y: 14.5 }, { x: 8.5, y: 9.5 }, { x: 7.5, y: 9.5 }, { x: 7.5, y: 2 }];
-/** North up column 9 beside the mountains, west along row 7, then north up column 6. */
-const SE_LANE: readonly Point[] = [{ x: 9.5, y: 15.5 }, { x: 9.5, y: 7.5 }, { x: 6.5, y: 7.5 }, { x: 6.5, y: 2 }];
+/** A region around the start: terrain only. Deposits outside the start come with the regions step (#262 §11 step 8). */
+function wild(terrain: readonly string[]): RegionDef {
+  return { terrain, deposits: [] };
+}
 
-/** The start region: today's 16×13 field at the north-west corner of its 16×16 core, two tiles in from each edge. */
-const START: RegionDef = {
-  terrain: CENTRE,
-  lanes: [
-    {
-      // A U opening to the west: east along row 4, south down column 14, west along row 12.
-      waypoints: [
-        { x: 2, y: 4.5 },
-        { x: 14.5, y: 4.5 },
-        { x: 14.5, y: 12.5 },
-        { x: 2, y: 12.5 },
-      ],
-    },
-  ],
-  // Beside the U's bottom leg, clear of the starting tower and of every tile the tests build on or click.
-  deposits: [{ resource: 'gold', tile: { x: 5, y: 11 } }],
-};
+/** The start region: an open field round the volcano. Its deposit sits inside the west lane's last bend. */
+const START: RegionDef = { terrain: CENTRE, deposits: [{ resource: 'gold', tile: { x: 5, y: 11 } }] };
 
 /** Regions across and down in `FIRST_MAP`. Only this module reads them: everything else reads the built map's size. */
 export const MAP_REGIONS_X = 3;
 export const MAP_REGIONS_Y = 3;
 
-/** The one hand-designed map: 3×3 regions with the start in the centre. */
+/** The crater's centre tile: the start region's tile (10, 10). */
+const CRATER: Point = { x: 30, y: 30 };
+
+/*
+ * The four lanes, in world tiles, in the order they open: W, N, E, S. Each spawns in its side region's core at least 12
+ * tiles out and winds in along that region's open ground, so no two look alike (#448: a pinwheel of one lane turned four
+ * ways was rejected). W comes out of a north-west meadow through a pass between two forests, crosses the field and
+ * kinks round the starting tower; N zigzags down the valley between the north forests, then runs straight to the rim;
+ * E sweeps round the north of the east forest; S, the longest, doubles back west through a gap in the south forests,
+ * then east before turning in. Each ends on the ring tile beside the footprint's middle on its side. Diagonals are 2:1
+ * or steeper, so their tiles form an edge-joined staircase, never a corner-touching chain.
+ */
+const LANES: readonly LaneDef[] = [
+  lane([4, 23], [8, 23], [10, 27], [10, 30], [14, 32], [19, 33], [22, 33], [23, 29], [25, 29], [27, 30], [28, 30]),
+  lane([23, 4], [27, 6], [30, 7], [30, 11], [34, 13], [34, 17], [30, 19], [30, 28]),
+  lane([52, 37], [52, 33], [50, 29], [44, 26], [36, 26], [34, 30], [32, 30]),
+  lane([33, 54], [28, 54], [28, 47], [25, 45], [25, 42], [27, 41], [35, 41], [35, 37], [31, 35], [30, 33], [30, 32]),
+];
+
+/** The one hand-designed map: 3×3 regions with the start, and the volcano, in the centre. */
 export const FIRST_MAP: MapDef = {
   regions: [
-    [wild(NW, NW_LANE), wild(N, N_LANE), wild(NE, NE_LANE)],
-    [wild(W, W_LANE), START, wild(E, E_LANE)],
-    [wild(SW, SW_LANE), wild(S, S_LANE), wild(SE, SE_LANE)],
+    [wild(NW), wild(N), wild(NE)],
+    [wild(W), START, wild(E)],
+    [wild(SW), wild(S), wild(SE)],
   ],
   start: { x: 1, y: 1 },
+  lanes: LANES,
+  crater: CRATER,
 };

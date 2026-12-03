@@ -9,7 +9,7 @@ import { Time } from '../singletons.ts';
 import { boltHeight } from '../utils/launch.ts';
 import { addTowerComponents } from '../utils/tower.ts';
 import { createWorld, serialize, step } from '../world.ts';
-import { addEnemy, addTower, FIELD, field, NO_SOURCE, projectiles, START_LANE } from './testing.ts';
+import { addEnemy, addTower, field, FIELD, FIELD_LANE, fieldWorld, NO_SOURCE, projectiles } from './testing.ts';
 
 /** A test tower at point `(x, y)` of the old 16×13 field, which the start lane crosses as before. */
 function addFieldTower(world: World, x: number, y: number, stats: Parameters<typeof addTower>[3]): Entity {
@@ -44,7 +44,7 @@ function ofType(events: readonly GameEvent[], type: GameEvent['type']): GameEven
 
 describe('ProjectileMovement', () => {
   it('flies at the point its moving target is due at and hits it, exactly once', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addFieldTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const { projectile, land } = fire(world);
@@ -72,7 +72,7 @@ describe('ProjectileMovement', () => {
   });
 
   it('flies one straight line at constant speed, its Facing fixed along it', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     // The enemy runs east past the tower, so a homing shot would turn to follow it.
     addFieldTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
     addEnemy(world, 4, 3);
@@ -100,7 +100,7 @@ describe('ProjectileMovement', () => {
   });
 
   it('lands without a hit when its target is killed in flight', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addFieldTower(world, 5, 5.5, { range: 4, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const bystander = addEnemy(world, 5, 1.5);
@@ -115,10 +115,10 @@ describe('ProjectileMovement', () => {
   });
 
   it('lands without a hit when its target leaks in flight', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     // Near the exit at (0, 10.5); the enemy is a few ticks from it, the shot a couple of tiles out.
     addFieldTower(world, 2, 8.5, { range: 3, ...ONE_SHOT });
-    const enemy = addEnemy(world, START_LANE.length - 0.1, 1.5);
+    const enemy = addEnemy(world, FIELD_LANE.length - 0.1, 1.5);
     const { projectile, land } = fire(world);
     expect(land.x).toBeCloseTo(FIELD.x, 12);
     expect(land.y).toBeCloseTo(FIELD.y + 10.5, 12);
@@ -129,7 +129,7 @@ describe('ProjectileMovement', () => {
   });
 
   it('misses a target that changes speed in flight', () => {
-    const world = createWorld({ seed: 1 });
+    const world = fieldWorld();
     addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
     const enemy = addEnemy(world, 5, 1.5);
     const { projectile } = fire(world);
@@ -159,7 +159,7 @@ describe('ProjectileMovement', () => {
     }
 
     it('is not emitted for a hit', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
       addEnemy(world, 5, 1.5);
       const { projectile } = fire(world);
@@ -169,7 +169,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('is emitted once at the landing point when a second tower overkills', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       // Both fire on the first step; the near tower's bolt lands first and kills the grunt.
       addFieldTower(world, 6, 3.5, { range: 3, damage: 10, ...ONE_SHOT });
       addFieldTower(world, 6, 5.5, { range: 4, damage: 10, ...ONE_SHOT });
@@ -199,7 +199,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('is emitted when the target is alive but off the bolt\'s path', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       const { projectile } = fire(world);
@@ -216,7 +216,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('is not emitted when two lethal bolts land on the same tick: both hit, one kill', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       addFieldTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
       addFieldTower(world, 6, 4.5, { range: 3, damage: 10, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
@@ -241,13 +241,13 @@ describe('ProjectileMovement', () => {
       const world = createWorld({ seed: 1 });
       setupGame(world);
       const tower = world.create();
-      // A tile where the two towers' bolts often land on the same grunt on the same tick.
-      addTowerComponents((def, data) => world.add(tower, def, data), field(3, 6));
+      // The start region's (1, 12), beside the starting tower in the west lane's kink, so both fire on one stretch.
+      addTowerComponents((def, data) => world.add(tower, def, data), field(-1, 10));
       let flying = new Set<Entity>();
       let landedTotal = 0;
       let missedTotal = 0;
       const mismatches: string[] = [];
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 3600; i++) {
         step(world);
         const events = selectEvents(world);
         const landed = [...flying].filter((entity) => !world.exists(entity));
@@ -265,7 +265,8 @@ describe('ProjectileMovement', () => {
         flying = new Set(projectiles(world));
       }
       expect(mismatches).toEqual([]);
-      // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt.
+      // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt. 3600
+      // ticks, not 3000, since the west lane's walk in (#448) puts fewer than 50 bolts in the first 3000.
       expect(landedTotal).toBeGreaterThan(50);
       expect(missedTotal).toBeGreaterThan(0);
     });
@@ -315,7 +316,7 @@ describe('ProjectileMovement', () => {
 
     it('hits a brute sooner than a grunt from the same shot, nearer the tower', () => {
       const shoot = (radius: number): { tick: number; x: number } => {
-        const world = createWorld({ seed: 1 });
+        const world = fieldWorld();
         addFieldTower(world, 6, 4.5, { range: 3, ...ONE_SHOT });
         const enemy = addEnemy(world, 5, 1.5);
         world.add(enemy, Body, { radius });
@@ -332,7 +333,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('stops on the body circle and on its path, and applies the damage in the tick of contact', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       addFieldTower(world, 6, 4.5, { range: 3, damage: 4, ...ONE_SHOT });
       const enemy = addEnemy(world, 5, 1.5);
       const { projectile, land } = fire(world);
@@ -359,7 +360,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('hits with a bolt whose step is longer than the body, where the body is, not at a step end', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       const target = addTarget(world, { x: 5, y: 5 }, 0.17);
       // 4 tiles a tick: steps end at x = 4 and 8, both clear of the body.
       const projectile = addBolt(world, { x: 0, y: 5 }, { x: 10, y: 5 }, 4 * TICK_RATE, target);
@@ -369,7 +370,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('misses a target standing off its path, at its landing point', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       const target = addTarget(world, { x: 5, y: 5.2 }, 0.17);
       const projectile = addBolt(world, { x: 0, y: 5 }, { x: 10, y: 5 }, PROJECTILE_SPEED, target);
       const { events, last } = untilGone(world, projectile);
@@ -379,7 +380,7 @@ describe('ProjectileMovement', () => {
     });
 
     it('hits a target killed earlier in the same tick, and misses one already removed', () => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       const dying = addTarget(world, { x: 5, y: 5 }, 0.17);
       const gone = addTarget(world, { x: 5, y: 6 }, 0.17);
       const hitsDying = addBolt(world, { x: 4.75, y: 5 }, { x: 10, y: 5 }, PROJECTILE_SPEED, dying);
@@ -401,7 +402,7 @@ describe('ProjectileMovement', () => {
 
   it('plays out the same on the same seed', () => {
     const run = (): { events: GameEvent[]; world: string } => {
-      const world = createWorld({ seed: 1 });
+      const world = fieldWorld();
       setupGame(world);
       const events: GameEvent[] = [];
       for (let i = 0; i < 3000; i++) {

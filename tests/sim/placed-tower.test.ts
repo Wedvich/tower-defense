@@ -76,7 +76,7 @@ function placedTowerGame(): World {
   const world = createWorld({ seed: SEED });
   world.singleton(Spawner).nextSpawnTick = world.singleton(Time).tick + 1;
   world.singleton(Time).paused = true;
-  enqueueCommand(world, { type: 'placeTower', ...field(world, { x: 6, y: 6 }) });
+  enqueueCommand(world, { type: 'placeTower', ...field(world, { x: 3, y: 12 }) });
   step(world);
   for (const { resource, tile } of mapDeposits(world)) {
     const deposit = world.create();

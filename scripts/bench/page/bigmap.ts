@@ -28,13 +28,19 @@ export const BIGMAP = {
   /** 2× stress, setup's tower included (§9). */
   towers: 60,
   /**
-   * Stress's 15, so both the kill and the leak path run all the time: over the timed ticks 600–1800 it gives ~350 kills
-   * and ~120 leaks. Health goes in whole hits: 18 already halves the kills and 30 leaves almost none.
+   * Stress's 15, so both the kill and the leak path run all the time. Health goes in whole hits: on the U, 18 already
+   * halved the kills and 30 left almost none; on the lanes to the crater (#448), 15 kills 407 and leaks 108 of seed 1's
+   * grunts over the timed ticks, and 16 to 20 kill 189 and leak 232.
    */
   enemyHealth: 15,
+  /**
+   * Tiles per second, over a grunt's 1.5: the west lane to the crater is 33 tiles of towers, so at 1.5 too few grunts get
+   * through it in the timed ticks 600–1800 to load the leak path. At 2 seed 1 gives 318 kills and 293 leaks (#448).
+   */
+  enemySpeed: 2,
 };
 
-const BIGMAP_ENEMY = { ...ENEMY_TYPES.grunt, health: BIGMAP.enemyHealth };
+const BIGMAP_ENEMY = { ...ENEMY_TYPES.grunt, health: BIGMAP.enemyHealth, tilesPerSecond: BIGMAP.enemySpeed };
 
 /** The lanes enemies walk: the sim's own live lanes, so this follows `Spawn` when regions unlock. */
 function liveLanes(world: World): Lane[] {

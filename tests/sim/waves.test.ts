@@ -177,11 +177,12 @@ describe('waves (#274, #275)', () => {
   });
 
   /*
-   * The starting tower against waves, seed 1, no commands. Wave 1 loses only its brute (the 3rd spawn), which is the
-   * game's first leak, at tick 1493 while wave 2 spawns. Wave 2 is held in full. From wave 3 every wave leaks, and as
-   * health ramps the tower falls behind: it kills 7 of wave 6's 11, 2 of wave 11's 16, and none from wave 12 on.
+   * The starting tower against waves, seed 1, no commands, on the lanes to the crater (#448). Wave 1 is held in full,
+   * its brute too. Wave 2 loses only its last grunt, which is the game's first leak, at tick 2920 in the break after
+   * wave 3 has spawned (the approved layout lengthened the lane to 33.2 tiles, so it comes later than the first layout's 2743).
+   * Wave 3 opens with a brute that soaks nine bolts and leaks, and the tower falls behind: every wave 3 enemy leaks.
    */
-  it('first leaks at tick 1493, during wave 2: wave 1’s brute; then holds wave 2 and falls behind from wave 3', () => {
+  it('first leaks at tick 2920, in the break after wave 3: wave 2’s last grunt; holds wave 1 and falls behind in wave 3', () => {
     const world = newGame();
     const seen = new Set<Entity>();
     const waveOf = new Map<Entity, Spawn>();
@@ -211,15 +212,15 @@ describe('waves (#274, #275)', () => {
     }
 
     expect(firstLeak).toEqual({
-      tick: 1493,
-      hudWave: 2,
-      wavePhase: 'spawning',
-      spawn: { entity: expect.any(Number), tick: 1 + 2 * SPAWN_INTERVAL, wave: 1, assetId: ENEMY_TYPES.brute.assetId },
+      tick: 2920,
+      hudWave: 3,
+      wavePhase: 'break',
+      spawn: { entity: expect.any(Number), tick: 1 + 5 * SPAWN_INTERVAL + BREAK_TICKS + 6 * SPAWN_INTERVAL, wave: 2, assetId: ENEMY_TYPES.grunt.assetId },
     });
     expect([1, 2, 3].map((wave) => tally.get(wave))).toEqual([
-      { spawned: 6, killed: 5, leaked: 1 },
-      { spawned: 7, killed: 7, leaked: 0 },
-      { spawned: 8, killed: 5, leaked: 3 },
+      { spawned: 6, killed: 6, leaked: 0 },
+      { spawned: 7, killed: 6, leaked: 1 },
+      { spawned: 8, killed: 0, leaked: 8 },
     ]);
   });
 });

@@ -14,9 +14,9 @@ interface Tile {
   readonly y: number;
 }
 
-/** Tile centres: the gold deposit, and a free grass tile inside the U (placement.spec.ts builds a tower there). */
+/** Tile centres: the gold deposit, and a free grass tile beside the west lane's last leg (placement.spec.ts builds a tower there). */
 const DEPOSIT: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0.5 };
-const GRASS: Tile = field({ x: 9.5, y: 6.5 });
+const GRASS: Tile = field({ x: 7.5, y: 11.5 });
 
 const hud = (page: Page) =>
   page.evaluate(() => {

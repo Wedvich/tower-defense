@@ -26,8 +26,8 @@ async function expectHudShows(page: Page, hud: Pick<Hud, 'volcano' | 'kills'>): 
   await expect(page.getByTestId('hud-eruptions')).toHaveText(String(hud.volcano.eruptions));
 }
 
-// With seed 1 the first leak comes at about tick 1,490 (the first brute, seed 1's 3rd spawn, #258) and the first eruption
-// on tick 7,553, so 9,000 ticks has kills, leaks and an eruption.
+// With seed 1 the first leak comes at about tick 2,920 (wave 2's last grunt, on the lanes to the crater, #448) and the
+// first eruption on tick 6,340, so 9,000 ticks has kills, leaks and an eruption.
 // Fill per leaked enemy type is checked exactly in tests/sim; here the volcano only has to stay within its range.
 test('MVP loop: the HUD tracks kills, the volcano and its eruptions after 9,000 ticks, and Restart starts over', async ({ page }) => {
   const errors = collectErrors(page);

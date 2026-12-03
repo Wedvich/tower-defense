@@ -29,9 +29,9 @@ const CLICK_OFFSET_PX = 3;
  * The top corner of what the default camera frames: the start core's north-west tile, grass. `CORNER_FAR` is that tile's
  * bottom corner, straight below on screen, and `CORNER_CENTRE` its centre.
  */
-const CORNER = field({ x: 0, y: 0 });
-const CORNER_FAR = field({ x: 1, y: 1 });
-const CORNER_CENTRE = field({ x: 0.5, y: 0.5 });
+const CORNER = field({ x: 2, y: 2 });
+const CORNER_FAR = field({ x: 3, y: 3 });
+const CORNER_CENTRE = field({ x: 2.5, y: 2.5 });
 
 /** Two frames, so input has re-picked under the pointer and the renderer has drawn the current world at the current size. */
 const nextFrames = (page: Page): Promise<void> =>
@@ -205,7 +205,7 @@ const measureItems = async (page: Page): Promise<Box[]> => {
 };
 
 // The meter reserves room for "99 / 99" (#443), so a single-digit fill, a two-digit one and the next threshold after an
-// eruption all fit it. Seed 1's untouched game reaches 18 / 20 and first erupts on tick 7,553 (tests/sim/volcano.test.ts).
+// eruption all fit it. Seed 1's untouched game reaches 19 / 20 and first erupts on tick 6,340 (tests/sim/volcano.test.ts).
 for (const width of [1280, 768] as const) {
   test.describe(`the volcano meter at ${width} wide`, () => {
     test.use({ viewport: { width, height: 720 } });

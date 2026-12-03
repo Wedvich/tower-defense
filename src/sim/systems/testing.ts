@@ -4,12 +4,12 @@ import { ENEMY_TYPES, REGION_SIZE, START_TOWER_TILE as REGION_TOWER_TILE, type P
 import type { Entity, World } from '../ecs/world.ts';
 import { buildMap } from '../map/build.ts';
 import { FIRST_MAP } from '../map/first.ts';
-import type { LaneDef, MapDef, RegionDef } from '../map/types.ts';
+import type { MapDef, RegionDef } from '../map/types.ts';
 import { regionCore } from '../map/query.ts';
 import type { PathGeometry } from '../utils/path.ts';
 import { GameMap, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
-import { step } from '../world.ts';
+import { createWorld, step } from '../world.ts';
 
 const START_MAP = buildMap(FIRST_MAP);
 const START_REGION = START_MAP.regions[START_MAP.start] ?? { x: 0, y: 0, size: 0 };
@@ -20,21 +20,48 @@ const START_REGION = START_MAP.regions[START_MAP.start] ?? { x: 0, y: 0, size: 0
  */
 export const FIELD: Point = regionCore(START_REGION);
 
-/** The start region's first lane in a new world, as an index into `GameMap.lanes`: the lane `Spawn` starts on and `addEnemy` uses. */
-export const START_LANE_INDEX: number = START_MAP.lanes.findIndex(({ region }) => region === START_MAP.start);
+/** The first lane in a new world, as an index into `GameMap.lanes`: the lane `Spawn` starts on and `addEnemy` uses. */
+export const START_LANE_INDEX = 0;
 
 /** The geometry of `START_LANE_INDEX`, for tests that need its length. */
 export const START_LANE: PathGeometry = startLane();
 
 function startLane(): PathGeometry {
   const lane = START_MAP.lanes[START_LANE_INDEX];
-  if (lane === undefined) throw new Error('FIRST_MAP has no lane in its start region');
+  if (lane === undefined) throw new Error('FIRST_MAP has no lanes');
   return lane.geometry;
 }
 
-/** A region of plain grass with `lanes` (region-local) and no deposits, for test maps. */
-export function grassRegion(lanes: readonly LaneDef[] = []): RegionDef {
-  return { terrain: Array.from({ length: REGION_SIZE }, () => '.'.repeat(REGION_SIZE)), lanes, deposits: [] };
+/**
+ * `FIRST_MAP` with the start region's lane from before the crater (#448) as its only lane, and no crater: a U opening
+ * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5. System tests that walk
+ * enemies past towers use it, so a new `FIRST_MAP` layout doesn't move every enemy they place.
+ */
+export const FIELD_MAP: MapDef = {
+  regions: FIRST_MAP.regions,
+  start: FIRST_MAP.start,
+  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(0, 10.5)] }],
+};
+
+/** The geometry of `FIELD_MAP`'s lane. */
+export const FIELD_LANE: PathGeometry = fieldLane();
+
+function fieldLane(): PathGeometry {
+  const lane = buildMap(FIELD_MAP).lanes[0];
+  if (lane === undefined) throw new Error('FIELD_MAP has no lane');
+  return lane.geometry;
+}
+
+/** A new world on `FIELD_MAP`. */
+export function fieldWorld(seed = 1): World {
+  const world = createWorld({ seed });
+  useMap(world, FIELD_MAP);
+  return world;
+}
+
+/** A region of plain grass with no deposits, for test maps. */
+export function grassRegion(): RegionDef {
+  return { terrain: Array.from({ length: REGION_SIZE }, () => '.'.repeat(REGION_SIZE)), deposits: [] };
 }
 
 /** Gives `world` the map built from `def` in place of `FIRST_MAP`: how a test gets lanes of its own, live or not. */
@@ -47,7 +74,7 @@ export function field(x: number, y: number): Point {
   return { x: FIELD.x + x, y: FIELD.y + y };
 }
 
-/** The tile `setupGame` puts the starting tower on, in world tiles: the old field's (6, 6). */
+/** The tile `setupGame` puts the starting tower on, in world tiles. */
 export const START_TOWER_TILE: Point = { x: START_REGION.x + REGION_TOWER_TILE.x, y: START_REGION.y + REGION_TOWER_TILE.y };
 
 /** Every deposit `setupGame` creates, in world tiles, in creation order. */

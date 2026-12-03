@@ -529,12 +529,19 @@ describe('placement mode', () => {
 });
 
 /**
- * `setupGame` plus a second tower on the first tower tile other than `free`, placed on tick 1. Under the waves' health
- * ramp the starting tower alone stalls below twice the tower cost, so no bounty would ever hide a spend.
+ * `setupGame` plus a second tower, placed on tick 1, on the tower tile other than `free` in range of the most tiles of
+ * the live lane. Under the waves' health ramp the starting tower alone stalls below twice the tower cost, so no bounty
+ * would ever hide a spend. Found from the lane rather than fixed, so it survives a change to the map's layout.
  */
 function setupWithSecondTower(world: World, free: Point): void {
   setupGame(world);
-  const tile = firstTile(world, 'tower', free);
+  const lane = selectMap(world).lanes[0] ?? fail('no live lane');
+  const { range } = selectBuild(world, 'tower');
+  const coverage = (tile: Point): number =>
+    lane.tiles.filter((laneTile) => Math.hypot(laneTile.x - tile.x, laneTile.y - tile.y) <= range).length;
+  const candidates = buildableTiles(world, 'tower').filter((tile) => tile.x !== free.x || tile.y !== free.y);
+  const tile = candidates.reduce<Point | null>((best, next) => (best && coverage(best) >= coverage(next) ? best : next), null);
+  if (!tile) return fail('no tile for a second tower');
   enqueueCommand(world, { type: 'placeTower', x: tile.x, y: tile.y });
 }
 
@@ -740,20 +747,22 @@ function cameraFor(world: World): CameraController {
   return camera;
 }
 
-/**
- * First tile in the start region's core where `kind` may be built, other than `except`: grass for a tower, a free
- * deposit for a mine. The core holds the lane, so a tower there sees enemies.
- */
-function firstTile(world: World, kind: BuildKind, except?: Point): Point {
+/** First tile in the start region's core where `kind` may be built: grass for a tower, a free deposit for a mine. */
+function firstTile(world: World, kind: BuildKind): Point {
+  return buildableTiles(world, kind)[0] ?? fail(`no tile for a ${kind}`);
+}
+
+/** Tiles in the start region's core where `kind` may be built, in row-major order. */
+function buildableTiles(world: World, kind: BuildKind): Point[] {
   const { regions, start } = selectMap(world);
   const core = regions[start]?.core ?? fail('no start region');
+  const tiles: Point[] = [];
   for (let y = core.y; y < core.y + core.size; y += 1) {
     for (let x = core.x; x < core.x + core.size; x += 1) {
-      if (x === except?.x && y === except.y) continue;
-      if (selectPlacement(world, { x, y }, kind).ok) return { x, y };
+      if (selectPlacement(world, { x, y }, kind).ok) tiles.push({ x, y });
     }
   }
-  return fail(`no tile for a ${kind}`);
+  return tiles;
 }
 
 function fail(message: string): never {

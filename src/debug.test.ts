@@ -68,7 +68,7 @@ describe('installDebugApi', () => {
     enqueueCommand(api.world, { type: 'select', entity: tower });
     api.step(1);
     const core = startCore(api.world);
-    expect(api.selection()).toMatchObject({ entity: tower, x: core.x + 6.5, y: core.y + 6.5 });
+    expect(api.selection()).toMatchObject({ entity: tower, x: core.x + 1.5, y: core.y + 10.5 });
 
     api.restart();
     expect(api.selection()).toBeNull();
@@ -81,7 +81,7 @@ describe('installDebugApi', () => {
 
     api.pause();
     const core = startCore(api.world);
-    const tile = { x: core.x + 5, y: core.y + 3 };
+    const tile = { x: core.x + 5, y: core.y + 5 };
     enqueueCommand(api.world, { type: 'placeTower', ...tile });
     step(api.world);
     expect(api.build()).toMatchObject({ towersLeft: 0, pending: { tile } });

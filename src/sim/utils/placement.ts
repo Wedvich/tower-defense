@@ -1,7 +1,7 @@
 import { Landing, Position, Tower } from '../components.ts';
 import { TOWER_LANDING_TICKS, type Point } from '../config.ts';
 import type { Entity, World, WorldReader } from '../ecs/world.ts';
-import { isBuildable, isLaneTile, tileIndex } from '../map/query.ts';
+import { isBuildable, isCraterTile, isLaneTile, tileIndex } from '../map/query.ts';
 import { Build, GameMap, Time } from '../singletons.ts';
 import { addMineComponents, depositAt, GOLD_MINE, hasExtractor } from './mine.ts';
 import { addTowerComponents, BASIC_TOWER, isPending } from './tower.ts';
@@ -16,7 +16,7 @@ export const BUILDS = { tower: BASIC_TOWER, mine: GOLD_MINE } as const satisfies
 
 export type PlacementCheck =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'offMap' | 'terrain' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
+  | { readonly ok: false; readonly reason: 'offMap' | 'terrain' | 'crater' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
 
 /** The integer tile a ground point stands on. */
 export function tileOf(point: Point): Point {
@@ -37,9 +37,10 @@ function includesTile(tiles: readonly Point[], tile: Point): boolean {
 
 /**
  * Whether `kind` may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the UI
- * previews it through `selectPlacement`. Either kind needs buildable terrain (`terrain`: not forest or mountain). A tower
- * needs a free tile: not a lane, not a deposit, not another tower. A mine needs a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings haven't
- * spawned yet; they count as occupied.
+ * previews it through `selectPlacement`. Either kind needs buildable terrain (`terrain`: not forest or mountain) off the
+ * crater's footprint and ring (`crater`). A tower needs a free tile: not a lane, not a deposit, not another tower. A
+ * mine needs a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings
+ * haven't spawned yet; they count as occupied.
  */
 export function checkPlacement(
   world: WorldReader,
@@ -50,6 +51,7 @@ export function checkPlacement(
   const map = world.singleton(GameMap);
   if (tileIndex(map, tile) === -1) return { ok: false, reason: 'offMap' };
   if (!isBuildable(map, tile)) return { ok: false, reason: 'terrain' };
+  if (isCraterTile(map, tile)) return { ok: false, reason: 'crater' };
   if (kind === 'tower') {
     if (isLaneTile(map, tile)) return { ok: false, reason: 'path' };
     if (depositAt(world, tile) !== undefined) return { ok: false, reason: 'deposit' };

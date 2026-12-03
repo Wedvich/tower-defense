@@ -13,11 +13,11 @@ export const GAME_SPEEDS = [1, 2, 4] as const;
 export type GameSpeed = (typeof GAME_SPEEDS)[number];
 
 /**
- * Side of a square map region, in tiles. Lanes stay in its `REGION_CORE` × `REGION_CORE` core, centred, with a ring of
- * buildable land around it. The map's size comes from its `MapDef`, never from a constant.
+ * Side of a square map region, in tiles, with a `REGION_CORE` × `REGION_CORE` core centred in it. The map's size comes
+ * from its `MapDef`, never from a constant.
  */
 export const REGION_SIZE = 20;
-/** Side of a region's lane core, in tiles; the default camera fits the start region's core. */
+/** Side of a region's core, in tiles: lanes spawn in it, and the default camera fits the start region's. */
 export const REGION_CORE = 16;
 
 /** A point on the ground, in tiles. */
@@ -119,11 +119,18 @@ export const ERUPTION_FIRST_THRESHOLD = 20;
 /** Each eruption multiplies the next one's threshold by this, before rounding: 20, 25, 31, 39, 49, … */
 export const ERUPTION_THRESHOLD_GROWTH = 1.25;
 
+/** Side of the crater's footprint, in tiles, centred on `MapDef.crater`'s tile: the volcano stands on it. Odd. */
+export const CRATER_SIZE = 3;
+/** Width of the band of tiles round the footprint where lanes end and nothing can be built. */
+export const CRATER_RING = 1;
+
 /**
  * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the
- * start lane's U, between its two long legs.
+ * first (west) lane's kink before the crater, within reach of its run in from the west and of both turns. Seed 1 with
+ * this tower alone leaks first at tick 2920; the best tile beside the straighter approach (#448's first draft) leaked
+ * wave 1's brute at 1644.
  */
-export const START_TOWER_TILE: Point = { x: 8, y: 8 };
+export const START_TOWER_TILE: Point = { x: 3, y: 12 };
 /**
  * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
  * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is

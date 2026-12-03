@@ -19,13 +19,13 @@ test.use({ viewport: REVIEW_VIEWPORT });
 
 /**
  * #208, redone for #240's world text: a paying kill shows "● N", coin first, in gold. With ?seed=1 the first grunt
- * dies just after tick 250 and pays a grunt's bounty (1 since #258), and the next kill is more than a gold label's
+ * dies at tick 929 (#448's lanes) and pays a grunt's bounty (1 since #258), and the next kill is more than a gold label's
  * lifetime later.
  * worldTextProbe.ts says how the probe sees a label.
  */
 const LIFETIME_TICKS = GOLD_TEXT_SECONDS * TICK_RATE;
 /** Just before the kill, so a run on a loaded machine stays well inside the test timeout. */
-const KILL_SOON = 240;
+const KILL_SOON = 920;
 
 test('a paying kill shows one gold label, coin and bounty, for about 1.2 s', async ({ page }) => {
   await startGame(page, 1, undefined, KILL_SOON);
