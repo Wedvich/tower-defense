@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Projectile, Tower } from '../../src/sim/components.ts';
-import { DT, TOWER_AIM_TOLERANCE, TOWER_FIRE_INTERVAL_TICKS, TOWER_TURN_RATE } from '../../src/sim/config.ts';
+import { Pitch, Projectile, Tower } from '../../src/sim/components.ts';
+import { DT, TOWER_AIM_TOLERANCE, TOWER_FIRE_INTERVAL_TICKS, TOWER_PITCH_TOLERANCE, TOWER_TURN_RATE } from '../../src/sim/config.ts';
 import { createWorld, Facing, Position, selectHud, setupGame, step, type Entity } from '../../src/sim/index.ts';
+import { launchPitch } from '../../src/sim/utils/launch.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // Acceptance criteria from #34, seed 1 and default config, over 10 minutes of game time.
@@ -23,6 +24,8 @@ type TickRecord = {
   /** Heading from the tower to its aim (where it leads its target, #109) after the step, or null with no target. */
   targetHeading: number | null;
   readyToFire: boolean;
+  /** Whether the barrel is at its launch pitch for the aim after the step (#166): TowerFire also waits for the tilt. */
+  pitched: boolean;
   shots: { facing: number; targetHeading: number | null }[];
 };
 
@@ -35,7 +38,8 @@ function record(): TickRecord[] {
   setupGame(world);
   const [towerRow] = [...world.query(Tower, Position, Facing)];
   if (towerRow === undefined) throw new Error('no tower');
-  const [, tower, towerPosition, towerFacing] = towerRow;
+  const [towerEntity, tower, towerPosition, towerFacing] = towerRow;
+  const barrel = world.get(towerEntity, Pitch);
   const seenBolts = new Set<Entity>();
   const records: TickRecord[] = [];
 
@@ -58,6 +62,7 @@ function record(): TickRecord[] {
       facing: towerFacing.angle,
       targetHeading,
       readyToFire: tower.nextFireTick <= tick,
+      pitched: barrel !== undefined && tower.aim !== null && Math.abs(barrel.angle - launchPitch(towerPosition, tower.aim, barrel.angle)) <= TOWER_PITCH_TOLERANCE + EPSILON,
       shots,
     });
   }
@@ -116,15 +121,15 @@ describe('tower turning (#34)', () => {
   it('fires on the first aligned tick when its cooldown ran out while it was still turning', () => {
     let lastShot = -Infinity;
     let delayed = 0;
-    for (const [index, { tick, facing, targetHeading, readyToFire, shots }] of records.entries()) {
-      // Aligned with the cooldown over after a step means TowerFire skipped a shot it owed.
-      expect(readyToFire && isAligned(facing, targetHeading), `tick ${tick}`).toBe(false);
+    for (const [index, { tick, facing, targetHeading, readyToFire, pitched, shots }] of records.entries()) {
+      // Aligned and pitched with the cooldown over after a step means TowerFire skipped a shot it owed.
+      expect(readyToFire && isAligned(facing, targetHeading) && pitched, `tick ${tick}`).toBe(false);
       if (shots.length === 0) continue;
       if (tick - lastShot > TOWER_FIRE_INTERVAL_TICKS && Number.isFinite(lastShot)) {
         delayed++;
         const previous = records[index - 1];
         if (previous === undefined) throw new Error('no previous tick');
-        expect(isAligned(previous.facing, previous.targetHeading), `tick ${tick}`).toBe(false);
+        expect(isAligned(previous.facing, previous.targetHeading) && previous.pitched, `tick ${tick}`).toBe(false);
       }
       lastShot = tick;
     }

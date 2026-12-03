@@ -34,7 +34,7 @@ export { lerpAngle } from './utils/angle.ts';
 export { arcHeight, arcSlope, launchPitch, muzzleTip } from './utils/launch.ts';
 export { enqueueCommand, type Command, type PlaceMineCommand } from './commands.ts';
 export type { GameEvent, ResourceProducedEvent } from './events.ts';
-export type { WaveStartedEvent } from './events.ts';
+export type { LaneOpenedEvent, WaveStartedEvent } from './events.ts';
 export {
   selectBuild,
   selectBuildSites,

@@ -7,6 +7,7 @@ import { isBuildable, isCraterTile, isLaneTile, regionCore } from './map/query.t
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
 import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano } from './singletons.ts';
+import { laneOpenWave, liveLaneCount } from './utils/lane.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
@@ -69,6 +70,10 @@ export interface WaveView {
   readonly breakSecondsLeft: number;
   /** Whether a `callWave` now would bring the next wave forward. */
   readonly canCallWave: boolean;
+  /** Lanes spawning enemies this wave (wave 1's before the first spawn). */
+  readonly lanesLive: number;
+  /** The wave the next lane opens in; null once every lane is open. */
+  readonly nextLaneWave: number | null;
 }
 
 function selectWave(world: WorldReader): WaveView {
@@ -76,11 +81,15 @@ function selectWave(world: WorldReader): WaveView {
   const { tick } = world.singleton(Time);
   const next = spawner.nextSpawnTick;
   const breaking = next !== null && inBreak(spawner);
+  const lanes = world.singleton(GameMap).lanes.length;
+  const lanesLive = liveLaneCount(lanes, spawner.wave);
   return {
     wave: spawner.wave,
     wavePhase: breaking ? 'break' : 'spawning',
     breakSecondsLeft: breaking ? (next - tick) / TICK_RATE : 0,
     canCallWave: canCallWave(spawner, tick),
+    lanesLive,
+    nextLaneWave: lanesLive < lanes ? laneOpenWave(lanesLive) : null,
   };
 }
 

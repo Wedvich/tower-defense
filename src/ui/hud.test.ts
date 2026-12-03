@@ -31,6 +31,8 @@ const base: Hud = {
   wavePhase: 'spawning',
   breakSecondsLeft: 0,
   canCallWave: false,
+  lanesLive: 1,
+  nextLaneWave: 6,
 };
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
