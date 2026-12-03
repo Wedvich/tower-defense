@@ -31,8 +31,8 @@ export function summarize(values) {
 }
 
 /**
- * A run's per-frame times for each phase, plus `nonRender` (every phase but render: sim, input, camera and HUD since
- * #406): the part of the frame the game's own CPU work decides. Render also holds WebGL calls that block on GPU
+ * A run's per-frame times for each phase, plus `nonRender` (every phase but render: sim, input, camera (#406),
+ * minimap (#421) and HUD): the part of the frame the game's own CPU work decides. Render also holds WebGL calls that block on GPU
  * back-pressure, so its tail can rise when the work before it gets cheaper (#198).
  */
 function phaseTimes(run) {
@@ -75,8 +75,8 @@ export function markdownTable(header, rows) {
   return [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`, ...rows.map((row) => `| ${row.join(' | ')} |`)].join('\n');
 }
 
-/** A frame's phases as the table shows them; `camera` is missing (–) in files from before #406. */
-const PHASE_COLUMNS = ['sim', 'input', 'camera', 'render', 'hud'];
+/** A frame's phases as the table shows them; `camera` is missing (–) in files from before #406, `minimap` before #421. */
+const PHASE_COLUMNS = ['sim', 'input', 'camera', 'render', 'minimap', 'hud'];
 
 /** formatTable rows for one view's frames (`framesOf(engine)`) at `speeds`, labels starting with `prefix`. */
 function frameRows(prefix, framesOf, speeds) {
@@ -89,7 +89,7 @@ function frameRows(prefix, framesOf, speeds) {
       [`${label} noise (p50 IQR/median)`, (e) => pct(of(e).p50PerRun.noise)],
       [`${label} phases mean ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesMsPerFrame)],
       [`${label} phases p99 ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesP99)],
-      [`${label} p99 sim + input + camera + hud ms`, (e) => ms(of(e).phasesP99.nonRender)],
+      [`${label} p99 sim + input + camera + minimap + hud ms`, (e) => ms(of(e).phasesP99.nonRender)],
     ];
   });
 }

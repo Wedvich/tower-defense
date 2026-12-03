@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { summarizeFrames } from './stats.mjs';
 
 const FRAMES = 100;
-const BASE = { sim: 0.5, input: 0.05, camera: 0.02, render: 2, hud: 0.01 };
+const BASE = { sim: 0.5, input: 0.05, camera: 0.02, render: 2, minimap: 0.03, hud: 0.01 };
 
 /**
  * A `__bench.frames` result with every phase flat at BASE, except `spikes`: { phase: [ms added, frame indices] }.
@@ -25,22 +25,24 @@ describe('summarizeFrames phase tails', () => {
   // Render spikes on some frames, HUD spikes on others, as a GPU stall and a slow DOM update would be.
   const runs = Array.from({ length: 5 }, () => run({ render: [5, [10, 40, 70]], hud: [1, [20, 50, 80]] }));
   const frames = summarizeFrames(runs);
-  const nonRender = BASE.sim + BASE.input + BASE.camera + BASE.hud;
+  const nonRender = BASE.sim + BASE.input + BASE.camera + BASE.minimap + BASE.hud;
 
-  it('puts sim, input and HUD in the non-render tail, and leaves render out', () => {
+  it('puts sim, input, minimap and HUD in the non-render tail, and leaves render out', () => {
     // Follows the HUD spike (dropping HUD would read ~0.55 ms) and ignores the render one (adding it would read ~7 ms).
     close(frames.phasesP99.nonRender, nonRender + 1);
     close(frames.phasesP99PerRun.nonRender.median, nonRender + 1);
     for (const value of frames.phasesP99PerRun.nonRender.runs) close(value, nonRender + 1);
   });
 
-  it('puts the camera phase in the non-render tail', () => {
-    // A camera spike above the HUD one: the tail follows it (leaving the camera out would read the HUD's +1).
-    const spiked = summarizeFrames(Array.from({ length: 5 }, () => run({ hud: [1, [20, 50, 80]], camera: [2, [30, 60, 90]] })));
-    close(spiked.phasesP99PerRun.nonRender.median, nonRender + 2);
-    close(spiked.phasesP99.camera, BASE.camera + 2);
-    close(spiked.phasesMsPerFrame.camera, BASE.camera + (2 * 3) / FRAMES);
-  });
+  for (const phase of ['camera', 'minimap']) {
+    it(`puts the ${phase} phase in the non-render tail`, () => {
+      // A spike above the HUD one: the tail follows it (leaving the phase out would read the HUD's +1).
+      const spiked = summarizeFrames(Array.from({ length: 5 }, () => run({ hud: [1, [20, 50, 80]], [phase]: [2, [30, 60, 90]] })));
+      close(spiked.phasesP99PerRun.nonRender.median, nonRender + 2);
+      close(spiked.phasesP99[phase], BASE[phase] + 2);
+      close(spiked.phasesMsPerFrame[phase], BASE[phase] + (2 * 3) / FRAMES);
+    });
+  }
 
   it('keeps the render spike in the render tail', () => {
     close(frames.phasesP99.render, BASE.render + 5);
@@ -48,7 +50,7 @@ describe('summarizeFrames phase tails', () => {
     close(frames.phasesP99.hud, BASE.hud + 1);
     close(frames.phasesP99.sim, BASE.sim);
     // The whole frame holds both spikes, so it follows the larger one.
-    close(frames.p99, BASE.sim + BASE.input + BASE.camera + BASE.render + BASE.hud + 5);
+    close(frames.p99, nonRender + BASE.render + 5);
   });
 
   it('takes per-phase means over every frame', () => {
@@ -60,7 +62,7 @@ describe('summarizeFrames phase tails', () => {
   it('lets one stalled run move the pooled tail but not the median of the runs', () => {
     // One run in five has a sim stall on 8 frames: enough to put the pooled p99 (the top 5 of 500 frames) inside it.
     const stalled = summarizeFrames([run({ sim: [4, [1, 2, 3, 4, 5, 6, 7, 8]] }), run(), run(), run(), run()]);
-    const flat = BASE.sim + BASE.input + BASE.camera + BASE.hud;
+    const flat = BASE.sim + BASE.input + BASE.camera + BASE.minimap + BASE.hud;
     expect(stalled.phasesP99.nonRender).toBeGreaterThan(flat + 1);
     close(stalled.phasesP99PerRun.nonRender.median, flat);
   });
