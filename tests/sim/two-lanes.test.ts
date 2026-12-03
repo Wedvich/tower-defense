@@ -85,10 +85,10 @@ function play(world: World): Tracked[] {
   return [...tracked.values()];
 }
 
-function livesPerLeak(assetId: string): number {
+function meterFill(assetId: string): number {
   const type = Object.values(ENEMY_TYPES).find((row) => row.assetId === assetId);
   if (type === undefined) throw new Error(`no enemy type for ${assetId}`);
-  return type.livesPerLeak;
+  return type.meterFill;
 }
 
 function exitOf(world: World, lane: number): Point {
@@ -123,7 +123,7 @@ describe('two live lanes (#337)', () => {
       expect(Math.hypot((enemy.at?.x ?? Infinity) - exit.x, (enemy.at?.y ?? Infinity) - exit.y)).toBeLessThan(0.05);
     }
     const livesLost = (lane: number): number =>
-      enemies.filter((enemy) => enemy.lane === lane).reduce((sum, { assetId }) => sum + livesPerLeak(assetId), 0);
+      enemies.filter((enemy) => enemy.lane === lane).reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
     // Seed 1's brutes in waves 1–3 are spawns 3, 14 and 21 (waves 1, 3 and 3): odd spawns walk north, even south.
     expect({ north: livesLost(NORTH), south: livesLost(SOUTH) }).toEqual({ north: 13, south: 11 });
     const { lives, leaks } = selectHud(world);
@@ -160,7 +160,7 @@ describe('two live lanes (#337)', () => {
       north: { killed: count(enemies, NORTH, 'killed'), leaked: count(enemies, NORTH, 'leaked') },
       south: { killed: count(enemies, SOUTH, 'killed'), leaked: count(enemies, SOUTH, 'leaked') },
     }).toEqual({ north: { killed: 9, leaked: 2 }, south: { killed: 9, leaked: 1 } });
-    const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + livesPerLeak(assetId), 0);
+    const leakedCost = all.filter(({ outcome }) => outcome === 'leaked').reduce((sum, { assetId }) => sum + meterFill(assetId), 0);
     expect({ leakedCost, lives: selectHud(world).lives }).toEqual({ leakedCost: 6, lives: STARTING_LIVES - 6 });
   });
 });

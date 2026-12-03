@@ -190,7 +190,15 @@ describe('createMinimap leak pings', () => {
     minimap = null;
   });
 
-  const leak = (x: number, y: number): GameEvent => ({ type: 'enemyLeaked', entity: 1, x, y, tick: 1 });
+  const leak = (x: number, y: number): GameEvent => ({
+    type: 'enemyLeaked',
+    entity: 1,
+    x,
+    y,
+    assetId: 'enemy.grunt',
+    fill: 1,
+    tick: 1,
+  });
 
   /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads `data-pings`. */
   function mount(): (events: readonly GameEvent[], realTime: number) => string {

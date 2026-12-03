@@ -146,7 +146,7 @@ describe('waves (#274, #275)', () => {
   it('spawns each wave’s enemies with 10% more health than the wave before, rounded, and the rest of their stats unchanged', () => {
     const world = newGameWithoutTower();
     const seen = new Set<Entity>();
-    const spawns: { wave: number; assetId: string; health: unknown; tilesPerSecond: unknown; livesPerLeak: unknown }[] = [];
+    const spawns: { wave: number; assetId: string; health: unknown; tilesPerSecond: unknown; meterFill: unknown }[] = [];
     // Five waves: 6 + 7 + 8 + 9 + 10 enemies.
     while (spawns.length < 40) {
       for (const { entity, wave, assetId } of stepAndSpawns(world, seen)) {
@@ -155,7 +155,7 @@ describe('waves (#274, #275)', () => {
           assetId,
           health: world.get(entity, Health),
           tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond,
-          livesPerLeak: world.get(entity, LeakCost)?.lives,
+          meterFill: world.get(entity, LeakCost)?.fill,
         });
       }
     }
@@ -164,7 +164,7 @@ describe('waves (#274, #275)', () => {
       spawns.map(({ wave, assetId }) => {
         const type = typeOf(assetId);
         const health = rampedHealth(type.health, wave);
-        return { wave, assetId, health: { current: health, max: health }, tilesPerSecond: type.tilesPerSecond, livesPerLeak: type.livesPerLeak };
+        return { wave, assetId, health: { current: health, max: health }, tilesPerSecond: type.tilesPerSecond, meterFill: type.meterFill };
       }),
     );
     // The ramp as #274 states it for a grunt: 10, 11, 12, 13, 14 health in waves 1–5.

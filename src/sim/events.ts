@@ -10,8 +10,16 @@ import type { Entity } from './ecs/world.ts';
 export type GameEvent =
   | { type: 'pauseChanged'; paused: boolean; tick: number }
   | { type: 'speedChanged'; speed: number; tick: number }
-  /** `x, y`: the exit of the enemy's lane, where it left the map. It is gone by the time consumers see this. */
-  | { type: 'enemyLeaked'; entity: Entity; x: number; y: number; tick: number }
+  /**
+   * `x, y`: the exit of the enemy's lane, where it left the map. `assetId`: its `Renderable`, for the hop. `fill`: what
+   * it added to the volcano's meter. It is gone by the time consumers see this.
+   */
+  | { type: 'enemyLeaked'; entity: Entity; x: number; y: number; assetId: string; fill: number; tick: number }
+  /**
+   * The volcano erupted. `eruption`: its count, 1 for the first; `threshold`: the fill it needed. `x, y`: the crater's
+   * centre, or the leak's exit on a map without a crater.
+   */
+  | { type: 'volcanoErupted'; eruption: number; threshold: number; x: number; y: number; tick: number }
   /**
    * A bolt hit the enemy. `x, y`: where the bolt first touched its body (`Body`), on the body's edge seen from above,
    * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`).

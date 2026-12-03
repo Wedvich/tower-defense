@@ -6,11 +6,12 @@ import type { GameMapData, MapRegion } from './map/build.ts';
 import { isBuildable, isLaneTile, regionCore } from './map/query.ts';
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
-import { Build, Events, GameMap, GameState, Selection, Spawner, Time } from './singletons.ts';
+import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano } from './singletons.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
+import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { canCallWave, inBreak } from './utils/wave.ts';
 
 export interface Clock {
@@ -36,11 +37,28 @@ export interface Hud extends Clock, GoldView, WaveView {
   readonly lives: number;
   readonly kills: number;
   readonly leaks: number;
+  readonly volcano: VolcanoView;
 }
 
 export function selectHud(world: WorldReader): Hud {
   const { lives, kills, leaks } = world.singleton(GameState);
-  return { ...selectClock(world), lives, kills, leaks, ...selectGold(world), ...selectWave(world) };
+  return { ...selectClock(world), lives, kills, leaks, volcano: selectVolcano(world), ...selectGold(world), ...selectWave(world) };
+}
+
+export interface VolcanoView {
+  /** The crater's centre point, or null on a map without a crater. */
+  readonly crater: Point | null;
+  /** The meter's fill, from 0 up to (not reaching) `threshold`. */
+  readonly fill: number;
+  /** The fill the next eruption needs. */
+  readonly threshold: number;
+  /** Eruptions so far. */
+  readonly eruptions: number;
+}
+
+export function selectVolcano(world: WorldReader): VolcanoView {
+  const { fill, eruptions } = world.singleton(Volcano);
+  return { crater: craterCentre(world), fill, threshold: eruptionThreshold(eruptions), eruptions };
 }
 
 export interface WaveView {

@@ -17,7 +17,7 @@ export function addEnemyComponents(add: AddComponent, world: WorldReader, lane: 
   add(Health, { current: type.health, max: type.health });
   add(PathProgress, { lane, distance });
   add(Speed, { tilesPerSecond: type.tilesPerSecond });
-  add(LeakCost, { lives: type.livesPerLeak });
+  add(LeakCost, { fill: type.meterFill });
   add(Bounty, { gold: type.bounty });
   add(Body, { radius: type.hitRadius });
   add(Renderable, { assetId: type.assetId });

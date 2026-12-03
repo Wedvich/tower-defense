@@ -26,6 +26,13 @@ export const GameState = defineSingleton<GameStateData>('GameState', () => ({
 }));
 
 /**
+ * The volcano's meter (#438): leaks fill it, and `fillVolcano` (utils/volcano.ts) erupts it. `eruptions` counts them;
+ * the next threshold follows from it (`eruptionThreshold`), so it isn't stored.
+ */
+export type VolcanoData = { fill: number; eruptions: number };
+export const Volcano = defineSingleton<VolcanoData>('Volcano', () => ({ fill: 0, eruptions: 0 }));
+
+/**
  * The static map: size, terrain, regions, lanes and deposits in world tiles, built once per world and never changed.
  * Query it with the helpers in map/query.ts, and walk its lanes through utils/lane.ts.
  */

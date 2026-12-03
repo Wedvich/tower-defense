@@ -55,7 +55,7 @@ export const WAVE_HEALTH_STEP = 0.1;
 export type EnemyTypeName = 'grunt' | 'brute';
 
 /**
- * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, the lives its leak costs,
+ * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, what its leak adds to the volcano's meter,
  * the gold its kill pays, the model it is drawn as, and its body's radius in tiles seen from above, where bolts hit it. `Spawn` copies them onto the entity, so systems read components, never this table.
  */
 export type EnemyType = {
@@ -63,7 +63,7 @@ export type EnemyType = {
   readonly name: EnemyTypeName;
   readonly health: number;
   readonly tilesPerSecond: number;
-  readonly livesPerLeak: number;
+  readonly meterFill: number;
   readonly bounty: number;
   readonly assetId: string;
   /**
@@ -77,7 +77,7 @@ const GRUNT = {
   name: 'grunt',
   health: 10,
   tilesPerSecond: 1.5,
-  livesPerLeak: 1,
+  meterFill: 1,
   bounty: 1,
   assetId: 'enemy.grunt',
   // Its head, a 0.3 × 0.3 box at HIT_HEIGHT: 0.15 to its sides, 0.21 to its corners; 0.17 matches its area.
@@ -87,12 +87,12 @@ const GRUNT = {
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
-  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak costs 2 lives, a kill pays 4 gold. */
+  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak adds 2 to the meter, a kill pays 4 gold. */
   brute: {
     name: 'brute',
     health: 40,
     tilesPerSecond: GRUNT.tilesPerSecond,
-    livesPerLeak: 2,
+    meterFill: 2,
     bounty: 4,
     assetId: 'enemy.brute',
     // Its belly, a 0.36 sphere scaled 1.08 × 1.06 across: 0.39 by 0.38 at its widest, 0.37 at HIT_HEIGHT.
@@ -116,8 +116,13 @@ export const ENEMY_SPEED = ENEMY_TYPES.grunt.tilesPerSecond;
 
 /** Lives at the start of a game. */
 export const STARTING_LIVES = 20;
-/** Lives lost when a grunt reaches the end of the path. */
-export const LIVES_PER_LEAK = ENEMY_TYPES.grunt.livesPerLeak;
+/** Lives lost when a grunt reaches the end of the path: its meter fill, until the meter replaces lives (#438). */
+export const LIVES_PER_LEAK = ENEMY_TYPES.grunt.meterFill;
+
+/** The volcano's meter fill that sets off the first eruption (#438). */
+export const ERUPTION_FIRST_THRESHOLD = 20;
+/** Each eruption multiplies the next one's threshold by this, before rounding: 20, 25, 31, 39, 49, … */
+export const ERUPTION_THRESHOLD_GROWTH = 1.25;
 
 /**
  * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the

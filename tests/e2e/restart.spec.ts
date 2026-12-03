@@ -5,7 +5,7 @@ import { parkMouse } from './mouse.ts';
 import { collectErrors } from './errors.ts';
 
 /** The most lives one leak can cost (#182: a brute's 2). */
-const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak));
+const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ meterFill }) => meterFill));
 
 function collectSeeds(page: Page): number[] {
   const seeds: number[] = [];

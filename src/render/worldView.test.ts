@@ -117,7 +117,7 @@ describe('WorldView', () => {
     const effects = recordingEffects();
     const view = new WorldView(new Scene(), effects);
     const world = createWorld({ seed: 1 });
-    const leaked: GameEvent = { type: 'enemyLeaked', entity: 3, x: 0, y: 0, tick: 9 };
+    const leaked: GameEvent = { type: 'enemyLeaked', entity: 3, x: 0, y: 0, assetId: 'enemy.grunt', fill: 1, tick: 9 };
 
     view.update(world, frame([leaked]));
     view.update(world, frame());

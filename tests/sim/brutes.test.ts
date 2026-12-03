@@ -108,7 +108,7 @@ describe('brutes (#182, #183)', () => {
     // Guards the table itself: a brute with the grunt's health or leak cost would let every check below pass vacuously.
     expect(BRUTE.assetId).toBe('enemy.brute');
     expect(BRUTE.health).toBeGreaterThan(GRUNT.health);
-    expect(BRUTE.livesPerLeak).toBeGreaterThan(GRUNT.livesPerLeak);
+    expect(BRUTE.meterFill).toBeGreaterThan(GRUNT.meterFill);
     expect(BRUTE.tilesPerSecond).toBe(GRUNT.tilesPerSecond);
     // Several bolts, so "dies on exactly the right bolt" means something.
     expect(Math.ceil(BRUTE.health / TOWER_DAMAGE)).toBeGreaterThan(Math.ceil(GRUNT.health / TOWER_DAMAGE));
@@ -118,7 +118,7 @@ describe('brutes (#182, #183)', () => {
     const size = bagSize();
     const count = 6 * size;
     const world = newGameWithoutTower();
-    type Spawned = { n: number; tick: number; assetId: string; health: unknown; tilesPerSecond: unknown; livesPerLeak: unknown };
+    type Spawned = { n: number; tick: number; assetId: string; health: unknown; tilesPerSecond: unknown; meterFill: unknown };
     const spawned: Spawned[] = [];
     const seen = new Set<Entity>();
     while (spawned.length < count) {
@@ -133,7 +133,7 @@ describe('brutes (#182, #183)', () => {
           assetId,
           health: world.get(entity, Health),
           tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond,
-          livesPerLeak: world.get(entity, LeakCost)?.lives,
+          meterFill: world.get(entity, LeakCost)?.fill,
         });
       }
     }
@@ -151,7 +151,7 @@ describe('brutes (#182, #183)', () => {
           assetId: type.assetId,
           health: { current: health, max: health },
           tilesPerSecond: type.tilesPerSecond,
-          livesPerLeak: type.livesPerLeak,
+          meterFill: type.meterFill,
         };
       }),
     );
@@ -228,9 +228,9 @@ describe('brutes (#182, #183)', () => {
     expect(leaked.length).toBeGreaterThanOrEqual(4 * size);
     // Enemies leak in spawn order, as none are killed.
     expect(leaked.map(({ assetId }) => assetId)).toEqual(spawnOrder(leaked.length));
-    for (const { assetId, cost } of leaked) expect(cost).toBe(typeOf(assetId).livesPerLeak);
+    for (const { assetId, cost } of leaked) expect(cost).toBe(typeOf(assetId).meterFill);
     expect(brutesPerBag(leaked.map(({ assetId }) => assetId), size).slice(0, 4)).toEqual([1, 1, 1, 1].map(() => BRUTES_PER_BAG));
-    expect(GRUNT.livesPerLeak).toBe(1);
+    expect(GRUNT.meterFill).toBe(1);
     const { leaks } = selectHud(world);
     expect(leaks).toBe(leaked.length);
     expect(lives).toBe(STARTING_LIVES - leaked.reduce((sum, { cost }) => sum + cost, 0));
