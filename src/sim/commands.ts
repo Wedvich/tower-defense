@@ -7,7 +7,8 @@ import { Commands } from './singletons.ts';
  * `placeTower` takes integer tile coordinates; the tower stands at the tile's centre. `cancelTower` removes a pending
  * tower (placed, landing not started) and gives the build back; it's ignored for any other entity. `placeMine` builds a
  * gold mine on a free gold deposit's integer tile at once; there is no pending mine to cancel. `callWave` starts the next
- * wave on the next tick during a break, and is ignored while a wave is spawning.
+ * wave on the next tick during a break, and is ignored while a wave is spawning. `unlockRegion` buys `region` (an index
+ * into `GameMap.regions`) if it is locked, next to an unlocked region and affordable; it's ignored otherwise.
  */
 export type Command =
   | { type: 'togglePause' }
@@ -16,7 +17,8 @@ export type Command =
   | { type: 'placeTower'; x: number; y: number }
   | { type: 'placeMine'; x: number; y: number }
   | { type: 'cancelTower'; entity: Entity }
-  | { type: 'callWave' };
+  | { type: 'callWave' }
+  | { type: 'unlockRegion'; region: number };
 
 /** Queues a command; `ApplyCommands` handles it in the next step, paused or not. */
 export function enqueueCommand(world: World, command: Command): void {

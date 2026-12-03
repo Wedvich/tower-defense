@@ -15,7 +15,7 @@ import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectMap, selectPlacement } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { TERRAIN_KINDS } from '../map/terrain.ts';
-import { Build, GameMap, Spawner } from '../singletons.ts';
+import { Build, GameMap, Regions, Spawner } from '../singletons.ts';
 import { field, fieldWorld, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { checkPlacement } from './placement.ts';
@@ -83,6 +83,8 @@ describe('checkPlacement', () => {
   it.each(['forest', 'mountain'] as const)('rejects every %s tile as terrain, for either kind, even with no gold', (kind) => {
     const world = newGame();
     world.singleton(Build).gold = 0;
+    // Most of the map is in locked regions, whose `locked` comes first (#455); this is about the terrain under it.
+    world.singleton(Regions).unlocked.fill(true);
     const tiles = MAP.terrain.flatMap((terrain, i) => (terrain === kind ? [{ x: i % MAP.width, y: Math.floor(i / MAP.width) }] : []));
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) {

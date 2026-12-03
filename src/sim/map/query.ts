@@ -1,4 +1,4 @@
-import { CRATER_RING, CRATER_SIZE, REGION_CORE, type Point } from '../config.ts';
+import { CRATER_RING, CRATER_SIZE, REGION_CORE, REGION_SIZE, type Point } from '../config.ts';
 import type { GameMapData, MapRegion } from './build.ts';
 import { TERRAIN, TERRAIN_KINDS } from './terrain.ts';
 import type { TerrainKind } from './types.ts';
@@ -23,11 +23,13 @@ export function isBuildable(map: Pick<GameMapData, 'width' | 'height' | 'terrain
   return kind !== undefined && TERRAIN[kind].buildable;
 }
 
-/** Index of the region integer `tile` is in, or undefined off the map. */
-export function regionOf(map: Pick<GameMapData, 'width' | 'height' | 'regions'>, tile: Point): number | undefined {
+/**
+ * Index of the region integer `tile` is in, or undefined off the map. Arithmetic, not a search: `buildMap` lays regions
+ * out row-major on a `REGION_SIZE` grid, and `inFog` calls this per enemy per tick.
+ */
+export function regionOf(map: Pick<GameMapData, 'width' | 'height'>, tile: Point): number | undefined {
   if (tileIndex(map, tile) === -1) return undefined;
-  const index = map.regions.findIndex(({ x, y, size }) => tile.x >= x && tile.x < x + size && tile.y >= y && tile.y < y + size);
-  return index === -1 ? undefined : index;
+  return Math.floor(tile.y / REGION_SIZE) * (map.width / REGION_SIZE) + Math.floor(tile.x / REGION_SIZE);
 }
 
 /** Whether any lane covers integer `tile`. */

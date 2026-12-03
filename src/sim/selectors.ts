@@ -12,6 +12,7 @@ import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
+import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { canCallWave, inBreak } from './utils/wave.ts';
 
@@ -208,6 +209,27 @@ export function selectMap(world: WorldReader): MapView {
   };
   mapViews.set(map, view);
   return view;
+}
+
+export interface RegionStateView extends MapRegion {
+  /** Whether the player has unlocked it; a locked region is in the fog and can't be built on. */
+  readonly unlocked: boolean;
+  /** Whether an `unlockRegion` could unlock it now, gold aside: locked and sharing an edge with an unlocked region. */
+  readonly unlockable: boolean;
+  /** What unlocking it costs now (`unlockCost`); compare `gold` with the player's. Meaningless once unlocked. */
+  readonly cost: Cost;
+}
+
+/** Each region's bounds and unlock state, in `selectMap().regions` order. Allocates a fresh array; call it on change, not per frame. */
+export function selectRegions(world: WorldReader): RegionStateView[] {
+  return world.singleton(GameMap).regions.map(({ x, y, size }, index) => ({
+    x,
+    y,
+    size,
+    unlocked: isUnlocked(world, index),
+    unlockable: isUnlockable(world, index),
+    cost: unlockCost(world, index),
+  }));
 }
 
 /** A minimap dot's kind: the third number of each `selectMinimapDots` triple. */

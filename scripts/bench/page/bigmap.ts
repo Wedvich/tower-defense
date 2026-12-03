@@ -3,10 +3,10 @@
  * big-map step (camera, terrain, minimap, lanes, fog) is measured against. Seeded and deterministic like `stress.ts`,
  * and like it imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
  *
- * - Map: `setupGame`'s map, which is `FIRST_MAP` since #285. Every region's build space is usable: regions have no
- *   unlock state yet. When fog and regions land, this is where the scenario unlocks every region (§9's worst case).
- * - Lanes: the live ones, which are the start region's until regions unlock. Enemies go round-robin over them, so the
- *   scenario keeps its shape when more lanes go live.
+ * - Map: `setupGame`'s map, which is `FIRST_MAP` since #285, with every region unlocked (§9's worst case): a new game
+ *   locks all but the start region (#455), whose fog would keep towers from building or shooting outside it.
+ * - Lanes: the live ones, by the wave schedule (#450). Enemies go round-robin over them, so the scenario keeps its
+ *   shape when more lanes go live.
  * - Towers: setup's one plus 59, on the buildable tiles nearest a live lane, so all of them fire.
  */
 import { Selectable } from '../../../src/sim/components.ts';
@@ -14,7 +14,7 @@ import { ENEMY_TYPES } from '../../../src/sim/config.ts';
 import { isBuildable, isLaneTile } from '../../../src/sim/map/query.ts';
 import type { GameEvent, Point, World } from '../../../src/sim/index.ts';
 import { createWorld, enqueueCommand, selectEvents, setupGame, step } from '../../../src/sim/index.ts';
-import { GameMap } from '../../../src/sim/singletons.ts';
+import { GameMap, Regions } from '../../../src/sim/singletons.ts';
 import { liveLanes as liveLaneIndexes } from '../../../src/sim/utils/lane.ts';
 import { pathTiles, type PathGeometry } from '../../../src/sim/utils/path.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
@@ -92,6 +92,7 @@ function addNext(world: World, lanes: readonly Lane[], distanceOf: (lane: PathGe
 export function createBigmapWorld(seed: number = BIGMAP.seed): World {
   const world = createWorld({ seed });
   setupGame(world);
+  world.singleton(Regions).unlocked.fill(true);
   const lanes = liveLanes(world);
   if (lanes.length === 0) throw new Error('bigmap: no lane is live');
   let towers = 1;

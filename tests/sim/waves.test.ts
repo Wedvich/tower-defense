@@ -177,12 +177,13 @@ describe('waves (#274, #275)', () => {
   });
 
   /*
-   * The starting tower against waves, seed 1, no commands, on the lanes to the crater (#448). Wave 1 is held in full,
-   * its brute too. Wave 2 loses only its last grunt, which is the game's first leak, at tick 2920 in the break after
-   * wave 3 has spawned (the approved layout lengthened the lane to 33.2 tiles, so it comes later than the first layout's 2743).
-   * Wave 3 opens with a brute that soaks nine bolts and leaks, and the tower falls behind: every wave 3 enemy leaks.
+   * The starting tower against waves, seed 1, no commands, on the lanes to the crater (#448), behind the fog (#455): it
+   * can't shoot into the locked west region, only at what has crossed into the start region. Wave 1 loses its fourth
+   * enemy, a grunt, which is the game's first leak, at tick 1600 in the break after wave 2 has spawned; wave 2 loses
+   * two. Wave 3 opens with a brute that soaks bolts and leaks, and the tower falls behind: every wave 3 enemy leaks.
+   * Before the fog the tower held wave 1 in full and lost only wave 2's last grunt, at tick 2920.
    */
-  it('first leaks at tick 2920, in the break after wave 3: wave 2’s last grunt; holds wave 1 and falls behind in wave 3', () => {
+  it('first leaks at tick 1600, in the break after wave 2: wave 1’s fourth enemy, a grunt; loses one of wave 1 and two of wave 2, and falls behind in wave 3', () => {
     const world = newGame();
     const seen = new Set<Entity>();
     const waveOf = new Map<Entity, Spawn>();
@@ -212,14 +213,14 @@ describe('waves (#274, #275)', () => {
     }
 
     expect(firstLeak).toEqual({
-      tick: 2920,
-      hudWave: 3,
+      tick: 1600,
+      hudWave: 2,
       wavePhase: 'break',
-      spawn: { entity: expect.any(Number), tick: 1 + 5 * SPAWN_INTERVAL + BREAK_TICKS + 6 * SPAWN_INTERVAL, wave: 2, assetId: ENEMY_TYPES.grunt.assetId },
+      spawn: { entity: expect.any(Number), tick: 1 + 3 * SPAWN_INTERVAL, wave: 1, assetId: ENEMY_TYPES.grunt.assetId },
     });
     expect([1, 2, 3].map((wave) => tally.get(wave))).toEqual([
-      { spawned: 6, killed: 6, leaked: 0 },
-      { spawned: 7, killed: 6, leaked: 1 },
+      { spawned: 6, killed: 5, leaked: 1 },
+      { spawned: 7, killed: 5, leaked: 2 },
       { spawned: 8, killed: 0, leaked: 8 },
     ]);
   });

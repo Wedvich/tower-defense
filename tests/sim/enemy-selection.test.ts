@@ -13,8 +13,10 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
+import { unlockAll } from './startMap.ts';
 
-// Selected enemies from spawn to death or leak, from #233 (sim: #232, epic #230), seed 1.
+// Selected enemies from spawn to death or leak, from #233 (sim: #232, epic #230), seed 1. Enemies spawn in the fog, where
+// they can't be selected (#455), so every region is unlocked to follow one from its spawn.
 const SEED = 1;
 const GRUNT = ENEMY_TYPES.grunt;
 const BRUTE = ENEMY_TYPES.brute;
@@ -24,6 +26,7 @@ const LIFETIME_TICKS = 6_000;
 function newGame(): World {
   const world = createWorld({ seed: SEED });
   setupGame(world);
+  unlockAll(world);
   return world;
 }
 
