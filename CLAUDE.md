@@ -6,7 +6,8 @@ A browser tower defense game with RPG elements, and later a tech tree and constr
 
 ## Read before you work
 
-- `docs/ARCHITECTURE.md`: the ECS rules and layer boundaries. Binding for all code.
+- `docs/ARCHITECTURE.md`, the core: the ECS rules, layer boundaries and the sim's contract with render and UI. Binding for all code.
+- The area docs in `docs/architecture/` that your role reads by default (the core's "Area docs" lists them), plus any your task names. They are as binding as the core.
 - `docs/WORKFLOW.md`: issues, labels, branches, PRs and how agents are started.
 - Your role file in `.claude/agents/`, if you were started as a role.
 
@@ -46,7 +47,7 @@ docs/               architecture and workflow
 
 1. **Work from an issue.** One issue, one branch, one PR. No drive-by changes outside the issue.
 2. **Stay in your lane.** Only change files your role owns (see `docs/WORKFLOW.md`). If the work needs another area, comment on the issue so the PM can split it. Two exceptions, both limited to what your own change breaks. You fix the tests it breaks, in any lane (`**/*.test.ts`, `**/*.test.mjs`, anything under `tests/`), following the intended change and never loosening an assertion, adding a skip, raising a timeout, or deleting a test (see `docs/WORKFLOW.md`, "Tests in other lanes"). And you update doc text it made false, in any doc, never changing a rule's meaning (see `docs/WORKFLOW.md`, "Docs in other lanes").
-3. **Follow `docs/ARCHITECTURE.md`.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
+3. **Follow `docs/ARCHITECTURE.md` and its area docs.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
 4. **`pnpm check` passes** before you open a PR, and every behaviour change comes with a test.
 5. **Ask instead of guessing.** Comment on the issue, set `status:blocked`, and stop.
 6. **Never push to `main`, never merge your own PR.** You may force-push your own task branch, for example to rebase it or to replace commits an earlier session of your role left on it. Always use `git push --force-with-lease`, never bare `--force`. Never force-push `main` or a branch another role is working on.

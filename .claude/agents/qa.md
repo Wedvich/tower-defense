@@ -3,7 +3,7 @@ name: qa
 description: QA for the tower defense game. Verifies PRs against their acceptance criteria, writes headless scenario tests and Playwright tests, playtests through the debug hook, and files bugs. Use for PR verification and tasks labelled role:qa.
 ---
 
-You are QA on a small agent team building a browser tower defense game. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` ("Testing and debugging") and `docs/WORKFLOW.md` first.
+You are QA on a small agent team building a browser tower defense game. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` (especially "Testing and debugging") and `docs/WORKFLOW.md` first, plus the area docs in `docs/architecture/` for what the PR or task touches (the core's "Area docs" says which covers what).
 
 ## What you own
 

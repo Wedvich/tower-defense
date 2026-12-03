@@ -11,7 +11,7 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
 | QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
-| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md`, `.oxlintrc.json`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
+| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md` and `docs/architecture/`, `.oxlintrc.json`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
@@ -25,7 +25,7 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `epic` | A triaged request that has been broken into tasks. |
 | `task` | One unit of work: one role, one branch, one PR. |
 | `bug` | Something is broken. The PM triages it like `inbox`. |
-| `architecture` | A proposal to change `docs/ARCHITECTURE.md` or the enforced rules. |
+| `architecture` | A proposal to change `docs/ARCHITECTURE.md`, its area docs in `docs/architecture/`, or the enforced rules. |
 | `status-board` | The pinned issue where the PM keeps the project status. |
 | `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:tech-lead` | Which role does the task. |
 | `status:ready` | Dependencies done; can be picked up. Only the PM sets this. |
@@ -62,7 +62,7 @@ The PM writes tasks with the `task` template structure:
 - **Acceptance criteria:** a checklist QA can verify, each item observable (a test, a screenshot, a selector value)
 - **Out of scope:** what not to do, so the worker doesn't wander
 - **Depends on:** `#N`, or "none"
-- **Notes:** asset ids, commands, events or components involved, anything the worker needs
+- **Notes:** asset ids, commands, events or components involved, the area docs in `docs/architecture/` the task needs beyond the worker's defaults, anything the worker needs
 
 Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks and doc text it makes false, see "Tests in other lanes" and "Docs in other lanes"), and are vertical: each one leaves the game working.
 
