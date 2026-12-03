@@ -2,18 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES } from '../../src/sim/config.ts';
 import { parkMouse } from './mouse.ts';
+import { collectErrors } from './errors.ts';
 
 /** The most lives one leak can cost (#182: a brute's 2). */
 const MAX_LEAK_COST = Math.max(...Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak));
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 function collectSeeds(page: Page): number[] {
   const seeds: number[] = [];

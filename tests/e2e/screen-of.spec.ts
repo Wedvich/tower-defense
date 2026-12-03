@@ -3,15 +3,7 @@ import type {} from '../../src/debug.ts';
 import { field } from './startMap.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
 import { lookHome, screenOf, type ClientPoint } from './tiles.ts';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
+import { collectErrors } from './errors.ts';
 
 const TOWER = field({ x: 6.5, y: 6.5 });
 const GRASS = field({ x: 14.5, y: 11.5 });

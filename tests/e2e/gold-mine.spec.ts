@@ -5,6 +5,7 @@ import { expectPlacing, mineItem, pickBuild, towerItem } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, hoverTile, nextFrames } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #257, seed 1: building a gold mine through the Build menu's Gold mine item (#254), and its payouts.
 
@@ -16,15 +17,6 @@ interface Tile {
 /** Tile centres: the gold deposit, and a free grass tile inside the U (placement.spec.ts builds a tower there). */
 const DEPOSIT: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.5, y: GOLD_DEPOSIT_TILE.y + 0.5 };
 const GRASS: Tile = field({ x: 9.5, y: 6.5 });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 const hud = (page: Page) =>
   page.evaluate(() => {

@@ -6,6 +6,7 @@ import { expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, nextFrames } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #394, seed 1: mine-site markers (#391), the deposit panel's Build button (#393) and the coin
 // in front of every cost (#392). Game time advances only through `step` (#368).
@@ -28,15 +29,6 @@ function expectedSites(): { readonly fresh: Point[]; readonly afterMine: Point[]
   enqueueCommand(world, { type: 'placeMine', x: GOLD_DEPOSIT_TILE.x, y: GOLD_DEPOSIT_TILE.y });
   step(world);
   return { fresh, afterMine: selectBuildSites(world, 'mine') };
-}
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
 }
 
 /** A fresh seed-1 game, paused at a fixed tick with nothing under the pointer. */

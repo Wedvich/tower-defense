@@ -3,21 +3,13 @@ import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES, STARTING_LIVES } from '../../src/sim/config.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
+import { collectErrors } from './errors.ts';
 
 // The path and enemies on screen are this spec's review evidence (#399).
 test.use({ viewport: REVIEW_VIEWPORT });
 
 /** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
 const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 const hud = (page: Page) =>
   page.evaluate(() => {

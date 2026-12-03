@@ -5,6 +5,7 @@ import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
 import { lookHome, screenOf } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -30,15 +31,6 @@ const CLICK_OFFSET_PX = 3;
 const CORNER = field({ x: 0, y: 0 });
 const CORNER_FAR = field({ x: 1, y: 1 });
 const CORNER_CENTRE = field({ x: 0.5, y: 0.5 });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 /** Two frames, so input has re-picked under the pointer and the renderer has drawn the current world at the current size. */
 const nextFrames = (page: Page): Promise<void> =>

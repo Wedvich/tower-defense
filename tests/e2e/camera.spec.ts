@@ -8,6 +8,7 @@ import { pickBuild } from './buildMenu.ts';
 import { parkMouse } from './mouse.ts';
 import { MAP, START_VIEW as HOME } from './startMap.ts';
 import { clickTile, lookAt, lookHome, nextFrames, screenOf, type ClientPoint } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #334 (camera: #333, design #262 §3), production build, seed 1, paused: the camera moves on
 // real time while the game stands still, so these wait on what the view shows, never on a clock.
@@ -33,15 +34,6 @@ declare global {
     /** Every view this spec's frame sampler saw, one per frame. */
     cameraTrace?: CameraView[];
   }
-}
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
 }
 
 const camera = (page: Page): Promise<CameraView> =>

@@ -1,15 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { parkMouse } from './mouse.ts';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
+import { collectErrors } from './errors.ts';
 
 const tick = (page: Page): Promise<number> => page.evaluate(() => window.__game?.hud().tick ?? -1);
 

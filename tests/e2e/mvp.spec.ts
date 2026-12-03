@@ -2,18 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { ENEMY_TYPES, STARTING_LIVES } from '../../src/sim/config.ts';
 import { parkMouse } from './mouse.ts';
+import { collectErrors } from './errors.ts';
 
 /** Lives a leak can cost, cheapest and dearest enemy type (#182: a grunt 1, a brute 2). */
 const LEAK_COSTS = Object.values(ENEMY_TYPES).map(({ livesPerLeak }) => livesPerLeak);
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 /** Steps `ticks` paused from wherever the page is, so the HUD settles on one state; returns `hud()`. */
 const stepPaused = (page: Page, ticks: number) =>
