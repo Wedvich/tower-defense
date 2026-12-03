@@ -32,7 +32,7 @@ export { setLook, type Look } from './looks.ts';
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
 export { TERRAIN_LOOK } from './terrain.ts';
-export { CRATER_LAVA_HEIGHT, setVolcanoFill } from './volcano.ts';
+export { CRATER_LAVA_HEIGHT, CRATER_RIM_HEIGHT, setVolcanoFill } from './volcano.ts';
 
 export type ModelFactory = () => Object3D;
 

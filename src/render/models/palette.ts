@@ -51,6 +51,8 @@ export const PALETTE = {
   snow: 0xdfe6ea,
   grid: 0x000000,
   // Volcano (#446): dark basalt, so the lava is what pops; the foot leans warm-grey to sit on the grass.
+  // The foot's outer edge (#464): scorched earth between grass and basalt, so the cone fades into the grass.
+  volcanoScorch: 0x524f3c,
   volcanoFoot: 0x655c54,
   volcanoRock: 0x544b46,
   volcanoDark: 0x3a3330,
