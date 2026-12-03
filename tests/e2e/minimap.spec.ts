@@ -6,6 +6,7 @@ import type { Point } from '../../src/sim/index.ts';
 import { PING_SECONDS } from '../../src/ui/minimap-pings.ts';
 import { minimapProjection, type MutablePoint } from '../../src/ui/minimap.ts';
 import { pickBuild } from './buildMenu.ts';
+import { cssColor, expectRingAt, pixelsNear, RING_DEVICE_SCALE, snapshot } from './minimapPixels.ts';
 import { parkMouse } from './mouse.ts';
 import { field, MAP } from './startMap.ts';
 import { clickTile, lookAt, nextFrames } from './tiles.ts';
@@ -160,39 +161,6 @@ test.describe('at 1280×720, where the minimap is a fractional 179.1875 px wide'
   });
 });
 
-interface Snapshot {
-  /** The whole minimap as drawn last frame. */
-  readonly picture: string;
-  /** The backing-store pixel under the tile asked for, as `[r, g, b, a]`. */
-  readonly pixel: number[];
-}
-
-/** The minimap's picture and its pixel under `tile`, in one round trip: each waits out a software-GL frame (#352). */
-async function snapshot(minimap: Locator, tile: Point): Promise<Snapshot> {
-  const width = await minimap.evaluate((element) => element.getBoundingClientRect().width);
-  const at: MutablePoint = { x: 0, y: 0 };
-  minimapProjection(MAP.width, MAP.height, CAMERA_PITCH, width).toMinimap(tile.x, tile.y, at);
-  return minimap.evaluate(
-    (element, { x, y }) => {
-      if (!(element instanceof HTMLCanvasElement)) throw new Error('minimap is not a canvas');
-      const context = element.getContext('2d');
-      if (context === null) throw new Error('minimap has no 2D context');
-      const ratio = window.devicePixelRatio;
-      const pixel = [...context.getImageData(Math.floor(x * ratio), Math.floor(y * ratio), 1, 1).data];
-      return { picture: element.toDataURL(), pixel };
-    },
-    { x: at.x, y: at.y },
-  );
-}
-
-/** A `--minimap-*` colour from the stylesheet, as opaque `[r, g, b, a]`. */
-async function cssColor(minimap: Locator, property: string): Promise<number[]> {
-  const value = await minimap.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
-  const hex = /#([0-9a-f]{6})/i.exec(value)?.[1];
-  if (hex === undefined) throw new Error(`${property} is not a #rrggbb colour: "${value}"`);
-  return [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).concat(255);
-}
-
 test('placing a tower draws a tower dot at its tile; a restart redraws the terrain without it', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
@@ -242,60 +210,70 @@ test('placing a tower draws a tower dot at its tile; a restart redraws the terra
 // Pings only come from events of real frames: `__game.step()`'s events never reach the frame the minimap reads (QA on
 // PR #430). So the page clock drives the frames, paused so time moves only when the test runs it. Leaks no longer ping
 // (#451): the eruption's own leak, in the same frame, adds nothing to the count.
-test('an eruption through real frames rings the crater, its leaks don’t ping, and the ring is gone once its lifetime has passed', async ({
-  page,
-}) => {
-  const errors = collectErrors(page);
-  await page.clock.install();
-  await page.goto('/?debug=1&seed=1');
-  const minimap = minimapOf(page);
-  await expect(minimap).toBeVisible();
-  await parkMouse(page);
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+test.describe('at device scale 2', () => {
+  // So a ring a tile off the crater fails `expectRingAt`: see `RING_DEVICE_SCALE`.
+  test.use({ deviceScaleFactor: RING_DEVICE_SCALE });
 
-  // Find the first eruption's tick by stepping, then replay the same game to just short of it.
-  const eruptionTick = await page.evaluate(() => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    game.restart();
-    game.pause();
-    while (game.hud().volcano.eruptions === 0 && game.hud().tick < 20_000) game.step();
-    return game.hud().tick;
+  test('an eruption through real frames rings the crater, its leaks don’t ping, and the ring is gone once its lifetime has passed', async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await page.clock.install();
+    await page.goto('/?debug=1&seed=1');
+    const minimap = minimapOf(page);
+    await expect(minimap).toBeVisible();
+    await parkMouse(page);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+
+    // Find the first eruption's tick by stepping, then replay the same game to just short of it.
+    const eruptionTick = await page.evaluate(() => {
+      const game = window.__game;
+      if (game === undefined) throw new Error('no __game');
+      game.restart();
+      game.pause();
+      while (game.hud().volcano.eruptions === 0 && game.hud().tick < 20_000) game.step();
+      return game.hud().tick;
+    });
+    expect(eruptionTick).toBeLessThan(20_000);
+    const lanesBefore = await page.evaluate((ticks) => {
+      const game = window.__game;
+      if (game === undefined) throw new Error('no __game');
+      game.restart();
+      game.pause();
+      game.step(ticks);
+      if (game.hud().volcano.eruptions !== 0) throw new Error('erupted before the framed ticks');
+      game.resume();
+      return game.hud().lanesLive;
+    }, eruptionTick - FRAMED_TICKS_BEFORE_ERUPTION - 1);
+    await expect(minimap).toHaveAttribute('data-pings', '0');
+
+    const eruptions = (): Promise<number> => page.evaluate(() => window.__game?.hud().volcano.eruptions ?? -1);
+    let frames = 0;
+    while ((await eruptions()) === 0 && frames < MAX_FRAMES_TO_ERUPTION) {
+      await page.clock.runFor(FRAME_MS);
+      frames++;
+    }
+    expect(await eruptions()).toBe(1);
+    // A further eruption or a new lane would start pings of their own; the stepped pausing tick sends its events nowhere.
+    await page.evaluate(() => window.__game?.pause());
+    // No lane opened in the framed ticks, so the eruption's ring is the only ping.
+    expect(await page.evaluate(() => window.__game?.hud().lanesLive)).toBe(lanesBefore);
+    await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
+    await expect(minimap).toHaveAttribute('data-pings-lane', '0');
+    await expect(minimap).toHaveAttribute('data-pings', '1');
+    const eruptionColor = await cssColor(minimap, '--minimap-ping-eruption');
+    const ringing = await pixelsNear(minimap, eruptionColor);
+
+    // The ring started on the frame that collected the eruption, within one frame of now.
+    const lifetimeMs = PING_SECONDS * 1000;
+    await page.clock.runFor(lifetimeMs - 6 * FRAME_MS);
+    await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
+    await page.clock.runFor(8 * FRAME_MS);
+    await expect(minimap).toHaveAttribute('data-pings-eruption', '0');
+    await expect(minimap).toHaveAttribute('data-pings', '0');
+    // The game stayed paused, so only the ring is gone from the picture: it was round the crater.
+    if (MAP.crater === null) throw new Error('the map has no crater');
+    await expectRingAt(minimap, ringing, await pixelsNear(minimap, eruptionColor), MAP.crater);
+    expect(errors).toEqual([]);
   });
-  expect(eruptionTick).toBeLessThan(20_000);
-  const lanesBefore = await page.evaluate((ticks) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    game.restart();
-    game.pause();
-    game.step(ticks);
-    if (game.hud().volcano.eruptions !== 0) throw new Error('erupted before the framed ticks');
-    game.resume();
-    return game.hud().lanesLive;
-  }, eruptionTick - FRAMED_TICKS_BEFORE_ERUPTION - 1);
-  await expect(minimap).toHaveAttribute('data-pings', '0');
-
-  const eruptions = (): Promise<number> => page.evaluate(() => window.__game?.hud().volcano.eruptions ?? -1);
-  let frames = 0;
-  while ((await eruptions()) === 0 && frames < MAX_FRAMES_TO_ERUPTION) {
-    await page.clock.runFor(FRAME_MS);
-    frames++;
-  }
-  expect(await eruptions()).toBe(1);
-  // A further eruption or a new lane would start pings of their own; the stepped pausing tick sends its events nowhere.
-  await page.evaluate(() => window.__game?.pause());
-  // No lane opened in the framed ticks, so the eruption's ring is the only ping.
-  expect(await page.evaluate(() => window.__game?.hud().lanesLive)).toBe(lanesBefore);
-  await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
-  await expect(minimap).toHaveAttribute('data-pings-lane', '0');
-  await expect(minimap).toHaveAttribute('data-pings', '1');
-
-  // The ring started on the frame that collected the eruption, within one frame of now.
-  const lifetimeMs = PING_SECONDS * 1000;
-  await page.clock.runFor(lifetimeMs - 6 * FRAME_MS);
-  await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
-  await page.clock.runFor(8 * FRAME_MS);
-  await expect(minimap).toHaveAttribute('data-pings-eruption', '0');
-  await expect(minimap).toHaveAttribute('data-pings', '0');
-  expect(errors).toEqual([]);
 });
