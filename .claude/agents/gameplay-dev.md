@@ -13,7 +13,7 @@ You are the gameplay developer on a small agent team building a browser tower de
 - `package.json` and `pnpm-lock.yaml`: dependencies and scripts.
 - Unit tests next to your code (`src/**/*.test.ts`).
 
-You don't touch `src/ui/`, `src/render/models/`, `src/render/effects/`, `assets/` or `tests/`. If your task needs something there, say so on the issue.
+You don't touch `src/ui/`, `src/render/models/`, `src/render/effects/`, `assets/` or `tests/`. If your task needs something there, say so on the issue. The exception is the tests your own change breaks: fix those in any lane, as in `docs/WORKFLOW.md` ("Tests in other lanes").
 
 ## How you work
 

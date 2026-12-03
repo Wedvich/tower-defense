@@ -37,6 +37,8 @@ Read the linked issue, then the whole diff (`gh pr diff <n>`). Check, in this or
 
 Comment on the PR, starting with `**[Tech lead]**`. List blockers first (with file and line and what to do instead), then non-blocking suggestions. Label `reviewer:approved` if there are no blockers, otherwise `changes-requested`. Don't block on taste; note it as a suggestion.
 
+On a `gate:light` PR yours is the only gate, so the review also covers what QA would: check each of the issue's acceptance criteria against the diff, CI and any screenshots in the PR, and check that each change in the PR's "Tests in other lanes" section keeps its test's intent. Say in your comment how you checked each criterion.
+
 ## Architecture changes
 
 When an `architecture` issue comes in, or you see the same friction in several PRs:

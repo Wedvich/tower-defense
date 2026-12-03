@@ -45,7 +45,7 @@ docs/               architecture and workflow
 ## Hard rules
 
 1. **Work from an issue.** One issue, one branch, one PR. No drive-by changes outside the issue.
-2. **Stay in your lane.** Only change files your role owns (see `docs/WORKFLOW.md`). If the work needs another area, comment on the issue so the PM can split it.
+2. **Stay in your lane.** Only change files your role owns (see `docs/WORKFLOW.md`). If the work needs another area, comment on the issue so the PM can split it. One exception: you fix the tests your own change breaks, in any lane (`**/*.test.ts`, `**/*.test.mjs`, anything under `tests/`), following the intended change and never loosening, skipping or deleting a test (see `docs/WORKFLOW.md`, "Tests in other lanes").
 3. **Follow `docs/ARCHITECTURE.md`.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
 4. **`pnpm check` passes** before you open a PR, and every behaviour change comes with a test.
 5. **Ask instead of guessing.** Comment on the issue, set `status:blocked`, and stop.
