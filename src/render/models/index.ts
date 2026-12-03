@@ -23,13 +23,16 @@ import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
 import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
 import { createTower } from './tower.ts';
+import { createVolcano } from './volcano.ts';
 
 export { INSTANCE_FADE, setSpawnFade } from './fade.ts';
+export { FOG_LOOK } from './fog.ts';
 export { healthBarFill } from './healthbar.ts';
 export { setLook, type Look } from './looks.ts';
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
 export { TERRAIN_LOOK } from './terrain.ts';
+export { CRATER_LAVA_HEIGHT, setVolcanoFill } from './volcano.ts';
 
 export type ModelFactory = () => Object3D;
 
@@ -44,6 +47,7 @@ const registry = new Map<string, ModelFactory>([
   ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
   ['tower.basic', createTower],
+  ['volcano.crater', createVolcano],
 ]);
 
 const placeholderGeometry = new BoxGeometry(0.6, 0.6, 0.6).translate(0, 0.3, 0);

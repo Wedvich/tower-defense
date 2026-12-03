@@ -163,8 +163,8 @@ function frameMetrics(prefix, framesOf, speeds) {
       [`${label} p50 ms`, 'p50', perRun('p50'), (e) => of(e)?.p50PerRun.noise ?? 0],
       [`${label} p95 ms`, 'p95', perRun('p95'), () => 0],
       [`${label} p99 ms`, 'p99Frame', perRun('p99'), () => 0],
-      // `nonRender`: sim + input + HUD before #406 added the camera phase.
-      [`${label} p99 sim+input+camera+hud ms`, 'p99', phase('nonRender'), () => 0],
+      // `nonRender`: sim + input + HUD before #406 added the camera phase, and the minimap since #421.
+      [`${label} p99 sim+input+camera+minimap+hud ms`, 'p99', phase('nonRender'), () => 0],
       [`${label} p99 render ms`, 'p99Render', phase('render'), () => 0],
     ];
   });

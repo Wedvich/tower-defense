@@ -39,6 +39,8 @@ import {
 } from '../../../src/ui/index.ts';
 import { bigmap } from './bigmap.ts';
 import { DRAWS, GL_CALLS, ownerOf, trianglesOf } from './draws.ts';
+import { HAS_MINIMAP, mountMinimap } from './minimap.ts';
+import type { BenchMinimap } from './no-minimap.ts';
 import type { Scenario } from './scene.ts';
 import { stress } from './stress.ts';
 
@@ -117,7 +119,7 @@ function webglRenderer(): string {
   return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 }
 
-/** Renderer, camera, input, HUD and selection panel, as `src/main.ts` wires them. */
+/** Renderer, camera, input, HUD, selection panel and minimap, as `src/main.ts` wires them. */
 interface Game {
   /** The world the camera and `send` act on. */
   readonly holder: { world: World };
@@ -126,6 +128,7 @@ interface Game {
   readonly input: InputController;
   readonly hud: HudView;
   readonly selectionPanel: SelectionPanelView;
+  readonly minimap: BenchMinimap;
   /** For the selection panel's mine build, as `src/main.ts`'s `canPlaceMine`. */
   readonly canPlaceMine: (tile: Point) => boolean;
 }
@@ -148,18 +151,16 @@ function mountGame(scenario: Scenario): Game {
   const holder = { world };
   const send = (command: Command): void => enqueueCommand(holder.world, command);
   const renderer = createRenderer(mountPoint('#game'));
-  const camera = createCameraController({
-    world: () => holder.world,
-    groundAt: (x, y) => renderer.groundAt(x, y),
-    viewport: () => renderer.canvas.getBoundingClientRect(),
-    home: defaultView(world),
-  });
+  const groundAt = (x: number, y: number): Point | null => renderer.groundAt(x, y);
+  const viewport = (): DOMRect => renderer.canvas.getBoundingClientRect();
+  const camera = createCameraController({ world: () => holder.world, groundAt, viewport, home: defaultView(world) });
   const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
   const uiRoot = mountPoint('#ui');
   const hud = createHud(uiRoot, { send, restart: () => {}, build: (kind) => input.startPlacement(kind) });
   const selectionPanel = createSelectionPanel(uiRoot, send);
+  const minimap = mountMinimap(uiRoot, { groundAt, viewport, lookAt: (point) => camera.lookAt(point) });
   const canPlaceMine = (tile: Point): boolean => selectPlacement(holder.world, tile, 'mine').ok;
-  game = { holder, renderer, camera, input, hud, selectionPanel, canPlaceMine };
+  game = { holder, renderer, camera, input, hud, selectionPanel, minimap, canPlaceMine };
   return game;
 }
 
@@ -171,7 +172,7 @@ function mounted(): Game {
 const nextFrame = (): Promise<number> => new Promise((resolve) => requestAnimationFrame(resolve));
 
 /** A frame's phases, in the order `runFrame` runs them. */
-const PHASES = ['sim', 'input', 'camera', 'render', 'hud'] as const;
+const PHASES = ['sim', 'input', 'camera', 'render', 'minimap', 'hud'] as const;
 
 /**
  * Each timed frame busy-waits, untimed, until this long after it started (#198). With lighter frames the main thread
@@ -233,7 +234,7 @@ function enterView(camera: CameraController, world: World, view: string): () => 
 }
 
 /** `performance.now()` before each of PHASES and after the last: one more than PHASES. */
-type Stamps = readonly [number, number, number, number, number, number];
+type Stamps = readonly [number, number, number, number, number, number, number];
 
 /** Phase `p`'s time in `stamps`. */
 function phaseMs(stamps: Stamps, p: number): number {
@@ -245,15 +246,15 @@ function phaseMs(stamps: Stamps, p: number): number {
 
 /**
  * One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns PHASES' stamps.
- * The HUD phase includes the selection panel.
- * The minimap step (#262 §11 step 6) adds its update here as a phase of its own, between render and HUD, and the
- * judged tail (`nonRender` in `stats.mjs`) takes it in; the fog step times its pass inside render the same way.
+ * The HUD phase includes the selection panel. The minimap runs after render, as in `src/main.ts`, so its view outline
+ * sees this frame's camera; the judged tail (`nonRender` in `stats.mjs`) takes it in. The fog step times its pass
+ * inside render.
  */
 function runFrame(
   world: World,
   scenario: Scenario,
   driver: FixedStepDriver,
-  { renderer, camera, input, hud, selectionPanel, canPlaceMine }: Game,
+  { renderer, camera, input, hud, selectionPanel, minimap, canPlaceMine }: Game,
 ): Stamps {
   const t0 = now();
   const { alpha, events } = driver.frame(DT);
@@ -262,8 +263,11 @@ function runFrame(
   const t2 = now();
   camera.update(DT);
   const t3 = now();
-  renderer.render(world, { alpha, events, overlay, view: camera.view(), realTime: t0 / 1000 });
+  const realTime = t0 / 1000;
+  renderer.render(world, { alpha, events, overlay, view: camera.view(), realTime });
   const t4 = now();
+  minimap.update(world, { events, realTime });
+  const t5 = now();
   const hudView = selectHud(world);
   const mineCost = selectBuild(world, 'mine').cost;
   hud.update(hudView, {
@@ -271,9 +275,9 @@ function runFrame(
     costs: { tower: selectBuild(world, 'tower').cost, mine: mineCost },
   });
   selectionPanel.update(selectSelection(world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });
-  const t5 = now();
+  const t6 = now();
   scenario.topUp(world, events);
-  return [t0, t1, t2, t3, t4, t5];
+  return [t0, t1, t2, t3, t4, t5, t6];
 }
 
 /**
@@ -339,6 +343,7 @@ const bench = {
       crossOriginIsolated: window.crossOriginIsolated,
       timerResolutionMs: timerResolution(),
       framePadMs: FRAME_PAD_MS,
+      minimap: HAS_MINIMAP,
       webgl: webglRenderer(),
       devicePixelRatio: window.devicePixelRatio,
       viewport: { width: window.innerWidth, height: window.innerHeight },
