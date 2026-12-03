@@ -28,8 +28,9 @@ export const BIGMAP = {
   /** 2× stress, setup's tower included (§9). */
   towers: 60,
   /**
-   * Stress's 15, so both the kill and the leak path run all the time: over the timed ticks 600–1800 it gives ~350 kills
-   * and ~120 leaks. Health goes in whole hits: 18 already halves the kills and 30 leaves almost none.
+   * Stress's 15, so both the kill and the leak path run all the time: over the timed ticks 600–1800 it gives 245 kills
+   * and 244 leaks on the lane to the crater (#448; ~350 and ~120 on the old U). Health goes in whole hits: on the U, 18
+   * already halved the kills and 30 left almost none.
    */
   enemyHealth: 15,
 };

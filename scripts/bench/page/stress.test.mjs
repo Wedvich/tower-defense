@@ -23,7 +23,8 @@ describe('stress scene', () => {
 
     const kills = after.kills - before.kills;
     const leaks = after.leaks - before.leaks;
-    // Before #182 the timed span saw ~140 kills and ~80 leaks; a share far off that means the scene changed.
+    // Since #448 the timed span sees 160 kills and 108 leaks (~140 and ~80 on the old U); a share far off that means
+    // the scene changed.
     expect(kills).toBeGreaterThan(100);
     expect(leaks).toBeGreaterThan(50);
     expect(() => stress.assertFlow({ kills, leaks })).not.toThrow();

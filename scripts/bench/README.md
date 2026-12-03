@@ -33,8 +33,11 @@ verdicts. `compare.mjs` warns when two files are different scenarios. Each scena
 
 **Stress scenario** (`page/stress.ts`, seed 1): `setupGame`, 29 more built towers (30 in all), 200 enemies spread along
 the path with 15 health. Every enemy killed or leaked is replaced at the path start, so ~200 stay live and all 30
-towers fire continuously. At 15 health both paths run all the time: over the timed ticks about two thirds of the
-enemies that leave the field are killed and one third leak. (At 30 health nearly all of them leaked, so `Death`, the
+towers fire continuously. The extra towers stand along the live lane (the west lane, to the crater since #448),
+in the two rings of tiles around it, picked evenly along it from the buildable ones, so the layout follows the map.
+At 15 health both paths run all the time: over the timed ticks about 60% of the enemies that leave the field are
+killed and 40% leak (160 and 108; on the old U about two thirds and one third). (On the U, at 30 health nearly all of
+them leaked, so `Death`, the
 `enemyKilled` event and death effects barely ran.) Each run builds a fresh world and primes it for 600 ticks before timing, so every run times
 the same ticks. It imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 
@@ -47,11 +50,11 @@ needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies h
 **Bigmap scenario** (`page/bigmap.ts`, seed 1, #331): the big map's "before" for every step under #249 (design #262
 §9). `setupGame` on `FIRST_MAP` (3×3 regions of 20×20 tiles), 59 more built towers (60 in all) and 400 grunts with 15
 health: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
-land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: the start region's, which
-today is the one U lane, until the lanes step (#336) makes more live. Towers stand on the buildable, non-lane tiles
+land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: today only the west
+lane to the crater (#448), until the lane schedule makes more live. Towers stand on the buildable, non-lane tiles
 nearest a live lane (ties north, then west, first), so all of them fire. Top-up keeps ~400 live as in stress. At 15
-health the timed ticks see about 350 kills and 120 leaks; health goes in whole hits, so 18 already halves the kills and
-30 leaves almost none. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
+health the timed ticks see 245 kills and 244 leaks (about 350 and 120 on the old U); health goes in whole hits, and on
+the U 18 already halved the kills and 30 left almost none. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
 imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 
 | Metric | How |
