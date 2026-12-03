@@ -6,6 +6,7 @@ import { field } from './startMap.ts';
 import { parkMouse, resizeViewport } from './mouse.ts';
 import { lookHome, screenOf } from './tiles.ts';
 import { collectErrors } from './errors.ts';
+import { meterText, stepUntilVolcano } from './volcano.ts';
 
 // Full-width top bar (#228, checked by #229), production build, seed 1: HUD on the left, FPS/UPS readout at the right end.
 
@@ -187,18 +188,8 @@ for (const width of WIDTHS) {
   });
 }
 
-/** Steps the paused game one tick at a time until Lives is at or below `target`; returns the Lives shown then. */
-const stepUntilLives = (page: Page, target: number): Promise<number> =>
-  page.evaluate((lives) => {
-    const game = window.__game;
-    if (game === undefined) throw new Error('no __game');
-    // Seed 1 with no tower leaks every grunt; 60 000 ticks is far more than 30 lives need.
-    for (let tick = 0; tick < 60_000 && game.hud().lives > lives; tick++) game.step(1);
-    return game.hud().lives;
-  }, target);
-
 /**
- * Every box a Lives change could push: the bar, the HUD group, each stat, its value, each button. Not the FPS/UPS readout: the
+ * Every box a change on the volcano meter could push: the bar, the HUD group, each stat, its value, each button. Not the FPS/UPS readout: the
  * hook steps thousands of ticks in single frames, so its numbers leave the range real play shows; perf-readout.spec.ts covers it.
  */
 const measureItems = async (page: Page): Promise<Box[]> => {
@@ -213,30 +204,33 @@ const measureItems = async (page: Page): Promise<Box[]> => {
     );
 };
 
-// Lives may go below zero (sim/systems/leak.ts), so `-10` is a realistic value: it must fit the room Lives reserves.
+// The meter reserves room for "99 / 99" (#443), so a single-digit fill, a two-digit one and the next threshold after an
+// eruption all fit it. Seed 1's untouched game reaches 18 / 20 and first erupts on tick 7,553 (tests/sim/volcano.test.ts).
 for (const width of [1280, 768] as const) {
-  test.describe(`Lives below zero at ${width} wide`, () => {
+  test.describe(`the volcano meter at ${width} wide`, () => {
     test.use({ viewport: { width, height: 720 } });
 
-    test('nothing in the bar moves as Lives goes from 20 to -9 to two digits below zero', async ({ page }) => {
+    test('nothing in the bar moves as the meter goes from 0 / 20 to two digits and across an eruption', async ({ page }) => {
       const errors = collectErrors(page);
       await openPaused(page);
-      const lives = page.getByTestId('hud-lives');
+      const meter = page.getByTestId('hud-volcano');
+      await expect(meter).toHaveText('0 / 20');
       const start = await measureItems(page);
 
-      expect(await stepUntilLives(page, -9), 'seed 1 reaches Lives -9 exactly').toBe(-9);
-      await expect(lives).toHaveText('-9');
-      const atMinus9 = await measureItems(page);
-
-      // A brute costs 2 lives, so with waves seed 1 goes from -9 to -11: any two-digit negative tests the same width.
-      const twoDigits = await stepUntilLives(page, -10);
-      expect(twoDigits, 'seed 1 reaches a two-digit negative Lives').toBeGreaterThan(-100);
-      await expect(lives).toHaveText(String(twoDigits));
+      const twoDigits = await stepUntilVolcano(page, { eruptions: 0, fill: 10 });
+      expect(twoDigits.volcano.fill, 'seed 1 reaches a two-digit fill before erupting').toBeLessThan(20);
+      await expect(meter).toHaveText(meterText(twoDigits.volcano));
       const atTwoDigits = await measureItems(page);
-      await page.screenshot({ path: `test-results/top-bar-lives-two-digits-${width}.png` });
 
-      expect(atTwoDigits, 'boxes at two-digit Lives against -9').toEqual(atMinus9);
-      expect(atTwoDigits, 'boxes at two-digit Lives against the start').toEqual(start);
+      const erupted = await stepUntilVolcano(page, { eruptions: 1, fill: 1 });
+      expect(erupted.volcano).toMatchObject({ threshold: 25, eruptions: 1 });
+      await expect(meter).toHaveText(meterText(erupted.volcano));
+      await expect(page.getByTestId('hud-eruptions')).toHaveText('1');
+      const afterEruption = await measureItems(page);
+      await page.screenshot({ path: `test-results/top-bar-volcano-erupted-${width}.png` });
+
+      expect(atTwoDigits, 'boxes at a two-digit fill against the start').toEqual(start);
+      expect(afterEruption, 'boxes after the eruption against the start').toEqual(start);
       expect(errors).toEqual([]);
     });
   });

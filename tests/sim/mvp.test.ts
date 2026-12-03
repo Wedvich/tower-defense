@@ -5,6 +5,7 @@ import {
   Renderable,
   selectEvents,
   selectHud,
+  selectVolcano,
   serialize,
   setupGame,
   step,
@@ -21,15 +22,14 @@ import { TEN_MINUTE_GAME_TIMEOUT_MS } from './timeouts.ts';
 import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
-// Defaults from #5 and #7: 20 lives, 1 life per grunt's leak; since #258 each bag of
-// BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak costs its own row's lives. Tower at the centre of
+// Defaults from #5 and #7: a grunt's leak adds 1 to the volcano's meter (#438); since #258 each bag of
+// BRUTE_BAG_SIZE spawns holds BRUTES_PER_BAG brutes at seeded places, and a brute's leak adds its own row's fill. Tower at the centre of
 // tile (6, 6) of the old field since #65; its range is a balance knob, so it comes from config. Since #274 enemies come in waves, 90 ticks
 // apart within a wave with a break between waves, so spawn counts come from the schedule in waveSchedule.ts.
 const SEED = 1;
 // Ticks an unhindered grunt takes to walk the whole path; float drift in the sim may add one more,
 // which the leak loop's +10 slack covers.
 const WALK_TICKS = Math.ceil((pathLength(startLane(createWorld({ seed: SEED })).waypoints) * TICK_RATE) / ENEMY_SPEED);
-const STARTING_LIVES = 20;
 /** On the old field. */
 const TOWER = { x: 6.5, y: 6.5 };
 const TEN_MINUTES = 36_000;
@@ -51,7 +51,7 @@ function enemies(world: World): Entity[] {
   return [...world.query(Enemy)].map(([entity]) => entity);
 }
 
-/** The lives an enemy's leak costs, from the enemy-type table by its model, not from the entity's own `LeakCost`. */
+/** The fill an enemy's leak adds to the volcano, from the enemy-type table by its model, not from the entity's own `LeakCost`. */
 function leakCostOf(assetId: string): number {
   const type = Object.values(ENEMY_TYPES).find((row) => row.assetId === assetId);
   if (type === undefined) throw new Error(`no enemy type for ${assetId}`);
@@ -69,12 +69,18 @@ type TickRecord = {
   tick: number;
   kills: number;
   leaks: number;
-  lives: number;
+  /** The volcano's meter after the tick. */
+  fill: number;
+  threshold: number;
+  eruptions: number;
   alive: number;
   killed: number;
   leaked: number;
-  /** Lives the enemies that leaked this tick cost, by their types. */
+  /** Fill the enemies that leaked this tick added, by their types. */
   leakedCost: number;
+  /** The `volcanoErupted` events of the tick, and the thresholds they used up. */
+  erupted: number;
+  eruptedThresholds: number;
 };
 type TenMinutes = { ticks: TickRecord[]; hud: Hud; serialized: string; leakedBrutes: number; spawnedBrutes: number };
 
@@ -88,7 +94,9 @@ function playTenMinutes(): TenMinutes {
   let leakedBrutes = 0;
   for (let i = 0; i < TEN_MINUTES; i++) {
     step(world);
-    const { tick, kills, leaks, lives } = selectHud(world);
+    const { tick, kills, leaks } = selectHud(world);
+    const { fill, threshold, eruptions } = selectVolcano(world);
+    const eruptedEvents = eventsOf(world, 'volcanoErupted');
     const alive = enemies(world).length;
     const killed = eventsOf(world, 'enemyKilled').length;
     const leakEvents = eventsOf(world, 'enemyLeaked');
@@ -102,7 +110,20 @@ function playTenMinutes(): TenMinutes {
       assets.set(entity, assetId);
       if (assetId === ENEMY_TYPES.brute.assetId) brutes.add(entity);
     }
-    ticks.push({ tick, kills, leaks, lives, alive, killed, leaked: leakEvents.length, leakedCost });
+    ticks.push({
+      tick,
+      kills,
+      leaks,
+      fill,
+      threshold,
+      eruptions,
+      alive,
+      killed,
+      leaked: leakEvents.length,
+      leakedCost,
+      erupted: eruptedEvents.length,
+      eruptedThresholds: eruptedEvents.reduce((sum, event) => sum + event.threshold, 0),
+    });
   }
   return { ticks, hud: selectHud(world), serialized: serialize(world), leakedBrutes, spawnedBrutes: brutes.size };
 }
@@ -135,7 +156,7 @@ describe('MVP loop (#12)', () => {
     expect(spawns[0]?.assetId).toBe(ENEMY_TYPES.grunt.assetId);
   });
 
-  it('lets a grunt out of the tower’s reach walk the whole path and leak, costing exactly 1 life', () => {
+  it('lets a grunt out of the tower’s reach walk the whole path and leak, adding exactly 1 to the volcano', () => {
     const world = newGame();
     // Move the tower far west of the map: every point of the U is then more than its range away.
     const [tower] = withAsset(world, 'tower.basic');
@@ -159,7 +180,8 @@ describe('MVP loop (#12)', () => {
     }
 
     expect(leak).toMatchObject({ type: 'enemyLeaked', entity: grunt });
-    expect(selectHud(world)).toMatchObject({ lives: STARTING_LIVES - 1, leaks: 1, kills: 0 });
+    expect(selectHud(world)).toMatchObject({ leaks: 1, kills: 0 });
+    expect(selectVolcano(world)).toMatchObject({ fill: 1, threshold: 20, eruptions: 0 });
     expect(world.exists(tower)).toBe(true);
   });
 
@@ -184,23 +206,32 @@ describe('MVP loop (#12)', () => {
     const tower = field(world, TOWER);
     for (const { x, y } of [...hits, killed]) expect(Math.hypot(x - tower.x, y - tower.y)).toBeLessThan(TOWER_RANGE + 1);
     expect(world.exists(grunt)).toBe(false);
-    expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, lives: STARTING_LIVES });
+    expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0 });
+    expect(selectVolcano(world)).toMatchObject({ fill: 0, threshold: 20, eruptions: 0 });
   });
 
-  it('never counts more kills and leaks than enemies spawned, and costs each leak its own type’s lives, over 10 minutes', () => {
+  it('never counts more kills and leaks than enemies spawned, and fills the volcano by each leak’s own type, erupting at each threshold, over 10 minutes', () => {
     // Plain comparisons, one `expect` at the end: three `expect` calls a tick cost more than stepping (#129).
     const faults: string[] = [];
     let killEvents = 0;
     let leakEvents = 0;
-    let livesLost = 0;
-    for (const { tick, kills, leaks, lives, alive, killed, leaked, leakedCost } of tenMinutes.ticks) {
+    let fillAdded = 0;
+    let usedUp = 0;
+    let eruptionEvents = 0;
+    for (const t of tenMinutes.ticks) {
+      const { tick, kills, leaks, fill, threshold, eruptions, alive, killed, leaked, leakedCost } = t;
       killEvents += killed;
       leakEvents += leaked;
-      livesLost += leakedCost;
+      fillAdded += leakedCost;
+      usedUp += t.eruptedThresholds;
+      eruptionEvents += t.erupted;
       const spawned = spawnedBy(SCHEDULE, tick);
       if (!(kills + leaks <= spawned)) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
       if (kills + leaks + alive !== spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks + ${alive} alive ≠ ${spawned} spawned`);
-      if (lives !== STARTING_LIVES - livesLost) faults.push(`tick ${tick}: ${lives} lives after ${leaks} leaks costing ${livesLost}`);
+      // What the leaks added is what the eruptions used up plus what the meter holds, and the meter never sits at its threshold.
+      if (fill !== fillAdded - usedUp) faults.push(`tick ${tick}: fill ${fill} after ${leaks} leaks adding ${fillAdded}, eruptions using ${usedUp}`);
+      if (!(fill >= 0 && fill < threshold)) faults.push(`tick ${tick}: fill ${fill} of ${threshold}`);
+      if (eruptions !== eruptionEvents) faults.push(`tick ${tick}: ${eruptions} eruptions after ${eruptionEvents} events`);
     }
     expect(faults).toEqual([]);
     expect(tenMinutes.ticks).toHaveLength(TEN_MINUTES);
@@ -214,6 +245,8 @@ describe('MVP loop (#12)', () => {
     expect(tenMinutes.spawnedBrutes).toBeGreaterThanOrEqual(Math.floor(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
     expect(tenMinutes.spawnedBrutes).toBeLessThanOrEqual(Math.ceil(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
     expect(tenMinutes.leakedBrutes).toBeGreaterThan(0);
+    // Ten minutes leak enough to erupt the volcano, so the checks above cross eruptions.
+    expect(tenMinutes.hud.volcano.eruptions).toBeGreaterThan(0);
   });
 
   it('kills some enemies and lets some, but not all, leak over 10 minutes on seed 1', () => {
