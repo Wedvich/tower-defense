@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { parkMouse } from './mouse.ts';
+import { lookHome } from './tiles.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
 
 // Hit and death effects on screen are this spec's review evidence (#399).
@@ -111,6 +112,9 @@ test('death effects freeze on pause at ×4 and carry on after resume (#58)', asy
   await page.goto('/?debug=1&seed=1');
   await page.waitForFunction(() => window.__game !== undefined && (window.__probe?.frames.length ?? 0) > 0);
   await parkMouse(page);
+  // Until parked, the mouse rests at (0, 0) and edge-scrolls the view, further the slower the frames; a restart keeps
+  // the view, so the kill could land off screen and its puffs be culled (#424).
+  await lookHome(page);
 
   // Find the first kill after tick 1100 with hook steps, whose events never reach the effects.
   const killTick = await page.evaluate(() => {
