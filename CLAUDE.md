@@ -22,6 +22,7 @@ pnpm dev            # dev server; add ?debug=1&seed=1 to the URL for the debug h
 pnpm check          # typecheck + type-aware lint + unit/scenario tests: must pass before every PR
 pnpm test           # Vitest only
 pnpm test:e2e       # Playwright against the production build
+E2E_WORKERS=<n> pnpm test:e2e  # override the local worker count (default: at most 3 off macOS, Playwright's own on macOS; CI always runs 1)
 pnpm build          # production build
 ```
 
