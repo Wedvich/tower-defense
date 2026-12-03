@@ -12,7 +12,7 @@ import { clickTile, lookAt, nextFrames } from './tiles.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
 import { collectErrors } from './errors.ts';
 
-// Acceptance criteria from #420 (minimap #418, leak pings #419), production build, seed 1. Clicks are aimed with the
+// Acceptance criteria from #420 (minimap #418, pings #419, by kind since #451), production build, seed 1. Clicks are aimed with the
 // minimap's own projection for its CSS rect, and pixels are read from its canvas: happy-dom has no 2D context.
 
 /**
@@ -41,12 +41,12 @@ const CLICK_TILES: readonly Point[] = [
 /** Where the tower goes in the pixel test: a free tile beside the west lane's last leg (placement.spec.ts). */
 const TOWER_CENTRE = field({ x: 7.5, y: 11.5 });
 
-/** Ticks of real frames to run before the first leak: more than the catch-up the first frame after a clock jump runs. */
-const FRAMED_TICKS_BEFORE_LEAK = 30;
+/** Ticks of real frames to run before the first eruption: more than the catch-up the first frame after a clock jump runs. */
+const FRAMED_TICKS_BEFORE_ERUPTION = 30;
 /** One 60 fps frame of the page clock, in ms. */
 const FRAME_MS = 16;
-/** Frames to wait for the leak at most: the framed ticks at ×1, with room to spare. */
-const MAX_FRAMES_TO_LEAK = FRAMED_TICKS_BEFORE_LEAK * 4;
+/** Frames to wait for the eruption at most: the framed ticks at ×1, with room to spare. */
+const MAX_FRAMES_TO_ERUPTION = FRAMED_TICKS_BEFORE_ERUPTION * 4;
 
 const minimapOf = (page: Page): Locator => page.getByRole('img', { name: 'Minimap' });
 
@@ -240,8 +240,11 @@ test('placing a tower draws a tower dot at its tile; a restart redraws the terra
 });
 
 // Pings only come from events of real frames: `__game.step()`'s events never reach the frame the minimap reads (QA on
-// PR #430). So the page clock drives the frames, paused so time moves only when the test runs it.
-test('a leak through real frames shows a ping, gone once its lifetime has passed', async ({ page }) => {
+// PR #430). So the page clock drives the frames, paused so time moves only when the test runs it. Leaks no longer ping
+// (#451): the eruption's own leak, in the same frame, adds nothing to the count.
+test('an eruption through real frames rings the crater, its leaks don’t ping, and the ring is gone once its lifetime has passed', async ({
+  page,
+}) => {
   const errors = collectErrors(page);
   await page.clock.install();
   await page.goto('/?debug=1&seed=1');
@@ -250,44 +253,49 @@ test('a leak through real frames shows a ping, gone once its lifetime has passed
   await parkMouse(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 
-  // Find the first leak's tick by stepping, then replay the same game to just short of it.
-  const leakTick = await page.evaluate(() => {
+  // Find the first eruption's tick by stepping, then replay the same game to just short of it.
+  const eruptionTick = await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
     game.restart();
     game.pause();
-    while (game.hud().leaks === 0 && game.hud().tick < 20_000) game.step();
+    while (game.hud().volcano.eruptions === 0 && game.hud().tick < 20_000) game.step();
     return game.hud().tick;
   });
-  expect(leakTick).toBeLessThan(20_000);
-  await page.evaluate((ticks) => {
+  expect(eruptionTick).toBeLessThan(20_000);
+  const lanesBefore = await page.evaluate((ticks) => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
     game.restart();
     game.pause();
     game.step(ticks);
-    if (game.hud().leaks !== 0) throw new Error('leaked before the framed ticks');
+    if (game.hud().volcano.eruptions !== 0) throw new Error('erupted before the framed ticks');
     game.resume();
-  }, leakTick - FRAMED_TICKS_BEFORE_LEAK - 1);
+    return game.hud().lanesLive;
+  }, eruptionTick - FRAMED_TICKS_BEFORE_ERUPTION - 1);
   await expect(minimap).toHaveAttribute('data-pings', '0');
 
-  const leaks = (): Promise<number> => page.evaluate(() => window.__game?.hud().leaks ?? -1);
+  const eruptions = (): Promise<number> => page.evaluate(() => window.__game?.hud().volcano.eruptions ?? -1);
   let frames = 0;
-  while ((await leaks()) === 0 && frames < MAX_FRAMES_TO_LEAK) {
+  while ((await eruptions()) === 0 && frames < MAX_FRAMES_TO_ERUPTION) {
     await page.clock.runFor(FRAME_MS);
     frames++;
   }
-  expect(await leaks()).toBeGreaterThan(0);
-  // Further leaks would start pings of their own; the stepped pausing tick sends its events nowhere.
+  expect(await eruptions()).toBe(1);
+  // A further eruption or a new lane would start pings of their own; the stepped pausing tick sends its events nowhere.
   await page.evaluate(() => window.__game?.pause());
-  const pings = Number(await minimap.getAttribute('data-pings'));
-  expect(pings).toBeGreaterThanOrEqual(1);
+  // No lane opened in the framed ticks, so the eruption's ring is the only ping.
+  expect(await page.evaluate(() => window.__game?.hud().lanesLive)).toBe(lanesBefore);
+  await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
+  await expect(minimap).toHaveAttribute('data-pings-lane', '0');
+  await expect(minimap).toHaveAttribute('data-pings', '1');
 
-  // The ping started on the frame that collected the leak, within one frame of now.
+  // The ring started on the frame that collected the eruption, within one frame of now.
   const lifetimeMs = PING_SECONDS * 1000;
   await page.clock.runFor(lifetimeMs - 6 * FRAME_MS);
-  await expect(minimap).toHaveAttribute('data-pings', String(pings));
+  await expect(minimap).toHaveAttribute('data-pings-eruption', '1');
   await page.clock.runFor(8 * FRAME_MS);
+  await expect(minimap).toHaveAttribute('data-pings-eruption', '0');
   await expect(minimap).toHaveAttribute('data-pings', '0');
   expect(errors).toEqual([]);
 });
