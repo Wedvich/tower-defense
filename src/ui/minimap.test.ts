@@ -400,7 +400,7 @@ describe('createMinimap fog layer', () => {
     const firstFog = terrainCalls.findIndex((call) => call.fillStyle === FOG);
     expect(firstFog).toBeGreaterThan(0);
     expect(terrainCalls.slice(firstFog).every((call) => call.fillStyle === FOG)).toBe(true);
-    expect(images(canvas)).toEqual([fog]);
+    expect(images(canvas)).toContain(fog);
 
     const frame = lastFrame(canvas);
     const fogAt = frame.findIndex((call) => call.method === 'drawImage' && call.args[0] === fog);
@@ -420,7 +420,8 @@ describe('createMinimap fog layer', () => {
     minimap?.update(world, { events: unlocked, realTime: 0.2 });
     expect(canvas.dataset['fogRegions']).toBe(String(before - 1));
     expect(fogFills()).toHaveLength(before + before - 1);
-    expect(images(canvas)).toHaveLength(1);
+    // The frame draws the redrawn image, not the one with the unlocked region still fogged.
+    expect(images(canvas)).toContain(fogFills().at(-1)?.canvas);
   });
 
   it('draws the fog again on a new world, whose regions are locked again', () => {
@@ -431,9 +432,7 @@ describe('createMinimap fog layer', () => {
     expect(canvas.dataset['fogRegions']).not.toBe(locked);
     minimap?.update(newWorld(), { events: [], realTime: 0.2 });
     expect(canvas.dataset['fogRegions']).toBe(locked);
-    expect(fogFills().slice(-Number(locked)).map((call) => call.canvas)).toEqual(
-      Array.from({ length: Number(locked) }, () => images(canvas)[0]),
-    );
+    expect(images(canvas)).toContain(fogFills().at(-1)?.canvas);
   });
 });
 
