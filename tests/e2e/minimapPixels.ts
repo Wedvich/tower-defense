@@ -8,7 +8,16 @@ import { MAP } from './startMap.ts';
 
 /** How far a ping colour's channels may be from the stylesheet's: a ring fades by alpha from its first frame on. */
 const PING_CHANNEL_TOLERANCE = 32;
-/** How far a ring's centre may land from its point's projection, in backing-store px: about half a tile. */
+/**
+ * Device scale a ring test must run at for `RING_CENTRE_TOLERANCE_PX` to mean one tile. At 1 a tile step on the
+ * minimap is about 1 backing-store px, so a ring a tile off its point, straight or diagonally, still passed (QA on PR
+ * #505).
+ */
+export const RING_DEVICE_SCALE = 2;
+/**
+ * How far a ring's centre may land from its point's projection, in backing-store px. At `RING_DEVICE_SCALE` a centred
+ * ring lands within about 0.2 px and one a tile off, straight or diagonally, about 2 px or more: this separates the two.
+ */
 const RING_CENTRE_TOLERANCE_PX = 1.5;
 /**
  * Ring pixels needed for its centre to mean anything. Both rings start 3–4 px across and grow from there, so even a
