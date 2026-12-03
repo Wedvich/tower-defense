@@ -50,6 +50,15 @@ export const PALETTE = {
   // Faintly cool, so a cap reads as snow and not as the white selection and indicator colours.
   snow: 0xdfe6ea,
   grid: 0x000000,
+  // Volcano (#446): dark basalt, so the lava is what pops; the foot leans warm-grey to sit on the grass.
+  volcanoFoot: 0x655c54,
+  volcanoRock: 0x544b46,
+  volcanoDark: 0x3a3330,
+  volcanoAsh: 0x7a7068,
+  // Lava ramp: crust when the meter is empty, orange half full, yellow-white about to erupt.
+  lavaCool: 0x5e1406,
+  lava: 0xff4a10,
+  lavaHot: 0xffd36a,
 } as const;
 
 /** Surfaces: `flat` for stone and skin, `metal` for tower steel, `unlit` for glowing parts. */
