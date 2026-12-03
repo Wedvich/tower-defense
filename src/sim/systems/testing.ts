@@ -74,7 +74,7 @@ export function stepN(world: World, ticks: number): void {
  */
 export function addEnemy(world: World, distance: number, tilesPerSecond: number, leakLives = 1, lane = START_LANE_INDEX): Entity {
   const entity = world.create();
-  const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, livesPerLeak: leakLives };
+  const type = { ...ENEMY_TYPES.grunt, tilesPerSecond, meterFill: leakLives };
   addEnemyComponents((def, data) => world.add(entity, def, data), world, lane, type, distance);
   return entity;
 }

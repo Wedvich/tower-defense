@@ -46,6 +46,7 @@ export {
   selectPlacement,
   MINIMAP_DOT_KINDS,
   selectSelection,
+  selectVolcano,
   type BuildView,
   type DepositView,
   type EnemyView,
@@ -59,6 +60,7 @@ export {
   type RegionView,
   type SelectionView,
   type TowerStatsView,
+  type VolcanoView,
   type WaveView,
 } from './selectors.ts';
 export type { BuildKind, PlacementCheck } from './utils/placement.ts';

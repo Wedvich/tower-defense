@@ -19,7 +19,7 @@ describe('addEnemyComponents', () => {
     expect(world.has(entity, Selectable)).toBe(true);
     expect(world.get(entity, Health)).toEqual({ current: type.health, max: type.health });
     expect(world.get(entity, Speed)).toEqual({ tilesPerSecond: type.tilesPerSecond });
-    expect(world.get(entity, LeakCost)).toEqual({ lives: type.livesPerLeak });
+    expect(world.get(entity, LeakCost)).toEqual({ fill: type.meterFill });
     expect(world.get(entity, Bounty)).toEqual({ gold: type.bounty });
     expect(world.get(entity, Renderable)).toEqual({ assetId: type.assetId });
   });

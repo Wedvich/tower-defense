@@ -219,7 +219,7 @@ describe('Spawn waves', () => {
     for (const { wave, assetId, stats } of spawns) {
       const row = assetId === 'enemy.brute' ? ENEMY_TYPES.brute : ENEMY_TYPES.grunt;
       const max = health(wave, row.health);
-      expect(stats).toEqual({ health: { current: max, max }, speed: { tilesPerSecond: row.tilesPerSecond }, leak: { lives: row.livesPerLeak }, bounty: { gold: row.bounty } });
+      expect(stats).toEqual({ health: { current: max, max }, speed: { tilesPerSecond: row.tilesPerSecond }, leak: { fill: row.meterFill }, bounty: { gold: row.bounty } });
     }
     // A grunt's hit steps at 5 damage a bolt: 2 hits in wave 1, 3 in waves 2–6, 4 from wave 7.
     const gruntHealth = new Map(spawns.filter(({ assetId }) => assetId === 'enemy.grunt').map(({ wave, maxHealth }) => [wave, maxHealth]));
