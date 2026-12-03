@@ -68,7 +68,7 @@ describe('installDebugApi', () => {
     enqueueCommand(api.world, { type: 'select', entity: tower });
     api.step(1);
     const core = startCore(api.world);
-    expect(api.selection()).toMatchObject({ entity: tower, x: core.x + 2.5, y: core.y + 10.5 });
+    expect(api.selection()).toMatchObject({ entity: tower, x: core.x + 1.5, y: core.y + 10.5 });
 
     api.restart();
     expect(api.selection()).toBeNull();

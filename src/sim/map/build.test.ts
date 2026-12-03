@@ -156,6 +156,31 @@ describe('FIRST_MAP', () => {
     }
   });
 
+  it('has no lane that is a rotation or mirror image of another about the crater', () => {
+    // The rejected pinwheel was one lane turned four ways (#448). Each of the square's 7 other symmetries round the
+    // crater's tile must land under half of a lane on any other lane, so a near copy fails as well as an exact one.
+    const symmetries: readonly ((dx: number, dy: number) => Point)[] = [
+      (dx, dy) => ({ x: -dy, y: dx }),
+      (dx, dy) => ({ x: -dx, y: -dy }),
+      (dx, dy) => ({ x: dy, y: -dx }),
+      (dx, dy) => ({ x: -dx, y: dy }),
+      (dx, dy) => ({ x: dx, y: -dy }),
+      (dx, dy) => ({ x: dy, y: dx }),
+      (dx, dy) => ({ x: -dy, y: -dx }),
+    ];
+    for (const [a, tilesA] of lanes.entries()) {
+      for (const [b, tilesB] of lanes.entries()) {
+        if (a === b) continue;
+        const onB = new Set(tilesB.map(key));
+        for (const [s, symmetry] of symmetries.entries()) {
+          const image = tilesA.map(({ x, y }) => symmetry(x - crater.x, y - crater.y));
+          const shared = image.filter(({ x, y }) => onB.has(key({ x: crater.x + x, y: crater.y + y }))).length;
+          expect(shared, `lane ${a} under symmetry ${s} lands ${shared} of ${tilesA.length} tiles on lane ${b}`).toBeLessThan(tilesA.length / 2);
+        }
+      }
+    }
+  });
+
   it('puts the starting tower on buildable ground, off the lanes and the crater', () => {
     const tile = { x: start.x + START_TOWER_TILE.x, y: start.y + START_TOWER_TILE.y };
     expect(terrainAt(map, tile)).toBe('grass');

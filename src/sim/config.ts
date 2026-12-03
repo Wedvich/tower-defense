@@ -130,11 +130,12 @@ export const CRATER_SIZE = 3;
 export const CRATER_RING = 1;
 
 /**
- * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: in the crook
- * of the first (west) lane's first turn: within reach of both of its turns and of the legs round the first. Seed 1
- * with this tower alone leaks first at tick 2743, against 1333 from the tile inside the arm that mirrors #439's sketch.
+ * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the
+ * first (west) lane's kink before the crater, within reach of its run in from the west and of both turns. Seed 1 with
+ * this tower alone leaks first at tick 2920; the best tile beside the straighter approach (#448's first draft) leaked
+ * wave 1's brute at 1644.
  */
-export const START_TOWER_TILE: Point = { x: 4, y: 12 };
+export const START_TOWER_TILE: Point = { x: 3, y: 12 };
 /**
  * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
  * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is

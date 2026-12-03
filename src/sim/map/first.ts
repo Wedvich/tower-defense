@@ -41,15 +41,15 @@ const N: readonly string[] = [
   '.............fffffff',
   '............fffffff.',
   '............ffffffff',
-  '.......f.....fffffff',
-  '..fff.ff.....fffffff',
-  '..fff.fff....ff.ff..',
-  '.ffff.fff...........',
-  '..fff.ffff..........',
-  '.ffff.ffff..........',
-  '.ffff.ffff..........',
-  '..fff.ff...........f',
-  '...ff..f............',
+  '.....f.f.....fffffff',
+  '..ffffff.....fffffff',
+  '..fffffff....ff.ff..',
+  '.ffffffff...........',
+  '..ffffffff..........',
+  '.fffffffff..........',
+  '.fffffffff..........',
+  '..ffffff...........f',
+  '...fff.f............',
   '....................',
   '....................',
 ];
@@ -93,7 +93,7 @@ const W: readonly string[] = [
   '^^fffffff...........',
   '^^fffff.............',
   '^^^.................',
-  '^^^f................',
+  '^^^f.........f......',
   '^^..........ff.ff...',
   '^^f.......ffffffff..',
   '^^f.......ffffffff..',
@@ -173,14 +173,14 @@ const S: readonly string[] = [
   '....................',
   '...................f',
   '.............ff....f',
-  '..........f.fff...ff',
-  '.........ffffff...ff',
-  '.........ffffff.ffff',
-  '........fffffff.ffff',
-  '.........ffffff.ff..',
-  '....ff..f.fffff.fff.',
-  '..fffff..ffffff.f...',
-  '..ffffff.ffffff.ff..',
+  '..........f.ffff..ff',
+  '.........fffffff..ff',
+  '.........fffffffffff',
+  '........ffffffffffff',
+  '.........fffffffff..',
+  '....ff....fffffffff.',
+  '..fffff..ffffffff...',
+  '..ffffff.fffffffff..',
   'ffffffff..fffff.....',
   '.fffffff.....f......',
   'ffffffff............',
@@ -215,13 +215,18 @@ const SE: readonly string[] = [
   '^^^^^^^^^^^^^^^^^^^^',
 ];
 
+/** A lane through the centres of `tiles`, given as [x, y] world tiles in walking order. */
+function lane(...tiles: readonly (readonly [number, number])[]): LaneDef {
+  return { waypoints: tiles.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) };
+}
+
 /** A region around the start: terrain only. Deposits outside the start come with the regions step (#262 §11 step 8). */
 function wild(terrain: readonly string[]): RegionDef {
   return { terrain, deposits: [] };
 }
 
-/** The start region: an open field round the volcano. Its deposit sits beside the west arm's turn towards the crater. */
-const START: RegionDef = { terrain: CENTRE, deposits: [{ resource: 'gold', tile: { x: 5, y: 9 } }] };
+/** The start region: an open field round the volcano. Its deposit sits inside the west lane's last bend. */
+const START: RegionDef = { terrain: CENTRE, deposits: [{ resource: 'gold', tile: { x: 5, y: 11 } }] };
 
 /** Regions across and down in `FIRST_MAP`. Only this module reads them: everything else reads the built map's size. */
 export const MAP_REGIONS_X = 3;
@@ -231,16 +236,19 @@ export const MAP_REGIONS_Y = 3;
 const CRATER: Point = { x: 30, y: 30 };
 
 /*
- * The four lanes, in world tiles, in the order they open: W, N, E, S. Each spawns in its side region's core, 15.5 tiles
- * out, walks straight in, and turns twice in the start region: a pinwheel whose long legs run 5 tiles from the
- * crater's centre (columns 25 and 35, rows 25 and 35). Each ends on the ring tile beside the footprint's middle on its
- * side, and each is 29 tiles long. The approaches are cut through the side regions' forests.
+ * The four lanes, in world tiles, in the order they open: W, N, E, S. Each spawns in its side region's core at least 12
+ * tiles out and winds in along that region's open ground, so no two look alike (#448: a pinwheel of one lane turned four
+ * ways was rejected). W comes out of a north-west meadow through a pass between two forests, crosses the field and
+ * kinks round the starting tower; N zigzags down the valley between the north forests, then runs straight to the rim;
+ * E sweeps round the north of the east forest; S, the longest, doubles back west through a gap in the south forests,
+ * then east before turning in. Each ends on the ring tile beside the footprint's middle on its side. Diagonals are 2:1
+ * or steeper, so their tiles form an edge-joined staircase, never a corner-touching chain.
  */
 const LANES: readonly LaneDef[] = [
-  { waypoints: [{ x: 4.5, y: 35.5 }, { x: 25.5, y: 35.5 }, { x: 25.5, y: 30.5 }, { x: 28.5, y: 30.5 }] },
-  { waypoints: [{ x: 25.5, y: 4.5 }, { x: 25.5, y: 25.5 }, { x: 30.5, y: 25.5 }, { x: 30.5, y: 28.5 }] },
-  { waypoints: [{ x: 56.5, y: 25.5 }, { x: 35.5, y: 25.5 }, { x: 35.5, y: 30.5 }, { x: 32.5, y: 30.5 }] },
-  { waypoints: [{ x: 35.5, y: 56.5 }, { x: 35.5, y: 35.5 }, { x: 30.5, y: 35.5 }, { x: 30.5, y: 32.5 }] },
+  lane([4, 23], [8, 23], [10, 27], [10, 30], [14, 32], [19, 33], [22, 33], [23, 29], [25, 29], [27, 30], [28, 30]),
+  lane([23, 4], [27, 6], [30, 7], [30, 11], [34, 13], [34, 17], [30, 19], [30, 28]),
+  lane([52, 37], [52, 33], [50, 29], [44, 26], [36, 26], [34, 30], [32, 30]),
+  lane([33, 54], [28, 54], [28, 47], [25, 45], [25, 42], [27, 41], [35, 41], [35, 37], [31, 35], [30, 33], [30, 32]),
 ];
 
 /** The one hand-designed map: 3×3 regions with the start, and the volcano, in the centre. */

@@ -140,8 +140,8 @@ describe('tower stats', () => {
     function play(): { kills: number; perTower: ({ kills: number; damageDealt: number } | undefined)[] } {
       const world = createWorld({ seed: 7 });
       setupGame(world);
-      // The start region's (2, 13), beside the west arm's first turn.
-      enqueueCommand(world, { type: 'placeTower', ...field(0, 11) });
+      // The start region's (1, 12), beside the starting tower in the west lane's kink.
+      enqueueCommand(world, { type: 'placeTower', ...field(-1, 10) });
       stepN(world, 10_000);
       return { kills: selectHud(world).kills, perTower: towers(world).map((tower) => structuredClone(stats(world, tower))) };
     }

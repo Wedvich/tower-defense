@@ -241,13 +241,13 @@ describe('ProjectileMovement', () => {
       const world = createWorld({ seed: 1 });
       setupGame(world);
       const tower = world.create();
-      // The start region's (2, 13), beside the starting tower in the crook of the west arm's first turn, so both fire on one stretch.
-      addTowerComponents((def, data) => world.add(tower, def, data), field(0, 11));
+      // The start region's (1, 12), beside the starting tower in the west lane's kink, so both fire on one stretch.
+      addTowerComponents((def, data) => world.add(tower, def, data), field(-1, 10));
       let flying = new Set<Entity>();
       let landedTotal = 0;
       let missedTotal = 0;
       const mismatches: string[] = [];
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 3600; i++) {
         step(world);
         const events = selectEvents(world);
         const landed = [...flying].filter((entity) => !world.exists(entity));
@@ -265,7 +265,8 @@ describe('ProjectileMovement', () => {
         flying = new Set(projectiles(world));
       }
       expect(mismatches).toEqual([]);
-      // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt.
+      // Guards the setup: plenty of landings, some misses. Before #140's fix, ticks 661 and 2191 had a silent bolt. 3600
+      // ticks, not 3000, since the west lane's walk in (#448) puts fewer than 50 bolts in the first 3000.
       expect(landedTotal).toBeGreaterThan(50);
       expect(missedTotal).toBeGreaterThan(0);
     });

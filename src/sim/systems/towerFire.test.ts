@@ -263,10 +263,10 @@ describe('TowerFire pitch gate (#166)', () => {
     setupGame(world);
     const [[first] = []] = world.query(Tower);
     if (first === undefined) throw new Error('setupGame placed no tower');
-    // The start region's (2, 13), beside the west arm's first turn: it idles between enemies, the case #166 fixed (its
+    // The start region's (1, 12), beside the starting tower in the west lane's kink: it idles between enemies, the case #166 fixed (its
     // log found every shot after an idle gap leaving up to 15.6° low).
     const second = world.create();
-    addTowerComponents((def, data) => world.add(second, def, data), field(0, 11));
+    addTowerComponents((def, data) => world.add(second, def, data), field(-1, 10));
     const shots = new Map<Entity, number>();
     const lastShot = new Map<Entity, number>();
     let secondAfterIdle = 0;

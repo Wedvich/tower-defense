@@ -91,25 +91,25 @@ function fixture(): Fixture {
 describe('pickAt', () => {
   it('returns the starting tower at its projected position', () => {
     const game = fixture();
-    expect(game.pick(game.projectField(2.5, 10.5)).entity).toBe(game.tower);
+    expect(game.pick(game.projectField(1.5, 10.5)).entity).toBe(game.tower);
   });
 
   it('returns the tower when the cursor is over its model, even where the ground below is another tile', () => {
     const game = fixture();
     // The muzzle housing; the ray carries on to the ground on a tile behind the tower.
-    const point = game.projectField(2.5, 10.5, 0.95);
+    const point = game.projectField(1.5, 10.5, 0.95);
     expect(game.rayHits(game.tower, point)).toBe(true);
     const pick = game.pick(point);
     expect(pick.entity).toBe(game.tower);
-    expect(pick.tile).not.toEqual(game.fieldTile(2, 10));
+    expect(pick.tile).not.toEqual(game.fieldTile(1, 10));
   });
 
   it("falls back to the tower standing on the tile when the cursor misses the tower's model", () => {
     const game = fixture();
     // The tile corner nearest the camera, outside the plinth.
-    const point = game.projectField(2.95, 10.95);
+    const point = game.projectField(1.95, 10.95);
     expect(game.rayHits(game.tower, point)).toBe(false);
-    expect(game.pick(point)).toEqual({ entity: game.tower, tile: game.fieldTile(2, 10) });
+    expect(game.pick(point)).toEqual({ entity: game.tower, tile: game.fieldTile(1, 10) });
   });
 
   it('returns an enemy when the cursor is over its model', () => {
@@ -160,7 +160,7 @@ describe('pickAt', () => {
   it('writes nothing to the world', () => {
     const game = fixture();
     const before = serialize(game.world);
-    game.pick(game.projectField(2.5, 10.5));
+    game.pick(game.projectField(1.5, 10.5));
     game.pick(game.projectField(1.5, 1.5));
     expect(serialize(game.world)).toBe(before);
   });
@@ -236,7 +236,7 @@ describe('pickAt on a deposit', () => {
   it('still picks the tower as before once a mine stands', () => {
     const game = fixture();
     buildMine(game);
-    expect(game.pick(game.projectField(2.5, 10.5)).entity).toBe(game.tower);
+    expect(game.pick(game.projectField(1.5, 10.5)).entity).toBe(game.tower);
   });
 });
 
