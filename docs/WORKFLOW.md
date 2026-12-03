@@ -34,6 +34,7 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `status:blocked` | Waiting on something; the issue says what. |
 | `needs:martin` | Waiting for a decision from Martin. |
 | `reviewer:approved`, `qa:passed`, `changes-requested` | Review outcomes on PRs. |
+| `gate:light` | A light PR: one tech-lead review, no QA pass (see the issue lifecycle). Only the PM sets this. |
 
 GitHub won't let an account approve its own PR, and every agent shares Martin's account. So review outcomes are labels plus a comment, not GitHub reviews.
 
@@ -44,11 +45,11 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 3. **Each task** gets one `role:*` label and either `status:ready` or `status:blocked` (with "Depends on #N").
 4. **The PM dispatches** ready tasks (see "Starting agents"). The worker sets `status:in-progress` when it starts.
 5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
-6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics.
+6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics. A **light** PR gets one gate instead: a PR is light if every changed file is Markdown, or if additions + deletions are 50 or fewer (tests included). The PM labels it `gate:light` when it dispatches the review. A tech-lead session that didn't write it reviews it and also checks the issue's acceptance criteria against the diff, CI and any screenshots in the PR; there is no QA pass. If a light PR stops being light (it has a non-Markdown file and more than 50 changed lines), the PM removes the label and dispatches QA as usual.
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
-8. **Both approved and CI green:** the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The epic's sub-issue progress updates by itself. The PM dispatches whatever the task unblocked, and closes the epic when its last sub-issue closes, unless Martin keeps it open.
+8. **Both approved and CI green** (or, on a `gate:light` PR, `reviewer:approved` and CI green): the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The epic's sub-issue progress updates by itself. The PM dispatches whatever the task unblocked, and closes the epic when its last sub-issue closes, unless Martin keeps it open.
 
-The PM merges only with `reviewer:approved`, `qa:passed` and green CI, and never a PR without both labels or one Martin has kept for himself. Martin can still merge anything.
+The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. A `docs/ARCHITECTURE.md` PR still needs Martin's OK, and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
 
 ## Task anatomy
 
@@ -61,7 +62,7 @@ The PM writes tasks with the `task` template structure:
 - **Depends on:** `#N`, or "none"
 - **Notes:** asset ids, commands, events or components involved, anything the worker needs
 
-Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories, and are vertical: each one leaves the game working.
+Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks, see "Tests in other lanes"), and are vertical: each one leaves the game working.
 
 ## Branches, commits and PRs
 
@@ -72,7 +73,22 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - **Type-check cost.** If a PR makes `pnpm typecheck` or `pnpm lint` noticeably slower, or a file lags in the editor, follow [`docs/TYPE-COST.md`](TYPE-COST.md): `pnpm typecheck:stats` for the numbers, `pnpm typecheck:trace` for the expensive types. Fixes there are type-level only.
 - Nobody pushes to `main`. Nobody merges their own PR. You may force-push your own task branch with `--force-with-lease` (`CLAUDE.md` hard rule 6).
 - **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them.
+- **Running tests.** The machines are shared by several sessions. `pnpm check` and `pnpm test` run whenever a session needs them; they don't wait for other runs on the machine. Local Playwright (`pnpm test:e2e`) and perf bench runs go one at a time per machine. Before starting one, wait for a free slot with this loop, alone in its own shell call and never chained with the test command (chained, the loop can match its own shell):
+  ```sh
+  while pgrep -f '^[^ ]*node .*(playwright/lib|@playwright/test/cli|bench/run)' >/dev/null; do sleep 15; done
+  ```
+  The bench keeps its own lock in `run.mjs` as well. Nobody waits for the load average to drop before any run. Any measurement (bench numbers, test timings) records the 1-minute load average it ran under. If no bench slot is free within about 15 minutes, say so on the issue and use CI's numbers where CI runs that measurement, instead of waiting longer.
 - **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one, otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
+
+## Tests in other lanes
+
+A PR fixes the tests its own change breaks, in any lane: `**/*.test.ts` and `**/*.test.mjs` anywhere, and everything under `tests/` (including e2e helpers such as probes and fixtures).
+
+- Allowed: following the intended change (new positions, renamed selectors, re-pinned numbers the change is meant to move).
+- Not allowed: loosening an assertion, adding a skip, raising a timeout, or deleting a test to get green. If keeping a test's intent needs a judgement call, for example its premise no longer holds, ask on the issue.
+- Production code in another lane still needs a task for that role.
+- The PR body gets a **"Tests in other lanes"** section: each such file and why it changed.
+- QA, the owner of `tests/`, checks that each of those changes keeps its test's intent: the QA verifier on a full-gate PR, the tech-lead reviewer on a `gate:light` PR.
 
 ## Starting agents
 
