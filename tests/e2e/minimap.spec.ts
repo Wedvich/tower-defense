@@ -232,6 +232,18 @@ test('placing a tower draws a tower dot at its tile; a restart redraws the terra
   const restarted = await snapshot(minimap, TOWER_CENTRE);
   expect(restarted.pixel).toEqual(before.pixel);
   expect(restarted.picture).toBe(before.picture);
+
+  // Every world has the same map, so a stale terrain canvas would pass the equality above. The terrain colours are
+  // read from computed style on each redraw: change them, restart again, and only a redrawn terrain shows the new one.
+  const marker = [1, 2, 3, 255];
+  await minimap.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error('minimap is not an HTML element');
+    for (const kind of ['grass', 'forest', 'mountain', 'lane']) element.style.setProperty(`--minimap-${kind}`, '#010203');
+  });
+  await restartPaused(page);
+  await lookAt(page, TOWER_CENTRE);
+  const recoloured = await snapshot(minimap, TOWER_CENTRE);
+  expect(recoloured.pixel, 'terrain redrawn with the colours it has now, not left stale').toEqual(marker);
   expect(errors).toEqual([]);
 });
 
