@@ -24,7 +24,15 @@ import { parkMouse } from './mouse.ts';
 export const INDICES_PER_GLYPH = 12;
 export const DAMAGE_INDICES = INDICES_PER_GLYPH;
 export const goldIndices = (bounty: number): number => INDICES_PER_GLYPH * (String(bounty).length + 1);
-const FRAME_MS = 1000 / 60;
+/**
+ * A hair over 1/60 s (1 ns). The game takes each frame's time as the difference of two summed clock values, and at
+ * exactly 1000 / 60 rounding leaves some frames a hair short of a tick: the loop steps 0 ticks there and 2 on a later
+ * frame. Game time (tick + alpha) still runs evenly, so a label shows its full 47 frames, but when only the 0 falls
+ * inside its life its tick span reads one short (45, #449). Which frames do that depends on how many real frames ran
+ * before the test resumed, so it came and went with the runner. The extra nanosecond makes the remainder grow, never
+ * shrink, so every frame steps exactly one tick per ×1 and spans are the same on every machine.
+ */
+const FRAME_MS = 1000 / 60 + 1e-6;
 /** Hook steps to here from a restart: just before the first hit (just after tick 720), so runs stay short. */
 const FIRST_HIT_SOON = 700;
 
