@@ -391,13 +391,16 @@ describe('createMinimap fog layer', () => {
     expect(canvas.dataset['fogRegions']).toBe(String(locked.length));
   });
 
-  it('draws terrain, then the fog, then an enemy in the fog as the same red dot on top', () => {
+  it('draws terrain, then the fog over it, then an enemy in the fog as the same red dot on top', () => {
     const canvas = mount(worldWithEnemyInFog());
     const fog = fogFills()[0]?.canvas;
     expect(fog).toBeDefined();
-    const drawn = images(canvas);
-    expect(drawn).toHaveLength(2);
-    expect(drawn[1]).toBe(fog);
+    // The fog is blended into the terrain image, after its tiles, so the frame draws one opaque image.
+    const terrainCalls = calls.filter((call) => call.canvas === fog);
+    const firstFog = terrainCalls.findIndex((call) => call.fillStyle === FOG);
+    expect(firstFog).toBeGreaterThan(0);
+    expect(terrainCalls.slice(firstFog).every((call) => call.fillStyle === FOG)).toBe(true);
+    expect(images(canvas)).toEqual([fog]);
 
     const frame = lastFrame(canvas);
     const fogAt = frame.findIndex((call) => call.method === 'drawImage' && call.args[0] === fog);
@@ -417,7 +420,7 @@ describe('createMinimap fog layer', () => {
     minimap?.update(world, { events: unlocked, realTime: 0.2 });
     expect(canvas.dataset['fogRegions']).toBe(String(before - 1));
     expect(fogFills()).toHaveLength(before + before - 1);
-    expect(images(canvas)).toHaveLength(2);
+    expect(images(canvas)).toHaveLength(1);
   });
 
   it('draws the fog again on a new world, whose regions are locked again', () => {
@@ -428,6 +431,9 @@ describe('createMinimap fog layer', () => {
     expect(canvas.dataset['fogRegions']).not.toBe(locked);
     minimap?.update(newWorld(), { events: [], realTime: 0.2 });
     expect(canvas.dataset['fogRegions']).toBe(locked);
+    expect(fogFills().slice(-Number(locked)).map((call) => call.canvas)).toEqual(
+      Array.from({ length: Number(locked) }, () => images(canvas)[0]),
+    );
   });
 });
 

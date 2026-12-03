@@ -46,8 +46,8 @@ export interface Minimap {
    */
   readonly element: HTMLCanvasElement;
   /**
-   * Once per frame, after render: redraws terrain when `world` has a new map and the fog layer when the unlocked set
-   * changes, then draws terrain, the crater, the fog, the dots, the view outline and the pings, in that order.
+   * Once per frame, after render: redraws the terrain, with the fog over locked regions, when `world` has a new map or
+   * the unlocked set changes, then draws it, the crater, the dots, the view outline and the pings, in that order.
    */
   update(world: WorldReader, frame: MinimapFrame): void;
   dispose(): void;
@@ -146,8 +146,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   /** Locked regions as of the last unlock, a new world or a new map; null until the first frame reads them. */
   let regions: readonly RegionStateView[] | null = null;
   let regionsWorld: WorldReader | null = null;
-  /** The fog layer, or null when nothing is locked; redrawn on the next drawn frame after `regions` changes. */
-  let fog: HTMLCanvasElement | null = null;
+  /** Set when `regions` changed: the terrain image, which holds the fog, is redrawn on the next drawn frame. */
   let fogStale = true;
   let colors: Colors | null = null;
   let projection: MinimapProjection | null = null;
@@ -225,10 +224,9 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       trackRegions(world, newMap, events);
       if (context === null) return;
       colors ??= readColors(canvas);
-      if (newMap || terrain === null) terrain = drawTerrain(next, readTerrainColors(canvas));
-      if (fogStale) {
+      if (newMap || terrain === null || fogStale) {
         fogStale = false;
-        fog = regions === null ? null : drawFog(next, regions, getComputedStyle(canvas).getPropertyValue('--minimap-fog'));
+        terrain = drawTerrain(next, regions ?? [], readTerrainColors(canvas));
       }
       const fitted = fit(next, newMap);
 
@@ -239,10 +237,9 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       const r = pixelRatio;
       context.setTransform(t[0] * r, t[1] * r, t[2] * r, t[3] * r, t[4] * r, t[5] * r);
       context.imageSmoothingEnabled = false;
+      // Holds the fog, under the dots, so an enemy in the fog shows as the same red dot as any other (#458).
       context.drawImage(terrain, 0, 0);
       if (next.crater !== null) drawCrater(context, next.crater, colors);
-      // Under the dots, so an enemy in the fog shows as the same red dot as any other (#458).
-      if (fog !== null) context.drawImage(fog, 0, 0);
       context.setTransform(r, 0, 0, r, 0, 0);
 
       const count = selectMinimapDots(world, dots);
@@ -387,8 +384,8 @@ function drawCrater(target: CanvasRenderingContext2D, crater: Point, colors: Col
   target.fillRect(crater.x - 0.5, crater.y - 0.5, 1, 1);
 }
 
-/** Per terrain kind, plus lane tiles, which draw over their terrain. */
-type TerrainColors = Readonly<Record<TerrainKind | 'lane', string>>;
+/** Per terrain kind, plus lane tiles, which draw over their terrain, and the fog over locked regions. */
+type TerrainColors = Readonly<Record<TerrainKind | 'lane' | 'fog', string>>;
 
 function readTerrainColors(element: HTMLElement): TerrainColors {
   const style = getComputedStyle(element);
@@ -397,24 +394,16 @@ function readTerrainColors(element: HTMLElement): TerrainColors {
     forest: style.getPropertyValue('--minimap-forest'),
     mountain: style.getPropertyValue('--minimap-mountain'),
     lane: style.getPropertyValue('--minimap-lane'),
+    fog: style.getPropertyValue('--minimap-fog'),
   } satisfies TerrainColors;
 }
 
-/** Each locked region at 1 px per tile, like the terrain; null when every region is unlocked. */
-function drawFog(map: MapView, regions: readonly RegionStateView[], color: string): HTMLCanvasElement | null {
-  if (regions.every(({ unlocked }) => unlocked)) return null;
-  const image = document.createElement('canvas');
-  image.width = map.width;
-  image.height = map.height;
-  const context = image.getContext('2d');
-  if (context === null) return image;
-  context.fillStyle = color;
-  for (const { x, y, size, unlocked } of regions) if (!unlocked) context.fillRect(x, y, size, size);
-  return image;
-}
-
-/** The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. */
-function drawTerrain(map: MapView, colors: TerrainColors): HTMLCanvasElement {
+/**
+ * The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. The fog over each locked region
+ * is blended in here, not per frame: then every frame draws only opaque pixels, which come out the same whether the
+ * browser draws the minimap on the GPU or the CPU (it may switch after `getImageData` reads).
+ */
+function drawTerrain(map: MapView, regions: readonly RegionStateView[], colors: TerrainColors): HTMLCanvasElement {
   const image = document.createElement('canvas');
   image.width = map.width;
   image.height = map.height;
@@ -427,5 +416,7 @@ function drawTerrain(map: MapView, colors: TerrainColors): HTMLCanvasElement {
       context.fillRect(x, y, 1, 1);
     }
   }
+  context.fillStyle = colors.fog;
+  for (const { x, y, size, unlocked } of regions) if (!unlocked) context.fillRect(x, y, size, size);
   return image;
 }
