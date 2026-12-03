@@ -20,7 +20,7 @@ export function nextUint32(rng: RngState): number {
 
 /** Uniform in [0, 1). */
 export function nextFloat(rng: RngState): number {
-  return nextUint32(rng) / 2 ** 32;
+  return nextUint32(rng) / 4294967296; // 2^32
 }
 
 /** Uniform integer in [min, maxExclusive). */

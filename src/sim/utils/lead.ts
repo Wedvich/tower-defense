@@ -1,6 +1,7 @@
 import { PathProgress, Position, Speed } from '../components.ts';
 import { DT, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
+import { hypot } from './detMath.ts';
 import { laneSample, type LaneSample } from './lane.ts';
 
 /**
@@ -49,10 +50,10 @@ export function interceptOnPath(
   // From `settled` ticks on the walker stands still, so the shot reaches it by `last` at the latest.
   const settled = walkerStep > 0 ? Math.max(0, Math.ceil((length - distance) / walkerStep)) : 0;
   const rest = at(settled);
-  const last = Math.max(1, settled, Math.ceil(Math.hypot(rest.x - from.x, rest.y - from.y) / shotStep));
+  const last = Math.max(1, settled, Math.ceil(hypot(rest.x - from.x, rest.y - from.y) / shotStep));
   for (let ticks = 1; ticks < last; ticks++) {
     const point = at(ticks);
-    if (Math.hypot(point.x - from.x, point.y - from.y) <= shotStep * ticks) return point;
+    if (hypot(point.x - from.x, point.y - from.y) <= shotStep * ticks) return point;
   }
   return at(last);
 }
