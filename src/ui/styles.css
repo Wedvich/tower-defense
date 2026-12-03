@@ -13,6 +13,9 @@
   --ui-fg-muted: rgb(242 239 232 / 0.65);
   --ui-danger: #ff6b5e;
   --ui-divider: rgb(242 239 232 / 0.2);
+  /* Volcano meter's bar and eruption flash. */
+  --ui-lava: #ff7a2e;
+  --ui-lava-flash: rgb(255 122 46 / 0.55);
   /* Same hex as render's PALETTE.gold (the world "+N" text, #208), so gold reads as one colour; UI may not import render. */
   --ui-gold: #ffc83d;
   --ui-label-size: 0.75em;
@@ -107,7 +110,7 @@ body {
 }
 
 /*
- * Each value reserves its own realistic range (tabular digits), so nothing after it shifts as it grows: Time 999:59, Lives −99 to 20, Leaks 999,
+ * Each value reserves its own realistic range (tabular digits), so nothing after it shifts as it grows: Time 999:59, Volcano 99 / 99, Eruptions 99,
  * Kills and Gold 9999. Right-aligned, so the unused part of that range sits between label and value rather than between stats: the gaps
  * between stats stay even at any value (QA on #223), and the dividers keep each value with its label.
  */
@@ -124,9 +127,57 @@ body {
   min-width: 6ch;
 }
 
-.hud-lives .hud-stat-value,
-.hud-leaks .hud-stat-value {
-  min-width: 3ch;
+.hud-volcano .hud-stat-value {
+  min-width: 7ch;
+}
+
+.hud-eruptions .hud-stat-value {
+  min-width: 2ch;
+}
+
+/* Thin bar after the meter's text, centred on it rather than on the baseline the stat's items share. */
+.hud-volcano-bar {
+  align-self: center;
+  width: 2.5em;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ui-divider);
+  overflow: hidden;
+}
+
+.hud-volcano-fill {
+  display: block;
+  height: 100%;
+  background: var(--ui-lava);
+}
+
+/* Placeholder eruption until effect.eruption (D3) lands. Two identical keyframes: hud.ts swaps them so back-to-back eruptions each flash. */
+.hud-volcano {
+  border-radius: 4px;
+}
+
+.hud-volcano[data-flash='a'] {
+  animation: hud-erupt-a 1.2s ease-out;
+}
+
+.hud-volcano[data-flash='b'] {
+  animation: hud-erupt-b 1.2s ease-out;
+}
+
+@keyframes hud-erupt-a {
+  0%,
+  30% {
+    background: var(--ui-lava-flash);
+    box-shadow: 0 0 12px 2px var(--ui-lava);
+  }
+}
+
+@keyframes hud-erupt-b {
+  0%,
+  30% {
+    background: var(--ui-lava-flash);
+    box-shadow: 0 0 12px 2px var(--ui-lava);
+  }
 }
 
 .hud-kills .hud-stat-value {
@@ -137,11 +188,6 @@ body {
 .hud-gold .hud-stat-value {
   min-width: calc(4ch + 1.25em);
   color: var(--ui-gold);
-}
-
-.hud-stat-danger .hud-stat-label,
-.hud-stat-danger .hud-stat-value {
-  color: var(--ui-danger);
 }
 
 .hud-speeds {

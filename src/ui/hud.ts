@@ -1,4 +1,12 @@
-import { GAME_SPEEDS, TICK_RATE, type BuildKind, type Command, type Hud } from '../sim/index.ts';
+import {
+  GAME_SPEEDS,
+  TICK_RATE,
+  type BuildKind,
+  type Command,
+  type GameEvent,
+  type Hud,
+  type VolcanoView,
+} from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
 import { createCost } from './cost.ts';
 import { createRateMeter } from './rate-meter.ts';
@@ -13,8 +21,9 @@ export interface HudView {
   /**
    * Call once per frame; touches the DOM only when something changed.
    * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
+   * `events` are the frame's sim events: a `volcanoErupted` among them flashes the volcano meter.
    */
-  update(hud: Hud, build?: BuildControls): void;
+  update(hud: Hud, build?: BuildControls, events?: readonly GameEvent[]): void;
   /** Removes the window key listener for N. */
   dispose(): void;
 }
@@ -30,7 +39,7 @@ export interface HudOptions {
 }
 
 /**
- * Full-width top bar: time, lives, kills, leaks and gold readouts and the pause, speed and restart buttons on the left, then the Build menu,
+ * Full-width top bar: time, volcano meter, kills, eruptions and gold readouts and the pause, speed and restart buttons on the left, then the Build menu,
  * then the wave readout with its Next wave button; FPS/UPS readout on the right. N calls the next wave. Never touches the world.
  */
 export function createHud(
@@ -46,9 +55,9 @@ export function createHud(
 
   const time = createStat('Time', 'hud-time');
 
-  const lives = createStat('Lives', 'hud-lives');
+  const volcano = createVolcanoMeter();
   const kills = createStat('Kills', 'hud-kills');
-  const leaks = createStat('Leaks', 'hud-leaks');
+  const eruptions = createStat('Eruptions', 'hud-eruptions');
   const goldAmount = createCost('gold');
   // The coin is the label: the word too would push Build onto the bar's second line at 768px (QA on #404). Its alt still says gold.
   const gold = createStat(null, 'hud-gold', goldAmount.element);
@@ -98,7 +107,7 @@ export function createHud(
   nextWave.disabled = true;
   waves.append(wave.element, waveStatus, nextWave);
 
-  panel.append(time.element, lives.element, kills.element, leaks.element, gold.element, pause, speedGroup, restartButton);
+  panel.append(time.element, volcano.element, kills.element, eruptions.element, gold.element, pause, speedGroup, restartButton);
   // Separate group from the panel: the bar's flex layout pushes it to the right end.
   const perf = document.createElement('div');
   perf.className = 'perf';
@@ -129,14 +138,11 @@ export function createHud(
     { signal: listeners.signal },
   );
   return {
-    update(hud, controls) {
+    update(hud, controls, events = []) {
       setText(time.value, formatElapsed(Math.floor(hud.tick / TICK_RATE)));
-      if (hud.lives !== shown?.lives) {
-        lives.value.textContent = String(hud.lives);
-        lives.element.classList.toggle('hud-stat-danger', hud.lives <= 0);
-      }
+      volcano.update(hud.volcano, events.some((event) => event.type === 'volcanoErupted'));
       if (hud.kills !== shown?.kills) kills.value.textContent = String(hud.kills);
-      if (hud.leaks !== shown?.leaks) leaks.value.textContent = String(hud.leaks);
+      setText(eruptions.value, String(hud.volcano.eruptions));
       if (hud.paused !== shown?.paused) pause.textContent = hud.paused ? PAUSE_LABEL.paused : PAUSE_LABEL.running;
       if (hud.speed !== shown?.speed) {
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
@@ -175,6 +181,41 @@ function waveStatusText({ wavePhase, breakSecondsLeft }: Pick<Hud, 'wavePhase' |
 function formatElapsed(seconds: number): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+}
+
+interface VolcanoMeter {
+  readonly element: HTMLElement;
+  update(view: VolcanoView, erupted: boolean): void;
+}
+
+/**
+ * "Volcano 7 / 20" with a thin bar at fill / threshold. The bar shows the fill the sim reports, so after an eruption it drops to the
+ * carried-over excess, not to 0.
+ */
+function createVolcanoMeter(): VolcanoMeter {
+  const stat = createStat('Volcano', 'hud-volcano');
+  const track = document.createElement('span');
+  track.className = 'hud-volcano-bar';
+  // The text already says it; the bar is decoration for screen readers.
+  track.setAttribute('aria-hidden', 'true');
+  const bar = document.createElement('span');
+  bar.className = 'hud-volcano-fill';
+  bar.setAttribute('data-testid', 'hud-volcano-bar');
+  track.append(bar);
+  stat.element.append(track);
+  // Flash restarts on each eruption by swapping between two identical keyframes: a new animation-name restarts it without a forced reflow.
+  stat.element.addEventListener('animationend', () => stat.element.removeAttribute('data-flash'));
+
+  return {
+    element: stat.element,
+    update({ fill, threshold }, erupted) {
+      setText(stat.value, `${fill} / ${threshold}`);
+      const width = `${(Math.min(fill / threshold, 1) * 100).toFixed(1)}%`;
+      if (bar.style.width !== width) bar.style.width = width;
+      if (!erupted) return;
+      stat.element.dataset.flash = stat.element.dataset.flash === 'a' ? 'b' : 'a';
+    },
+  };
 }
 
 interface Stat {

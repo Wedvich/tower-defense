@@ -11,6 +11,7 @@ import {
   TICK_RATE,
   type BuildKind,
   type Command,
+  type GameEvent,
   type Hud,
 } from '../sim/index.ts';
 import goldIcon from '../../assets/icons/resource-gold.svg?url';
@@ -56,16 +57,20 @@ describe('createHud', () => {
     return createHud(root, { send: (command) => sent.push(command), restart });
   }
 
-  it('shows lives, kills, leaks and gold from selectHud', () => {
+  it('shows the volcano meter, kills, eruptions and gold from selectHud', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const hud = selectHud(world);
 
     mount().update(hud);
 
-    expect(byTestId(root, 'hud-lives').textContent).toBe(String(hud.lives));
+    expect(byTestId(root, 'hud-volcano').textContent).toBe(`${hud.volcano.fill} / ${hud.volcano.threshold}`);
+    expect(byTestId(root, 'hud-volcano').parentElement?.querySelector('.hud-stat-label')?.textContent).toBe('Volcano');
     expect(byTestId(root, 'hud-kills').textContent).toBe(String(hud.kills));
-    expect(byTestId(root, 'hud-leaks').textContent).toBe(String(hud.leaks));
+    expect(byTestId(root, 'hud-eruptions').textContent).toBe(String(hud.volcano.eruptions));
+    expect(byTestId(root, 'hud-eruptions').parentElement?.querySelector('.hud-stat-label')?.textContent).toBe('Eruptions');
+    // Lives and Leaks are gone from the bar: the meter replaces lives (#438).
+    expect(root.querySelector('[data-testid="hud-lives"], [data-testid="hud-leaks"]')).toBeNull();
     expect(byTestId(root, 'hud-gold').textContent).toBe(String(hud.gold));
   });
 
@@ -105,26 +110,79 @@ describe('createHud', () => {
     expect(gold.firstChild).toBe(icon);
   });
 
-  it('shows negative lives unclamped and marks lives at or below zero', () => {
-    const view = mount();
-    const lives = byTestId(root, 'hud-lives');
-    const isDanger = (): boolean => lives.parentElement?.classList.contains('hud-stat-danger') ?? false;
+  describe('volcano meter', () => {
+    const volcano = (fill: number, threshold: number, eruptions: number): Hud => ({
+      ...base,
+      volcano: { crater: null, fill, threshold, eruptions },
+    });
+    const erupted = (eruption: number, threshold: number): GameEvent => ({
+      type: 'volcanoErupted',
+      eruption,
+      threshold,
+      x: 0,
+      y: 0,
+      tick: 0,
+    });
 
-    view.update({ ...base, lives: 1 });
-    expect(isDanger()).toBe(false);
+    it('shows fill / threshold with the bar at that fraction', () => {
+      const view = mount();
+      const text = byTestId(root, 'hud-volcano');
+      const bar = byTestId(root, 'hud-volcano-bar');
 
-    view.update({ ...base, lives: 0 });
-    expect(lives.textContent).toBe('0');
-    expect(isDanger()).toBe(true);
+      view.update(volcano(0, 20, 0));
+      expect(text.textContent).toBe('0 / 20');
+      expect(bar.style.width).toBe('0.0%');
 
-    view.update({ ...base, lives: -3, leaks: 23 });
-    expect(lives.textContent).toBe('-3');
-    expect(byTestId(root, 'hud-leaks').textContent).toBe('23');
-    expect(isDanger()).toBe(true);
+      view.update(volcano(7, 20, 0));
+      expect(text.textContent).toBe('7 / 20');
+      expect(bar.style.width).toBe('35.0%');
 
-    // After a restart lives jump back up.
-    view.update({ ...base, lives: 20 });
-    expect(isDanger()).toBe(false);
+      view.update(volcano(19, 20, 0));
+      expect(bar.style.width).toBe('95.0%');
+    });
+
+    it('flashes on volcanoErupted and drops the bar to the carried-over fill', () => {
+      const view = mount();
+      const stat = byTestId(root, 'hud-volcano').parentElement;
+      const bar = byTestId(root, 'hud-volcano-bar');
+      view.update(volcano(19, 20, 0));
+      expect(stat?.dataset.flash).toBeUndefined();
+
+      // A brute (2) at 19 erupts and carries 1 over into the next threshold, 25.
+      view.update(volcano(1, 25, 1), undefined, [erupted(1, 20)]);
+      expect(byTestId(root, 'hud-volcano').textContent).toBe('1 / 25');
+      expect(bar.style.width).toBe('4.0%');
+      expect(byTestId(root, 'hud-eruptions').textContent).toBe('1');
+      expect(stat?.dataset.flash).toBe('a');
+
+      // Frames without the event leave the running flash alone; its animationend clears it.
+      view.update(volcano(2, 25, 1), undefined, [{ type: 'pauseChanged', paused: false, tick: 1 }]);
+      expect(stat?.dataset.flash).toBe('a');
+      stat?.dispatchEvent(new Event('animationend'));
+      expect(stat?.dataset.flash).toBeUndefined();
+    });
+
+    it('restarts the flash for a second eruption while the first still runs', () => {
+      const view = mount();
+      const stat = byTestId(root, 'hud-volcano').parentElement;
+
+      view.update(volcano(0, 25, 1), undefined, [erupted(1, 20)]);
+      expect(stat?.dataset.flash).toBe('a');
+      // A swap of keyframes, not the same value again, so the animation starts over.
+      view.update(volcano(0, 31, 2), undefined, [erupted(2, 25)]);
+      expect(stat?.dataset.flash).toBe('b');
+    });
+
+    it('does not flash when the meter resets on restart', () => {
+      const view = mount();
+      const stat = byTestId(root, 'hud-volcano').parentElement;
+      view.update(volcano(12, 31, 2));
+
+      view.update(volcano(0, 20, 0));
+      expect(byTestId(root, 'hud-volcano').textContent).toBe('0 / 20');
+      expect(byTestId(root, 'hud-eruptions').textContent).toBe('0');
+      expect(stat?.dataset.flash).toBeUndefined();
+    });
   });
 
   it('puts stats, buttons and the FPS/UPS readout in one interactive top bar, readout last', () => {
@@ -141,7 +199,16 @@ describe('createHud', () => {
     expect(hud?.classList.contains('hud')).toBe(true);
     const testIds = (element: Element | undefined): (string | null)[] =>
       [...(element?.querySelectorAll('[data-testid]') ?? [])].map((el) => el.getAttribute('data-testid'));
-    expect(testIds(hud)).toEqual(['hud-time', 'hud-lives', 'hud-kills', 'hud-leaks', 'hud-gold', 'hud-pause', 'hud-restart']);
+    expect(testIds(hud)).toEqual([
+      'hud-time',
+      'hud-volcano',
+      'hud-volcano-bar',
+      'hud-kills',
+      'hud-eruptions',
+      'hud-gold',
+      'hud-pause',
+      'hud-restart',
+    ]);
     // Own bar item, so on a narrow window it wraps to the second line instead of pushing Restart off the edge.
     expect(testIds(builds)).toEqual(['hud-build-menu', 'hud-build', 'hud-build-mine']);
     // Also its own item, after Build: below 1024px it wraps to the readout line.

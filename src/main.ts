@@ -88,10 +88,11 @@ function frame(now: number): void {
   minimap.update(session.world, { events, realTime });
   const hudView = selectHud(session.world);
   const mineCost = selectBuild(session.world, 'mine').cost;
-  hud.update(hudView, {
-    placing: input.placing,
-    costs: { tower: selectBuild(session.world, 'tower').cost, mine: mineCost },
-  });
+  hud.update(
+    hudView,
+    { placing: input.placing, costs: { tower: selectBuild(session.world, 'tower').cost, mine: mineCost } },
+    events,
+  );
   selectionPanel.update(selectSelection(session.world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });
   requestAnimationFrame(frame);
 }
