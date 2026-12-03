@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { createWorld, selectMap, setupGame, type Point } from '../sim/index.ts';
+import { createWorld, selectMap, setupGame, type GameEvent, type Point } from '../sim/index.ts';
+import { MAX_PINGS, PING_SECONDS } from './minimap-pings.ts';
 import { createMinimap, minimapProjection, type Minimap, type MutablePoint } from './minimap.ts';
 
 /** True isometric, as the view uses. */
@@ -111,7 +112,7 @@ describe('createMinimap pointer input', () => {
     const mounted = mount();
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    minimap?.update(world);
+    minimap?.update(world, { events: [], realTime: 0 });
     return mounted;
   }
 
@@ -179,5 +180,58 @@ describe('createMinimap pointer input', () => {
     minimap?.dispose();
     minimap = null;
     expect(root.contains(canvas)).toBe(false);
+  });
+});
+
+describe('createMinimap leak pings', () => {
+  let minimap: Minimap | null = null;
+  afterEach(() => {
+    minimap?.dispose();
+    minimap = null;
+  });
+
+  const leak = (x: number, y: number): GameEvent => ({ type: 'enemyLeaked', entity: 1, x, y, tick: 1 });
+
+  /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads `data-pings`. */
+  function mount(): (events: readonly GameEvent[], realTime: number) => string {
+    const created = createMinimap(document.createElement('div'), {
+      groundAt: () => null,
+      lookAt: () => undefined,
+      viewport: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+      pitch: PITCH,
+    });
+    minimap = created;
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    return (events, realTime) => {
+      created.update(world, { events, realTime });
+      return created.element.dataset['pings'] ?? '';
+    };
+  }
+
+  it('counts no pings before anything leaks', () => {
+    const pings = mount();
+    expect(pings([], 0)).toBe('0');
+  });
+
+  it('starts a ping for each leak in a frame, and ignores other events', () => {
+    const pings = mount();
+    const other: GameEvent = { type: 'enemyKilled', entity: 2, x: 3, y: 4, bounty: 1, tick: 1 };
+    expect(pings([leak(0, 30), other, leak(59, 30), leak(59, 30)], 10)).toBe('3');
+  });
+
+  it('keeps a ping for its lifetime of real time, then drops it', () => {
+    const pings = mount();
+    pings([leak(0, 30)], 10);
+    expect(pings([], 10 + PING_SECONDS / 2)).toBe('1');
+    expect(pings([leak(59, 30)], 10 + PING_SECONDS - 0.01)).toBe('2');
+    expect(pings([], 10 + PING_SECONDS)).toBe('1');
+    expect(pings([], 10 + 2 * PING_SECONDS)).toBe('0');
+  });
+
+  it('caps live pings however many leak at once', () => {
+    const pings = mount();
+    const burst = Array.from({ length: MAX_PINGS + 10 }, (_, i) => leak(i, 0));
+    expect(pings(burst, 10)).toBe(String(MAX_PINGS));
   });
 });

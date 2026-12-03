@@ -1,12 +1,14 @@
 /**
  * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with enemy, tower and
- * mine dots, the camera's view outlined, and click or drag to look there. It draws in the view's own iso projection,
- * so the map is the same diamond as on screen. It knows the camera's pitch only as the number `main.ts` passes.
+ * mine dots, the camera's view outlined, a ring where an enemy leaks, and click or drag to look there. It draws in the
+ * view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
+ * number `main.ts` passes.
  */
 import {
   MINIMAP_DOT_KINDS,
   selectMap,
   selectMinimapDots,
+  type GameEvent,
   type MapView,
   type MinimapDotKind,
   type Point,
@@ -14,6 +16,7 @@ import {
   type WorldReader,
 } from '../sim/index.ts';
 import type { CanvasRect } from './camera.ts';
+import { createLeakPings, type PingView } from './minimap-pings.ts';
 
 export interface MinimapOptions {
   /** Render's `groundAt`: unbounded ground point under a client pixel, as last drawn; null before the first frame. */
@@ -26,10 +29,22 @@ export interface MinimapOptions {
   readonly pitch: number;
 }
 
+/** What the minimap needs from the frame besides the world. */
+export interface MinimapFrame {
+  /** The frame's events, read only: each `enemyLeaked` starts a ping. */
+  readonly events: readonly GameEvent[];
+  /** Real time in seconds, which pings age by, so they fade while the game is paused too. */
+  readonly realTime: number;
+}
+
 export interface Minimap {
+  /** Carries `data-pings`: the number of live leak pings. */
   readonly element: HTMLCanvasElement;
-  /** Once per frame, after render: redraws terrain when `world` has a new map, then the dots and the view outline. */
-  update(world: WorldReader): void;
+  /**
+   * Once per frame, after render: redraws terrain when `world` has a new map, then the dots, the view outline and the
+   * leak pings.
+   */
+  update(world: WorldReader, frame: MinimapFrame): void;
   dispose(): void;
 }
 
@@ -38,6 +53,9 @@ const INSET = 4;
 /** Half a dot's side, in CSS px, by `MINIMAP_DOT_KINDS` value. Buildings sit larger than the enemies walking past them. */
 const DOT_RADIUS = [1, 1.5, 1.5] as const satisfies Record<MinimapDotKind, number>;
 const PRIMARY_BUTTON = 0;
+/** A ping's radius across the ground, in CSS px, as it starts and as it ends. */
+const PING_RADIUS_START = 2;
+const PING_RADIUS_END = 12;
 
 /** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
 export interface MutablePoint {
@@ -89,6 +107,7 @@ interface Colors {
   readonly tower: string;
   readonly mine: string;
   readonly view: string;
+  readonly ping: string;
 }
 
 /** Draws the minimap into a new `.ui-interactive` canvas appended to `root`. */
@@ -97,6 +116,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   canvas.className = 'minimap ui-interactive';
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Minimap');
+  canvas.dataset['pings'] = '0';
   root.append(canvas);
   const context = canvas.getContext('2d');
   const listeners = new AbortController();
@@ -104,12 +124,15 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
 
   const dots: number[] = [];
   const scratch: MutablePoint = { x: 0, y: 0 };
+  const pings = createLeakPings();
+  const ping: PingView = { x: 0, y: 0, progress: 0 };
+  const squash = Math.sin(pitch);
   let map: MapView | null = null;
   let terrain: HTMLCanvasElement | null = null;
   let colors: Colors | null = null;
   let projection: MinimapProjection | null = null;
   let pixelRatio = 0;
-  /** Set when the window resizes, since the width is in `vw`; reading `clientWidth` every frame would force layout. */
+  /** Set when the window resizes, since the width is in `vw`; reading the rect every frame would force layout. */
   let resized = true;
   let dragging = false;
 
@@ -119,7 +142,8 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
     if (projection !== null && !newMap && !resized && ratio === pixelRatio) return projection;
     resized = false;
     pixelRatio = ratio;
-    const fitted = minimapProjection(next.width, next.height, pitch, canvas.clientWidth);
+    // The rect's fractional width, not the rounded `clientWidth`, so `look()` maps clicks with this same projection.
+    const fitted = minimapProjection(next.width, next.height, pitch, canvas.getBoundingClientRect().width);
     const height = `${fitted.height}px`;
     if (canvas.style.height !== height) canvas.style.height = height;
     canvas.width = Math.round(fitted.width * ratio);
@@ -173,10 +197,11 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
 
   return {
     element: canvas,
-    update(world) {
+    update(world, { events, realTime }) {
       const next = selectMap(world);
       const newMap = next !== map;
       map = next;
+      trackPings(newMap, events, realTime);
       if (context === null) return;
       colors ??= readColors(canvas);
       if (newMap || terrain === null) terrain = drawTerrain(next, readTerrainColors(canvas));
@@ -206,12 +231,41 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       }
 
       outline(context, fitted, colors.view);
+      drawPings(context, fitted, colors.ping, realTime);
     },
     dispose() {
       listeners.abort();
       canvas.remove();
     },
   };
+
+  function trackPings(newMap: boolean, events: readonly GameEvent[], realTime: number): void {
+    // A new map's exits are elsewhere, so the old map's pings would point at nothing.
+    if (newMap) pings.clear();
+    pings.prune(realTime);
+    for (const event of events) {
+      if (event.type === 'enemyLeaked') pings.add(event.x, event.y, realTime);
+    }
+    const count = String(pings.count);
+    if (canvas.dataset['pings'] !== count) canvas.dataset['pings'] = count;
+  }
+
+  /** Each ping as a ring on the ground, so squashed like the map, growing and fading out. */
+  function drawPings(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string, now: number): void {
+    if (pings.count === 0) return;
+    target.strokeStyle = color;
+    target.lineWidth = 1.5;
+    for (let i = 0; i < pings.count; i++) {
+      pings.read(i, now, ping);
+      fitted.toMinimap(ping.x, ping.y, scratch);
+      const radius = PING_RADIUS_START + (PING_RADIUS_END - PING_RADIUS_START) * ping.progress;
+      target.globalAlpha = 1 - ping.progress;
+      target.beginPath();
+      target.ellipse(scratch.x, scratch.y, radius, radius * squash, 0, 0, Math.PI * 2);
+      target.stroke();
+    }
+    target.globalAlpha = 1;
+  }
 
   /** The camera's view: the ground under the game canvas's four corners, as a quad. */
   function outline(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string): void {
@@ -258,6 +312,7 @@ function readColors(element: HTMLElement): Colors {
     tower: style.getPropertyValue('--minimap-tower'),
     mine: style.getPropertyValue('--minimap-mine'),
     view: style.getPropertyValue('--minimap-view'),
+    ping: style.getPropertyValue('--minimap-ping'),
   };
 }
 
