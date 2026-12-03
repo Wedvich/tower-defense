@@ -1,7 +1,8 @@
 import { World } from './ecs/world.ts';
-import { Build, Commands, Events, GameMap, GameState, PendingHits, Rng, Selection, Spawner, Time } from './singletons.ts';
+import { Build, Commands, Events, GameMap, GameState, PendingHits, Regions, Rng, Selection, Spawner, Time } from './singletons.ts';
 import { ALWAYS_SYSTEMS, GAMEPLAY_SYSTEMS } from './systems/order.ts';
 import { createRngState } from './utils/random.ts';
+import { startRegions } from './utils/regions.ts';
 
 export interface CreateWorldOptions {
   /** Integer RNG seed; taken modulo 2^32. */
@@ -16,7 +17,7 @@ export function createWorld({ seed }: CreateWorldOptions): World {
   world.singleton(Commands);
   world.singleton(Events);
   world.singleton(GameState);
-  world.singleton(GameMap);
+  Object.assign(world.singleton(Regions), startRegions(world.singleton(GameMap)));
   world.singleton(Spawner);
   world.singleton(PendingHits);
   world.singleton(Selection);

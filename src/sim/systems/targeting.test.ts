@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Facing, Health, PathProgress, Pitch, Position, Tower } from '../components.ts';
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
+import { GameMap } from '../singletons.ts';
 import { launchPitch } from '../utils/launch.ts';
-import { step } from '../world.ts';
-import { addEnemy, addTower, FIELD, fieldWorld } from './testing.ts';
+import { samplePath } from '../utils/path.ts';
+import { createWorld, step } from '../world.ts';
+import { addEnemy, addTower, FIELD, fieldWorld, projectiles, START_LANE } from './testing.ts';
 
 // Tower on the top leg of the U (the old field's y = 2.5) with range 2: an enemy `d` tiles along the lane stands at
 // FIELD + (d, 2.5), so the tower stands over distance TOWER_D.
@@ -213,5 +215,34 @@ describe('Targeting pitch (#166)', () => {
     expect(held).toBeCloseTo(desired, 8);
     expect(pitchesOver(world, tower, 5)).toEqual([held, held, held, held, held]);
     expect(world.get(tower, Tower)?.aim).toBeNull();
+  });
+});
+
+describe('Targeting and the fog (#455)', () => {
+  it('neither targets nor fires at an enemy across a locked border, however close, until it crosses', () => {
+    const world = createWorld({ seed: 1 });
+    const map = world.singleton(GameMap);
+    const startX = map.regions[map.start]?.x ?? 0;
+    // The start lane walks east out of the locked west region into the start region.
+    let border = 0;
+    while (samplePath(START_LANE, border).x < startX) border += 0.01;
+    const crossing = samplePath(START_LANE, border);
+    // Inside the start region, 1.5 tiles from the border; range 4 reaches 2.5 tiles into the fog.
+    const tower = addTower(world, startX + 1.5, crossing.y - 1.5, { range: 4 });
+    const enemy = addEnemy(world, border - 2, 1.5);
+
+    const enemyX = (): number => world.get(enemy, Position)?.x ?? Infinity;
+    let ticks = 0;
+    for (step(world); enemyX() < startX; step(world)) {
+      ticks++;
+      expect(world.get(tower, Tower)?.target, `tick ${ticks}`).toBeNull();
+      expect(projectiles(world), `tick ${ticks}`).toEqual([]);
+    }
+    // Two tiles at 1.5 tiles a second: it was in range and in the fog for the whole walk.
+    expect(ticks).toBeGreaterThan(70);
+
+    step(world);
+    expect(world.get(tower, Tower)?.target).toBe(enemy);
+    expect(projectiles(world)).toHaveLength(1);
   });
 });

@@ -5,10 +5,10 @@ import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
 // "Same game as today" from #285 and #286: a change that isn't meant to change play keeps these numbers. They were
 // pinned at 2afb0dd before the big map and re-pinned for the lanes to the crater (#448, #449) at b96331a, the approved
-// layout, and again for the lane schedule (#450), which opens the N, E and S lanes at waves 6, 11 and 16, for seed 1
-// over ten minutes. Retune them only with a change meant to change play (balance, waves, lanes), and say so in its PR.
-// The volcano's numbers (#444) are the leaks' fill, 223 untouched and 202 built, against thresholds 20, 25, 31, 39, 49,
-// 61, 76.
+// layout, again for the lane schedule (#450), which opens the N, E and S lanes at waves 6, 11 and 16, for seed 1
+// over ten minutes, and again for the fog (#455), where towers can't shoot into the locked regions the lanes spawn in.
+// Retune them only with a change meant to change play (balance, waves, lanes), and say so in its PR. The volcano's
+// numbers (#444) are the leaks' fill, 225 untouched and 206 built, against thresholds 20, 25, 31, 39, 49, 61, 76.
 const SEED = 1;
 const TEN_MINUTES = 36_000;
 
@@ -20,21 +20,21 @@ function outcome(world: World): Outcome {
   return { kills, leaks, gold, volcano: { fill, eruptions } };
 }
 
-describe('the same game from change to change (#286, #448, #450)', () => {
-  it('ends ten untouched minutes of seed 1 with 95 kills, 189 leaks and 148 gold', () => {
+describe('the same game from change to change (#286, #448, #450, #455)', () => {
+  it('ends ten untouched minutes of seed 1 with 93 kills, 191 leaks and 146 gold', () => {
     const world = createWorld({ seed: SEED });
     setupGame(world);
     while (selectHud(world).tick < TEN_MINUTES) step(world);
-    expect(outcome(world)).toEqual({ kills: 95, leaks: 189, gold: 148, volcano: { fill: 59, eruptions: 5 } });
+    expect(outcome(world)).toEqual({ kills: 93, leaks: 191, gold: 146, volcano: { fill: 0, eruptions: 6 } });
   }, LONG_TEST_TIMEOUT_MS);
 
-  it('ends ten minutes of seed 1 with a mine and two more towers built with 111 kills, 173 leaks and 167 gold', () => {
+  it('ends ten minutes of seed 1 with a mine and two more towers built with 108 kills, 176 leaks and 161 gold', () => {
     const { world, stepTo } = builtGame(SEED);
     stepTo(TEN_MINUTES);
 
     // Every build went through, so the numbers below cover mining and placing too.
     expect([...world.query(Extractor)]).toHaveLength(1);
     expect([...world.query(Tower)]).toHaveLength(3);
-    expect(outcome(world)).toEqual({ kills: 111, leaks: 173, gold: 167, volcano: { fill: 38, eruptions: 5 } });
+    expect(outcome(world)).toEqual({ kills: 108, leaks: 176, gold: 161, volcano: { fill: 42, eruptions: 5 } });
   }, LONG_TEST_TIMEOUT_MS);
 });

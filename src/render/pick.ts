@@ -1,5 +1,5 @@
 import { type Camera, type Intersection, type Object3D, Raycaster, Vector2, Vector3 } from 'three';
-import { Deposit, extractorAt, Position, Selectable, selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
+import { Deposit, extractorAt, inFog, isSelectable, Position, Selectable, selectMap, type Entity, type Point, type WorldReader } from '../sim/index.ts';
 import { fromScene, toScene } from './coords.ts';
 import type { InstanceHit } from './enemies.ts';
 
@@ -11,7 +11,8 @@ const noInstances: InstancedPick = () => null;
 export interface Pick {
   /**
    * Nearest Selectable entity under the cursor: a mesh hit first, else the Selectable entity standing on `tile`. A mine
-   * wins over the deposit under it.
+   * wins over the deposit under it. Entities in the fog (`inFog`) are skipped as if absent, so this is exactly what
+   * `select` accepts.
    */
   readonly entity: Entity | null;
   /** Integer tile under the cursor on the ground plane; null off the map. */
@@ -77,12 +78,12 @@ function hitEntity(
   instanced: InstancedPick,
 ): Entity | null {
   const instance = instanced(raycaster);
-  const selectable = instance !== null && world.has(instance.entity, Selectable);
+  const selectable = instance !== null && isSelectable(world, instance.entity);
   let nearest: Entity | null = selectable ? instance.entity : null;
   let distance = selectable ? instance.distance : Infinity;
   for (const [entity] of world.query(Selectable)) {
     const object = objectFor(entity);
-    if (object === undefined) continue;
+    if (object === undefined || !isSelectable(world, entity)) continue;
     hits.length = 0;
     // Sorted nearest first, so only the first hit matters.
     const [hit] = raycaster.intersectObject(object, true, hits);
@@ -126,6 +127,8 @@ function groundTile(map: { readonly width: number; readonly height: number }): P
 /** Thin parts of a tower are a small target from the iso camera, so its whole tile counts. */
 function entityOnTile(world: WorldReader, tile: Point | null): Entity | null {
   if (tile === null) return null;
+  // One region holds the whole tile, so the tile decides the fog for everything standing on it.
+  if (inFog(world, tile)) return null;
   for (const [entity, position] of world.query(Position, Selectable)) {
     if (Math.floor(position.x) === tile.x && Math.floor(position.y) === tile.y) return entity;
   }
