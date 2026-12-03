@@ -7,23 +7,28 @@
  */
 import { Selectable } from '../../../src/sim/components.ts';
 import { ENEMY_TYPES } from '../../../src/sim/config.ts';
+import type { GameEvent, Point, World } from '../../../src/sim/index.ts';
 import { createWorld, enqueueCommand, selectEvents, selectMap, setupGame, step } from '../../../src/sim/index.ts';
 import { GameMap } from '../../../src/sim/singletons.ts';
 import { checkPlacement } from '../../../src/sim/utils/placement.ts';
 import { addTowerComponents } from '../../../src/sim/utils/tower.ts';
-import { addEnemy, assertFlow, leftField } from './scene.js';
+import { addEnemy, assertFlow, leftField, type Lane, type Scenario } from './scene.ts';
 
-/** The lane enemies walk, as `{ index, geometry }`: the start region's first, the one lane the old field had. */
-function startLane(world) {
+/** The lane enemies walk: the start region's first, the one lane the old field had. */
+function startLane(world: World): Lane {
   const { lanes, start } = world.singleton(GameMap);
   const index = lanes.findIndex(({ region }) => region === start);
-  return { index, geometry: lanes[index].geometry };
+  const lane = lanes[index];
+  if (lane === undefined) throw new Error('stress: the start region has no lane');
+  return { index, geometry: lane.geometry };
 }
 
 /** Where the old 16×13 field's (0, 0) is: the start region's core. */
-function fieldOrigin(world) {
+function fieldOrigin(world: World): Point {
   const { regions, start } = selectMap(world);
-  return regions[start].core;
+  const region = regions[start];
+  if (region === undefined) throw new Error('stress: no start region');
+  return region.core;
 }
 
 export const STRESS = {
@@ -52,7 +57,7 @@ const STRESS_ENEMY = { ...ENEMY_TYPES.grunt, health: STRESS.enemyHealth };
  * A fresh stress world: `setupGame`, 29 more built towers (30 in all), and STRESS.enemies enemies spread evenly along
  * the path. The first tower is selected, so render draws its range indicator as in play.
  */
-export function createStressWorld(seed = STRESS.seed) {
+export function createStressWorld(seed: number = STRESS.seed): World {
   const world = createWorld({ seed });
   setupGame(world);
   const origin = fieldOrigin(world);
@@ -73,15 +78,15 @@ export function createStressWorld(seed = STRESS.seed) {
 }
 
 /** Replaces each enemy killed or leaked in `events` with a new one at the path start, keeping the count steady. */
-function topUp(world, events) {
+function topUp(world: World, events: readonly GameEvent[]): number {
   const added = leftField(events);
   const lane = startLane(world);
   for (let i = 0; i < added; i++) addEnemy(world, lane, STRESS_ENEMY, 0);
   return added;
 }
 
-/** The stress scenario as `bench.js` drives it (see `scene.js`). `step` is one step plus top-up: the unit the sim bench times. */
-export const stress = {
+/** The stress scenario as `bench.ts` drives it. */
+export const stress: Scenario = {
   name: 'stress',
   params: STRESS,
   create: createStressWorld,

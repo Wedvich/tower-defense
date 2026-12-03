@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { selectHud } from '../../../src/sim/index.ts';
-import { stress } from './stress.js';
+import { stress } from './stress.ts';
 
 /** The bench's timed span: `prepare` primes 600 ticks, then `sim` times 1200 (`run.mjs` defaults). */
 const PRIME = 600;

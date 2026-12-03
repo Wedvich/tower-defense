@@ -1,6 +1,6 @@
 import { Group, Mesh, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DRAWS, drawCalls, GL_CALLS, ownerOf, terrainDrawCalls, trianglesOf } from './draws.js';
+import { DRAWS, drawCalls, GL_CALLS, ownerOf, terrainDrawCalls, trianglesOf } from './draws.ts';
 
 const gl = { TRIANGLES: 4, LINES: 1 };
 
@@ -20,10 +20,10 @@ describe('drawCalls', () => {
 
 describe('trianglesOf', () => {
   it('counts triangles per instance, and only for TRIANGLES draws', () => {
-    expect(trianglesOf(gl, ...DRAWS.drawElements(gl.TRIANGLES, 36, 0, 0))).toBe(12);
-    expect(trianglesOf(gl, ...DRAWS.drawElementsInstanced(gl.TRIANGLES, 36, 0, 0, 400))).toBe(4800);
-    expect(trianglesOf(gl, ...DRAWS.drawArraysInstanced(gl.TRIANGLES, 0, 6, 10))).toBe(20);
-    expect(trianglesOf(gl, ...DRAWS.drawArrays(gl.LINES, 0, 120))).toBe(0);
+    expect(trianglesOf(gl, ...DRAWS.drawElements([gl.TRIANGLES, 36, 0, 0]))).toBe(12);
+    expect(trianglesOf(gl, ...DRAWS.drawElementsInstanced([gl.TRIANGLES, 36, 0, 0, 400]))).toBe(4800);
+    expect(trianglesOf(gl, ...DRAWS.drawArraysInstanced([gl.TRIANGLES, 0, 6, 10]))).toBe(20);
+    expect(trianglesOf(gl, ...DRAWS.drawArrays([gl.LINES, 0, 120]))).toBe(0);
   });
 });
 

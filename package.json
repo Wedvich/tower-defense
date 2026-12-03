@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "bench": "node scripts/bench/run.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
