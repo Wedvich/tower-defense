@@ -54,7 +54,7 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
    - For bugs: reproduce the details into a `task` for the owning role (and a QA task for a regression test if the fix doesn't include one).
 2. **Unblock.** For every `status:blocked` task whose dependencies are now closed, switch to `status:ready`.
 3. **Check PRs.**
-   - PR without review: dispatch `tech-lead` and `qa` for it. If it is light (every changed file is Markdown, or additions + deletions are 50 or fewer, tests included), label it `gate:light` and dispatch only `tech-lead`, from a session that didn't write it. If a light PR grows past 50 lines, remove the label and dispatch `qa` as usual.
+   - PR without review: dispatch `tech-lead` and `qa` for it. If it is light (every changed file is Markdown, or additions + deletions are 50 or fewer, tests included), label it `gate:light` and dispatch only `tech-lead`, from a session that didn't write it. If a light PR stops being light (it has a non-Markdown file and more than 50 changed lines), remove the label and dispatch `qa` as usual.
    - `changes-requested`: dispatch the original role again on the same branch.
    - `reviewer:approved` + `qa:passed` + green CI (`gh pr checks <n>`), or `gate:light` + `reviewer:approved` + green CI: merge it (`gh pr merge <n> --squash --delete-branch`), unless the issue or PR says Martin merges it himself; then tell Martin it's ready.
 4. **Dispatch** ready tasks:

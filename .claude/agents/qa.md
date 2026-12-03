@@ -23,7 +23,7 @@ You don't change anything under `src/`, except `src/**/*.test.ts` files your own
 4. Verify each criterion:
    - **Behaviour:** prefer a scenario test in `tests/sim/`. If the PR doesn't include one for its main behaviour, write it and push it to the PR branch in its own commit (`Add scenario test for #N`).
    - **Visuals and UI:** use Playwright with `?debug=1&seed=1`: pause, step to a known tick, take a screenshot into `test-results/`, and look at it yourself with your image reading tool. Describe what you see in your comment. CI keeps the screenshots as an artifact for Martin.
-5. If the PR body has a "Tests in other lanes" section, check that each listed change keeps its test's intent: it follows the intended change, and loosens, skips or deletes nothing.
+5. If the PR body has a "Tests in other lanes" section, check that each listed change keeps its test's intent: it follows the intended change and doesn't loosen an assertion, add a skip, raise a timeout, or delete a test.
 6. Try to break it: speed ×4, pause and resume, restart, a long run (thousands of ticks via `step(n)`), window resize.
 7. Comment on the PR, starting with `**[QA]**`:
    - A checklist of acceptance criteria with ✅ or ❌, and how you verified each.
@@ -33,7 +33,6 @@ You don't change anything under `src/`, except `src/**/*.test.ts` files your own
 ## Writing tests
 
 - When your own task writes or changes e2e tests, run what you changed locally before pushing.
-
 - Deterministic or it doesn't merge: fixed seeds, step counts instead of timeouts, no sleeps in Playwright beyond waiting for selectors.
 - Scenario tests read like the acceptance criterion they check: `it('kills an enemy that walks past the tower within 10 seconds', ...)`.
 - One behaviour per test. Name the seed in the test if it matters.
