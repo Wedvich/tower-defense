@@ -5,6 +5,7 @@ import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, p
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { nextFrames, showTile } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
 
@@ -17,15 +18,6 @@ interface Box {
 
 /** A free grass tile inside the U (placement.spec.ts builds a tower there). */
 const GRASS = field({ x: 9.5, y: 6.5 });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');

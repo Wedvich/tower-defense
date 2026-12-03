@@ -6,6 +6,7 @@ import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, hoverTile, nextFrames } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #103 and #211, seed 1: building a tower through the Build menu (#254) and the canvas, paid in gold.
 
@@ -14,15 +15,6 @@ const FREE = field({ x: 9.5, y: 6.5 });
 const PATH = field({ x: 4.5, y: 2.5 });
 /** The tile under FREE. */
 const FREE_TILE = field({ x: 9, y: 6 });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 const build = (page: Page) =>
   page.evaluate(() => {

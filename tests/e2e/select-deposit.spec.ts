@@ -4,6 +4,7 @@ import { expectPlacing, pickBuild } from './buildMenu.ts';
 import { field, GOLD_DEPOSIT_TILE } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, lookAt, nextFrames, screenOf } from './tiles.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #295 (panel: #294, picking: #293, Build menu: #254), production build, seed 1, paused.
 
@@ -18,15 +19,6 @@ const DEPOSIT_EDGE: Tile = { x: GOLD_DEPOSIT_TILE.x + 0.1, y: GOLD_DEPOSIT_TILE.
 /** Seed 1's starting tower, and an empty grass tile (as in selection.spec.ts). */
 const TOWER: Tile = field({ x: 6.5, y: 6.5 });
 const GRASS: Tile = field({ x: 14.5, y: 11.5 });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 async function click(page: Page, tile: Tile): Promise<void> {
   await clickTile(page, tile);

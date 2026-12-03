@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { parkMouse } from './mouse.ts';
+import { collectErrors } from './errors.ts';
 
 // FPS/UPS readout (#66) and game time (#78). Real time on purpose (#368): the readout measures the loop against the wall
 // clock, so these tests let it run. CI renders WebGL in software, often well under 60 FPS, so every
@@ -9,15 +10,6 @@ import { parkMouse } from './mouse.ts';
 /** Ticks the driver runs at most per frame (src/driver.ts), which caps UPS on a slow frame rate. */
 const MAX_STEPS_PER_FRAME = 5;
 const TICK_RATE = 60;
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 async function openGame(page: Page): Promise<void> {
   await page.goto('/?debug=1&seed=1');

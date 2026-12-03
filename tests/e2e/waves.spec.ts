@@ -3,6 +3,7 @@ import type {} from '../../src/debug.ts';
 import { TICK_RATE, WAVE_BREAK_TICKS } from '../../src/sim/config.ts';
 import type { Hud } from '../../src/sim/index.ts';
 import { parkMouse } from './mouse.ts';
+import { collectErrors } from './errors.ts';
 
 // Wave HUD (#276, checked by #277), production build, seed 1, driven by stepping ticks through the debug hook.
 
@@ -10,15 +11,6 @@ import { parkMouse } from './mouse.ts';
 const BREAK_SECONDS = Math.ceil(WAVE_BREAK_TICKS / TICK_RATE);
 /** Cap for stepping loops: far more than any wave plus break takes at seed 1. */
 const MAX_STEPS = 20_000;
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 /** The status text the HUD should show for `hud`. */
 const statusFor = (hud: Hud): string =>

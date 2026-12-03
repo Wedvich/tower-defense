@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
 import { parkMouse } from './mouse.ts';
 import { field, START_CORE } from './startMap.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #373 (instanced enemies, #370 and #371; architecture: "Instanced enemies"), production
 // build, seed 1, paused. A hovered or selected enemy leaves its instance slot and is drawn as its own object with a
@@ -11,15 +12,6 @@ import { field, START_CORE } from './startMap.ts';
 // bytes. So after each look ends the grunt walks on, and its old and new spots are compared with a run of the same seed
 // that was never looked at. Both runs share one page and renderer, so the bytes match on any GPU or software GL. The
 // game stays paused and only `step` advances it (#368); polls wait only for frames to pick up the mouse.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 interface ClientPoint {
   readonly clientX: number;

@@ -10,6 +10,7 @@ import { parkMouse } from './mouse.ts';
 import { field, MAP } from './startMap.ts';
 import { clickTile, lookAt, nextFrames } from './tiles.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
+import { collectErrors } from './errors.ts';
 
 // Acceptance criteria from #420 (minimap #418, leak pings #419), production build, seed 1. Clicks are aimed with the
 // minimap's own projection for its CSS rect, and pixels are read from its canvas: happy-dom has no 2D context.
@@ -46,15 +47,6 @@ const FRAMED_TICKS_BEFORE_LEAK = 30;
 const FRAME_MS = 16;
 /** Frames to wait for the leak at most: the framed ticks at ×1, with room to spare. */
 const MAX_FRAMES_TO_LEAK = FRAMED_TICKS_BEFORE_LEAK * 4;
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 const minimapOf = (page: Page): Locator => page.getByRole('img', { name: 'Minimap' });
 

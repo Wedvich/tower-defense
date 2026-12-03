@@ -4,20 +4,12 @@ import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { lookAt, screenOf, type ClientPoint } from './tiles.ts';
 import { REVIEW_VIEWPORT } from './viewport.ts';
+import { collectErrors } from './errors.ts';
 
 // The range circle on screen is this spec's review evidence, and its pixel probes read it (#399).
 test.use({ viewport: REVIEW_VIEWPORT });
 
 // Acceptance criteria from #97 (design: #88, points 1 to 3), production build, seed 1.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
 
 type Rgb = readonly [number, number, number];
 
