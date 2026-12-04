@@ -7,17 +7,16 @@
  *   `towerFired` → `effect.muzzle` (muzzle.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
  *   `volcanoErupted` → `effect.eruption` (eruption.ts).
  * - The splash and the eruption start `HOP_TICKS` after their event, when the leaking enemy's hop (`../hop.ts`) lands in
- *   the crater, so the enemy that fills the meter lands before the volcano blows.
+ *   the crater, so the enemy that fills the meter lands before the volcano blows. Both time it from the event's tick and
+ *   the frame's game time, and the splash plays at the crater the frame names.
  * - Effects advance by game time, so they freeze on pause and scale with ×2/×4.
  * - Instances are pooled per kind and reused; geometries and materials are shared where possible.
  *   Steady play allocates nothing after warm-up. Each kind has a cap on concurrent instances:
  *   past it the oldest one restarts, bounding cost under mass deaths at ×4 speed.
  */
-import type { Object3D, Scene } from 'three';
+import type { Scene } from 'three';
 import { DT, type GameEvent, type Point } from '../../sim/index.ts';
-import { fromScene } from '../coords.ts';
 import { HOP_TICKS } from '../hop.ts';
-import { isVolcano } from '../models/volcano.ts';
 import { createDamageText, type DamageText } from './damageText.ts';
 import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
@@ -29,14 +28,21 @@ import { createMuzzle, type Muzzle } from './muzzle.ts';
 import { createSplash } from './splash.ts';
 import { createTowerLand } from './towerLand.ts';
 
-export interface Effects {
+/** The frame `Effects.handle`'s events are drawn in. */
+export interface EffectsFrame {
+  /** The map's crater centre; null on a map without one, where nothing splashes. */
+  readonly crater: Point | null;
   /**
-   * Events from every step since the last frame, in order, with the frame they're drawn in: the map's crater centre
-   * (null on a map without one), and the frame's game time in ticks (clock tick + alpha), the same time `update`'s
-   * seconds advance to. `WorldView` always passes the frame; it's optional only until the effects and their tests switch
-   * over to it (#527).
+   * The frame's game time in ticks (clock tick + alpha), the same time `update`'s seconds advance to while game time
+   * goes forward. Were it ever to go back, `update` gets 0 seconds and effects queued in that frame start late, never
+   * early.
    */
-  handle(events: readonly GameEvent[], frame?: { readonly crater: Point | null; readonly gameTicks: number }): void;
+  readonly gameTicks: number;
+}
+
+export interface Effects {
+  /** Events from every step since the last frame, in order, with the frame they're drawn in. */
+  handle(events: readonly GameEvent[], frame: EffectsFrame): void;
   /** Advances running effects by game time: frozen on pause, faster at ×2/×4. */
   update(gameSeconds: number): void;
   /** Drops every running effect, e.g. on restart. */
@@ -96,7 +102,6 @@ export function createEffects(scene: Scene): Effects {
   // Queued by this frame's `handle`: not counted down until the next frame's `update` (see afterHop).
   const incoming: Delayed[] = [];
   const spareDelayed: Delayed[] = [];
-  let volcano: Object3D | undefined;
 
   function play<E extends Effect>(pool: Pool<E>, x: number, y: number, seed: number): E {
     const recycled = pool.active.length >= pool.cap ? pool.active.shift() : undefined;
@@ -108,29 +113,18 @@ export function createEffects(scene: Scene): Effects {
   }
 
   /**
-   * Plays when the hop from an event at `tick` lands. Effects don't see the clock, so the newest tick in the batch
-   * stands in for now: events from earlier steps of the same frame wait that much less. The record waits in `incoming`
-   * until the next `update` has counted down: that frame's game seconds end at the clock plus alpha, so most of them
-   * passed before the event. It starts up to the frame's alpha (under a tick) after the hop lands, never before. If the
-   * frame's last step emitted no event, `newest` is behind the clock and the effect starts that much later still.
+   * Plays when the hop from an event at `tick` lands, `HOP_TICKS` on. The wait counts from `gameTicks`, where this
+   * frame's `update` ends, so the record waits in `incoming` until that `update` has run and starts on the first frame
+   * drawn at or past the landing, overshoot included.
    */
-  function afterHop(pool: Pool, x: number, y: number, seed: number, tick: number, newest: number): void {
+  function afterHop(pool: Pool, x: number, y: number, seed: number, tick: number, gameTicks: number): void {
     const record = spareDelayed.pop() ?? { pool, x, y, seed, wait: 0 };
     record.pool = pool;
     record.x = x;
     record.y = y;
     record.seed = seed;
-    record.wait = (tick + HOP_TICKS - newest) * DT;
+    record.wait = (tick + HOP_TICKS - gameTicks) * DT;
     incoming.push(record);
-  }
-
-  /**
-   * The crater's centre, from the volcano model render stands on it; null on a map without one, where render takes the
-   * volcano out of the scene and nothing hops. Cached: render keeps one volcano and moves it between worlds.
-   */
-  function craterCentre(): { readonly x: number; readonly y: number } | null {
-    if (volcano?.parent !== scene) volcano = scene.children.find(isVolcano);
-    return volcano === undefined ? null : fromScene(volcano.position);
   }
 
   /** Starts `record` if `gameSeconds` takes it to its landing; false while it still waits. */
@@ -154,9 +148,7 @@ export function createEffects(scene: Scene): Effects {
   }
 
   return {
-    handle(events) {
-      let newest = 0;
-      for (const event of events) newest = Math.max(newest, event.tick);
+    handle(events, { crater, gameTicks }) {
       for (const event of events) {
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
@@ -177,10 +169,9 @@ export function createEffects(scene: Scene): Effects {
         else if (event.type === 'towerFired') {
           play(muzzles, event.x, event.y, event.entity * 31 + event.tick).aim(event.angle, event.pitch);
         } else if (event.type === 'volcanoErupted') {
-          afterHop(eruptions, event.x, event.y, event.eruption * 31 + event.tick, event.tick, newest);
-        } else if (event.type === 'enemyLeaked') {
-          const crater = craterCentre();
-          if (crater !== null) afterHop(splashes, crater.x, crater.y, event.entity * 31 + event.tick, event.tick, newest);
+          afterHop(eruptions, event.x, event.y, event.eruption * 31 + event.tick, event.tick, gameTicks);
+        } else if (event.type === 'enemyLeaked' && crater !== null) {
+          afterHop(splashes, crater.x, crater.y, event.entity * 31 + event.tick, event.tick, gameTicks);
         }
       }
     },

@@ -342,6 +342,6 @@ export function setVolcanoFill(object: Object3D, ratio: number): void {
 }
 
 /** Whether `object` is a volcano from `createModel('volcano.crater')`, wherever render puts it and whatever it names it. */
-export function isVolcano(object: Object3D): object is Mesh<BufferGeometry, VolcanoMaterial> {
+function isVolcano(object: Object3D): object is Mesh<BufferGeometry, VolcanoMaterial> {
   return object instanceof Mesh && object.material instanceof VolcanoMaterial;
 }

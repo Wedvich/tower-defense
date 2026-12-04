@@ -4,12 +4,14 @@ import { DT, type GameEvent } from '../../sim/index.ts';
 import { hopPose, HOP_TICKS, type Hop } from '../hop.ts';
 import { CRATER_FOOT_RADIUS, CRATER_RIM_HEIGHT } from '../models/volcano.ts';
 import { createEruption, ERUPTION_SECONDS } from './eruption.ts';
-import { createEffects } from './index.ts';
+import { createEffects, type EffectsFrame } from './index.ts';
 import { frame, playFrames } from './testing.ts';
 
 const FRAME = 1 / 60;
 /** Game seconds from the eruption's event to the leaking enemy's hop landing, when the eruption starts. */
 const HOP_SECONDS = HOP_TICKS * DT;
+/** The frame drawn at `gameTicks`. The eruption plays at its event's `x, y`, not the crater. */
+const at = (gameTicks: number): EffectsFrame => ({ crater: { x: 30, y: 30 }, gameTicks });
 
 const erupted = (eruption: number, x = 30, y = 30, tick = 900): GameEvent => ({
   type: 'volcanoErupted',
@@ -73,7 +75,7 @@ describe('effect.eruption', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    frame(effects, [erupted(1, 30.5, 12.5)]);
+    frame(effects, [erupted(1, 30.5, 12.5)], at(900));
     // The enemy that filled the meter is still in its hop: it lands first.
     for (let tick = 1; tick < HOP_TICKS; tick++) effects.update(DT);
     expect(eruptions(scene)).toHaveLength(0);
@@ -86,22 +88,27 @@ describe('effect.eruption', () => {
     expect(scene.children).toHaveLength(0);
   });
 
+  // The leak that fills the meter and the eruption share a step: `step` within its frame (1 = the frame's first), and
+  // no later step of the frame emits anything.
   it.each([
-    { speed: 1, alpha: 0 },
-    { speed: 1, alpha: 0.5 },
-    { speed: 4, alpha: 0 },
-    { speed: 4, alpha: 0.75 },
-  ])('starts on the first frame the filling hop is gone, at ×$speed, alpha $alpha', ({ speed, alpha }) => {
+    { speed: 1, alpha: 0, step: 1 },
+    { speed: 1, alpha: 0.5, step: 1 },
+    { speed: 2, alpha: 0, step: 2 },
+    { speed: 2, alpha: 0.5, step: 1 },
+    { speed: 4, alpha: 0, step: 4 },
+    { speed: 4, alpha: 0.75, step: 4 },
+    { speed: 4, alpha: 0.5, step: 2 },
+  ])('starts on the first frame the filling hop is gone, at ×$speed, alpha $alpha, step $step', ({ speed, alpha, step }) => {
     const scene = new Scene();
     const effects = createEffects(scene);
-    // The leak that fills the meter and the eruption share a step: the frame's last.
     const tick = 900;
     const leak: GameEvent = { type: 'enemyLeaked', entity: 5, x: 31.5, y: 30, assetId: 'enemy.grunt', fill: 20, tick };
     const hop: Hop = { entity: 5, assetId: 'enemy.grunt', from: { x: 31.5, y: 30 }, to: { x: 30, y: 30 }, tick };
     const landed: number[] = [];
 
     playFrames(effects, {
-      from: tick - 2 * speed,
+      crater: { x: 30, y: 30 },
+      from: tick - speed - step,
       speed,
       alpha,
       frames: Math.ceil(40 / speed),
@@ -192,7 +199,7 @@ describe('effect.eruption', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    frame(effects, [erupted(1), erupted(2), erupted(3, 8, 9)]);
+    frame(effects, [erupted(1), erupted(2), erupted(3, 8, 9)], at(900));
     effects.update(HOP_SECONDS);
     const running = eruptions(scene);
     expect(running).toHaveLength(2);
@@ -200,7 +207,7 @@ describe('effect.eruption', () => {
 
     effects.update(ERUPTION_SECONDS);
     expect(scene.children).toHaveLength(0);
-    frame(effects, [erupted(4)]);
+    frame(effects, [erupted(4)], at(900));
     effects.update(HOP_SECONDS);
     expect(running).toContain(eruptions(scene)[0]);
 

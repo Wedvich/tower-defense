@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
 import { GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects } from './index.ts';
+import { UNTIMED } from './testing.ts';
 
 const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({
   type: 'enemyHit',
@@ -34,7 +35,7 @@ describe('createEffects', () => {
     const scene = sceneWithContent();
     const effects = createEffects(scene);
 
-    effects.handle([hit(1), killed(1)]);
+    effects.handle([hit(1), killed(1)], UNTIMED);
     expect(scene.children.map((child) => child.name)).toEqual([
       '',
       '',
@@ -52,7 +53,7 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([hit(1, 4, 7), killed(2, 5, 1)]);
+    effects.handle([hit(1, 4, 7), killed(2, 5, 1)], UNTIMED);
     const hitEffect = scene.getObjectByName('effect.hit');
     const deathEffect = scene.getObjectByName('effect.death');
     if (hitEffect === undefined || deathEffect === undefined) throw new Error('expected two effects');
@@ -69,12 +70,12 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([hit(1, 4.2, 7.3, 0.45)]);
+    effects.handle([hit(1, 4.2, 7.3, 0.45)], UNTIMED);
     const first = scene.getObjectByName('effect.hit');
     expect(first?.position.toArray()).toEqual([4.2, 0.45, 7.3]);
 
     effects.update(1);
-    effects.handle([hit(2, 1.5, 2.5, 0.71)]);
+    effects.handle([hit(2, 1.5, 2.5, 0.71)], UNTIMED);
     const second = scene.getObjectByName('effect.hit');
     expect(second).toBe(first);
     expect(second?.position.toArray()).toEqual([1.5, 0.71, 2.5]);
@@ -84,7 +85,7 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([killed(1, 2, 3, 0)]);
+    effects.handle([killed(1, 2, 3, 0)], UNTIMED);
     effects.update(0.3);
     expect(scene.children).toHaveLength(1);
     effects.update(0.3);
@@ -95,7 +96,7 @@ describe('createEffects', () => {
     const scene = sceneWithContent();
     const effects = createEffects(scene);
 
-    effects.handle([hit(1), hit(2), killed(3)]);
+    effects.handle([hit(1), hit(2), killed(3)], UNTIMED);
     effects.clear();
 
     expect(scene.children).toHaveLength(2);
@@ -105,10 +106,10 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([killed(1, 2, 3, 0)]);
+    effects.handle([killed(1, 2, 3, 0)], UNTIMED);
     const first = scene.children[0];
     effects.update(1);
-    effects.handle([killed(2, 2, 3, 0)]);
+    effects.handle([killed(2, 2, 3, 0)], UNTIMED);
 
     expect(scene.children[0]).toBe(first);
   });
@@ -117,10 +118,10 @@ describe('createEffects', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i)));
+    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i)), UNTIMED);
     const running = scene.children.length;
     expect(running).toBeLessThan(100);
-    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i)));
+    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i)), UNTIMED);
     expect(scene.children.length).toBeLessThan(running + 100);
 
     effects.update(GOLD_TEXT_SECONDS);

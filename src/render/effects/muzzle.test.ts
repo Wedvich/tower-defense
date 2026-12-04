@@ -4,6 +4,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { muzzleTip } from '../arc.ts';
 import { HIT_SECONDS } from './hit.ts';
 import { createEffects } from './index.ts';
+import { UNTIMED } from './testing.ts';
 import { createMuzzle, MUZZLE_SECONDS } from './muzzle.ts';
 
 const DEG = Math.PI / 180;
@@ -37,7 +38,7 @@ describe('effect.muzzle', () => {
     [1, 30 * DEG],
   ])('starts at the rest muzzle tip and points along the barrel (angle %f, pitch %f)', (angle, pitch) => {
     const scene = new Scene();
-    createEffects(scene).handle([fired(3, 4, 7, angle, pitch)]);
+    createEffects(scene).handle([fired(3, 4, 7, angle, pitch)], UNTIMED);
     const [puff] = puffs(scene);
     if (puff === undefined) throw new Error('expected a puff');
 
@@ -127,15 +128,15 @@ describe('effect.muzzle', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 100 }, (_, i) => fired(i)));
+    effects.handle(Array.from({ length: 100 }, (_, i) => fired(i)), UNTIMED);
     expect(puffs(scene)).toHaveLength(16);
     effects.update(MUZZLE_SECONDS);
     expect(scene.children).toHaveLength(0);
 
-    effects.handle([fired(1)]);
+    effects.handle([fired(1)], UNTIMED);
     const first = scene.children[0];
     effects.update(MUZZLE_SECONDS);
-    effects.handle([fired(2, 2, 3, Math.PI)]);
+    effects.handle([fired(2, 2, 3, Math.PI)], UNTIMED);
     expect(scene.children).toEqual([first]);
     expect(first?.position.x).toBeCloseTo(muzzleTip({ x: 2, y: 3 }, Math.PI, 0).x, 12);
 

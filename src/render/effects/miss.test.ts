@@ -5,6 +5,7 @@ import { boltPose, launchPitch, muzzleTip } from '../arc.ts';
 import { createBolt } from '../models/bolt.ts';
 import { HIT_SECONDS } from './hit.ts';
 import { createEffects } from './index.ts';
+import { UNTIMED } from './testing.ts';
 import { createMiss, MISS_PUFF_SECONDS } from './miss.ts';
 
 const missed = (id: number, x = 4, y = 2, heading = 0, speed = 8): GameEvent => ({
@@ -57,7 +58,7 @@ describe('effect.miss', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([missed(1, 4, 2, Math.PI / 2), missed(2, 7.5, 1.5)]);
+    effects.handle([missed(1, 4, 2, Math.PI / 2), missed(2, 7.5, 1.5)], UNTIMED);
 
     expect(scene.children.map((child) => child.name)).toEqual(['effect.miss', 'effect.miss']);
     const [first, second] = scene.children;
@@ -143,7 +144,7 @@ describe('effect.miss', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([missed(1)]);
+    effects.handle([missed(1)], UNTIMED);
     effects.update(0.2);
     expect(scene.children).toHaveLength(1);
     effects.update(HIT_SECONDS + MISS_PUFF_SECONDS);
@@ -191,15 +192,15 @@ describe('effect.miss', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 100 }, (_, i) => missed(i)));
+    effects.handle(Array.from({ length: 100 }, (_, i) => missed(i)), UNTIMED);
     expect(scene.children).toHaveLength(24);
     effects.clear();
     expect(scene.children).toHaveLength(0);
 
-    effects.handle([missed(1)]);
+    effects.handle([missed(1)], UNTIMED);
     const first = scene.children[0];
     effects.update(1);
-    effects.handle([missed(2, 1, 1, 2)]);
+    effects.handle([missed(2, 1, 1, 2)], UNTIMED);
     expect(scene.children[0]).toBe(first);
     expect(first === undefined ? undefined : boltCentre(first)?.toArray()).toEqual([1, HIT_HEIGHT, 1]);
   });
