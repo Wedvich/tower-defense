@@ -17,7 +17,14 @@ import {
   type Command,
   type Point,
 } from './sim/index.ts';
-import { createCameraController, createHud, createInput, createMinimap, createSelectionPanel } from './ui/index.ts';
+import {
+  createCameraController,
+  createHud,
+  createInput,
+  createMinimap,
+  createRegionPanel,
+  createSelectionPanel,
+} from './ui/index.ts';
 
 const gameRoot = document.querySelector<HTMLElement>('#game');
 const uiRoot = document.querySelector<HTMLElement>('#ui');
@@ -50,7 +57,13 @@ const camera = createCameraController({
   viewport,
   home: defaultView(session.world),
 }) satisfies CameraHolder;
-const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
+const regionPanel = createRegionPanel(uiRoot, send);
+const input = createInput(renderer.canvas, {
+  send,
+  pick: (x, y) => renderer.pick(x, y),
+  camera,
+  showRegion: (region) => regionPanel.show(region),
+});
 const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
 const selectionPanel = createSelectionPanel(uiRoot, send);
 const minimap = createMinimap(uiRoot, { groundAt, viewport, lookAt: (point) => camera.lookAt(point), pitch: CAMERA_PITCH });
@@ -94,6 +107,7 @@ function frame(now: number): void {
     events,
   );
   selectionPanel.update(selectSelection(session.world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });
+  regionPanel.update(session.world, { gold: hudView.gold, events });
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

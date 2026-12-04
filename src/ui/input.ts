@@ -1,6 +1,7 @@
 import {
   selectBuild,
   selectPlacement,
+  selectRegions,
   type BuildKind,
   type Command,
   type Entity,
@@ -8,6 +9,7 @@ import {
   type WorldReader,
 } from '../sim/index.ts';
 import type { CameraInput, PanKey } from './camera.ts';
+import { lockedRegionAt } from './region-panel.ts';
 import { isTextEntry } from './text-entry.ts';
 
 /** What is under a client-pixel position. `main.ts` passes render's `Pick`, which has this shape. */
@@ -22,6 +24,11 @@ export interface InputOptions {
   readonly pick: (clientX: number, clientY: number) => PickResult;
   /** Gets every pan and zoom input; none of it reaches hover, click or placement. */
   readonly camera: CameraInput;
+  /**
+   * Opens the region panel on the locked region under a click (its index into `selectRegions`), or closes it with null
+   * on any other click, on Escape and when placement starts. Optional for hosts with no region panel (the bench page).
+   */
+  readonly showRegion?: (region: number | null) => void;
 }
 
 /** UI view state render draws on top of the world. `main.ts` passes it to render as `Overlay`. */
@@ -51,7 +58,7 @@ const IDLE: InputView = { hovered: null, ghost: null };
  * Hover and the ghost never enter the sim. Routes pan keys, edge scroll, middle-button drags and the wheel to
  * `camera`.
  */
-export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOptions): InputController {
+export function createInput(canvas: HTMLElement, { send, pick, camera, showRegion = noRegionPanel }: InputOptions): InputController {
   const listeners = new AbortController();
   const { signal } = listeners;
   let pointer: { readonly clientX: number; readonly clientY: number } | null = null;
@@ -140,6 +147,9 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
       const { entity, tile } = pick(event.clientX, event.clientY);
       if (placing === null) {
         send({ type: 'select', entity });
+        // `pick` returns no entity in the fog, so a click there is a tile in a locked region.
+        if (entity !== null || tile === null || world === null) showRegion(null);
+        else showRegion(lockedRegionAt(selectRegions(world), tile));
         return;
       }
       // One building per placement: a second click before the first applies would only be rejected by the sim.
@@ -186,6 +196,7 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
       stopPlacement();
       return;
     }
+    showRegion(null);
     const pending = world === null ? null : selectBuild(world).pending;
     send(pending === null ? { type: 'select', entity: null } : { type: 'cancelTower', entity: pending.entity });
   }
@@ -265,6 +276,7 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
     startPlacement(kind) {
       // Deselecting first keeps the selected tower's range circle and the ghost's from showing together.
       send({ type: 'select', entity: null });
+      showRegion(null);
       placing = kind;
       placed = null;
       show(IDLE);
@@ -280,6 +292,8 @@ export function createInput(canvas: HTMLElement, { send, pick, camera }: InputOp
     },
   };
 }
+
+function noRegionPanel(): void {}
 
 const MIDDLE_BUTTON = 1;
 /** `MouseEvent.buttons` bit for the middle button. */
