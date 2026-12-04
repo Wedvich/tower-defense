@@ -35,8 +35,9 @@ verdicts. `compare.mjs` warns when two files are different scenarios. Each scena
 the path with 15 health. Every enemy killed or leaked is replaced at the path start, so ~200 stay live and all 30
 towers fire continuously. The extra towers stand along the live lane (the west lane, to the crater since #448),
 in the two rings of tiles around it, picked evenly along it from the buildable ones, so the layout follows the map.
-At 15 health both paths run all the time: over the timed ticks about 60% of the enemies that leave the field are
-killed and 40% leak (160 and 108; on the old U about two thirds and one third). (On the U, at 30 health nearly all of
+Fog (#455) refuses the locked regions, so they stand on the start region's stretch of the lane.
+At 15 health both paths run all the time: over the timed ticks about half the enemies that leave the field are
+killed and half leak (102 and 94; 160 and 108 before fog, on the old U about two thirds and one third). (On the U, at 30 health nearly all of
 them leaked, so `Death`, the
 `enemyKilled` event and death effects barely ran.) Each run builds a fresh world and primes it for 600 ticks before timing, so every run times
 the same ticks. It imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
@@ -49,13 +50,15 @@ needs at least ~60 timed ticks (`--quick` has 300): fewer, and too few enemies h
 
 **Bigmap scenario** (`page/bigmap.ts`, seed 1, #331): the big map's "before" for every step under #249 (design #262
 §9). `setupGame` on `FIRST_MAP` (3×3 regions of 20×20 tiles), 59 more built towers (60 in all) and 400 grunts with 15
-health, walking at 2 tiles per second: 2× stress. Every region's build space is usable, since regions have no unlock state yet; when fog and regions
-land, the scenario unlocks every region there. Enemies go round-robin over the live lanes: today only the west
-lane to the crater (#448), until the lane schedule makes more live. Towers stand on the buildable, non-lane tiles
-nearest a live lane (ties north, then west, first), so all of them fire. Top-up keeps ~400 live as in stress. At 15
-health and 2 tiles per second the timed ticks see 318 kills and 293 leaks (about 350 and 120 on the old U). Health goes
-in whole hits: on the U 18 already halved the kills and 30 left almost none, and on the 33-tile lane to the crater 15
-leaves 108 leaks at a grunt's 1.5 tiles per second and 16 leaves 189 kills, so the grunts walk faster instead. It has the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI. Like stress, it
+health, walking at 2 tiles per second: 2× stress. Every region is unlocked, since a new game fogs all but the start
+(#455), and every lane is live (#454): the spawner starts at the wave the last lane opens in (#450). Enemies go
+round-robin over the four lanes. The extra towers split evenly over the lanes, 15 a lane with setup's, each lane's
+placed along it as in stress (`towerTilesAlong` in `page/scene.ts`), so every lane both kills and leaks and all
+towers fire. Top-up keeps ~400 live as in stress. At 15 health and 2 tiles per second the timed ticks see 311 kills
+and 258 leaks, each lane at least 63 and 44 (318 and 293 on the west lane alone, about 350 and 120 on the old U).
+Health goes in whole hits: on the U 18 already halved the kills and 30 left almost none, and with every lane live 16
+gives 125 kills; at a grunt's 1.5 tiles per second the south lane leaks 7, so the grunts walk faster instead. It has
+the same kill/leak guard, and `page/bigmap.test.mjs` runs it in CI, with each lane's kills and leaks. Like stress, it
 imports sim internals the way `tests/sim/` does and changes nothing in `src/`.
 
 | Metric | How |
@@ -123,6 +126,12 @@ adds nothing to the WebGL draw-call and triangle rows. A `--base` older than the
 `createMinimap`: `run.mjs` builds that side with `page/no-minimap.ts` in place of `page/minimap.ts`, whose update does
 nothing, and its result file records `info.minimap: false`. Against such a base the paired verdicts on the judged rows
 show what the minimap costs, and can read "regression"; the minimap step is held to the budget's absolute numbers.
+
+**Worst case on an older base** (#454). `bigmap` unlocks every region through `page/regions.ts` and makes every lane
+live through `page/lane-schedule.ts`. A `--base` older than regions (#455) or the lane schedule (#450) has no
+`Regions` or `laneOpenWave`, so `run.mjs` builds that side with `page/no-regions.ts` or `page/no-lane-schedule.ts` in
+their place, which do nothing: that side walks the lanes its own map has live. Before #448 that is the old U alone,
+so a paired run against such a base is a new baseline, not an A/A, and its verdicts show what the map change costs.
 
 Not in the bench yet; each comes with its own step, and the hook for it is in place:
 

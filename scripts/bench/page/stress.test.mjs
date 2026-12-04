@@ -18,9 +18,9 @@ describe('stress scene', () => {
 
     const kills = after.kills - before.kills;
     const leaks = after.leaks - before.leaks;
-    // Since #448 the timed span sees 160 kills and 108 leaks (~140 and ~80 on the old U); a share far off that means
-    // the scene changed.
-    expect(kills).toBeGreaterThan(100);
+    // Since #455's fog the timed span sees 102 kills and 94 leaks (160 and 108 at #448, ~140 and ~80 on the old U); a
+    // share far off that means the scene changed. The kill floor sits ~30% under, as `bigmap`'s do: at 100 it was 2%.
+    expect(kills).toBeGreaterThan(70);
     expect(leaks).toBeGreaterThan(50);
     expect(() => stress.assertFlow({ kills, leaks })).not.toThrow();
   });
