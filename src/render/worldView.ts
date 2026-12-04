@@ -1,4 +1,4 @@
-import { Vector3, type Object3D, type Scene } from 'three';
+import type { Object3D, Scene } from 'three';
 import { DT, selectClock, selectMap, selectVolcano, type Entity, type GameEvent, type Point, type WorldReader } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
@@ -41,7 +41,10 @@ export class WorldView {
   private readonly effects: Effects;
   private world: WorldReader | undefined;
   private terrain: Terrain | undefined;
-  /** The volcano on the crater: static for the world's lifetime, not an entity. Undefined on a map without a crater. */
+  /**
+   * The volcano on the crater: static for a world's lifetime, not an entity. Kept across worlds and moved, since each
+   * one owns a `VolcanoMaterial` that nothing disposes. Built on the first crater; out of the scene on a map without one.
+   */
   private volcano: Object3D | undefined;
   /** Game time drawn last frame, in ticks; undefined until the first frame of a world. */
   private lastGameTicks: number | undefined;
@@ -64,7 +67,7 @@ export class WorldView {
     if (hovered !== null) this.looked.add(hovered);
     if (selection !== null) this.looked.add(selection.entity);
     this.sync.update(world, frame.alpha, this.looked);
-    if (this.volcano !== undefined) {
+    if (this.volcano?.parent === this.scene) {
       const { fill, threshold } = selectVolcano(world);
       setVolcanoFill(this.volcano, fill / threshold);
     }
@@ -97,19 +100,20 @@ export class WorldView {
     // Fixed for the lifetime of a world, so built once per world.
     this.terrain = createTerrain(selectMap(world));
     this.scene.add(this.terrain.object);
-    if (this.volcano !== undefined) this.scene.remove(this.volcano);
-    this.volcano = createVolcano(selectMap(world).crater);
-    if (this.volcano !== undefined) this.scene.add(this.volcano);
+    this.placeVolcano(selectMap(world).crater);
     this.world = world;
     this.lastGameTicks = undefined;
   }
-}
 
-/** The volcano's model at the crater's centre, or undefined without a crater. */
-function createVolcano(crater: Point | null): Object3D | undefined {
-  if (crater === null) return undefined;
-  const volcano = createModel('volcano.crater');
-  volcano.name = 'volcano';
-  volcano.position.copy(toScene(crater.x, crater.y, 0, new Vector3()));
-  return volcano;
+  /** Stands the volcano on the crater's centre, or takes it out of the scene on a map without a crater. */
+  private placeVolcano(crater: Point | null): void {
+    if (crater === null) {
+      if (this.volcano !== undefined) this.scene.remove(this.volcano);
+      return;
+    }
+    this.volcano ??= createModel('volcano.crater');
+    this.volcano.name = 'volcano';
+    toScene(crater.x, crater.y, 0, this.volcano.position);
+    this.scene.add(this.volcano);
+  }
 }

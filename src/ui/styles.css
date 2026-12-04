@@ -497,4 +497,6 @@ body {
   --minimap-ping-eruption: var(--ui-lava);
   --minimap-crater: #3b2b25;
   --minimap-crater-lava: var(--ui-lava);
+  /* Over locked regions (#458): dims the terrain while lanes still read, and the red enemy dots stay bright on it. */
+  --minimap-fog: rgb(40 44 56 / 0.8);
 }

@@ -37,8 +37,8 @@ export type GameMapData = {
 
 /**
  * Builds the world-coordinate map from `def`. Pure: no world, no `Rng`, no config beyond `REGION_SIZE`, so a generated
- * `MapDef` goes through it as well as a hand-written one. Throws on a ragged region grid, a region of the wrong size, an
- * unknown terrain char, a start outside the grid or a crater off the map.
+ * `MapDef` goes through it as well as a hand-written one. Throws on a ragged region grid or one with a hole, a region
+ * of the wrong size, an unknown terrain char, a start outside the grid or a crater off the map.
  */
 export function buildMap(def: MapDef): GameMapData {
   const rows = def.regions.length;
@@ -56,7 +56,7 @@ export function buildMap(def: MapDef): GameMapData {
     if (row.length !== columns) throw new Error(`buildMap: region row ${ry} has ${row.length} regions, not ${columns}`);
     for (let rx = 0; rx < columns; rx++) {
       const region = row[rx];
-      if (region === undefined) continue;
+      if (region === undefined) throw new Error(`buildMap: region (${rx}, ${ry}) is missing`);
       const origin: MapRegion = { x: rx * REGION_SIZE, y: ry * REGION_SIZE, size: REGION_SIZE };
       const index = regions.push(origin) - 1;
       readTerrain(region.terrain, `region (${rx}, ${ry})`, (x, y, kind) => {
