@@ -4,13 +4,21 @@ import { PALETTE } from './palette.ts';
 
 /**
  * Height of the lava surface in the crater, in tiles: where an enemy's hop into the crater ends (render's `hop.ts`).
- * Low enough that, from the isometric camera, the near rim hides a grunt standing on it.
+ * Low enough that, from the isometric camera, the near rim hides a grunt or a brute standing on it. It can't go lower:
+ * the ground plane at y = 0 would cover the pool.
  */
 export const CRATER_LAVA_HEIGHT = 0.2;
-/** Height of the crater's rim, in tiles: where `effect.eruption` throws its lava from. */
-export const CRATER_RIM_HEIGHT = 1.9;
+/**
+ * Height of the crater's rim, in tiles: where `effect.eruption` throws its lava from, and what a hop into the crater
+ * has to clear. Tall enough over `CRATER_LAVA_HEIGHT` that a brute (~1.2 tall) on the lava is hidden.
+ */
+export const CRATER_RIM_HEIGHT = 2.2;
 
 const SEGMENTS = 16;
+/** Ring segments where lanes reach the ring: mid-side on each side (E, N, W, S), so the foot is worn flat there. */
+const LANE_SEGMENTS: ReadonlySet<number> = new Set([0, 4, 8, 12]);
+/** Height of the foot's second ring where a lane meets it, so enemies on the ring don't sink into the rock. */
+const LANE_NOTCH_HEIGHT = 0.03;
 
 interface Ring {
   readonly radius: number;
@@ -26,17 +34,18 @@ interface Ring {
 
 /**
  * The cone's cross-section from the foot to the throat. The foot spills onto the 1-tile ring around the 3×3 footprint
- * but stays low there, where lanes end and enemies walk; the rim stands ~1.9 tall, above the tower (~1.4).
+ * but stays low there, where lanes end and enemies walk; its outer edge is scorched earth, so it fades into the grass.
+ * The rim stands 2.2 tall, well above the tower (~1.4), around a narrow throat: deep enough to swallow a brute.
  */
 const RINGS: readonly Ring[] = [
-  { radius: 2.3, height: 0, color: PALETTE.volcanoFoot, lit: 0, roughness: 0.04, bumps: 0 },
-  { radius: 1.95, height: 0.14, color: PALETTE.volcanoFoot, lit: 0, roughness: 0.05, bumps: 0.03 },
-  { radius: 1.55, height: 0.48, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.06 },
-  { radius: 1.22, height: 1.02, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.08 },
-  { radius: 0.98, height: 1.6, color: PALETTE.volcanoRock, lit: 0, roughness: 0.05, bumps: 0.06 },
-  { radius: 0.9, height: CRATER_RIM_HEIGHT, color: PALETTE.volcanoAsh, lit: 0, roughness: 0.05, bumps: 0.05 },
-  { radius: 0.72, height: 1.86, color: PALETTE.volcanoAsh, lit: 0.08, roughness: 0.04, bumps: 0.04 },
-  { radius: 0.55, height: 1.15, color: PALETTE.volcanoDark, lit: 0.4, roughness: 0.05, bumps: 0.05 },
+  { radius: 2.3, height: 0, color: PALETTE.volcanoScorch, lit: 0, roughness: 0.04, bumps: 0 },
+  { radius: 1.95, height: 0.12, color: PALETTE.volcanoFoot, lit: 0, roughness: 0.05, bumps: 0.03 },
+  { radius: 1.55, height: 0.5, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.06 },
+  { radius: 1.2, height: 1.12, color: PALETTE.volcanoRock, lit: 0, roughness: 0.06, bumps: 0.08 },
+  { radius: 0.95, height: 1.78, color: PALETTE.volcanoRock, lit: 0, roughness: 0.05, bumps: 0.06 },
+  { radius: 0.84, height: CRATER_RIM_HEIGHT, color: PALETTE.volcanoAsh, lit: 0.05, roughness: 0.05, bumps: 0.04 },
+  { radius: 0.66, height: 2.14, color: PALETTE.volcanoAsh, lit: 0.18, roughness: 0.04, bumps: 0.03 },
+  { radius: 0.5, height: 1.3, color: PALETTE.volcanoDark, lit: 0.5, roughness: 0.05, bumps: 0.05 },
   { radius: 0.42, height: CRATER_LAVA_HEIGHT + 0.03, color: PALETTE.volcanoDark, lit: 1, roughness: 0.04, bumps: 0 },
 ];
 /** The rim: the ring the cone rises to, before the crater's inner wall falls away. */
@@ -44,16 +53,24 @@ const RIM = 5;
 /** The lava pool reaches this far past the throat, so it tucks under the inner wall. */
 const POOL_OVERLAP = 1.1;
 
-/** Lava tongues down the outer slope: the ring segment each runs down, and the ring it stops at. Between the lanes. */
-const STREAMS: readonly { readonly segment: number; readonly to: number }[] = [
-  { segment: 2, to: 2 },
-  { segment: 7, to: 3 },
-  { segment: 13, to: 2 },
+/**
+ * Lava tongues down the outer slope: the ring segment each runs down, the ring it stops at, and the fill at which it
+ * starts to flow. Each runs further down as the meter fills and reaches its end at a full meter, so the slope reads as
+ * the meter; past the flow the tongue is cooled crust. The first three face the default camera (segment 14), clear of
+ * its silhouette, where a tongue would read as an outline; none ends where a lane meets the foot.
+ */
+const STREAMS: readonly { readonly segment: number; readonly to: number; readonly from: number }[] = [
+  { segment: 14, to: 1, from: 0 },
+  { segment: 11, to: 2, from: 0.2 },
+  { segment: 1, to: 2, from: 0.4 },
+  { segment: 6, to: 2, from: 0.6 },
 ];
-const STREAM_WIDTH_TOP = 0.16;
-const STREAM_WIDTH_BOTTOM = 0.07;
+const STREAM_WIDTH_TOP = 0.17;
+const STREAM_WIDTH_BOTTOM = 0.08;
 /** Lifts a stream off the slope so it never z-fights the rock. */
 const STREAM_LIFT = 0.025;
+/** `reach` of surfaces that are molten at any fill: the pool. */
+const ALWAYS = -1;
 
 /** Boulders on the foot, squashed to 0.7 of their width, on the diagonals (lanes reach the ring mid-side). */
 const BOULDERS: readonly { readonly angle: number; readonly radius: number; readonly size: number }[] = [
@@ -77,7 +94,8 @@ function ringPoint(ringIndex: number, segment: number): Vector3 {
   const i = segment % SEGMENTS;
   const angle = (i / SEGMENTS) * Math.PI * 2;
   const radius = ring.radius * (1 + ring.roughness * noise(ringIndex, i));
-  const height = ring.height + ring.bumps * noise(ringIndex + 17, i);
+  const notched = ringIndex === 1 && LANE_SEGMENTS.has(i);
+  const height = notched ? LANE_NOTCH_HEIGHT : ring.height + ring.bumps * noise(ringIndex + 17, i);
   return new Vector3(Math.cos(angle) * radius, height, -Math.sin(angle) * radius);
 }
 
@@ -86,6 +104,8 @@ interface Vertex {
   readonly color: number;
   readonly molten: number;
   readonly lit: number;
+  /** The fill (0..1) from which a molten point flows; `ALWAYS` for the pool. Ignored where `molten` is 0. */
+  readonly reach: number;
 }
 
 class Builder {
@@ -98,7 +118,7 @@ class Builder {
     for (const vertex of [a, b, c]) {
       this.positions.push(vertex.position.x, vertex.position.y, vertex.position.z);
       this.colors.push(...this.scratch.setHex(vertex.color).toArray());
-      this.lava.push(vertex.molten, vertex.lit);
+      this.lava.push(vertex.molten, vertex.lit, vertex.reach);
     }
   }
 
@@ -112,7 +132,7 @@ class Builder {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
-    geometry.setAttribute('lava', new Float32BufferAttribute(this.lava, 2));
+    geometry.setAttribute('lava', new Float32BufferAttribute(this.lava, 3));
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     return geometry;
@@ -122,7 +142,7 @@ class Builder {
 function rock(ringIndex: number, segment: number): Vertex {
   const ring = RINGS[ringIndex];
   if (ring === undefined) throw new Error(`volcano: no ring ${ringIndex}`);
-  return { position: ringPoint(ringIndex, segment), color: ring.color, molten: 0, lit: ring.lit };
+  return { position: ringPoint(ringIndex, segment), color: ring.color, molten: 0, lit: ring.lit, reach: ALWAYS };
 }
 
 function addCone(builder: Builder): void {
@@ -135,7 +155,7 @@ function addCone(builder: Builder): void {
 
 function addPool(builder: Builder): void {
   const throat = RINGS.length - 1;
-  const lava = (position: Vector3): Vertex => ({ position, color: PALETTE.lava, molten: 1, lit: 0 });
+  const lava = (position: Vector3): Vertex => ({ position, color: PALETTE.lava, molten: 1, lit: 0, reach: ALWAYS });
   const centre = lava(new Vector3(0, CRATER_LAVA_HEIGHT, 0));
   const edge = (i: number): Vertex => {
     const point = ringPoint(throat, i);
@@ -144,7 +164,7 @@ function addPool(builder: Builder): void {
   for (let i = 0; i < SEGMENTS; i++) builder.triangle(centre, edge(i), edge(i + 1));
 }
 
-function addStream(builder: Builder, segment: number, to: number): void {
+function addStream(builder: Builder, segment: number, to: number, from: number): void {
   const up = new Vector3(0, 1, 0);
   const edge = (k: number): [Vertex, Vertex] => {
     const centre = ringPoint(k, segment);
@@ -153,7 +173,8 @@ function addStream(builder: Builder, segment: number, to: number): void {
     const t = (RIM - k) / (RIM - to);
     const half = (STREAM_WIDTH_TOP + (STREAM_WIDTH_BOTTOM - STREAM_WIDTH_TOP) * t) / 2;
     const lifted = centre.clone().addScaledVector(outward, STREAM_LIFT).addScaledVector(up, STREAM_LIFT);
-    const vertex = (position: Vector3): Vertex => ({ position, color: PALETTE.lava, molten: 1, lit: 0 });
+    const reach = from + (1 - from) * t;
+    const vertex = (position: Vector3): Vertex => ({ position, color: PALETTE.volcanoDark, molten: 1, lit: 0, reach });
     return [vertex(lifted.clone().addScaledVector(side, -half)), vertex(lifted.clone().addScaledVector(side, half))];
   };
   for (let k = RIM; k > to; k--) {
@@ -177,6 +198,7 @@ function addBoulders(builder: Builder): void {
         color: PALETTE.volcanoDark,
         molten: 0,
         lit: 0,
+        reach: ALWAYS,
       });
       builder.triangle(corner(0), corner(1), corner(2));
     }
@@ -187,7 +209,7 @@ function buildVolcano(): BufferGeometry {
   const builder = new Builder();
   addCone(builder);
   addPool(builder);
-  for (const { segment, to } of STREAMS) addStream(builder, segment, to);
+  for (const { segment, to, from } of STREAMS) addStream(builder, segment, to, from);
   addBoulders(builder);
   return builder.build();
 }
@@ -196,34 +218,42 @@ const volcanoGeometry = buildVolcano();
 
 /** The lava's colour at fill 0, 0.5 and 1: a dull crust that heats to orange, then to yellow-white as it nears eruption. */
 const LAVA_RAMP = [new Color(PALETTE.lavaCool), new Color(PALETTE.lava), new Color(PALETTE.lavaHot)] as const;
-/** How bright the throat's walls get, relative to the lava, when it lights them fully. */
-const WALL_GLOW = 0.9;
+/** How bright the throat's walls get, relative to the lava, when it lights them fully: at fill 0 and at fill 1. */
+const WALL_GLOW_EMPTY = 0.5;
+const WALL_GLOW_FULL = 1.3;
+/** Fill over which a stream's flow front fades from crust to molten, so it advances smoothly, not in steps. */
+const FLOW_EDGE = 0.06;
 
 /**
  * Lava colour for a meter `fill` (0..1, clamped) on the `LAVA_RAMP`, written into `out`. Shared by the material and tests.
  */
 export function lavaColor(fill: number, out: Color): Color {
-  const t = Number.isFinite(fill) ? Math.min(Math.max(fill, 0), 1) * 2 : 0;
+  const t = clampFill(fill) * 2;
   const [cool, mid, hot] = LAVA_RAMP;
   return t <= 1 ? out.lerpColors(cool, mid, t) : out.lerpColors(mid, hot, t - 1);
 }
 
+function clampFill(fill: number): number {
+  return Number.isFinite(fill) ? Math.min(Math.max(fill, 0), 1) : 0;
+}
+
 /**
- * `PartsMaterial` with lava: the `lava` attribute's x marks molten surfaces, drawn unlit in the `lavaGlow` colour, and
- * its y how far the lava lights a rock surface, added on top. `setVolcanoFill` changes only that one uniform.
+ * `PartsMaterial` with lava. The `lava` attribute's x marks molten surfaces, drawn unlit in the `lavaGlow` colour once
+ * the fill passes their `reach` (z); y is how far the lava lights a rock surface, added on top and stronger the fuller
+ * the meter. `setVolcanoFill` changes only the two uniforms.
  */
 export class VolcanoMaterial extends PartsMaterial {
   private readonly glowUniform = { value: lavaColor(0, new Color()) };
-  private fillValue = 0;
+  private readonly fillUniform = { value: 0 };
 
   get fill(): number {
-    return this.fillValue;
+    return this.fillUniform.value;
   }
 
   set fill(value: number) {
-    const clamped = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0;
-    if (clamped === this.fillValue) return;
-    this.fillValue = clamped;
+    const clamped = clampFill(value);
+    if (clamped === this.fillUniform.value) return;
+    this.fillUniform.value = clamped;
     lavaColor(clamped, this.glowUniform.value);
   }
 
@@ -236,15 +266,25 @@ export class VolcanoMaterial extends PartsMaterial {
   override onBeforeCompile(shader: ShaderSource): void {
     super.onBeforeCompile(shader);
     shader.uniforms.lavaGlow = this.glowUniform;
+    shader.uniforms.lavaFill = this.fillUniform;
     shader.vertexShader = patch(
-      patch(shader.vertexShader, '#include <common>', '#include <common>\nattribute vec2 lava;\nvarying vec2 vLava;'),
+      patch(shader.vertexShader, '#include <common>', '#include <common>\nattribute vec3 lava;\nvarying vec3 vLava;'),
       '#include <begin_vertex>',
       '#include <begin_vertex>\n\tvLava = lava;',
     );
     shader.fragmentShader = patch(
-      patch(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 lavaGlow;\nvarying vec2 vLava;'),
+      patch(
+        shader.fragmentShader,
+        '#include <common>',
+        '#include <common>\nuniform vec3 lavaGlow;\nuniform float lavaFill;\nvarying vec3 vLava;',
+      ),
       '#include <opaque_fragment>',
-      `outgoingLight = mix( outgoingLight, lavaGlow, vLava.x ) + lavaGlow * vLava.y * ${WALL_GLOW.toFixed(2)};\n#include <opaque_fragment>`,
+      [
+        `float flow = vLava.x * smoothstep( vLava.z - ${FLOW_EDGE.toFixed(2)}, vLava.z, lavaFill );`,
+        `float wallGlow = mix( ${WALL_GLOW_EMPTY.toFixed(2)}, ${WALL_GLOW_FULL.toFixed(2)}, lavaFill );`,
+        'outgoingLight = mix( outgoingLight, lavaGlow, flow ) + lavaGlow * vLava.y * wallGlow;',
+        '#include <opaque_fragment>',
+      ].join('\n'),
     );
   }
 }
@@ -256,10 +296,14 @@ function patch(source: string, anchor: string, replacement: string): string {
 }
 
 /**
- * `volcano.crater`: a squat basalt cone on a 3×3-tile footprint, its foot spilling onto the 1-tile ring (~4.6 tiles
- * across, inside 5×5), with a rim ~1.9 tall around a crater whose lava pool sits at `CRATER_LAVA_HEIGHT`. Three lava
- * tongues run down the slope and boulders sit on the foot, all on the diagonals so the lanes' ends on the ring stay
- * clear. The lava, the tongues and the throat's walls glow with the meter through `setVolcanoFill`.
+ * `volcano.crater`: a basalt cone on a 3×3-tile footprint, its scorched foot spilling onto the 1-tile ring (~4.6
+ * tiles across, inside 5×5) and worn flat where the lanes arrive mid-side. Its rim stands `CRATER_RIM_HEIGHT` (2.2)
+ * around a narrow crater whose lava pool sits at `CRATER_LAVA_HEIGHT`, deep enough to hide a brute. Four lava tongues
+ * run down the slope, clear of where the lanes arrive, with boulders on the foot.
+ *
+ * The meter shows twice through `setVolcanoFill`: the lava and the throat's walls heat from crust to orange to
+ * yellow-white, and the tongues flow further down the slope (more of them as it fills) until they reach the foot at a
+ * full meter. After an eruption they cool back to crust.
  *
  * One merged, vertex-coloured mesh with no named parts, casting and receiving shadows: two draw calls. Geometry is
  * shared; each volcano has its own material, so its fill is its own.
@@ -274,8 +318,9 @@ export function createVolcano(): Mesh {
 
 /**
  * Sets how close a volcano from `createModel('volcano.crater')` is to erupting: `ratio` 0 (just erupted) to 1 (about
- * to), clamped. The lava brightens from a dull crust to orange to yellow-white. Changes one uniform, never a material
- * or a program, so render can call it every frame. Any other object is left alone.
+ * to), clamped. The lava brightens from a dull crust to orange to yellow-white, and its tongues run further down the
+ * slope. Changes two uniforms, never a material or a program, so render can call it every frame. Any other object is
+ * left alone.
  */
 export function setVolcanoFill(object: Object3D, ratio: number): void {
   if (object instanceof Mesh && object.material instanceof VolcanoMaterial) object.material.fill = ratio;
