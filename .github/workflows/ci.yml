@@ -100,9 +100,6 @@ jobs:
     needs: check
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.check.outputs.playwright-version }}-noble
-      # Actions mounts a HOME the container's root doesn't own, and Firefox refuses to start as root under it.
-      env:
-        HOME: /root
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -112,6 +109,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright test -c tests/engines/playwright.config.ts
+        # Actions sets HOME to a folder the container's root doesn't own, and Firefox won't start as root under it. A
+        # container-level env is overridden by Actions; a step-level one isn't.
+        env:
+          HOME: /root
 
   # The single e2e status a PR checks: merges the shards' reports and fails unless every shard passed.
   e2e:
