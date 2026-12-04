@@ -5,6 +5,7 @@
  * number `main.ts` passes.
  */
 import {
+  CRATER_SIZE,
   MINIMAP_DOT_KINDS,
   selectMap,
   selectMinimapDots,
@@ -63,8 +64,6 @@ const PING_RADIUS_START = [3, 4] as const satisfies Record<PingKind, number>;
 const PING_RADIUS_END = [14, 26] as const satisfies Record<PingKind, number>;
 /** `data-*` keys of the per-kind live counts, by kind. */
 const PING_COUNT_KEY = ['pingsLane', 'pingsEruption'] as const satisfies Record<PingKind, string>;
-/** The crater's footprint, in tiles (the sim's `CRATER_SIZE`, which the UI can't import): the mark covers it. */
-const CRATER_MARK_TILES = 3;
 
 /** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
 export interface MutablePoint {
@@ -380,9 +379,9 @@ function readColors(element: HTMLElement): Colors {
  * the terrain's transform, so it turns and squashes with the map.
  */
 function drawCrater(target: CanvasRenderingContext2D, crater: Point, colors: Colors): void {
-  const half = CRATER_MARK_TILES / 2;
+  const half = CRATER_SIZE / 2;
   target.fillStyle = colors.crater;
-  target.fillRect(crater.x - half, crater.y - half, CRATER_MARK_TILES, CRATER_MARK_TILES);
+  target.fillRect(crater.x - half, crater.y - half, CRATER_SIZE, CRATER_SIZE);
   target.fillStyle = colors.craterLava;
   target.fillRect(crater.x - 0.5, crater.y - 0.5, 1, 1);
 }
@@ -403,8 +402,7 @@ function readTerrainColors(element: HTMLElement): TerrainColors {
 
 /**
  * The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. The fog over each locked region
- * is blended in here, not per frame: then every frame draws only opaque pixels, which come out the same whether the
- * browser draws the minimap on the GPU or the CPU (it may switch after `getImageData` reads).
+ * is blended in here, not drawn per frame.
  */
 function drawTerrain(map: MapView, regions: readonly RegionStateView[], colors: TerrainColors): HTMLCanvasElement {
   const image = document.createElement('canvas');
