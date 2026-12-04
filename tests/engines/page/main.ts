@@ -12,7 +12,11 @@ window.addEventListener('load', () => {
       result.dataset.ms = String(Math.round(performance.now() - start));
       result.textContent = `${ENGINE_HASH_TICKS} ticks: ${result.dataset.hash}`;
     } catch (error) {
-      result.dataset.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+      // Message first: JavaScriptCore's and SpiderMonkey's `stack` holds only frames, not the message.
+      result.dataset.error =
+        error instanceof Error
+          ? `${error.name}: ${error.message}\n${error.stack ?? ''}`
+          : `Non-Error thrown: ${String(error)}`;
       result.textContent = 'failed';
     }
   });
