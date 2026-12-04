@@ -1,17 +1,48 @@
 /** Test helpers for effect tests. Not part of the game; only imported by *.test.ts files. */
-import { DT, type GameEvent } from '../../sim/index.ts';
-import type { Effects } from './index.ts';
+import { DT, type GameEvent, type Point } from '../../sim/index.ts';
+import type { Effects, EffectsFrame } from './index.ts';
+
+/** A frame for tests of effects that start on their event: they read neither the crater nor the time. */
+export const UNTIMED: EffectsFrame = { crater: null, gameTicks: 0 };
 
 /**
  * One frame in `WorldView`'s order (worldView.ts): `handle` the steps' events, then `update` by the frame's game
- * seconds, which ended at the clock plus alpha and so mostly passed before those events.
+ * seconds, which end at `drawn.gameTicks` and so mostly passed before those events.
  */
-export function frame(effects: Effects, events: readonly GameEvent[], gameSeconds = DT): void {
-  effects.handle(events);
+export function frame(effects: Effects, events: readonly GameEvent[], drawn: EffectsFrame, gameSeconds = DT): void {
+  effects.handle(events, drawn);
   effects.update(gameSeconds);
 }
 
+export interface Timeline {
+  readonly crater: Point | null;
+  /** The game time of the frame drawn before the first, in ticks: the clock plus alpha. */
+  readonly from: number;
+  /** The game time each frame is drawn at, in ticks, never going back: a repeat is a paused frame. */
+  readonly times: readonly number[];
+  /** Events the step that advanced the clock to `tick` emitted. */
+  readonly events: (tick: number) => readonly GameEvent[];
+  /** Called after each frame's `update`, with the game time it was drawn at. */
+  readonly drawn: (gameTicks: number) => void;
+}
+
+/**
+ * Runs a frame per entry of `times` as `WorldView` does: each frame carries the events of the steps that moved the
+ * clock (the game time's whole ticks) since the last, and advances by the game time between the two.
+ */
+export function playTimeline(effects: Effects, { crater, from, times, events, drawn }: Timeline): void {
+  let last = from;
+  for (const gameTicks of times) {
+    const batch: GameEvent[] = [];
+    for (let tick = Math.floor(last) + 1; tick <= Math.floor(gameTicks); tick++) batch.push(...events(tick));
+    frame(effects, batch, { crater, gameTicks }, Math.max(0, gameTicks - last) * DT);
+    last = gameTicks;
+    drawn(gameTicks);
+  }
+}
+
 export interface Frames {
+  readonly crater: Point | null;
   /** The clock before the first frame. */
   readonly from: number;
   /** Steps per frame: 1 at ×1, 4 at ×4. */
@@ -25,18 +56,8 @@ export interface Frames {
   readonly drawn: (gameTicks: number) => void;
 }
 
-/**
- * Runs `frames` frames as `WorldView` does at a steady speed and alpha. Gameplay events carry the tick their step
- * advanced to, so a frame's batch ends at its clock.
- */
-export function playFrames(effects: Effects, { from, speed, alpha, frames, events, drawn }: Frames): void {
-  let last = from + alpha;
-  for (let i = 1; i <= frames; i++) {
-    const clock = from + i * speed;
-    const batch: GameEvent[] = [];
-    for (let tick = clock - speed + 1; tick <= clock; tick++) batch.push(...events(tick));
-    frame(effects, batch, (clock + alpha - last) * DT);
-    last = clock + alpha;
-    drawn(last);
-  }
+/** Runs `frames` frames as `WorldView` does at a steady speed and alpha. */
+export function playFrames(effects: Effects, { crater, from, speed, alpha, frames, events, drawn }: Frames): void {
+  const times = Array.from({ length: frames }, (_, i) => from + (i + 1) * speed + alpha);
+  playTimeline(effects, { crater, from: from + alpha, times, events, drawn });
 }

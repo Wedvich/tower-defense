@@ -21,7 +21,7 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
-import type { Effects } from './effects/index.ts';
+import type { Effects, EffectsFrame } from './effects/index.ts';
 import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
 import { createModel, healthBarFill, type InstancedPart } from './models/index.ts';
 import { VolcanoMaterial } from './models/volcano.ts';
@@ -33,14 +33,14 @@ interface RecordingEffects extends Effects {
   /** Seconds passed to each `update`, in order. */
   readonly updates: number[];
   /** The frame passed to each `handle`, in order. */
-  readonly frames: Parameters<Effects['handle']>[1][];
+  readonly frames: EffectsFrame[];
 }
 
 function recordingEffects(): RecordingEffects {
   const log: string[] = [];
   const handled: GameEvent[] = [];
   const updates: number[] = [];
-  const frames: Parameters<Effects['handle']>[1][] = [];
+  const frames: EffectsFrame[] = [];
   return {
     log,
     handled,

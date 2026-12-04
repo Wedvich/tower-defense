@@ -7,6 +7,7 @@ import { PALETTE } from '../models/palette.ts';
 import { DAMAGE_TEXT_SECONDS } from './damageText.ts';
 import { createGoldText, GOLD_TEXT_HEIGHT, GOLD_TEXT_SECONDS } from './goldText.ts';
 import { createEffects, MINE_GOLD_TEXT_HEIGHT } from './index.ts';
+import { UNTIMED } from './testing.ts';
 import { labelMesh, labelText, readLabel } from './readLabel.ts';
 import { ATLAS, QUAD_PAD } from './worldText.ts';
 
@@ -56,7 +57,7 @@ function screenRect(object: Object3D): Box3 {
 describe('effect.goldText', () => {
   it('plays a coin and N on an enemyKilled that paid a bounty, at the kill spot', () => {
     const scene = new Scene();
-    createEffects(scene).handle([killed(1, 10, 8)]);
+    createEffects(scene).handle([killed(1, 10, 8)], UNTIMED);
 
     const [text, ...rest] = named(scene, 'effect.goldText');
     if (text === undefined) throw new Error('expected a gold text');
@@ -67,7 +68,7 @@ describe('effect.goldText', () => {
 
   it('does not play on a kill that paid nothing', () => {
     const scene = new Scene();
-    createEffects(scene).handle([killed(1, 10, 0)]);
+    createEffects(scene).handle([killed(1, 10, 0)], UNTIMED);
 
     expect(named(scene, 'effect.goldText')).toHaveLength(0);
     expect(named(scene, 'effect.death')).toHaveLength(1);
@@ -114,7 +115,7 @@ describe('effect.goldText', () => {
     for (let entity = 0; entity < 40; entity++) {
       const scene = new Scene();
       const effects = createEffects(scene);
-      effects.handle([hit(entity, 300 + entity), killed(entity, 300 + entity)]);
+      effects.handle([hit(entity, 300 + entity), killed(entity, 300 + entity)], UNTIMED);
       const [damage] = named(scene, 'effect.damageText');
       const [gold] = named(scene, 'effect.goldText');
       if (damage === undefined || gold === undefined) throw new Error('expected both texts');
@@ -128,7 +129,7 @@ describe('effect.goldText', () => {
   it('rises higher than a damage number, lasts its lifetime in game seconds and freezes on pause', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
-    effects.handle([killed(1, 10)]);
+    effects.handle([killed(1, 10)], UNTIMED);
     const [text] = named(scene, 'effect.goldText');
     const label = text?.getObjectByName('label');
     if (label === undefined) throw new Error('expected a gold text');
@@ -148,17 +149,17 @@ describe('effect.goldText', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i)));
+    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i)), UNTIMED);
     const running = named(scene, 'effect.goldText');
     expect(running.length).toBeLessThan(100);
-    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i + 500)));
+    effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i + 500)), UNTIMED);
     expect(named(scene, 'effect.goldText').every((text) => running.includes(text))).toBe(true);
   });
 
   describe('on a mine payout', () => {
     it('shows one coin and the amount above the mine that paid', () => {
       const scene = new Scene();
-      createEffects(scene).handle([produced(9, 120, 1, 6.5, 2.5)]);
+      createEffects(scene).handle([produced(9, 120, 1, 6.5, 2.5)], UNTIMED);
 
       const [text, ...rest] = named(scene, 'effect.goldText');
       if (text === undefined) throw new Error('expected a gold text');
@@ -187,7 +188,7 @@ describe('effect.goldText', () => {
 
       for (let entity = 0; entity < 20; entity++) {
         effects.clear();
-        effects.handle([produced(entity, 60 * entity)]);
+        effects.handle([produced(entity, 60 * entity)], UNTIMED);
         const [text] = named(scene, 'effect.goldText');
         if (text === undefined) throw new Error('expected a gold text');
         for (let frame = 0; frame < GOLD_TEXT_SECONDS * 60 - 1; frame++) {
@@ -200,7 +201,7 @@ describe('effect.goldText', () => {
     it('rises and fades like a bounty, by game time', () => {
       const scene = new Scene();
       const effects = createEffects(scene);
-      effects.handle([produced(1, 10)]);
+      effects.handle([produced(1, 10)], UNTIMED);
       const label = named(scene, 'effect.goldText')[0]?.getObjectByName('label');
       if (label === undefined) throw new Error('expected a gold text');
       const startY = label.getWorldPosition(new Vector3()).y;
@@ -216,7 +217,7 @@ describe('effect.goldText', () => {
 
     it('does not play on a payout of nothing', () => {
       const scene = new Scene();
-      createEffects(scene).handle([produced(1, 10, 0)]);
+      createEffects(scene).handle([produced(1, 10, 0)], UNTIMED);
 
       expect(named(scene, 'effect.goldText')).toHaveLength(0);
     });
@@ -225,10 +226,10 @@ describe('effect.goldText', () => {
       const scene = new Scene();
       const effects = createEffects(scene);
 
-      effects.handle(Array.from({ length: 500 }, (_, i) => produced(i, i)));
+      effects.handle(Array.from({ length: 500 }, (_, i) => produced(i, i)), UNTIMED);
       const running = named(scene, 'effect.goldText');
       expect(running.length).toBeLessThan(100);
-      effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i + 500)));
+      effects.handle(Array.from({ length: 500 }, (_, i) => killed(i, i + 500)), UNTIMED);
       const after = named(scene, 'effect.goldText');
       expect(after.every((text) => running.includes(text))).toBe(true);
       expect(after.every((text) => text.position.y === GOLD_TEXT_HEIGHT)).toBe(true);
@@ -237,7 +238,7 @@ describe('effect.goldText', () => {
     it('leaves no label behind after a restart', () => {
       const scene = new Scene();
       const effects = createEffects(scene);
-      effects.handle([produced(1, 10), produced(2, 10)]);
+      effects.handle([produced(1, 10), produced(2, 10)], UNTIMED);
 
       effects.clear();
 
