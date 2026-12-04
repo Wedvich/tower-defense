@@ -5,9 +5,13 @@ import { ENGINE_HASH_TICKS, EXPECTED_BIGMAP_HASH } from './bigmapHash.ts';
 test(`gives the pinned bigmap world hash after ${ENGINE_HASH_TICKS} ticks`, async ({ page, browserName }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  // An error while the page's modules load never reaches #result: fail on it instead of waiting out the timeout.
+  const firstPageError = new Promise<never>((_, reject) => page.once('pageerror', reject));
+  // Errors after the result are asserted from pageErrors; this only keeps them from being unhandled rejections.
+  firstPageError.catch(() => undefined);
   await page.goto('/');
   const result = page.locator('#result:is([data-hash], [data-error])');
-  await result.waitFor({ state: 'attached', timeout: 100_000 });
+  await Promise.race([result.waitFor({ state: 'attached', timeout: 100_000 }), firstPageError]);
 
   expect(pageErrors, 'page errors').toEqual([]);
   expect(await result.getAttribute('data-error'), 'scenario error').toBeNull();
