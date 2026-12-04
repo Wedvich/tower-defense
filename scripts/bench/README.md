@@ -98,7 +98,7 @@ before/after comparisons on one machine; don't compare absolute numbers across m
 
 Each big-map step (map data, camera, terrain, minimap, lanes, fog and regions) runs
 `run.mjs --base <merge base> --scenarios stress,bigmap` on the GPU machine and holds `bigmap` to this budget. The
-baseline is #331's run. "Today" is `stress` on `main` at `8379d1c`, from the design.
+baseline is #454's run, with every lane live (#331's before the lanes went to the crater). "Today" is `stress` on `main` at `8379d1c`, from the design.
 
 | Metric (`bigmap`, Chromium) | Today (`stress`) | Budget |
 |---|---|---|
