@@ -27,7 +27,7 @@ const PUFFS = 16;
 const GRAVITY = 10;
 /** Bombs leave over this many seconds, so the blast reads as a burst, not one shell. */
 const BOMB_STAGGER = 0.35;
-/** Slowest outward speed: at the shortest flight it still clears the cone's ~2.3-tile foot. */
+/** Slowest outward speed: at the shortest flight it still clears the cone's foot (`CRATER_FOOT_RADIUS`, ~2.4 tiles). */
 const BOMB_SPEED_MIN = 1.7;
 const BOMB_SPEED_MAX = 3.4;
 const BOMB_RISE_MIN = 5;
