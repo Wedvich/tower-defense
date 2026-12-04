@@ -11,6 +11,7 @@ import {
   createWorld,
   enqueueCommand,
   selectBuildSites,
+  selectClock,
   selectMap,
   selectVolcano,
   setupGame,
@@ -31,19 +32,24 @@ interface RecordingEffects extends Effects {
   readonly handled: GameEvent[];
   /** Seconds passed to each `update`, in order. */
   readonly updates: number[];
+  /** The frame passed to each `handle`, in order. */
+  readonly frames: Parameters<Effects['handle']>[1][];
 }
 
 function recordingEffects(): RecordingEffects {
   const log: string[] = [];
   const handled: GameEvent[] = [];
   const updates: number[] = [];
+  const frames: Parameters<Effects['handle']>[1][] = [];
   return {
     log,
     handled,
     updates,
-    handle(events) {
+    frames,
+    handle(events, frame) {
       log.push('handle');
       handled.push(...events);
+      frames.push(frame);
     },
     update(seconds) {
       log.push('update');
@@ -199,6 +205,31 @@ describe('WorldView', () => {
 
     expect(effects.handled).toEqual([leaked]);
     expect(effects.log).toEqual(['clear', 'handle', 'update', 'handle', 'update', 'clear', 'handle', 'update']);
+  });
+
+  it('tells effects the map’s crater and the frame’s game time, tick + alpha', () => {
+    const effects = recordingEffects();
+    const view = new WorldView(new Scene(), effects);
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    for (let i = 0; i < 7; i++) step(world);
+    const tick = selectClock(world).tick;
+    const crater = selectMap(world).crater;
+    expect(crater).not.toBeNull();
+
+    view.update(world, { ...frame(), alpha: 0.25 });
+    step(world);
+    view.update(world, { ...frame(), alpha: 0.75 });
+    const moved = { x: 3, y: 4 };
+    view.update(worldWithCrater(moved), { ...frame(), alpha: 0.5 });
+    view.update(worldWithCrater(null), frame());
+
+    expect(effects.frames).toEqual([
+      { crater, gameTicks: tick + 0.25 },
+      { crater, gameTicks: tick + 1.75 },
+      { crater: moved, gameTicks: 0.5 },
+      { crater: null, gameTicks: 0 },
+    ]);
   });
 
   it('advances effects by game time, and not at all while paused', () => {

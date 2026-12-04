@@ -15,3 +15,6 @@ bench-results/
 
 # Type-checker traces (scripts/type-cost)
 type-traces/
+
+# Fixtures scripts/lint/determinism.test.mjs writes into src/sim; only left behind if a run is killed.
+src/sim/lintFixture*
