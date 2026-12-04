@@ -23,10 +23,11 @@ function isMath(node) {
   return node?.type === 'Identifier' && node.name === 'Math';
 }
 
-/** The property name of `Math.x`, `Math['x']` or `{ x }` in a pattern, or undefined when it isn't static. */
+/** The property name of `Math.x`, `Math['x']`, ``Math[`x`]`` or `{ x }` in a pattern, or undefined when it isn't static. */
 function staticKey(key, computed) {
   if (!computed && key.type === 'Identifier') return key.name;
   if (key.type === 'Literal' && typeof key.value === 'string') return key.value;
+  if (key.type === 'TemplateLiteral' && key.expressions.length === 0) return key.quasis[0].value.cooked;
   return undefined;
 }
 
@@ -52,16 +53,26 @@ export default {
         const check = (node, name) => {
           if (name !== undefined && APPROXIMATED_MATH.has(name)) context.report({ node, message: mathMessage(name) });
         };
+        const checkPattern = (pattern, source) => {
+          if (!isMath(source) || pattern.type !== 'ObjectPattern') return;
+          for (const prop of pattern.properties) {
+            if (prop.type === 'Property') check(prop.key, staticKey(prop.key, prop.computed));
+          }
+        };
         return {
           MemberExpression(node) {
             if (isMath(node.object)) check(node, staticKey(node.property, node.computed));
           },
-          // `const { sin } = Math` dodges the member check.
+          // Destructuring from `Math` dodges the member check: `const { sin } = Math`, `({ sin } = Math)` and a
+          // default `({ sin } = Math) => …`.
           VariableDeclarator(node) {
-            if (!isMath(node.init) || node.id.type !== 'ObjectPattern') return;
-            for (const prop of node.id.properties) {
-              if (prop.type === 'Property') check(prop, staticKey(prop.key, prop.computed));
-            }
+            checkPattern(node.id, node.init);
+          },
+          AssignmentExpression(node) {
+            checkPattern(node.left, node.right);
+          },
+          AssignmentPattern(node) {
+            checkPattern(node.left, node.right);
           },
         };
       },
