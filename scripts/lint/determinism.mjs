@@ -19,8 +19,19 @@ function mathMessage(name) {
   );
 }
 
+// Wrappers that leave the wrapped value unchanged at runtime, so `(Math as typeof Math).sin` still reaches `Math.sin`.
+// Parentheses need no entry: oxlint's AST drops them. A `ChainExpression` never wraps a bare `Math`.
+const TRANSPARENT_WRAPPERS = new Set([
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSNonNullExpression',
+  'TSTypeAssertion',
+]);
+
 function isMath(node) {
-  return node?.type === 'Identifier' && node.name === 'Math';
+  let inner = node;
+  while (inner && TRANSPARENT_WRAPPERS.has(inner.type)) inner = inner.expression;
+  return inner?.type === 'Identifier' && inner.name === 'Math';
 }
 
 /** The property name of `Math.x`, `Math['x']`, ``Math[`x`]`` or `{ x }` in a pattern, or undefined when it isn't static. */

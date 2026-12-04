@@ -27,11 +27,17 @@ const SOURCE = [
   '({ cbrt: t } = Math);',
   'export const m = t;',
   'export function g({ sinh }: { sinh: (x: number) => number } = Math): number { return sinh(1); }',
+  'export const r = (Math as typeof Math).cosh(1);',
+  'export const s = Math!.atan(1);',
+  'const { cos } = Math as typeof Math;',
+  'export const q = cos;',
   'export const i = 2 ** 3;',
   'export const j = Math.sqrt(2) + Math.floor(1.5) + Math.PI + globalThis.Math.log10(1);',
   '',
 ].join('\n');
-const BANNED_IN_SOURCE = ['sin', 'atan2', 'tan', 'exp', 'log2', 'acos', 'hypot', 'pow', 'log', 'cosh', 'cbrt', 'sinh'];
+const BANNED_IN_SOURCE = [
+  'sin', 'atan2', 'tan', 'exp', 'log2', 'acos', 'hypot', 'pow', 'log', 'cosh', 'cbrt', 'sinh', 'cosh', 'atan', 'cos',
+];
 
 // The clock and `Math.random` bans must still reach sim test files, which only switch the determinism rules off.
 const TEST_SOURCE = `${SOURCE}export const n = Math.random() + Date.now();\n`;
