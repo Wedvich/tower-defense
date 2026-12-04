@@ -35,13 +35,15 @@ function startLane(): PathGeometry {
 
 /**
  * `FIRST_MAP` with the start region's lane from before the crater (#448) as its only lane, and no crater: a U opening
- * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5. System tests that walk
- * enemies past towers use it, so a new `FIRST_MAP` layout doesn't move every enemy they place.
+ * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5 to its column 2. That
+ * leg stops short of the old field's west edge to clear `setupGame`'s starting tower on (1, 10), so everything
+ * `setupGame` builds here is placeable. System tests that walk enemies past towers use it, so a new `FIRST_MAP` layout
+ * doesn't move every enemy they place.
  */
 export const FIELD_MAP: MapDef = {
   regions: FIRST_MAP.regions,
   start: FIRST_MAP.start,
-  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(0, 10.5)] }],
+  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(2, 10.5)] }],
 };
 
 /** The geometry of `FIELD_MAP`'s lane. */

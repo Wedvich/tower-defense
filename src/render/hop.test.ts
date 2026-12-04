@@ -34,7 +34,9 @@ describe('hop path', () => {
     // Follows the rim's height (~1.9, so about 2 tiles up), so a taller or lower rim moves the apex with it.
     expect(HOP_APEX).toBeGreaterThan(CRATER_RIM_HEIGHT);
     expect(HOP_APEX - CRATER_RIM_HEIGHT).toBeLessThanOrEqual(0.5);
-    // The rim's crest is ~0.9 tiles from the centre; from an exit 2 tiles out, the hop crosses it at 1.1 / 2 of the way.
+    // The rim's crest is ~0.9 tiles from the centre: `RINGS[RIM]`'s radius in `models/volcano.ts` (the ring at
+    // `CRATER_RIM_HEIGHT`; the next ring in, 0.72 at 1.86, is lower). Hard-coded, so a new ring table means checking it
+    // again. From an exit 2 tiles out, the hop crosses the crest at 1.1 / 2 of the way.
     expect(hopLift(1.1 / 2)).toBeGreaterThan(CRATER_RIM_HEIGHT);
   });
 

@@ -136,9 +136,13 @@ describe('WorldView', () => {
     expect(fill).toBeGreaterThan(0);
     expect(volcano.material.fill).toBe(fill / threshold);
 
-    view.update(createWorld({ seed: 1 }), frame());
-    expect(volcano.parent).toBeNull();
-    expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
+    // A new world moves the same volcano rather than building one, so no `VolcanoMaterial` is left behind undisposed.
+    const next = createWorld({ seed: 1 });
+    view.update(next, frame());
+    expect(scene.children.filter((child) => child.name === 'volcano')).toEqual([volcano]);
+    const nextCrater = selectMap(next).crater;
+    expect([volcano.position.x, volcano.position.y, volcano.position.z]).toEqual([nextCrater?.x, 0, nextCrater?.y]);
+    expect(volcano.material.fill).toBe(0);
   });
 
   it('passes each frame to effects, and clears them when the world changes', () => {

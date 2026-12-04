@@ -7,6 +7,11 @@ type MapShape = Pick<GameMapData, 'width' | 'height'>;
 
 /** Row-major index of integer `tile` in the map's per-tile arrays, or -1 off the map or for a non-integer tile. */
 export function tileIndex(map: MapShape, { x, y }: Point): number {
+  return tileIndexAt(map, x, y);
+}
+
+/** `tileIndex` taking numbers, for hot callers that shouldn't build a point. */
+function tileIndexAt(map: MapShape, x: number, y: number): number {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return -1;
   return y * map.width + x;
 }
@@ -23,13 +28,18 @@ export function isBuildable(map: Pick<GameMapData, 'width' | 'height' | 'terrain
   return kind !== undefined && TERRAIN[kind].buildable;
 }
 
+/** Index of the region integer `tile` is in, or undefined off the map. */
+export function regionOf(map: MapShape, tile: Point): number | undefined {
+  return regionAt(map, tile.x, tile.y);
+}
+
 /**
- * Index of the region integer `tile` is in, or undefined off the map. Arithmetic, not a search: `buildMap` lays regions
- * out row-major on a `REGION_SIZE` grid, and `inFog` calls this per enemy per tick.
+ * `regionOf` for integer tile `(x, y)`, taking numbers so a hot caller needn't build a point: `inFog` calls this per
+ * enemy per tower per tick. Arithmetic, not a search: `buildMap` lays regions out row-major on a `REGION_SIZE` grid.
  */
-export function regionOf(map: Pick<GameMapData, 'width' | 'height'>, tile: Point): number | undefined {
-  if (tileIndex(map, tile) === -1) return undefined;
-  return Math.floor(tile.y / REGION_SIZE) * (map.width / REGION_SIZE) + Math.floor(tile.x / REGION_SIZE);
+export function regionAt(map: MapShape, x: number, y: number): number | undefined {
+  if (tileIndexAt(map, x, y) === -1) return undefined;
+  return Math.floor(y / REGION_SIZE) * (map.width / REGION_SIZE) + Math.floor(x / REGION_SIZE);
 }
 
 /** Whether any lane covers integer `tile`. */

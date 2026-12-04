@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CRATER_RING, CRATER_SIZE, REGION_SIZE, START_TOWER_TILE, type Point } from '../config.ts';
+import { FIELD_MAP } from '../systems/testing.ts';
 import { pathTiles } from '../utils/path.ts';
 import { buildMap, type GameMapData, type MapRegion } from './build.ts';
 import { FIRST_MAP, MAP_REGIONS_X, MAP_REGIONS_Y } from './first.ts';
@@ -8,7 +9,10 @@ import { TERRAIN, TERRAIN_KINDS } from './terrain.ts';
 import type { MapDef, RegionDef } from './types.ts';
 
 /** Every hand-written map. A new one is a new row; generated maps get their own property test. */
-const MAPS: readonly (readonly [string, MapDef])[] = [['FIRST_MAP', FIRST_MAP]];
+const MAPS: readonly (readonly [string, MapDef])[] = [
+  ['FIRST_MAP', FIRST_MAP],
+  ['FIELD_MAP', FIELD_MAP],
+];
 
 const CHARS = new Set<string>(TERRAIN_KINDS.map((kind) => TERRAIN[kind].char));
 const GRASS_ROWS = Array.from({ length: REGION_SIZE }, () => '.'.repeat(REGION_SIZE));
@@ -247,6 +251,8 @@ describe('buildMap', () => {
   it.each([
     ['no regions', NONE],
     ['a ragged region grid', { ...NONE, regions: [[grass(), grass()], [grass()]] }],
+    // A hole would shift every later region's index off `regionOf`'s row-major arithmetic.
+    ['a region grid with a hole', { ...NONE, regions: [[...new Array<RegionDef>(1), grass()]] }],
     ['a short region', { ...NONE, regions: [[grass({ terrain: GRASS_ROWS.slice(1) })]] }],
     ['a narrow row', { ...NONE, regions: [[grass({ terrain: [...GRASS_ROWS.slice(1), '.'] })]] }],
     ['an unknown char', { ...NONE, regions: [[grass({ terrain: [...GRASS_ROWS.slice(1), `${'.'.repeat(REGION_SIZE - 1)}x`] })]] }],

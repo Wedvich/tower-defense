@@ -116,11 +116,11 @@ describe('ProjectileMovement', () => {
 
   it('lands without a hit when its target leaks in flight', () => {
     const world = fieldWorld();
-    // Near the exit at (0, 10.5); the enemy is a few ticks from it, the shot a couple of tiles out.
-    addFieldTower(world, 2, 8.5, { range: 3, ...ONE_SHOT });
+    // Near the exit at (2, 10.5); the enemy is a few ticks from it, the shot a couple of tiles out.
+    addFieldTower(world, 4, 8.5, { range: 3, ...ONE_SHOT });
     const enemy = addEnemy(world, FIELD_LANE.length - 0.1, 1.5);
     const { projectile, land } = fire(world);
-    expect(land.x).toBeCloseTo(FIELD.x, 12);
+    expect(land.x).toBeCloseTo(FIELD.x + 2, 12);
     expect(land.y).toBeCloseTo(FIELD.y + 10.5, 12);
 
     const events = flyOut(world, projectile);

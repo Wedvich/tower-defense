@@ -153,9 +153,10 @@ export class EntitySync {
 
   /**
    * Takes this frame's events, before `update`: each `towerFired` restarts its tower's recoil from the shot's tick, and
-   * each `enemyLeaked` starts a hop into `crater` when the map has one and enemies are instanced.
+   * each `enemyLeaked` starts a hop into `crater` when the map has one and enemies are instanced. `crater` is
+   * `selectMap(world).crater`; it has no default, so a caller can't drop hops by leaving it out.
    */
-  handle(events: readonly GameEvent[], crater: Point | null = null): void {
+  handle(events: readonly GameEvent[], crater: Point | null): void {
     if (this.instances !== undefined) this.hops.handle(events, crater);
     for (const event of events) {
       if (event.type === 'towerFired') this.fired.set(event.entity, event.tick);

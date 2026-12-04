@@ -1,7 +1,7 @@
 import type { Point } from '../config.ts';
 import type { World, WorldReader } from '../ecs/world.ts';
 import type { GameMapData } from '../map/build.ts';
-import { regionOf } from '../map/query.ts';
+import { regionAt } from '../map/query.ts';
 import { Build, GameMap, Regions, Time, type RegionsData } from '../singletons.ts';
 import { emitEvent } from './events.ts';
 
@@ -25,7 +25,7 @@ export function isUnlocked(world: WorldReader, region: number): boolean {
  * `Targeting`, `select` and render's `pickAt` read it.
  */
 export function inFog(world: WorldReader, point: Point): boolean {
-  const region = regionOf(world.singleton(GameMap), { x: Math.floor(point.x), y: Math.floor(point.y) });
+  const region = regionAt(world.singleton(GameMap), Math.floor(point.x), Math.floor(point.y));
   return region !== undefined && !isUnlocked(world, region);
 }
 
