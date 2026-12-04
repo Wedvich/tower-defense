@@ -64,8 +64,8 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
    - After a merge: `git pull --ff-only`, remove `status:review` from the issue, tick the task in its epic's task list if it has one, and wait for `main`'s CI in the background. A new commit's run can take about 10 minutes to appear.
    - A CI job cancelled with "not acquired by Runner" never ran. That's GitHub capacity, not a failure: `gh run rerun <run id> --failed`.
 4. **Dispatch** ready tasks:
-   - At most 5 worker sessions at a time. The PM doesn't count.
-   - At most two sessions per role, counting tasks that are queued or blocked in the task queue. Art is exempt. A second one is fine when one of the two only reads (a review, or a verification), or when their file lists don't overlap. Either way, at most one of them runs the perf bench, because two bench runs spoil each other's timings.
+   - At most 5 worker sessions on the GPU machine and 3 on each software-GL machine. The PM and plain machine checks don't count.
+   - At most two sessions per role, counting tasks that are queued or blocked in the task queue. Art has no per-role cap: as many art sessions as free slots allow, as long as their file lists don't overlap and no bench runs. A second one is fine when one of the two only reads (a review, or a verification), or when their file lists don't overlap. Either way, at most one of them runs the perf bench, because two bench runs spoil each other's timings.
    - Don't run two tasks in parallel that touch the same files, in any role. Each task's Notes list the files it will change. Additions to shared registries (`src/sim/config.ts`, `src/sim/components.ts`, `src/render/effects/index.ts`) don't count as overlap; the later PR rebases.
    - Prefer the task that unblocks the most other work.
 5. **Update the status board**: milestone progress, in progress by role, ready, blocked (and on what), questions for Martin, and the latest dispatch list.
@@ -100,9 +100,10 @@ When the runtime is the task queue (Séance):
 - Queue tasks with `queue_batch`. Give each task:
   - `autonomy: "auto"` and `until: "reported"`.
   - `external_ref: "github:Wedvich/tower-defense#<n>"`.
-  - `avoid` set to the machine you run on, so workers never land on it.
-- Per-machine session caps name machines, so they stay out of the repo. Martin gives them to you.
+  - `avoid` set to the GPU machine, which the PM runs on. A task that needs that machine (a visual UI check, the perf bench) waits for Martin to say where it runs.
 - A prompt is at most 8192 characters. `after` takes real task ids from an earlier `queue_batch`, never refs to tasks in the same batch.
+- A `merged` edge in `after` counts as met as soon as the upstream task reports, before its PR merges. Queue a task that needs merged code only after that merge lands.
+- Cancelling a task also cancels every task waiting on it. Re-point those with `amend_task` (`replace_after`) first.
 - `send_message` takes `to` (the task id), `kind` (`note`, `question` or `request`) and `text`.
 - Despawn a finished session only once its task has left `get_queue` or shows `done` there.
   - Never call `cancel_task` to find out whether a task is done: on a running task it cancels the work.
