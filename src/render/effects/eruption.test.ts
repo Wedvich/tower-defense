@@ -1,13 +1,14 @@
 import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from '../../sim/index.ts';
-import { CRATER_RIM_HEIGHT } from '../models/volcano.ts';
+import { DT, type GameEvent } from '../../sim/index.ts';
+import { HOP_TICKS } from '../hop.ts';
+import { CRATER_FOOT_RADIUS, CRATER_RIM_HEIGHT } from '../models/volcano.ts';
 import { createEruption, ERUPTION_SECONDS } from './eruption.ts';
 import { createEffects } from './index.ts';
 
 const FRAME = 1 / 60;
-/** The cone's foot reaches 2.3 tiles out (#446); a bomb that lands inside it would vanish into the rock. */
-const VOLCANO_FOOT = 2.3;
+/** Game seconds from the eruption's event to the leaking enemy's hop landing, when the eruption starts. */
+const HOP_SECONDS = HOP_TICKS * DT;
 
 const erupted = (eruption: number, x = 30, y = 30, tick = 900): GameEvent => ({
   type: 'volcanoErupted',
@@ -65,13 +66,17 @@ function pose(effect: Object3D): number[] {
 }
 
 describe('effect.eruption', () => {
-  it('plays on volcanoErupted at its x, y for about 2 s of game time, then leaves the scene', () => {
+  it('plays on volcanoErupted at its x, y, HOP_TICKS later, for about 2 s of game time, then leaves the scene', () => {
     expect(ERUPTION_SECONDS).toBeGreaterThanOrEqual(1.8);
     expect(ERUPTION_SECONDS).toBeLessThanOrEqual(2.2);
     const scene = new Scene();
     const effects = createEffects(scene);
 
     effects.handle([erupted(1, 30.5, 12.5)]);
+    // The enemy that filled the meter is still in its hop: it lands first.
+    for (let tick = 1; tick < HOP_TICKS; tick++) effects.update(DT);
+    expect(eruptions(scene)).toHaveLength(0);
+    effects.update(DT);
     expect(eruptions(scene).map((effect) => effect.position.toArray())).toEqual([[30.5, 0, 12.5]]);
 
     for (let elapsed = 0; elapsed < ERUPTION_SECONDS - 2 * FRAME; elapsed += FRAME) effects.update(FRAME);
@@ -121,23 +126,22 @@ describe('effect.eruption', () => {
         expect(size).toBeGreaterThan(0);
         expect(position.y).toBeLessThan(0.2);
         const out = Math.hypot(position.x, position.z);
-        expect(out).toBeGreaterThan(VOLCANO_FOOT);
+        expect(out).toBeGreaterThan(CRATER_FOOT_RADIUS);
         expect(out).toBeLessThan(7);
       }
     }
   });
 
-  it('poses the same after one double frame as after two frames, so ×2 and ×4 match ×1', () => {
-    const once = createEruption();
-    const twice = createEruption();
-    once.start(4, 5, 11);
-    twice.start(4, 5, 11);
+  it.each([2, 4])('poses the same after one ×%i frame as after that many frames, so ×2 and ×4 match ×1', (speed) => {
+    const fast = createEruption();
+    const slow = createEruption();
+    fast.start(4, 5, 11);
+    slow.start(4, 5, 11);
 
-    for (let frames = 0; frames < 50; frames++) {
-      once.update(2 * FRAME);
-      twice.update(FRAME);
-      twice.update(FRAME);
-      const [a, b] = [pose(once.object), pose(twice.object)];
+    for (let frames = 0; frames < 100 / speed; frames++) {
+      fast.update(speed * FRAME);
+      for (let i = 0; i < speed; i++) slow.update(FRAME);
+      const [a, b] = [pose(fast.object), pose(slow.object)];
       expect(a).toHaveLength(b.length);
       for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i] ?? Number.NaN, 6);
     }
@@ -159,6 +163,7 @@ describe('effect.eruption', () => {
     const effects = createEffects(scene);
 
     effects.handle([erupted(1), erupted(2), erupted(3, 8, 9)]);
+    effects.update(HOP_SECONDS);
     const running = eruptions(scene);
     expect(running).toHaveLength(2);
     expect(running.map((effect) => effect.position.x).sort((a, b) => a - b)).toEqual([8, 30]);
@@ -166,6 +171,7 @@ describe('effect.eruption', () => {
     effects.update(ERUPTION_SECONDS);
     expect(scene.children).toHaveLength(0);
     effects.handle([erupted(4)]);
+    effects.update(HOP_SECONDS);
     expect(running).toContain(eruptions(scene)[0]);
 
     effects.clear();

@@ -216,6 +216,21 @@ function buildVolcano(): BufferGeometry {
 
 const volcanoGeometry = buildVolcano();
 
+/** The farthest any vertex reaches from the centre across the ground. */
+function footRadius(geometry: BufferGeometry): number {
+  const position = geometry.getAttribute('position');
+  let radius = 0;
+  for (let i = 0; i < position.count; i++) radius = Math.max(radius, Math.hypot(position.getX(i), position.getZ(i)));
+  return radius;
+}
+
+/**
+ * How far the cone's foot reaches from the crater's centre, in tiles: measured from the built model (rough foot ring
+ * and boulders included), so it can't drift from the shape. Anything meant to land on the ground around the volcano,
+ * like `effect.eruption`'s bombs, lands past it.
+ */
+export const CRATER_FOOT_RADIUS = footRadius(volcanoGeometry);
+
 /** The lava's colour at fill 0, 0.5 and 1: a dull crust that heats to orange, then to yellow-white as it nears eruption. */
 const LAVA_RAMP = [new Color(PALETTE.lavaCool), new Color(PALETTE.lava), new Color(PALETTE.lavaHot)] as const;
 /** How bright the throat's walls get, relative to the lava, when it lights them fully: at fill 0 and at fill 1. */
@@ -323,5 +338,10 @@ export function createVolcano(): Mesh {
  * left alone.
  */
 export function setVolcanoFill(object: Object3D, ratio: number): void {
-  if (object instanceof Mesh && object.material instanceof VolcanoMaterial) object.material.fill = ratio;
+  if (isVolcano(object)) object.material.fill = ratio;
+}
+
+/** Whether `object` is a volcano from `createModel('volcano.crater')`, wherever render puts it and whatever it names it. */
+export function isVolcano(object: Object3D): object is Mesh<BufferGeometry, VolcanoMaterial> {
+  return object instanceof Mesh && object.material instanceof VolcanoMaterial;
 }
