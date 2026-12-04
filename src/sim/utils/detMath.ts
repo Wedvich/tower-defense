@@ -11,8 +11,8 @@
  * trig functions hold that for |x| < 2^20·π/2; beyond it the argument reduction loses bits (still deterministically).
  * The sim's angles stay within a few turns. Against Node 22's `Math` they differ by at most 1 ulp (`tan`, `atan` and
  * `atan2` match it bit for bit; it ports fdlibm too). `hypot` is `sqrt(x² + y²)` with no overflow or underflow guard:
- * within 1 ulp of the correctly rounded result while |x| and |y| stay between 1e-150 and 1e150, which tile-scale
- * distances do. Unlike `Math.hypot`, `hypot(±Infinity, NaN)` is NaN.
+ * within 1 ulp of the correctly rounded result while x² + y² neither overflows nor underflows (a zero side, or a tiny
+ * one next to a normal one, is fine), which tile-scale distances satisfy. Unlike `Math.hypot`, `hypot(±Infinity, NaN)` is NaN.
  */
 
 const PIO2_HI = 1.5707963267948966; // 0x3FF921FB54442D18
@@ -41,20 +41,19 @@ const PIO2_2T = 2.0222662487959506e-21; // 0x3BA3198A2E037073
 const PIO2_3 = 2.0222662487111665e-21; // 0x3BA3198A2E000000
 const PIO2_3T = 8.4784276603689e-32; // 0x397B839A252049C1
 
-/** `x = n·π/2 + (y0 + y1)` with |y0 + y1| ≲ π/4. Results are module scratch to keep the hot path allocation-free. */
-let remN = 0;
-let remY0 = 0;
-let remY1 = 0;
-
 /** fdlibm takes the third step when x and y0 are more than 49 binades apart; this is that test without the exponent. */
 const REM_THIRD_STEP = 1.7763568394002505e-15; // 2^-49
 
+/** Gets `x = n·π/2 + (y0 + y1)` with |y0 + y1| ≲ π/4. */
+type Reduced = (n: number, y0: number, y1: number) => number;
+
 /**
- * Cody–Waite reduction, fdlibm's medium-size path. fdlibm skips the second step when the first leaves no cancellation;
- * this always takes it, which only adds precision. The third step drops the second's rounding error, so it is safe only
- * when the second subtraction was exact, which the 2^-49 cancellation guarantees.
+ * Cody–Waite reduction, fdlibm's medium-size path, passing its three results to `then`. fdlibm skips the second step
+ * when the first leaves no cancellation; this always takes it, which only adds precision. The third step drops the
+ * second's rounding error, so it is safe only when the second subtraction was exact, which the 2^-49 cancellation
+ * guarantees. A continuation rather than a returned tuple or module scratch: no allocation and no state between calls.
  */
-function remPio2(x: number): void {
+function remPio2(x: number, then: Reduced): number {
   const n = Math.round(x * INV_PIO2);
   let t = x - n * PIO2_1;
   let w = n * PIO2_2;
@@ -66,9 +65,8 @@ function remPio2(x: number): void {
     r = t - w;
     w = n * PIO2_3T - (t - r - w);
   }
-  remY0 = r - w;
-  remY1 = r - remY0 - w;
-  remN = n;
+  const y0 = r - w;
+  return then(n, y0, r - y0 - w);
 }
 
 // k_sin.c
@@ -163,22 +161,42 @@ function isNegative(x: number): boolean {
   return x < 0 || Object.is(x, -0);
 }
 
+function sinReduced(n: number, y0: number, y1: number): number {
+  switch (n & 3) {
+    case 0:
+      return kernelSin(y0, y1);
+    case 1:
+      return kernelCos(y0, y1);
+    case 2:
+      return -kernelSin(y0, y1);
+    default:
+      return -kernelCos(y0, y1);
+  }
+}
+
+function cosReduced(n: number, y0: number, y1: number): number {
+  switch (n & 3) {
+    case 0:
+      return kernelCos(y0, y1);
+    case 1:
+      return -kernelSin(y0, y1);
+    case 2:
+      return -kernelCos(y0, y1);
+    default:
+      return kernelSin(y0, y1);
+  }
+}
+
+function tanReduced(n: number, y0: number, y1: number): number {
+  return kernelTan(y0, y1, (n & 1) === 1);
+}
+
 export function sin(x: number): number {
   const ax = Math.abs(x);
   if (ax < TINY) return x;
   if (ax <= PIO4) return kernelSin(x, 0);
   if (!Number.isFinite(x)) return NaN;
-  remPio2(x);
-  switch (remN & 3) {
-    case 0:
-      return kernelSin(remY0, remY1);
-    case 1:
-      return kernelCos(remY0, remY1);
-    case 2:
-      return -kernelSin(remY0, remY1);
-    default:
-      return -kernelCos(remY0, remY1);
-  }
+  return remPio2(x, sinReduced);
 }
 
 export function cos(x: number): number {
@@ -186,17 +204,7 @@ export function cos(x: number): number {
   if (ax < TINY) return 1;
   if (ax <= PIO4) return kernelCos(x, 0);
   if (!Number.isFinite(x)) return NaN;
-  remPio2(x);
-  switch (remN & 3) {
-    case 0:
-      return kernelCos(remY0, remY1);
-    case 1:
-      return -kernelSin(remY0, remY1);
-    case 2:
-      return -kernelCos(remY0, remY1);
-    default:
-      return kernelSin(remY0, remY1);
-  }
+  return remPio2(x, cosReduced);
 }
 
 export function tan(x: number): number {
@@ -204,8 +212,7 @@ export function tan(x: number): number {
   if (ax < TINY) return x;
   if (ax <= PIO4) return kernelTan(x, 0, false);
   if (!Number.isFinite(x)) return NaN;
-  remPio2(x);
-  return kernelTan(remY0, remY1, (remN & 1) === 1);
+  return remPio2(x, tanReduced);
 }
 
 // s_atan.c: atan(0.5), atan(1) and atan(1.5) as hi + lo (atan(∞) is PIO2_HI + PIO2_LO), and its kernel.
