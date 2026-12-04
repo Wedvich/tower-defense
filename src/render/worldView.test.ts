@@ -73,7 +73,11 @@ const NO_OVERLAY = { hovered: null, ghost: null, placing: null } as const;
 const VIEW = { center: { x: 0, y: 0 }, zoom: 1 } as const;
 const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
 
-/** A new world whose map has its crater at `crater`, or none. Render reads the map only through `selectMap`'s cached view. */
+/**
+ * A new world whose map view has its crater at `crater`, or none. Render reads the map only through `selectMap`, cached
+ * per world's `GameMap`, so the edit reaches only this world. Consistent only for `crater`: `buildable` and the sim's
+ * `GameMap.crater` keep the old one.
+ */
 function worldWithCrater(crater: Point | null): World {
   const world = createWorld({ seed: 1 });
   Object.assign(selectMap(world), { crater });
@@ -176,7 +180,8 @@ describe('WorldView', () => {
     expect(back[0]).toBe(volcano);
     expect(volcano.material.fill).toBe(0);
 
-    const crater = selectMap(world).crater ?? { x: 0, y: 0 };
+    const crater = selectMap(world).crater;
+    if (crater === null) throw new Error('seed-1 map has no crater');
     const moved = { x: crater.x + 7, y: crater.y - 5 };
     view.update(worldWithCrater(moved), frame());
     expect([volcano.position.x, volcano.position.y, volcano.position.z]).toEqual([moved.x, 0, moved.y]);
