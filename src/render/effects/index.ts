@@ -14,7 +14,7 @@
  *   past it the oldest one restarts, bounding cost under mass deaths at ×4 speed.
  */
 import type { Object3D, Scene } from 'three';
-import { DT, type GameEvent } from '../../sim/index.ts';
+import { DT, type GameEvent, type Point } from '../../sim/index.ts';
 import { fromScene } from '../coords.ts';
 import { HOP_TICKS } from '../hop.ts';
 import { isVolcano } from '../models/volcano.ts';
@@ -30,8 +30,13 @@ import { createSplash } from './splash.ts';
 import { createTowerLand } from './towerLand.ts';
 
 export interface Effects {
-  /** Events from every step since the last frame, in order. */
-  handle(events: readonly GameEvent[]): void;
+  /**
+   * Events from every step since the last frame, in order, with the frame they're drawn in: the map's crater centre
+   * (null on a map without one), and the frame's game time in ticks (clock tick + alpha), the same time `update`'s
+   * seconds advance to. `WorldView` always passes the frame; it's optional only until the effects and their tests switch
+   * over to it (#527).
+   */
+  handle(events: readonly GameEvent[], frame?: { readonly crater: Point | null; readonly gameTicks: number }): void;
   /** Advances running effects by game time: frozen on pause, faster at ×2/×4. */
   update(gameSeconds: number): void;
   /** Drops every running effect, e.g. on restart. */
