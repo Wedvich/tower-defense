@@ -1,4 +1,4 @@
-import { CRATER_RING, CRATER_SIZE, REGION_CORE, type Point } from '../config.ts';
+import { CRATER_RING, CRATER_SIZE, REGION_CORE, REGION_SIZE, type Point } from '../config.ts';
 import type { GameMapData, MapRegion } from './build.ts';
 import { TERRAIN, TERRAIN_KINDS } from './terrain.ts';
 import type { TerrainKind } from './types.ts';
@@ -7,6 +7,11 @@ type MapShape = Pick<GameMapData, 'width' | 'height'>;
 
 /** Row-major index of integer `tile` in the map's per-tile arrays, or -1 off the map or for a non-integer tile. */
 export function tileIndex(map: MapShape, { x, y }: Point): number {
+  return tileIndexAt(map, x, y);
+}
+
+/** `tileIndex` taking numbers, for hot callers that shouldn't build a point. */
+function tileIndexAt(map: MapShape, x: number, y: number): number {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return -1;
   return y * map.width + x;
 }
@@ -24,10 +29,17 @@ export function isBuildable(map: Pick<GameMapData, 'width' | 'height' | 'terrain
 }
 
 /** Index of the region integer `tile` is in, or undefined off the map. */
-export function regionOf(map: Pick<GameMapData, 'width' | 'height' | 'regions'>, tile: Point): number | undefined {
-  if (tileIndex(map, tile) === -1) return undefined;
-  const index = map.regions.findIndex(({ x, y, size }) => tile.x >= x && tile.x < x + size && tile.y >= y && tile.y < y + size);
-  return index === -1 ? undefined : index;
+export function regionOf(map: MapShape, tile: Point): number | undefined {
+  return regionAt(map, tile.x, tile.y);
+}
+
+/**
+ * `regionOf` for integer tile `(x, y)`, taking numbers so a hot caller needn't build a point: `inFog` calls this per
+ * enemy per tower per tick. Arithmetic, not a search: `buildMap` lays regions out row-major on a `REGION_SIZE` grid.
+ */
+export function regionAt(map: MapShape, x: number, y: number): number | undefined {
+  if (tileIndexAt(map, x, y) === -1) return undefined;
+  return Math.floor(y / REGION_SIZE) * (map.width / REGION_SIZE) + Math.floor(x / REGION_SIZE);
 }
 
 /** Whether any lane covers integer `tile`. */

@@ -7,10 +7,12 @@ import { isBuildable, isCraterTile, isLaneTile, regionCore } from './map/query.t
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
 import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano } from './singletons.ts';
+import { laneOpenWave, liveLaneCount } from './utils/lane.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER } from './utils/tower.ts';
+import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { canCallWave, inBreak } from './utils/wave.ts';
 
@@ -69,6 +71,10 @@ export interface WaveView {
   readonly breakSecondsLeft: number;
   /** Whether a `callWave` now would bring the next wave forward. */
   readonly canCallWave: boolean;
+  /** Lanes spawning enemies this wave (wave 1's before the first spawn). */
+  readonly lanesLive: number;
+  /** The wave the next lane opens in; null once every lane is open. */
+  readonly nextLaneWave: number | null;
 }
 
 function selectWave(world: WorldReader): WaveView {
@@ -76,11 +82,15 @@ function selectWave(world: WorldReader): WaveView {
   const { tick } = world.singleton(Time);
   const next = spawner.nextSpawnTick;
   const breaking = next !== null && inBreak(spawner);
+  const lanes = world.singleton(GameMap).lanes.length;
+  const lanesLive = liveLaneCount(lanes, spawner.wave);
   return {
     wave: spawner.wave,
     wavePhase: breaking ? 'break' : 'spawning',
     breakSecondsLeft: breaking ? (next - tick) / TICK_RATE : 0,
     canCallWave: canCallWave(spawner, tick),
+    lanesLive,
+    nextLaneWave: lanesLive < lanes ? laneOpenWave(lanesLive) : null,
   };
 }
 
@@ -199,6 +209,27 @@ export function selectMap(world: WorldReader): MapView {
   };
   mapViews.set(map, view);
   return view;
+}
+
+export interface RegionStateView extends MapRegion {
+  /** Whether the player has unlocked it; a locked region is in the fog and can't be built on. */
+  readonly unlocked: boolean;
+  /** Whether an `unlockRegion` could unlock it now, gold aside: locked and sharing an edge with an unlocked region. */
+  readonly unlockable: boolean;
+  /** What unlocking it costs now (`unlockCost`); compare `gold` with the player's. Meaningless once unlocked. */
+  readonly cost: Cost;
+}
+
+/** Each region's bounds and unlock state, in `selectMap().regions` order. Allocates a fresh array; call it on change, not per frame. */
+export function selectRegions(world: WorldReader): RegionStateView[] {
+  return world.singleton(GameMap).regions.map(({ x, y, size }, index) => ({
+    x,
+    y,
+    size,
+    unlocked: isUnlocked(world, index),
+    unlockable: isUnlockable(world, index),
+    cost: unlockCost(world, index),
+  }));
 }
 
 /** A minimap dot's kind: the third number of each `selectMinimapDots` triple. */

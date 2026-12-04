@@ -3,13 +3,15 @@ import { DT, PROJECTILE_SPEED } from '../config.ts';
 import { defineSystem, type Entity, type World } from '../ecs/world.ts';
 import { headingTo, turnToward } from '../utils/angle.ts';
 import { isDead } from '../utils/damage.ts';
+import { hypot } from '../utils/detMath.ts';
 import { launchPitch, stepToward } from '../utils/launch.ts';
 import { leadPoint } from '../utils/lead.ts';
+import { inFog } from '../utils/regions.ts';
 import { isBuilt } from '../utils/tower.ts';
 
 /**
- * Each tower keeps its target while it is alive and in range; otherwise it picks the enemy in range
- * furthest along the path (ties: lowest entity id), or none. It aims where a shot fired now would meet the target
+ * Each tower keeps its target while it is alive, in range and out of the fog; otherwise it picks the enemy in range and
+ * out of the fog (`inFog`) furthest along the path (ties: lowest entity id), or none. It aims where a shot fired now would meet the target
  * (`Tower.aim`) and turns towards that by at most its turn rate per tick, the short way round. Its barrel (`Pitch`)
  * tilts towards the launch pitch for the aim at its own rate, at the same time. With no target it holds both its heading
  * and its tilt. A tower still landing is skipped.
@@ -32,7 +34,7 @@ export const Targeting = defineSystem('Targeting', (world) => {
 function isValidTarget(world: World, entity: Entity, from: PositionData, range: number): boolean {
   if (!world.has(entity, Enemy) || isDead(world, entity)) return false;
   const position = world.get(entity, Position);
-  return position !== undefined && inRange(from, position, range);
+  return position !== undefined && inRange(from, position, range) && !inFog(world, position);
 }
 
 function chooseTarget(world: World, from: PositionData, range: number): Entity | null {
@@ -40,7 +42,7 @@ function chooseTarget(world: World, from: PositionData, range: number): Entity |
   let bestDistance = -Infinity;
   // Ascending entity order plus a strict comparison gives ties to the lowest id.
   for (const [entity, , position, progress] of world.query(Enemy, Position, PathProgress)) {
-    if (progress.distance <= bestDistance || isDead(world, entity) || !inRange(from, position, range)) continue;
+    if (progress.distance <= bestDistance || isDead(world, entity) || !inRange(from, position, range) || inFog(world, position)) continue;
     best = entity;
     bestDistance = progress.distance;
   }
@@ -48,5 +50,5 @@ function chooseTarget(world: World, from: PositionData, range: number): Entity |
 }
 
 function inRange(from: PositionData, to: PositionData, range: number): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) <= range;
+  return hypot(to.x - from.x, to.y - from.y) <= range;
 }

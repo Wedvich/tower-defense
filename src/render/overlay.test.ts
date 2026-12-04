@@ -65,7 +65,8 @@ function fixture(): Fixture {
   if (tower === undefined) throw new Error('no Tower data');
   const second = world.create();
   world.add(second, Tower, { ...tower, range: 2.5 });
-  world.add(second, Position, { x: 2.5, y: 2.5 });
+  // In the start region: anywhere else is in the fog, where `select` ignores it (#455).
+  world.add(second, Position, { x: CORE.x + 2.5, y: CORE.y + 2.5 });
   world.add(second, Facing, { angle: 0 });
   world.add(second, PreviousFacing, { angle: 0 });
   world.add(second, Renderable, { assetId: 'tower.basic' });
@@ -144,7 +145,7 @@ describe('OverlayView', () => {
     draw();
     expect(rangeCircles(scene)).toEqual([circle]);
     expect(circle.scale.toArray()).toEqual([2.5, 1, 2.5]);
-    expect([circle.position.x, circle.position.z]).toEqual([2.5, 2.5]);
+    expect([circle.position.x, circle.position.z]).toEqual([CORE.x + 2.5, CORE.y + 2.5]);
   });
 
   it('removes the range circle when nothing is selected, and draws none for a hover alone', () => {

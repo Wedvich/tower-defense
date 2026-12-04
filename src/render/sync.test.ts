@@ -491,7 +491,7 @@ describe('EntitySync barrel recoil', () => {
 
   /** Draws both syncs, and expects `sync`'s barrel to be `still`'s slid back along its pitched axis by `kick`. */
   function expectKick({ world, tower, sync, still }: Game, alpha: number, events: readonly GameEvent[], kick: number): void {
-    sync.handle(events);
+    sync.handle(events, selectMap(world).crater);
     sync.update(world, alpha);
     still.update(world, alpha);
     const recoiled = barrelOf(sync, tower);
@@ -573,7 +573,7 @@ describe('EntitySync barrel recoil', () => {
   it('forgets shots on clear(), so a new world starts at rest', () => {
     const g = game();
     const { events } = untilShot(g.world, 1);
-    g.sync.handle(events);
+    g.sync.handle(events, selectMap(g.world).crater);
     g.sync.clear();
     expectKick(g, 0, [], 0);
   });

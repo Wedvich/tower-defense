@@ -32,6 +32,7 @@ import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import type { EnemyInstances } from './enemies.ts';
+import { Hops } from './hop.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
 import { createModel, setSpawnFade } from './models/index.ts';
 import { recoilOffset } from './recoil.ts';
@@ -130,6 +131,8 @@ export class EntitySync {
   /** Models with no `healthBarAnchor`, so the search for one runs once per model, not every frame. */
   private readonly unanchored = new WeakSet<Object3D>();
   private readonly seen = new Set<Entity>();
+  /** Leaked enemies hopping into the crater, drawn through `instances`. */
+  private readonly hops = new Hops();
   private readonly target = new Vector3();
   private readonly parent: Object3D;
   private readonly instances: EnemyInstances | undefined;
@@ -148,8 +151,13 @@ export class EntitySync {
     return this.objects.get(entity)?.object;
   }
 
-  /** Takes this frame's events, before `update`: each `towerFired` restarts its tower's recoil from the shot's tick. */
-  handle(events: readonly GameEvent[]): void {
+  /**
+   * Takes this frame's events, before `update`: each `towerFired` restarts its tower's recoil from the shot's tick, and
+   * each `enemyLeaked` starts a hop into `crater` when the map has one and enemies are instanced. `crater` is
+   * `selectMap(world).crater`; it has no default, so a caller can't drop hops by leaving it out.
+   */
+  handle(events: readonly GameEvent[], crater: Point | null): void {
+    if (this.instances !== undefined) this.hops.handle(events, crater);
     for (const event of events) {
       if (event.type === 'towerFired') this.fired.set(event.entity, event.tick);
     }
@@ -219,12 +227,23 @@ export class EntitySync {
       this.fired.delete(entity);
       this.removeBar(entity);
     }
+    this.syncHops(tick + alpha);
     this.instances?.end();
+  }
+
+  /** Draws each running hop as an instance; a hop whose type has no instanced parts isn't drawn, as if it vanished. */
+  private syncHops(gameTicks: number): void {
+    const instances = this.instances;
+    if (instances === undefined) return;
+    this.hops.each(gameTicks, ({ entity, assetId }, pose) => {
+      if (instances.accepts(assetId)) instances.setHop(entity, assetId, pose);
+    });
   }
 
   /** Removes every object and empties the instances, e.g. when a new world replaces the old one. */
   clear(): void {
     this.instances?.reset();
+    this.hops.clear();
     for (const { object } of this.objects.values()) this.parent.remove(object);
     this.objects.clear();
     this.launches.clear();
@@ -248,6 +267,7 @@ export class EntitySync {
     this.instances.set(entity, assetId, {
       x: drawn.x,
       y: drawn.y,
+      lift: 0,
       yaw: drawnYaw(world, entity, alpha) ?? 0,
       walked: progress === undefined ? undefined : drawnDistance(progress, speed, alpha),
       fade: progress === undefined ? 1 : spawnFade(progress, speed, alpha),

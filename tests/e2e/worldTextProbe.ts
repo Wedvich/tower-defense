@@ -33,7 +33,7 @@ export const goldIndices = (bounty: number): number => INDICES_PER_GLYPH * (Stri
  * shrink, so every frame steps exactly one tick per ×1 and spans are the same on every machine.
  */
 const FRAME_MS = 1000 / 60 + 1e-6;
-/** Hook steps to here from a restart: just before the first hit (tick 885 since #448), so runs stay short. */
+/** Hook steps to here from a restart: just before the first hit (tick 916 since #455), so runs stay short. */
 const FIRST_HIT_SOON = 860;
 
 export interface TextFrame {

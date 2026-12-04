@@ -82,6 +82,51 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * The top bar and the lane lines under it (#451). The column keeps the lines below the bar however many lines the bar wraps to,
+ * and outside it, so they never change its layout. Not interactive: clicks reach the map through the lines.
+ */
+.hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-top > .top-bar {
+  position: static;
+  align-self: stretch;
+}
+
+.hud-lane-line {
+  padding: 3px 10px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-bg);
+  font-size: var(--hud-font-size);
+  white-space: nowrap;
+}
+
+.hud-lane-line[hidden] {
+  display: none;
+}
+
+.hud-next-lane {
+  color: var(--ui-fg-muted);
+}
+
+/* The announcement stands out over the scene for its few seconds. */
+.hud-lane-opened {
+  padding: 6px 14px;
+  border: 1px solid var(--ui-danger);
+  font-size: calc(var(--hud-font-size) * 1.2);
+  font-weight: 600;
+  color: var(--ui-fg);
+}
+
 /* Natural width, never shrunk: below the supported 768px it overflows right rather than squeezing or wrapping. */
 .hud {
   flex-shrink: 0;
@@ -447,5 +492,11 @@ body {
   --minimap-tower: #7ff3ff;
   --minimap-mine: var(--ui-gold);
   --minimap-view: var(--ui-fg);
-  --minimap-ping: var(--ui-danger);
+  /* Pings by kind (#451): a new lane is a threat, an eruption is lava. The crater mark is rock with a lava centre. */
+  --minimap-ping-lane: var(--ui-danger);
+  --minimap-ping-eruption: var(--ui-lava);
+  --minimap-crater: #3b2b25;
+  --minimap-crater-lava: var(--ui-lava);
+  /* Over locked regions (#458): dims the terrain while lanes still read, and the red enemy dots stay bright on it. */
+  --minimap-fog: rgb(40 44 56 / 0.8);
 }

@@ -52,8 +52,16 @@ export type GameEvent =
   /** An extractor added `amount` of `resource` to the player's stock this tick. `x, y`: its Position. */
   | { type: 'resourceProduced'; entity: Entity; resource: ResourceType; amount: number; x: number; y: number; tick: number }
   /** Wave `wave` started this tick, with its first spawn; `size`: how many enemies it spawns in all. */
-  | { type: 'waveStarted'; wave: number; size: number; tick: number };
+  | { type: 'waveStarted'; wave: number; size: number; tick: number }
+  /** Lane `lane` went live with the wave that started this tick, before its first spawn. `x, y`: the lane's spawn point. */
+  | { type: 'laneOpened'; lane: number; x: number; y: number; tick: number }
+  /** The player unlocked `region`, an index into `GameMap.regions`, and paid for it. */
+  | { type: 'regionUnlocked'; region: number; tick: number };
 
 export type ResourceProducedEvent = Extract<GameEvent, { type: 'resourceProduced' }>;
 
 export type WaveStartedEvent = Extract<GameEvent, { type: 'waveStarted' }>;
+
+export type LaneOpenedEvent = Extract<GameEvent, { type: 'laneOpened' }>;
+
+export type RegionUnlockedEvent = Extract<GameEvent, { type: 'regionUnlocked' }>;

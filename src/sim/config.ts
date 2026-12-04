@@ -50,6 +50,11 @@ export const WAVE_BREAK_TICKS = 10 * TICK_RATE;
  * waves 2–6 (11–15 health) and 4 from wave 7.
  */
 export const WAVE_HEALTH_STEP = 0.1;
+/**
+ * Waves between one lane going live and the next (#439 §4): lane 0 is live from the start, and lanes 1, 2, 3 open at
+ * waves 6, 11 and 16. A wave's size doesn't grow with it: its enemies split over the live lanes.
+ */
+export const LANE_OPEN_EVERY_WAVES = 5;
 
 /** Every enemy type's key. `ENEMY_TYPES` must have exactly these keys, each row naming its own. */
 export type EnemyTypeName = 'grunt' | 'brute';
@@ -127,16 +132,16 @@ export const CRATER_RING = 1;
 /**
  * The tile the one pre-placed tower stands on (at its centre), from the start region's north-west tile: inside the
  * first (west) lane's kink before the crater, within reach of its run in from the west and of both turns. Seed 1 with
- * this tower alone leaks first at tick 2920; the best tile beside the straighter approach (#448's first draft) leaked
- * wave 1's brute at 1644.
+ * this tower alone leaked first at tick 2920 (1600 since the fog, #455, which hides the lane's run in from the west);
+ * the best tile beside the straighter approach (#448's first draft) leaked wave 1's brute at 1644.
  */
 export const START_TOWER_TILE: Point = { x: 3, y: 12 };
 /**
- * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Both long legs
- * are 4 tiles from the tower, so range must clear 4 by a margin: at 4.5 each leg's in-range chord is
- * ~4.1 tiles. Seed 1 over 10 minutes leaks 18.50%, first leak at tick 7973 (#65; before the 7-row U,
- * range 4 leaked 18.75%, first at tick 6493). Leaks plateau at 18–18.5% from 4.5 to 5, but climb
- * steeply below 4.25 (4.2 ~22%, 4.1 ~31%, 4 ~97%).
+ * Tower reach in tiles, centre to centre; an enemy exactly this far away is in range. Measured on the old map's single
+ * U lane (before the big map, #285), not `FIRST_MAP`: both long legs were 4 tiles from the tower, so range had to
+ * clear 4 by a margin: at 4.5 each leg's in-range chord is ~4.1 tiles. Seed 1 over 10 minutes leaked 18.50%, first
+ * leak at tick 7973 (#65; before the 7-row U, range 4 leaked 18.75%, first at tick 6493). Leaks plateaued at 18–18.5%
+ * from 4.5 to 5, but climbed steeply below 4.25 (4.2 ~22%, 4.1 ~31%, 4 ~97%).
  */
 export const TOWER_RANGE = 4.5;
 /** Health one projectile takes off its target. */
@@ -200,7 +205,7 @@ export const TOWER_DROP_HEIGHT = 0.75;
  * Acceleration of a dropping tower, in tiles/s². Kept from the original 1.5-tile, 0.35 s drop (#145), so any
  * height falls the same way instead of a fixed duration making low drops floaty.
  */
-export const TOWER_DROP_GRAVITY = (2 * 1.5) / 0.35 ** 2;
+export const TOWER_DROP_GRAVITY = (2 * 1.5) / (0.35 * 0.35);
 
 /** Whole ticks a fall from rest takes to cover `height` tiles at `TOWER_DROP_GRAVITY`: √(2h/g). */
 export function fallTicks(height: number): number {

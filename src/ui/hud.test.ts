@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorld,
   enqueueCommand,
+  selectEvents,
   GAME_SPEEDS,
   selectBuild,
   selectHud,
@@ -13,9 +14,10 @@ import {
   type Command,
   type GameEvent,
   type Hud,
+  type Point,
 } from '../sim/index.ts';
 import goldIcon from '../../assets/icons/resource-gold.svg?url';
-import { createHud, type BuildControls, type HudView } from './hud.ts';
+import { createHud, LANE_OPENED_SECONDS, sideOf, type BuildControls, type HudView } from './hud.ts';
 
 const base: Hud = {
   tick: 0,
@@ -31,6 +33,8 @@ const base: Hud = {
   wavePhase: 'spawning',
   breakSecondsLeft: 0,
   canCallWave: false,
+  lanesLive: 1,
+  nextLaneWave: 6,
 };
 
 function byTestId(root: HTMLElement, id: string): HTMLElement {
@@ -184,13 +188,20 @@ describe('createHud', () => {
     });
   });
 
-  it('puts stats, buttons and the FPS/UPS readout in one interactive top bar, readout last', () => {
+  it('puts stats, buttons and the FPS/UPS readout in one interactive top bar, readout last, and the lane lines under it', () => {
     createHud(root, { send: () => undefined, restart: () => undefined, build: () => undefined }).update(base);
 
     expect(root.children).toHaveLength(1);
     const bar = byTestId(root, 'top-bar');
-    expect(bar.parentElement).toBe(root);
+    // The lane lines sit outside the bar, so showing one never moves anything in it.
+    expect([...(root.firstElementChild?.children ?? [])]).toEqual([
+      bar,
+      byTestId(root, 'hud-next-lane'),
+      byTestId(root, 'hud-lane-opened'),
+    ]);
     expect(bar.classList.contains('ui-interactive')).toBe(true);
+    expect(byTestId(root, 'hud-next-lane').classList.contains('ui-interactive')).toBe(false);
+    expect(byTestId(root, 'hud-lane-opened').classList.contains('ui-interactive')).toBe(false);
 
     const [hud, builds, waves, perf, ...rest] = bar.children;
     expect(rest).toHaveLength(0);
@@ -798,5 +809,101 @@ describe('Time and FPS/UPS readouts', () => {
     expect(elapsed()).toBe('00:00');
     play(60, 60, 1);
     expect(elapsed()).toBe('00:01');
+  });
+});
+
+describe('lane lines', () => {
+  const CRATER: Point = { x: 30.5, y: 30.5 };
+  const withCrater: Hud = { ...base, volcano: { ...base.volcano, crater: CRATER } };
+  const opened = (x: number, y: number): GameEvent => ({ type: 'laneOpened', lane: 1, x, y, tick: 1 });
+  let root: HTMLElement;
+  let time: number;
+  let view: HudView;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    time = 1000;
+    view = createHud(root, { send: () => undefined, restart: () => undefined, now: () => time });
+  });
+
+  /** The line's text while shown, null while hidden. */
+  const shown = (testId: string): string | null => {
+    const line = byTestId(root, testId);
+    return line.hidden ? null : line.textContent;
+  };
+
+  it('says which wave the next lane opens in, and nothing once every lane is open', () => {
+    view.update(base);
+    expect(shown('hud-next-lane')).toBe('New lane at wave 6');
+    view.update({ ...base, wave: 6, lanesLive: 2, nextLaneWave: 11 });
+    expect(shown('hud-next-lane')).toBe('New lane at wave 11');
+    view.update({ ...base, wave: 16, lanesLive: 4, nextLaneWave: null });
+    expect(shown('hud-next-lane')).toBeNull();
+    expect(byTestId(root, 'hud-next-lane').textContent).toBe('');
+  });
+
+  it.each([
+    ['north', { x: 30, y: 0.5 }],
+    ['east', { x: 59.5, y: 30 }],
+    ['south', { x: 31, y: 59.5 }],
+    ['west', { x: 0.5, y: 31 }],
+    // Off-axis: the larger offset wins.
+    ['north', { x: 40, y: 10 }],
+    ['west', { x: 5, y: 40 }],
+  ] as const)('names the %s side for a spawn at %o', (side, spawn) => {
+    expect(sideOf(spawn, CRATER)).toBe(side);
+    view.update(withCrater, undefined, [opened(spawn.x, spawn.y)]);
+    expect(shown('hud-lane-opened')).toBe(`A new lane opens from the ${side}`);
+  });
+
+  it('names no side on a map without a crater', () => {
+    view.update(base, undefined, [opened(0.5, 10)]);
+    expect(shown('hud-lane-opened')).toBe('A new lane opens');
+  });
+
+  it('shows no new-lane line until a lane opens, then for its lifetime of real time, paused or not', () => {
+    view.update(withCrater);
+    expect(shown('hud-lane-opened')).toBeNull();
+    view.update(withCrater, undefined, [opened(30, 0.5)]);
+    time += LANE_OPENED_SECONDS * 1000 - 1;
+    view.update({ ...withCrater, paused: true });
+    expect(shown('hud-lane-opened')).toBe('A new lane opens from the north');
+    time += 1;
+    view.update({ ...withCrater, paused: true });
+    expect(shown('hud-lane-opened')).toBeNull();
+  });
+
+  it('restarts the lifetime when another lane opens', () => {
+    view.update(withCrater, undefined, [opened(30, 0.5)]);
+    time += LANE_OPENED_SECONDS * 500;
+    view.update(withCrater, undefined, [opened(59.5, 30)]);
+    time += LANE_OPENED_SECONDS * 500 + 1;
+    view.update(withCrater);
+    expect(shown('hud-lane-opened')).toBe('A new lane opens from the east');
+  });
+
+  it('hides the new-lane line on a restart', () => {
+    view.update({ ...withCrater, tick: 5000 }, undefined, [opened(30, 0.5)]);
+    view.update({ ...withCrater, tick: 0 });
+    expect(shown('hud-lane-opened')).toBeNull();
+  });
+
+  it('announces seed 1’s second lane, from the north, when wave 6 starts, and then names wave 11', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    view.update(selectHud(world));
+    expect(shown('hud-next-lane')).toBe('New lane at wave 6');
+    let laneEvents: readonly GameEvent[] = [];
+    for (let ticks = 0; laneEvents.length === 0 && ticks < 20_000; ticks++) {
+      if (selectHud(world).canCallWave) enqueueCommand(world, { type: 'callWave' });
+      step(world);
+      laneEvents = selectEvents(world).filter((event) => event.type === 'laneOpened');
+    }
+    expect(selectHud(world).wave).toBe(6);
+    view.update(selectHud(world), undefined, selectEvents(world));
+    expect(shown('hud-lane-opened')).toBe('A new lane opens from the north');
+    expect(shown('hud-next-lane')).toBe('New lane at wave 11');
   });
 });

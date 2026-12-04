@@ -1,22 +1,25 @@
 /**
- * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with enemy, tower and
- * mine dots, the camera's view outlined, a ring where an enemy leaks, and click or drag to look there. It draws in the
- * view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
+ * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with fog over locked
+ * regions, enemy, tower and mine dots on top of it, the crater marked, the camera's view outlined, a ring where a lane
+ * opens or the volcano erupts, and click or drag to look there. It draws in the view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
  * number `main.ts` passes.
  */
 import {
+  CRATER_SIZE,
   MINIMAP_DOT_KINDS,
   selectMap,
   selectMinimapDots,
+  selectRegions,
   type GameEvent,
   type MapView,
   type MinimapDotKind,
   type Point,
+  type RegionStateView,
   type TerrainKind,
   type WorldReader,
 } from '../sim/index.ts';
 import type { CanvasRect } from './camera.ts';
-import { createLeakPings, type PingView } from './minimap-pings.ts';
+import { createMinimapPings, PING_KINDS, type PingKind, type PingView } from './minimap-pings.ts';
 
 export interface MinimapOptions {
   /** Render's `groundAt`: unbounded ground point under a client pixel, as last drawn; null before the first frame. */
@@ -31,18 +34,21 @@ export interface MinimapOptions {
 
 /** What the minimap needs from the frame besides the world. */
 export interface MinimapFrame {
-  /** The frame's events, read only: each `enemyLeaked` starts a ping. */
+  /** The frame's events, read only: each `laneOpened` and `volcanoErupted` starts a ping. */
   readonly events: readonly GameEvent[];
   /** Real time in seconds, which pings age by, so they fade while the game is paused too. */
   readonly realTime: number;
 }
 
 export interface Minimap {
-  /** Carries `data-pings`: the number of live leak pings. */
+  /**
+   * Carries `data-pings`, the number of live pings, per kind `data-pings-lane` and `data-pings-eruption`, and
+   * `data-fog-regions`, the number of locked regions the fog layer covers.
+   */
   readonly element: HTMLCanvasElement;
   /**
-   * Once per frame, after render: redraws terrain when `world` has a new map, then the dots, the view outline and the
-   * leak pings.
+   * Once per frame, after render: redraws the terrain, with the fog over locked regions, when `world` has a new map or
+   * the unlocked set changes, then draws it, the crater, the dots, the view outline and the pings, in that order.
    */
   update(world: WorldReader, frame: MinimapFrame): void;
   dispose(): void;
@@ -53,9 +59,11 @@ const INSET = 4;
 /** Half a dot's side, in CSS px, by `MINIMAP_DOT_KINDS` value. Buildings sit larger than the enemies walking past them. */
 const DOT_RADIUS = [1, 1.5, 1.5] as const satisfies Record<MinimapDotKind, number>;
 const PRIMARY_BUTTON = 0;
-/** A ping's radius across the ground, in CSS px, as it starts and as it ends. */
-const PING_RADIUS_START = 2;
-const PING_RADIUS_END = 12;
+/** A ping's radius across the ground, in CSS px, as it starts and as it ends, by kind. An eruption rings the crater wider. */
+const PING_RADIUS_START = [3, 4] as const satisfies Record<PingKind, number>;
+const PING_RADIUS_END = [14, 26] as const satisfies Record<PingKind, number>;
+/** `data-*` keys of the per-kind live counts, by kind. */
+const PING_COUNT_KEY = ['pingsLane', 'pingsEruption'] as const satisfies Record<PingKind, string>;
 
 /** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
 export interface MutablePoint {
@@ -107,7 +115,10 @@ interface Colors {
   readonly tower: string;
   readonly mine: string;
   readonly view: string;
-  readonly ping: string;
+  /** By `PingKind`. */
+  readonly ping: Readonly<Record<PingKind, string>>;
+  readonly crater: string;
+  readonly craterLava: string;
 }
 
 /** Draws the minimap into a new `.ui-interactive` canvas appended to `root`. */
@@ -117,18 +128,28 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Minimap');
   canvas.dataset['pings'] = '0';
+  for (const key of PING_COUNT_KEY) canvas.dataset[key] = '0';
+  canvas.dataset['fogRegions'] = '0';
   root.append(canvas);
-  const context = canvas.getContext('2d');
+  // Software-drawn from the first frame. Chrome moves a GPU canvas to software after a few `getImageData` reads, and the
+  // two round the map's anti-aliased edge differently, so the same frame could draw differently before and after
+  // (seen in CI on macOS, #458). A canvas this small costs little to draw in software.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   const listeners = new AbortController();
   const { signal } = listeners;
 
   const dots: number[] = [];
   const scratch: MutablePoint = { x: 0, y: 0 };
-  const pings = createLeakPings();
-  const ping: PingView = { x: 0, y: 0, progress: 0 };
+  const pings = createMinimapPings();
+  const ping: PingView = { x: 0, y: 0, progress: 0, kind: PING_KINDS.lane };
   const squash = Math.sin(pitch);
   let map: MapView | null = null;
   let terrain: HTMLCanvasElement | null = null;
+  /** Locked regions as of the last unlock, a new world or a new map; null until the first frame reads them. */
+  let regions: readonly RegionStateView[] | null = null;
+  let regionsWorld: WorldReader | null = null;
+  /** Set when `regions` changed: the terrain image, which holds the fog, is redrawn on the next drawn frame. */
+  let fogStale = true;
   let colors: Colors | null = null;
   let projection: MinimapProjection | null = null;
   let pixelRatio = 0;
@@ -202,9 +223,13 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       const newMap = next !== map;
       map = next;
       trackPings(newMap, events, realTime);
+      trackRegions(world, newMap, events);
       if (context === null) return;
       colors ??= readColors(canvas);
-      if (newMap || terrain === null) terrain = drawTerrain(next, readTerrainColors(canvas));
+      if (newMap || terrain === null || fogStale) {
+        fogStale = false;
+        terrain = drawTerrain(next, regions ?? [], readTerrainColors(canvas));
+      }
       const fitted = fit(next, newMap);
 
       context.setTransform(1, 0, 0, 1, 0, 0);
@@ -214,7 +239,9 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       const r = pixelRatio;
       context.setTransform(t[0] * r, t[1] * r, t[2] * r, t[3] * r, t[4] * r, t[5] * r);
       context.imageSmoothingEnabled = false;
+      // Holds the fog, under the dots, so an enemy in the fog shows as the same red dot as any other (#458).
       context.drawImage(terrain, 0, 0);
+      if (next.crater !== null) drawCrater(context, next.crater, colors);
       context.setTransform(r, 0, 0, r, 0, 0);
 
       const count = selectMinimapDots(world, dots);
@@ -240,25 +267,54 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   };
 
   function trackPings(newMap: boolean, events: readonly GameEvent[], realTime: number): void {
-    // A new map's exits are elsewhere, so the old map's pings would point at nothing.
+    // A new map's spawns and crater are elsewhere, so the old map's pings would point at nothing.
     if (newMap) pings.clear();
     pings.prune(realTime);
-    for (const event of events) {
-      if (event.type === 'enemyLeaked') pings.add(event.x, event.y, realTime);
+    // Leaks don't ping: every one ends at the crater, so it would say nothing about where (#451).
+    // Indexed, like the dots loop: an iterator per frame is an allocation in some engines' tiers.
+    for (let i = 0; i < events.length; i++) {
+      const event = events[i];
+      if (event?.type === 'laneOpened') pings.add(PING_KINDS.lane, event.x, event.y, realTime);
+      else if (event?.type === 'volcanoErupted') pings.add(PING_KINDS.eruption, event.x, event.y, realTime);
     }
-    const count = String(pings.count);
-    if (canvas.dataset['pings'] !== count) canvas.dataset['pings'] = count;
+    setData('pings', pings.count);
+    setData(PING_COUNT_KEY[PING_KINDS.lane], pings.countOf(PING_KINDS.lane));
+    setData(PING_COUNT_KEY[PING_KINDS.eruption], pings.countOf(PING_KINDS.eruption));
+  }
+
+  /** `selectRegions` allocates, so it's read only when the unlocked set can have changed: a new world or map, or an unlock. */
+  function trackRegions(world: WorldReader, newMap: boolean, events: readonly GameEvent[]): void {
+    let changed = newMap || world !== regionsWorld || regions === null;
+    for (let i = 0; i < events.length && !changed; i++) changed = events[i]?.type === 'regionUnlocked';
+    if (!changed) return;
+    regionsWorld = world;
+    regions = selectRegions(world);
+    fogStale = true;
+    let locked = 0;
+    for (let i = 0; i < regions.length; i++) if (regions[i]?.unlocked === false) locked++;
+    setData('fogRegions', locked);
+  }
+
+  function setData(key: string, value: number): void {
+    const text = String(value);
+    if (canvas.dataset[key] !== text) canvas.dataset[key] = text;
   }
 
   /** Each ping as a ring on the ground, so squashed like the map, growing and fading out. */
-  function drawPings(target: CanvasRenderingContext2D, fitted: MinimapProjection, color: string, now: number): void {
+  function drawPings(
+    target: CanvasRenderingContext2D,
+    fitted: MinimapProjection,
+    color: Colors['ping'],
+    now: number,
+  ): void {
     if (pings.count === 0) return;
-    target.strokeStyle = color;
     target.lineWidth = 1.5;
     for (let i = 0; i < pings.count; i++) {
       pings.read(i, now, ping);
       fitted.toMinimap(ping.x, ping.y, scratch);
-      const radius = PING_RADIUS_START + (PING_RADIUS_END - PING_RADIUS_START) * ping.progress;
+      const start = PING_RADIUS_START[ping.kind];
+      const radius = start + (PING_RADIUS_END[ping.kind] - start) * ping.progress;
+      target.strokeStyle = color[ping.kind];
       target.globalAlpha = 1 - ping.progress;
       target.beginPath();
       target.ellipse(scratch.x, scratch.y, radius, radius * squash, 0, 0, Math.PI * 2);
@@ -312,12 +368,26 @@ function readColors(element: HTMLElement): Colors {
     tower: style.getPropertyValue('--minimap-tower'),
     mine: style.getPropertyValue('--minimap-mine'),
     view: style.getPropertyValue('--minimap-view'),
-    ping: style.getPropertyValue('--minimap-ping'),
+    ping: [style.getPropertyValue('--minimap-ping-lane'), style.getPropertyValue('--minimap-ping-eruption')],
+    crater: style.getPropertyValue('--minimap-crater'),
+    craterLava: style.getPropertyValue('--minimap-crater-lava'),
   };
 }
 
-/** Per terrain kind, plus lane tiles, which draw over their terrain. */
-type TerrainColors = Readonly<Record<TerrainKind | 'lane', string>>;
+/**
+ * The crater as a fixed mark: its footprint in rock with a lava tile at the centre, drawn in tile coordinates under
+ * the terrain's transform, so it turns and squashes with the map.
+ */
+function drawCrater(target: CanvasRenderingContext2D, crater: Point, colors: Colors): void {
+  const half = CRATER_SIZE / 2;
+  target.fillStyle = colors.crater;
+  target.fillRect(crater.x - half, crater.y - half, CRATER_SIZE, CRATER_SIZE);
+  target.fillStyle = colors.craterLava;
+  target.fillRect(crater.x - 0.5, crater.y - 0.5, 1, 1);
+}
+
+/** Per terrain kind, plus lane tiles, which draw over their terrain, and the fog over locked regions. */
+type TerrainColors = Readonly<Record<TerrainKind | 'lane' | 'fog', string>>;
 
 function readTerrainColors(element: HTMLElement): TerrainColors {
   const style = getComputedStyle(element);
@@ -326,11 +396,15 @@ function readTerrainColors(element: HTMLElement): TerrainColors {
     forest: style.getPropertyValue('--minimap-forest'),
     mountain: style.getPropertyValue('--minimap-mountain'),
     lane: style.getPropertyValue('--minimap-lane'),
+    fog: style.getPropertyValue('--minimap-fog'),
   } satisfies TerrainColors;
 }
 
-/** The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. */
-function drawTerrain(map: MapView, colors: TerrainColors): HTMLCanvasElement {
+/**
+ * The map at 1 px per tile, unprojected: the frame's transform turns and squashes it. The fog over each locked region
+ * is blended in here, not drawn per frame.
+ */
+function drawTerrain(map: MapView, regions: readonly RegionStateView[], colors: TerrainColors): HTMLCanvasElement {
   const image = document.createElement('canvas');
   image.width = map.width;
   image.height = map.height;
@@ -343,5 +417,7 @@ function drawTerrain(map: MapView, colors: TerrainColors): HTMLCanvasElement {
       context.fillRect(x, y, 1, 1);
     }
   }
+  context.fillStyle = colors.fog;
+  for (const { x, y, size, unlocked } of regions) if (!unlocked) context.fillRect(x, y, size, size);
   return image;
 }

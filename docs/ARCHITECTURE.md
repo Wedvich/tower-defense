@@ -1,6 +1,6 @@
 # Architecture
 
-This document is binding for all code in the repo. The tech lead checks every PR against it. To change it, open an issue labelled `architecture`; the tech lead drafts the change and Martin approves it.
+This document is binding for all code in the repo. The tech lead checks every PR against it. To add a rule or change one's meaning, open an issue labelled `architecture`; the tech lead drafts the change and Martin approves it. Edits that change no rule's meaning don't need Martin (see `docs/WORKFLOW.md`, "Rule docs").
 
 ## Goals
 

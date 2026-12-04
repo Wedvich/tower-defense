@@ -17,6 +17,7 @@ import {
   step,
   type Entity,
   type GameEvent,
+  type Point,
   type World,
 } from '../sim/index.ts';
 import type { Effects } from './effects/index.ts';
@@ -71,6 +72,17 @@ function worldWithEnemies(count: number): { world: World; first: Entity } {
 const NO_OVERLAY = { hovered: null, ghost: null, placing: null } as const;
 const VIEW = { center: { x: 0, y: 0 }, zoom: 1 } as const;
 const frame = (events: readonly GameEvent[] = []): RenderFrame => ({ alpha: 0, events, overlay: NO_OVERLAY, view: VIEW, realTime: 0 });
+
+/**
+ * A new world whose map view has its crater at `crater`, or none. Render reads the map only through `selectMap`, cached
+ * per world's `GameMap`, so the edit reaches only this world. Consistent only for `crater`: `buildable` and the sim's
+ * `GameMap.crater` keep the old one.
+ */
+function worldWithCrater(crater: Point | null): World {
+  const world = createWorld({ seed: 1 });
+  Object.assign(selectMap(world), { crater });
+  return world;
+}
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -136,9 +148,43 @@ describe('WorldView', () => {
     expect(fill).toBeGreaterThan(0);
     expect(volcano.material.fill).toBe(fill / threshold);
 
+    // A new world moves the same volcano rather than building one, so no `VolcanoMaterial` is left behind undisposed.
+    const next = createWorld({ seed: 1 });
+    view.update(next, frame());
+    const inScene = scene.children.filter((child) => child.name === 'volcano');
+    expect(inScene).toHaveLength(1);
+    expect(inScene[0]).toBe(volcano);
+    const nextCrater = selectMap(next).crater;
+    expect([volcano.position.x, volcano.position.y, volcano.position.z]).toEqual([nextCrater?.x, 0, nextCrater?.y]);
+    expect(volcano.material.fill).toBe(0);
+  });
+
+  it('moves the volcano to a crater elsewhere, and takes it out on a map without one until a crater comes back', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects());
+    const { world, play } = playedGame(view, 4);
+    for (let frames = 0; selectVolcano(world).fill === 0 && frames < 2_000; frames++) play(1);
+    const [volcano] = scene.children.filter((child) => child.name === 'volcano');
+    if (!(volcano instanceof Mesh) || !(volcano.material instanceof VolcanoMaterial)) throw new Error('the volcano is not volcano.crater');
+    const shown = volcano.material.fill;
+    expect(shown).toBeGreaterThan(0);
+
+    // The crater-less world's meter is empty, so a fill update while the volcano is out would show as 0.
+    view.update(worldWithCrater(null), frame());
+    expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(0);
+    expect(volcano.material.fill).toBe(shown);
+
     view.update(createWorld({ seed: 1 }), frame());
-    expect(volcano.parent).toBeNull();
-    expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
+    const back = scene.children.filter((child) => child.name === 'volcano');
+    expect(back).toHaveLength(1);
+    expect(back[0]).toBe(volcano);
+    expect(volcano.material.fill).toBe(0);
+
+    const crater = selectMap(world).crater;
+    if (crater === null) throw new Error('seed-1 map has no crater');
+    const moved = { x: crater.x + 7, y: crater.y - 5 };
+    view.update(worldWithCrater(moved), frame());
+    expect([volcano.position.x, volcano.position.y, volcano.position.z]).toEqual([moved.x, 0, moved.y]);
   });
 
   it('passes each frame to effects, and clears them when the world changes', () => {
@@ -230,9 +276,12 @@ describe('WorldView enemy instances', () => {
 
   function game(): { view: WorldView; world: World; enemy: Entity } {
     const world = createWorld({ seed: 1 });
+    const map = selectMap(world);
+    const start = map.regions[map.start] ?? { x: 0, y: 0 };
     const enemy = world.create();
     world.add(enemy, Enemy, { type: 'grunt' });
-    world.add(enemy, Position, { x: 2, y: 2 });
+    // In the start region: anywhere else is in the fog, where `select` ignores it (#455).
+    world.add(enemy, Position, { x: start.x + 2, y: start.y + 2 });
     world.add(enemy, Health, { current: 5, max: 10 });
     world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
     world.add(enemy, Selectable, {});
@@ -263,6 +312,20 @@ describe('WorldView enemy instances', () => {
     step(world);
     view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true }, placing: 'tower' }));
     expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
+  });
+
+  it('hops a leaked enemy toward the map’s crater, and drops the hop for a new world (Restart)', () => {
+    const { view, world } = game();
+    const crater = selectMap(world).crater;
+    if (crater === null) throw new Error('the first map has a crater');
+    const gone = 9999;
+    const leak: GameEvent = { type: 'enemyLeaked', entity: gone, x: crater.x - 2, y: crater.y, assetId: 'enemy.grunt', fill: 1, tick: 0 };
+    view.update(world, frame([leak]));
+    expect(view.instances.has(gone)).toBe(true);
+
+    const { world: next } = game();
+    view.update(next, frame());
+    expect(view.instances.has(gone)).toBe(false);
   });
 });
 

@@ -6,8 +6,11 @@ import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
-import { addEnemy, addTower, START_DEPOSITS, START_LANE, START_TOWER_TILE } from './systems/testing.ts';
+import { addEnemy, addTower, FIELD, START_DEPOSITS, START_LANE, START_TOWER_TILE } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
+
+/** Three tiles short of the start lane's exit: in the start region, out of the fog (#455). */
+const IN_START = START_LANE.length - 3;
 
 function startingTower(world: World): Entity {
   const [[entity] = []] = [...world.query(Tower)];
@@ -71,15 +74,15 @@ describe('selection', () => {
 
   it('moves the selection to another Selectable entity, and null deselects', () => {
     const world = createWorld({ seed: 1 });
-    const first = addTower(world, 1.5, 1.5, { range: 2 });
-    const second = addTower(world, 3.5, 4.5, { range: 5 });
+    const first = addTower(world, FIELD.x + 1.5, FIELD.y + 1.5, { range: 2 });
+    const second = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { range: 5 });
     world.add(first, Selectable, {});
     world.add(second, Selectable, {});
 
     select(world, first);
     expect(selectSelection(world)?.entity).toBe(first);
     select(world, second);
-    expect(selectSelection(world)).toMatchObject({ entity: second, x: 3.5, y: 4.5, range: 5 });
+    expect(selectSelection(world)).toMatchObject({ entity: second, x: FIELD.x + 3.5, y: FIELD.y + 4.5, range: 5 });
     select(world, null);
     expect(selectSelection(world)).toBeNull();
   });
@@ -88,9 +91,9 @@ describe('selection', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const tower = startingTower(world);
-    const unmarkedEnemy = addEnemy(world, 0, 1);
+    const unmarkedEnemy = addEnemy(world, IN_START, 1);
     world.remove(unmarkedEnemy, Selectable);
-    const unmarkedTower = addTower(world, 2.5, 2.5);
+    const unmarkedTower = addTower(world, FIELD.x + 2.5, FIELD.y + 2.5);
 
     select(world, unmarkedEnemy);
     expect(selectSelection(world)).toBeNull();
@@ -118,8 +121,8 @@ describe('selection', () => {
 
   it('reads null for a selected entity that lost Selectable or was destroyed', () => {
     const world = createWorld({ seed: 1 });
-    const lost = addTower(world, 1.5, 1.5);
-    const destroyed = addTower(world, 3.5, 3.5);
+    const lost = addTower(world, FIELD.x + 1.5, FIELD.y + 1.5);
+    const destroyed = addTower(world, FIELD.x + 3.5, FIELD.y + 3.5);
     world.add(lost, Selectable, {});
     world.add(destroyed, Selectable, {});
 
@@ -134,7 +137,7 @@ describe('selection', () => {
 
   it("gives a selected enemy's type, current health and speed, and no tower fields", () => {
     const world = createWorld({ seed: 1 });
-    const enemy = addEnemy(world, 2, 1.25);
+    const enemy = addEnemy(world, IN_START, 1.25);
 
     select(world, enemy);
     expect(selectSelection(world)).toMatchObject({
@@ -165,7 +168,7 @@ describe('selection', () => {
   it('reads null once the selected enemy dies or leaks, and selecting still works after', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
-    const dying = addEnemy(world, 1, 1);
+    const dying = addEnemy(world, IN_START, 1);
     select(world, dying);
     const health = world.get(dying, Health);
     if (health === undefined) throw new Error('no Health');
@@ -201,7 +204,7 @@ describe('selection', () => {
       range: TOWER_RANGE,
     });
 
-    const other = addTower(world, 3.5, 4.5, { damage: 7, fireIntervalTicks: 20, range: 3 });
+    const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { damage: 7, fireIntervalTicks: 20, range: 3 });
     world.add(other, Selectable, {});
     world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
     select(world, other);

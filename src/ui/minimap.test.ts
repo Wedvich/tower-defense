@@ -1,6 +1,21 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
-import { createWorld, selectMap, setupGame, type GameEvent, type Point } from '../sim/index.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createWorld,
+  enqueueCommand,
+  inFog,
+  MINIMAP_DOT_KINDS,
+  selectEvents,
+  selectHud,
+  selectMap,
+  selectMinimapDots,
+  selectRegions,
+  setupGame,
+  step,
+  type GameEvent,
+  type Point,
+  type World,
+} from '../sim/index.ts';
 import { MAX_PINGS, PING_SECONDS } from './minimap-pings.ts';
 import { createMinimap, minimapProjection, type Minimap, type MutablePoint } from './minimap.ts';
 
@@ -183,7 +198,7 @@ describe('createMinimap pointer input', () => {
   });
 });
 
-describe('createMinimap leak pings', () => {
+describe('createMinimap pings', () => {
   let minimap: Minimap | null = null;
   afterEach(() => {
     minimap?.dispose();
@@ -199,9 +214,24 @@ describe('createMinimap leak pings', () => {
     fill: 1,
     tick: 1,
   });
+  const laneOpened = (x: number, y: number): GameEvent => ({ type: 'laneOpened', lane: 1, x, y, tick: 1 });
+  const erupted = (x: number, y: number): GameEvent => ({
+    type: 'volcanoErupted',
+    eruption: 1,
+    threshold: 20,
+    x,
+    y,
+    tick: 1,
+  });
 
-  /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads `data-pings`. */
-  function mount(): (events: readonly GameEvent[], realTime: number) => string {
+  interface Counts {
+    readonly all: string;
+    readonly lane: string;
+    readonly eruption: string;
+  }
+
+  /** Mounts a minimap on a seed-1 world; the returned function draws a frame and reads its live ping counts. */
+  function mount(): (events: readonly GameEvent[], realTime: number) => Counts {
     const created = createMinimap(document.createElement('div'), {
       groundAt: () => null,
       lookAt: () => undefined,
@@ -213,33 +243,213 @@ describe('createMinimap leak pings', () => {
     setupGame(world);
     return (events, realTime) => {
       created.update(world, { events, realTime });
-      return created.element.dataset['pings'] ?? '';
+      const { dataset } = created.element;
+      return { all: dataset['pings'] ?? '', lane: dataset['pingsLane'] ?? '', eruption: dataset['pingsEruption'] ?? '' };
     };
   }
 
-  it('counts no pings before anything leaks', () => {
+  it('counts no pings of any kind before anything happens', () => {
     const pings = mount();
-    expect(pings([], 0)).toBe('0');
+    expect(pings([], 0)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
-  it('starts a ping for each leak in a frame, and ignores other events', () => {
+  it('pings each new lane and each eruption by kind, and ignores leaks and other events', () => {
     const pings = mount();
     const other: GameEvent = { type: 'enemyKilled', entity: 2, x: 3, y: 4, bounty: 1, tick: 1 };
-    expect(pings([leak(0, 30), other, leak(59, 30), leak(59, 30)], 10)).toBe('3');
+    const events = [leak(30, 28), laneOpened(5, 30), other, erupted(30.5, 30.5), leak(30, 33), laneOpened(30, 55)];
+    expect(pings(events, 10)).toEqual({ all: '3', lane: '2', eruption: '1' });
+  });
+
+  it('never pings a leak', () => {
+    const pings = mount();
+    expect(pings([leak(30, 28), leak(30, 33)], 10)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
   it('keeps a ping for its lifetime of real time, then drops it', () => {
     const pings = mount();
-    pings([leak(0, 30)], 10);
-    expect(pings([], 10 + PING_SECONDS / 2)).toBe('1');
-    expect(pings([leak(59, 30)], 10 + PING_SECONDS - 0.01)).toBe('2');
-    expect(pings([], 10 + PING_SECONDS)).toBe('1');
-    expect(pings([], 10 + 2 * PING_SECONDS)).toBe('0');
+    pings([laneOpened(0, 30)], 10);
+    expect(pings([], 10 + PING_SECONDS / 2).all).toBe('1');
+    expect(pings([erupted(30.5, 30.5)], 10 + PING_SECONDS - 0.01)).toEqual({ all: '2', lane: '1', eruption: '1' });
+    expect(pings([], 10 + PING_SECONDS)).toEqual({ all: '1', lane: '0', eruption: '1' });
+    expect(pings([], 10 + 2 * PING_SECONDS)).toEqual({ all: '0', lane: '0', eruption: '0' });
   });
 
-  it('caps live pings however many leak at once', () => {
+  it('caps live pings however many start at once', () => {
     const pings = mount();
-    const burst = Array.from({ length: MAX_PINGS + 10 }, (_, i) => leak(i, 0));
-    expect(pings(burst, 10)).toBe(String(MAX_PINGS));
+    const burst = Array.from({ length: MAX_PINGS + 10 }, (_, i) => (i % 2 === 0 ? laneOpened(i, 0) : erupted(i, 0)));
+    expect(pings(burst, 10)).toEqual({ all: String(MAX_PINGS), lane: String(MAX_PINGS / 2), eruption: String(MAX_PINGS / 2) });
   });
 });
+
+/** One call on a recorded 2D context: which canvas, the method, its arguments and the fill style it ran with. */
+interface Call {
+  readonly canvas: HTMLCanvasElement;
+  readonly method: string;
+  readonly args: readonly unknown[];
+  readonly fillStyle: unknown;
+}
+
+describe('createMinimap fog layer', () => {
+  const ENEMY = '#ff4a3d';
+  const FOG = 'rgb(40 44 56 / 0.8)';
+  const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext');
+  let minimap: Minimap | null = null;
+  let calls: Call[];
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    calls = [];
+    // happy-dom has no 2D context: record every call on every canvas instead, in the order a browser would draw them.
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value(this: HTMLCanvasElement) {
+        return recordingContext(this);
+      },
+    });
+  });
+
+  function recordingContext(canvas: HTMLCanvasElement): Record<string | symbol, unknown> {
+    return new Proxy<Record<string | symbol, unknown>>(
+      {},
+      {
+        get(target, key) {
+          if (key in target) return target[key];
+          return (...args: unknown[]) => {
+            calls.push({ canvas, method: String(key), args, fillStyle: target['fillStyle'] });
+          };
+        },
+        set(target, key, value) {
+          target[key] = value;
+          return true;
+        },
+      },
+    );
+  }
+
+  afterEach(() => {
+    minimap?.dispose();
+    minimap = null;
+    if (original !== undefined) Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', original);
+  });
+
+  function mount(world: World): HTMLCanvasElement {
+    const root = document.createElement('div');
+    document.body.append(root);
+    minimap = createMinimap(root, {
+      groundAt: () => null,
+      lookAt: () => undefined,
+      viewport: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+      pitch: PITCH,
+    });
+    const canvas = minimap.element;
+    canvas.style.setProperty('--minimap-enemy', ENEMY);
+    canvas.style.setProperty('--minimap-fog', FOG);
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 180, 110);
+    minimap.update(world, { events: [], realTime: 0 });
+    return canvas;
+  }
+
+  function newWorld(): World {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    return world;
+  }
+
+  /** A seed-1 game stepped until an enemy walks in a locked region; every lane spawns outside the start region. */
+  function worldWithEnemyInFog(): World {
+    const world = newWorld();
+    const dots: number[] = [];
+    for (let ticks = 0; ticks < 60 * 60; ticks++) {
+      step(world);
+      const count = selectMinimapDots(world, dots);
+      for (let i = 0; i < count * 3; i += 3) {
+        const at = { x: dots[i] ?? 0, y: dots[i + 1] ?? 0 };
+        if (dots[i + 2] === MINIMAP_DOT_KINDS.enemy && inFog(world, at)) return world;
+      }
+    }
+    throw new Error('no enemy in the fog within a minute');
+  }
+
+  /** The calls of the last frame on the minimap's own canvas, from its clear. */
+  function lastFrame(canvas: HTMLCanvasElement): Call[] {
+    const own = calls.filter((call) => call.canvas === canvas);
+    return own.slice(own.map((call) => call.method).lastIndexOf('clearRect'));
+  }
+
+  const fogFills = (): Call[] => calls.filter((call) => call.method === 'fillRect' && call.fillStyle === FOG);
+  const images = (canvas: HTMLCanvasElement): unknown[] =>
+    lastFrame(canvas)
+      .filter((call) => call.method === 'drawImage')
+      .map((call) => call.args[0]);
+
+  it('fills each locked region in the fog colour, and counts them in data-fog-regions', () => {
+    const world = newWorld();
+    const canvas = mount(world);
+    const locked = selectRegions(world).filter((region) => !region.unlocked);
+    expect(locked.length).toBeGreaterThan(0);
+    expect(fogFills().map((call) => call.args)).toEqual(locked.map(({ x, y, size }) => [x, y, size, size]));
+    expect(canvas.dataset['fogRegions']).toBe(String(locked.length));
+  });
+
+  it('draws terrain, then the fog over it, then an enemy in the fog as the same red dot on top', () => {
+    const canvas = mount(worldWithEnemyInFog());
+    const fog = fogFills()[0]?.canvas;
+    expect(fog).toBeDefined();
+    // The fog is blended into the terrain image, after its tiles, so the frame draws one opaque image.
+    const terrainCalls = calls.filter((call) => call.canvas === fog);
+    const firstFog = terrainCalls.findIndex((call) => call.fillStyle === FOG);
+    expect(firstFog).toBeGreaterThan(0);
+    expect(terrainCalls.slice(firstFog).every((call) => call.fillStyle === FOG)).toBe(true);
+    expect(images(canvas)).toContain(fog);
+
+    const frame = lastFrame(canvas);
+    const fogAt = frame.findIndex((call) => call.method === 'drawImage' && call.args[0] === fog);
+    const enemyDots = frame.flatMap((call, index) => (call.method === 'fillRect' && call.fillStyle === ENEMY ? [index] : []));
+    expect(enemyDots.length).toBeGreaterThan(0);
+    for (const index of enemyDots) expect(index).toBeGreaterThan(fogAt);
+  });
+
+  it('redraws the fog only when a region unlocks, without the unlocked one', () => {
+    const world = newWorld();
+    const canvas = mount(world);
+    const before = fogFills().length;
+    minimap?.update(world, { events: [], realTime: 0.1 });
+    expect(fogFills()).toHaveLength(before);
+
+    const unlocked = unlockARegion(world);
+    minimap?.update(world, { events: unlocked, realTime: 0.2 });
+    expect(canvas.dataset['fogRegions']).toBe(String(before - 1));
+    expect(fogFills()).toHaveLength(before + before - 1);
+    // The frame draws the redrawn image, not the one with the unlocked region still fogged.
+    expect(images(canvas)).toContain(fogFills().at(-1)?.canvas);
+  });
+
+  it('draws the fog again on a new world, whose regions are locked again', () => {
+    const world = newWorld();
+    const canvas = mount(world);
+    const locked = canvas.dataset['fogRegions'];
+    minimap?.update(world, { events: unlockARegion(world), realTime: 0.1 });
+    expect(canvas.dataset['fogRegions']).not.toBe(locked);
+    minimap?.update(newWorld(), { events: [], realTime: 0.2 });
+    expect(canvas.dataset['fogRegions']).toBe(locked);
+    expect(images(canvas)).toContain(fogFills().at(-1)?.canvas);
+  });
+});
+
+/** Ten minutes of game ticks: far more than the starting tower needs to earn one unlock's gold. */
+const EARN_TICKS = 60 * 60 * 10;
+
+/** Plays `world` until it can afford a region next to the start, unlocks it, and returns that step's events. */
+function unlockARegion(world: World): GameEvent[] {
+  const region = selectRegions(world).findIndex((candidate) => candidate.unlockable);
+  const cost = selectRegions(world)[region]?.cost.gold ?? Number.POSITIVE_INFINITY;
+  for (let ticks = 0; selectHud(world).gold < cost; ticks++) {
+    if (ticks > EARN_TICKS) throw new Error(`no ${cost} gold for an unlock in ${EARN_TICKS} ticks`);
+    step(world);
+  }
+  enqueueCommand(world, { type: 'unlockRegion', region });
+  step(world);
+  const events = [...selectEvents(world)];
+  if (!events.some((event) => event.type === 'regionUnlocked')) throw new Error(`region ${region} didn't unlock`);
+  return events;
+}

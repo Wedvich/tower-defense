@@ -1,5 +1,7 @@
 /** Angle helpers in radians. Headings follow docs/ARCHITECTURE.md: 0 faces +x, clockwise seen from above. */
 
+import { atan2 } from './detMath.ts';
+
 const TAU = 2 * Math.PI;
 
 /** Signed shortest turn from `from` to `to`, in [-π, π). */
@@ -12,7 +14,7 @@ export function angleDelta(from: number, to: number): number {
 
 /** Heading from `from` towards `to`, in (-π, π]. */
 export function headingTo(from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }): number {
-  return Math.atan2(to.y - from.y, to.x - from.x);
+  return atan2(to.y - from.y, to.x - from.x);
 }
 
 /**

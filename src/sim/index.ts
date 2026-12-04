@@ -13,6 +13,7 @@ export {
   BARREL_PITCH_MIN,
   BARREL_PIVOT_OFFSET,
   BOLT_ARC_APEX_RATIO,
+  CRATER_SIZE,
   DT,
   GAME_SPEEDS,
   HIT_HEIGHT,
@@ -34,7 +35,7 @@ export { lerpAngle } from './utils/angle.ts';
 export { arcHeight, arcSlope, launchPitch, muzzleTip } from './utils/launch.ts';
 export { enqueueCommand, type Command, type PlaceMineCommand } from './commands.ts';
 export type { GameEvent, ResourceProducedEvent } from './events.ts';
-export type { WaveStartedEvent } from './events.ts';
+export type { LaneOpenedEvent, RegionUnlockedEvent, WaveStartedEvent } from './events.ts';
 export {
   selectBuild,
   selectBuildSites,
@@ -44,6 +45,7 @@ export {
   selectMap,
   selectMinimapDots,
   selectPlacement,
+  selectRegions,
   MINIMAP_DOT_KINDS,
   selectSelection,
   selectVolcano,
@@ -57,6 +59,7 @@ export {
   type LaneView,
   type MapView,
   type MinimapDotKind,
+  type RegionStateView,
   type RegionView,
   type SelectionView,
   type TowerStatsView,
@@ -67,3 +70,5 @@ export type { BuildKind, PlacementCheck } from './utils/placement.ts';
 export type { MapRegion } from './map/build.ts';
 export type { TerrainKind } from './map/types.ts';
 export { extractorAt } from './utils/mine.ts';
+export { inFog, type Cost } from './utils/regions.ts';
+export { isSelectable } from './utils/selection.ts';

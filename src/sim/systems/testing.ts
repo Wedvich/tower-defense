@@ -7,8 +7,9 @@ import { FIRST_MAP } from '../map/first.ts';
 import type { MapDef, RegionDef } from '../map/types.ts';
 import { regionCore } from '../map/query.ts';
 import type { PathGeometry } from '../utils/path.ts';
-import { GameMap, type PendingHit } from '../singletons.ts';
+import { GameMap, Regions, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
+import { startRegions } from '../utils/regions.ts';
 import { createWorld, step } from '../world.ts';
 
 const START_MAP = buildMap(FIRST_MAP);
@@ -34,13 +35,15 @@ function startLane(): PathGeometry {
 
 /**
  * `FIRST_MAP` with the start region's lane from before the crater (#448) as its only lane, and no crater: a U opening
- * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5. System tests that walk
- * enemies past towers use it, so a new `FIRST_MAP` layout doesn't move every enemy they place.
+ * west, east along the old field's row 2.5, south down its column 12.5, west along its row 10.5 to its column 2. That
+ * leg stops short of the old field's west edge to clear `setupGame`'s starting tower on (1, 10), so everything
+ * `setupGame` builds here is placeable. System tests that walk enemies past towers use it, so a new `FIRST_MAP` layout
+ * doesn't move every enemy they place.
  */
 export const FIELD_MAP: MapDef = {
   regions: FIRST_MAP.regions,
   start: FIRST_MAP.start,
-  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(0, 10.5)] }],
+  lanes: [{ waypoints: [field(0, 2.5), field(12.5, 2.5), field(12.5, 10.5), field(2, 10.5)] }],
 };
 
 /** The geometry of `FIELD_MAP`'s lane. */
@@ -64,9 +67,14 @@ export function grassRegion(): RegionDef {
   return { terrain: Array.from({ length: REGION_SIZE }, () => '.'.repeat(REGION_SIZE)), deposits: [] };
 }
 
-/** Gives `world` the map built from `def` in place of `FIRST_MAP`: how a test gets lanes of its own, live or not. */
+/**
+ * Gives `world` the map built from `def` in place of `FIRST_MAP`: how a test gets lanes of its own, live or not. Its
+ * regions start as a new game's do, only the start region unlocked.
+ */
 export function useMap(world: World, def: MapDef): void {
-  Object.assign(world.singleton(GameMap), buildMap(def));
+  const map = buildMap(def);
+  Object.assign(world.singleton(GameMap), map);
+  Object.assign(world.singleton(Regions), startRegions(map));
 }
 
 /** Point `(x, y)` of the old 16×13 field, in world tiles. */
