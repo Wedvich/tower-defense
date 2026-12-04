@@ -1,5 +1,5 @@
 /**
- * Effects triggered by sim events (docs/ARCHITECTURE.md, "Assets"). Owner: artist.
+ * Effects triggered by sim events (docs/architecture/assets.md). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
@@ -88,6 +88,8 @@ export function createEffects(scene: Scene): Effects {
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
   const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, muzzles, eruptions, splashes];
   const delayed: Delayed[] = [];
+  // Queued by this frame's `handle`: not counted down until the next frame's `update` (see afterHop).
+  const incoming: Delayed[] = [];
   const spareDelayed: Delayed[] = [];
   let volcano: Object3D | undefined;
 
@@ -102,8 +104,10 @@ export function createEffects(scene: Scene): Effects {
 
   /**
    * Plays when the hop from an event at `tick` lands. Effects don't see the clock, so the newest tick in the batch
-   * stands in for now: events from earlier steps of the same frame wait that much less. It can start up to a tick
-   * after the hop lands (the frame's alpha), never before.
+   * stands in for now: events from earlier steps of the same frame wait that much less. The record waits in `incoming`
+   * until the next `update` has counted down: that frame's game seconds end at the clock plus alpha, so most of them
+   * passed before the event. It starts up to the frame's alpha (under a tick) after the hop lands, never before. If the
+   * frame's last step emitted no event, `newest` is behind the clock and the effect starts that much later still.
    */
   function afterHop(pool: Pool, x: number, y: number, seed: number, tick: number, newest: number): void {
     const record = spareDelayed.pop() ?? { pool, x, y, seed, wait: 0 };
@@ -112,7 +116,7 @@ export function createEffects(scene: Scene): Effects {
     record.y = y;
     record.seed = seed;
     record.wait = (tick + HOP_TICKS - newest) * DT;
-    delayed.push(record);
+    incoming.push(record);
   }
 
   /**
@@ -124,20 +128,24 @@ export function createEffects(scene: Scene): Effects {
     return volcano === undefined ? null : fromScene(volcano.position);
   }
 
+  /** Starts `record` if `gameSeconds` takes it to its landing; false while it still waits. */
+  function due(record: Delayed, gameSeconds: number): boolean {
+    record.wait -= gameSeconds;
+    // Off zero, so float noise in summed frame times can't hold it a frame past the landing.
+    if (record.wait > 1e-9) return false;
+    // Run on by what this frame overshot the landing, so the effect is where it would be had it started on time.
+    play(record.pool, record.x, record.y, record.seed).update(Math.max(0, -record.wait));
+    spareDelayed.push(record);
+    return true;
+  }
+
   function startDue(gameSeconds: number): void {
     let kept = 0;
-    for (const record of delayed) {
-      record.wait -= gameSeconds;
-      // Off zero, so float noise in summed frame times can't hold it a frame past the landing.
-      if (record.wait > 1e-9) {
-        delayed[kept++] = record;
-        continue;
-      }
-      // Run on by what this frame overshot the landing, so the effect is where it would be had it started on time.
-      play(record.pool, record.x, record.y, record.seed).update(Math.max(0, -record.wait));
-      spareDelayed.push(record);
-    }
+    for (const record of delayed) if (!due(record, gameSeconds)) delayed[kept++] = record;
     delayed.length = kept;
+    // A frame that spans more than the hop (a long stall) has records due on arrival.
+    for (const record of incoming) if (!due(record, 0)) delayed.push(record);
+    incoming.length = 0;
   }
 
   return {
@@ -187,8 +195,9 @@ export function createEffects(scene: Scene): Effects {
       startDue(gameSeconds);
     },
     clear() {
-      spareDelayed.push(...delayed);
+      spareDelayed.push(...delayed, ...incoming);
       delayed.length = 0;
+      incoming.length = 0;
       for (const pool of pools) {
         for (const effect of pool.active) scene.remove(effect.object);
         pool.free.push(...pool.active);

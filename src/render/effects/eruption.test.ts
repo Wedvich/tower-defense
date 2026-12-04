@@ -1,10 +1,11 @@
 import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DT, type GameEvent } from '../../sim/index.ts';
-import { HOP_TICKS } from '../hop.ts';
+import { hopPose, HOP_TICKS, type Hop } from '../hop.ts';
 import { CRATER_FOOT_RADIUS, CRATER_RIM_HEIGHT } from '../models/volcano.ts';
 import { createEruption, ERUPTION_SECONDS } from './eruption.ts';
 import { createEffects } from './index.ts';
+import { frame, playFrames } from './testing.ts';
 
 const FRAME = 1 / 60;
 /** Game seconds from the eruption's event to the leaking enemy's hop landing, when the eruption starts. */
@@ -72,7 +73,7 @@ describe('effect.eruption', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([erupted(1, 30.5, 12.5)]);
+    frame(effects, [erupted(1, 30.5, 12.5)]);
     // The enemy that filled the meter is still in its hop: it lands first.
     for (let tick = 1; tick < HOP_TICKS; tick++) effects.update(DT);
     expect(eruptions(scene)).toHaveLength(0);
@@ -83,6 +84,35 @@ describe('effect.eruption', () => {
     expect(eruptions(scene)).toHaveLength(1);
     effects.update(3 * FRAME);
     expect(scene.children).toHaveLength(0);
+  });
+
+  it.each([
+    { speed: 1, alpha: 0 },
+    { speed: 1, alpha: 0.5 },
+    { speed: 4, alpha: 0 },
+    { speed: 4, alpha: 0.75 },
+  ])('starts on the first frame the filling hop is gone, at ×$speed, alpha $alpha', ({ speed, alpha }) => {
+    const scene = new Scene();
+    const effects = createEffects(scene);
+    // The leak that fills the meter and the eruption share a step: the frame's last.
+    const tick = 900;
+    const leak: GameEvent = { type: 'enemyLeaked', entity: 5, x: 31.5, y: 30, assetId: 'enemy.grunt', fill: 20, tick };
+    const hop: Hop = { entity: 5, assetId: 'enemy.grunt', from: { x: 31.5, y: 30 }, to: { x: 30, y: 30 }, tick };
+    const landed: number[] = [];
+
+    playFrames(effects, {
+      from: tick - 2 * speed,
+      speed,
+      alpha,
+      frames: Math.ceil(40 / speed),
+      events: (at) => (at === tick ? [leak, erupted(1, 30, 30, tick)] : []),
+      drawn: (gameTicks) => {
+        const count = eruptions(scene).length;
+        if (hopPose(hop, gameTicks) !== undefined) expect(count).toBe(0);
+        else landed.push(count);
+      },
+    });
+    expect(landed[0]).toBe(1);
   });
 
   it('stays within 10 draw calls and 10 k triangles on every frame, and casts no shadow', () => {
@@ -162,7 +192,7 @@ describe('effect.eruption', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle([erupted(1), erupted(2), erupted(3, 8, 9)]);
+    frame(effects, [erupted(1), erupted(2), erupted(3, 8, 9)]);
     effects.update(HOP_SECONDS);
     const running = eruptions(scene);
     expect(running).toHaveLength(2);
@@ -170,7 +200,7 @@ describe('effect.eruption', () => {
 
     effects.update(ERUPTION_SECONDS);
     expect(scene.children).toHaveLength(0);
-    effects.handle([erupted(4)]);
+    frame(effects, [erupted(4)]);
     effects.update(HOP_SECONDS);
     expect(running).toContain(eruptions(scene)[0]);
 
