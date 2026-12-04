@@ -1,0 +1,41 @@
+# Architecture: Input and camera
+
+Part of the architecture docs: input, selection, the camera and the minimap. It is as binding as the core, [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), which everyone reads first, and like the core it is a rule doc (see `docs/WORKFLOW.md`, "Rule docs"). A section named in quotes, such as "Layers", is in this file or in the core.
+
+## Input and selection
+
+**Selection is sim state; hover and placement mode are UI view state.**
+
+- **The mask is the `Selectable` tag component.** Only entities with it can be selected or hovered, and `pick` returns only them. Making another kind selectable means adding the tag to it, with no other change. A tower gets it in `setupGame`, or when it lands (see "Placing buildings"). Deposits and mines are `Selectable` from the moment they exist: a deposit through `addDepositComponents`, a mine through `addMineComponents` (both in `src/sim/utils/mine.ts`). A mine and its deposit share a tile and the deposit's mesh pokes out around the mine's, so `pick` prefers the mine: a hit on a deposit with a mine on its tile returns the mine.
+- **The selection** is the `Selection` singleton (`{ entity: Entity | null }`), changed only by the `select` command (`null` deselects) and read through `selectSelection`, which returns the entity and its position plus one view per kind: `range` and `stats` for a tower, `enemy`, `deposit` (`resource`, and `mined` while a mine stands on it) and `mine` (`resource`, `amount`, `secondsPerPayout`), each null for an entity of another kind. `ApplyCommands` ignores `select` for an entity without `Selectable`, and for one in the fog (`inFog`, see "Region state"), so a deposit under the fog can't be opened and a replay agrees with what the player saw. `select` has no gameplay effect, so it doesn't affect determinism.
+- **Nothing in the fog can be hovered or selected.** `pickAt` (`src/render/pick.ts`) skips every entity the sim counts as in the fog, `inFog(world, position)` on its `Position` (see "Region state"), in its mesh hits, its instance hit and its tile fallback alike, as if the entity weren't there. So `pick` returns exactly the entities `select` accepts: a `Selectable` entity outside the fog. The check sits in `pickAt` because that's where the `Selectable` mask already is, it reads only the world through the sim's public API, and every consumer of `pick` inherits it: hover and click, and so e2e clicks. It reads the sim's measure, never render's `fogCover`, so it agrees with `select` and `Targeting` in the gradient's band too. It reads the world as of the last step, as `ApplyCommands` does a tick later.
+- **A destroyed selection is checked when read, not cleaned up by a system:** `selectSelection` returns `null` for an entity that no longer has `Selectable`. Entity ids are never reused, so a stale id can't point at a new entity. A command that destroys a selectable entity (such as selling, later) also clears `Selection`.
+- **Hover, placement mode and the placement ghost** change on every mouse move and mean nothing to gameplay, so they stay out of the sim. The UI's input controller (`src/ui/input.ts`) holds them and passes them to render each frame as an `Overlay`, through `main.ts`.
+
+**Input routing:**
+
+| Concern | Owner |
+|---|---|
+| Pointer and `wheel` listeners on the canvas, `keydown`/`keyup` on `window`, suppressing `contextmenu` on the canvas | UI: `src/ui/input.ts`, the only place that adds input listeners |
+| Raycasting (needs `three`) | Render: `Renderer.pick`, read-only |
+| Turning a click or key into a command | UI, through the `send` that `main.ts` passes it |
+| Hover entity, placement mode, ghost tile | UI view state in `src/ui/input.ts` |
+| Cursor style (`canvas.style.cursor`) | UI |
+| Escape and right-click | UI |
+| Drawing hover, selection and ghost | Render, from the `Overlay` the UI passes and from the sim's selectors |
+| Camera state and pan/zoom behaviour | UI: `src/ui/camera.ts`, fed by `src/ui/input.ts` (see "Camera") |
+
+The UI keeps one pointer listener, so hover and click always agree on what's under the cursor. Both go through `pick`, so an entity in the fog is neither hovered nor clicked, and a click on it selects nothing. A pointer move only records the position; the controller re-picks once per frame after stepping, and again at a click's own coordinates. **`input.ts` routes camera input; `camera.ts` adds no listeners.** `input.ts` hands the camera controller the pointer position (for edge scroll), middle-button drags, wheel steps and which pan keys are held, and uses none of them for hover, click or placement. The middle button never selects or places.
+
+## Camera
+
+**The camera is UI view state**, like hover and placement mode. The sim never sees it, and render stays a function of the world and the frame it's given.
+
+- **State:** `CameraView { center: Point, zoom: number }` in `src/ui/camera.ts`. `center` is in sim tiles; `zoom` is relative to the default zoom (1), clamped to `[ZOOM_MIN, ZOOM_MAX]`. The controller keeps `center` inside the map's bounds, which it reads from `selectMap`.
+- **One writer:** the camera controller, `createCameraController(options)` in `src/ui/camera.ts`. It listens to nothing itself: `src/ui/input.ts` passes it keys, edge scroll, drag and the wheel (see "Input routing"), and it turns them into `CameraView` changes. So do a minimap click (`camera.lookAt(point)`, which `main.ts` passes to the minimap as a plain function) and the debug hook. It moves the camera once per frame in `update(realSeconds)`. Real time is fine here because it's view state, so the camera pans while the game is paused.
+- **The UI does no projection math.** It asks render with `Renderer.groundAt(clientX, clientY): Point | null`: the unbounded ground point under a client pixel, using the camera of the last drawn frame. Drag anchoring, key and edge panning (`groundAt(c + d) − groundAt(c)`), zooming about the cursor and the minimap's camera outline are all built on it. The camera's angle lives only in `src/render/camera.ts`; the minimap gets the pitch from `main.ts` as a number.
+- **Render reads it from the frame:** `RenderFrame.view`, which `main.ts` passes alongside `overlay`. Render declares its own `{ center: Point; zoom: number }` for it and never imports `CameraView`; `main.ts` connects the two, as it does for `Overlay` (see "Layers"). The iso camera's `apply(view, width, height)` places the camera on `view.center` and sets the frustum to the default fit divided by `view.zoom`. The default fit frames the start region's lane core. The sun's shadow camera follows the view and covers the visible ground, not the whole map.
+- **Picking and `project` read the camera as last drawn**, so they follow it with no API change. `pick` bounds-checks against the map's size from `selectMap`. A tile under the fog still picks; the sim's `'locked'` rule rejects building there. No entity in the fog picks (see "Input and selection").
+- **Debug hook:** `__game.lookAt(x, y, zoom?)` goes through the controller's `lookAt` and returns a promise that resolves once a frame has been drawn with that view. `__game.camera()` returns the current `CameraView`. `__game.screenOf(x, y)` is still `Renderer.project`, so it's only meaningful for a point on screen: e2e helpers call `lookAt` on a tile before `screenOf` and clicking it.
+
+**Minimap.** `src/ui/minimap.ts` is a Canvas 2D in the UI, with no Three.js. It reads `selectMap` (drawn once per world into an offscreen canvas), `selectRegions` (the fog layer, redrawn only when the unlocked set changes) and `selectMinimapDots` each frame, plus the frame's events for pings. It draws the fog layer first and the dots on top, so enemies in the fog still show as the same red dot as any enemy. It marks the crater from `selectMap().crater` as a fixed mark. **Pings have a kind:** `laneOpened` pings the new lane's spawn, and `volcanoErupted` draws a larger ring at the crater. Leaks and wave starts don't ping. `minimap-pings.ts` stores the kind with each ping (stride 4), with each kind's radius and colour (`--minimap-ping-lane`, `--minimap-ping-eruption`). From `main.ts` it gets `groundAt` for the camera outline and `lookAt` for clicks, as plain functions.
