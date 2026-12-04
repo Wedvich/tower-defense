@@ -25,7 +25,7 @@ export const ENGINE_HASH_TICKS = 7_200;
  *   only if Node and all three browsers give it. If only some engines move, the re-pin is wrong: the PR has an
  *   engine split and needs a fix, not a new constant.
  */
-export const EXPECTED_BIGMAP_HASH = 'ca2904ce';
+export const EXPECTED_BIGMAP_HASH = '975ff9da';
 
 /** FNV-1a, 32 bits, over UTF-16 code units: integer math only, so it is the same in every engine. */
 export function fnv1a(text: string): string {

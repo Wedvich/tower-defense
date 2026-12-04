@@ -186,6 +186,9 @@ function extractBase(ref) {
   cpSync(join(here, 'page'), page, { recursive: true });
   // Before the minimap (#418) `src/` has no `createMinimap`: build the page without one, so its minimap phase is empty.
   if (!readFileSync(join(root, 'src/ui/index.ts'), 'utf8').includes('createMinimap')) cpSync(join(page, 'no-minimap.ts'), join(page, 'minimap.ts'));
+  // Before regions (#455) and the lane schedule (#450), `bigmap` builds with no-ops in their place: that base's scene.
+  if (!readFileSync(join(root, 'src/sim/singletons.ts'), 'utf8').includes('export const Regions ')) cpSync(join(page, 'no-regions.ts'), join(page, 'regions.ts'));
+  if (!readFileSync(join(root, 'src/sim/utils/lane.ts'), 'utf8').includes('export function laneOpenWave(')) cpSync(join(page, 'no-lane-schedule.ts'), join(page, 'lane-schedule.ts'));
   return { sha: baseSha, page };
 }
 
