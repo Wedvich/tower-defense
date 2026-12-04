@@ -92,6 +92,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:e2e smoke.spec.ts --reporter=github
 
+  # The bigmap world hash in Chromium, WebKit and Firefox (#496, #497); `pnpm test` in `check` runs the Node leg. No
+  # rendering, so software GL is enough. The image has all three browsers and their system packages for the locked version.
+  engines:
+    name: Cross-engine determinism
+    runs-on: ubuntu-latest
+    needs: check
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.check.outputs.playwright-version }}-noble
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright test -c tests/engines/playwright.config.ts
+        # Actions sets HOME to a folder the container's root doesn't own, and Firefox won't start as root under it. A
+        # container-level env is overridden by Actions; a step-level one isn't.
+        env:
+          HOME: /root
+
   # The single e2e status a PR checks: merges the shards' reports and fails unless every shard passed.
   e2e:
     name: Playwright

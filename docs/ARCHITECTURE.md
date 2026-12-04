@@ -41,7 +41,7 @@ Performance comes after these. Tower defense works at the scale of hundreds or l
 
 | Layer | May import | Must not |
 |---|---|---|
-| `src/sim` | Only other `src/sim` files | DOM, Three.js, timers, wall clock, `Math.random`, I/O, render, UI |
+| `src/sim` | Only other `src/sim` files | DOM, Three.js, timers, wall clock, `Math.random`, `Math`'s transcendental functions and `**` (use `detMath`), I/O, render, UI |
 | `src/render` | `three`, `src/sim` public API (`src/sim/index.ts`) | UI, sim internals; writing to the world |
 | `src/ui` | `src/sim` public API | `three`, render, sim internals; writing to components |
 | `src/main.ts`, `src/driver.ts`, `src/debug.ts`, `src/session.ts` | Everything | Game rules. They only wire, drive and debug |
@@ -52,7 +52,7 @@ Render and UI never import each other, even for types. When they share a shape (
 
 These rules are enforced, not just documented:
 
-- `.oxlintrc.json` (oxlint) restricts imports and bans `Math.random`, `Date`, `performance`, timers and DOM globals in `src/sim`.
+- `.oxlintrc.json` (oxlint) restricts imports and bans `Math.random`, `Date`, `performance`, timers and DOM globals in `src/sim`. It also bans `Math`'s implementation-approximated functions there (`sin`, `atan2`, `hypot`, `pow`, `exp`, `log` and the rest; rule 7), and `**` through a JS plugin, `scripts/lint/determinism.mjs`, since oxlint has no `no-restricted-syntax`. Sim tests (`*.test.ts`) keep both: they compare `detMath` against `Math`.
 - `.oxlintrc.json` bans `.forEach` everywhere (`unicorn/no-array-for-each`), so loops never create a closure per call. Use `for..of`, or an indexed `for` when you need the index.
 - Lint is type-aware: `.oxlintrc.json` turns on `options.typeAware`, so `pnpm lint` also runs oxlint's type-aware correctness rules (for example `no-floating-promises`) through `oxlint-tsgolint`, with no extra flags.
 - Types are checked by `tsc -b` (`pnpm typecheck`), not by `oxlint --type-check`. oxlint checks each file under one tsconfig project only, so a `src/sim` file is never checked under `tsconfig.app.json` and an error that only shows there would be missed (found in #341). `pnpm check` and CI run `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm lint` runs without `--type-check` so types aren't checked twice.
@@ -68,7 +68,7 @@ Each rule has a reason; if a rule gets in your way, raise an `architecture` issu
 4. **Shared logic goes in utility functions.** If two systems need the same behaviour (for example applying damage), write a function such as `applyDamage(world, target, amount)` in `src/sim/utils/`. Keep their side effects small and obvious. Systems never call other systems.
 5. **Structural changes are deferred.** Creating or destroying entities and adding or removing components during a system run go through `world.deferred`, and are applied at the end of the step. *Why:* no iterator invalidation, and every system in a tick sees the same set of entities.
 6. **System order is explicit.** One file, `src/sim/systems/order.ts`, lists every system in the order it runs. Adding a system means adding it there, in the right place, with a one-line comment on why it sits there.
-7. **The simulation is deterministic, per tick.** Given the same seed and the same commands, each keyed by the tick at which `ApplyCommands` ran, the world at tick N is identical. A paused step does nothing except clear the event list and apply commands, so how many paused steps run between ticks doesn't matter. Only the commands they apply do, and in the order they were enqueued. Read time only from the `Time` singleton and randomness only from the `Rng` singleton. Iterate in a stable order (entity id ascending). *Why:* QA can write "seed 42, 600 ticks, expect 7 kills" as a plain Vitest test, and bugs can be replayed.
+7. **The simulation is deterministic, per tick.** Given the same seed and the same commands, each keyed by the tick at which `ApplyCommands` ran, the world at tick N is identical, in every engine (each browser and Node). ECMAScript lets engines round `Math`'s transcendental functions (`sin`, `atan2`, `hypot`, `pow`, …) and `**` differently, so `src/sim` uses `src/sim/utils/detMath.ts` instead, and lint bans them there. A paused step does nothing except clear the event list and apply commands, so how many paused steps run between ticks doesn't matter. Only the commands they apply do, and in the order they were enqueued. Read time only from the `Time` singleton and randomness only from the `Rng` singleton. Iterate in a stable order (entity id ascending). *Why:* QA can write "seed 42, 600 ticks, expect 7 kills" as a plain Vitest test, bugs can be replayed, and a headless run in Node shows what a player sees in any browser.
 
 ## World API
 
