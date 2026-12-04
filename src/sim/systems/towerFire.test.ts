@@ -15,11 +15,6 @@ import { LONG_TEST_TIMEOUT_MS } from '../../../tests/support/timeouts.ts';
 const TOP = field(5, 2.5);
 /** Two tiles south of `TOP`, inside the U. */
 const SOUTH = field(5, 4.5);
-/**
- * For a test that plays a real game for minutes of ticks: ~0.1 s alone, but a parallel `pnpm test` runs ~3x slower
- * and heavy load another 2-3x; the 10-minute version of it reached 6.5 s, past Vitest's 5 s default (#350).
- */
-const LONG_GAME_TIMEOUT_MS = 10_000;
 
 describe('TowerFire', () => {
   it('fires as soon as it has a target, then once every fireIntervalTicks', () => {
@@ -259,7 +254,7 @@ describe('TowerFire pitch gate (#166)', () => {
     expect(world.get(projectile, Projectile)?.launchPitch).toBe(desired);
   });
 
-  it('never fires off its launch pitch or heading, on seed 1 over 2 minutes with a second tower that idles between enemies', { timeout: LONG_GAME_TIMEOUT_MS }, () => {
+  it('never fires off its launch pitch or heading, on seed 1 over 2 minutes with a second tower that idles between enemies', { timeout: LONG_TEST_TIMEOUT_MS }, () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const [[first] = []] = world.query(Tower);

@@ -115,6 +115,8 @@ describe('detMath golden values (input bits → output bits)', () => {
     ['cos', cos, 0x40ab9328a0144cfan, 0xbcf3a565295ecf02n],
     ['sin', sin, 0x40bb9328a0144cfan, 0x3d03a565295ecf02n],
     ['tan', tan, 0x40da3d82af92ce35n, 0xbcfd40920499b50en],
+    // Nearest double to 263205·π/2: moves 2 ulp if the third step is skipped for |n| ≥ 20,000 (#517).
+    ['tan', tan, 0x41193c05c9ed3cbcn, 0xc32f39428ed72aa4n],
     ['atan', atan, 0x3fb999999999999an, 0x3fb983e282e2cc4dn],
     ['atan', atan, 0x3feccccccccccccdn, 0x3fe77338a80603ben],
     ['atan', atan, 0x3ff0000000000000n, 0x3fe921fb54442d18n],
