@@ -85,44 +85,19 @@
         ],
         "no-restricted-properties": ["error",
           { "object": "Math", "property": "random", "message": "Use the seeded Rng singleton so the simulation stays deterministic." },
-          { "object": "Math", "property": "acos", "message": "Engines may round Math.acos differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "acosh", "message": "Engines may round Math.acosh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "asin", "message": "Engines may round Math.asin differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "asinh", "message": "Engines may round Math.asinh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "atan", "message": "Engines may round Math.atan differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "atanh", "message": "Engines may round Math.atanh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "atan2", "message": "Engines may round Math.atan2 differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "cbrt", "message": "Engines may round Math.cbrt differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "cos", "message": "Engines may round Math.cos differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "cosh", "message": "Engines may round Math.cosh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "exp", "message": "Engines may round Math.exp differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "expm1", "message": "Engines may round Math.expm1 differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "hypot", "message": "Engines may round Math.hypot differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "log", "message": "Engines may round Math.log differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "log1p", "message": "Engines may round Math.log1p differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "log10", "message": "Engines may round Math.log10 differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "log2", "message": "Engines may round Math.log2 differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "pow", "message": "Engines may round Math.pow differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "sin", "message": "Engines may round Math.sin differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "sinh", "message": "Engines may round Math.sinh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "tan", "message": "Engines may round Math.tan differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
-          { "object": "Math", "property": "tanh", "message": "Engines may round Math.tanh differently, and the world must be identical in every engine (ARCHITECTURE.md rule 7). Use src/sim/utils/detMath.ts, or add the function there." },
           { "object": "Date", "property": "now", "message": "Use the Time singleton." },
           { "object": "performance", "property": "now", "message": "Use the Time singleton." }
         ],
+        "determinism/no-approximated-math": "error",
         "determinism/no-exponentiation": "error"
       }
     },
     {
-      // Sim tests compare detMath against Math, so they keep its transcendental functions and `**`. The other bans stay:
-      // a test that reads the clock or Math.random isn't reproducible either.
+      // Sim tests compare detMath against Math, so they keep its implementation-approximated functions and `**`. The
+      // `src/sim` override above still applies, so the clock and `Math.random` bans stay: a test using them isn't reproducible.
       "files": ["src/sim/**/*.test.ts"],
       "rules": {
-        "no-restricted-properties": ["error",
-          { "object": "Math", "property": "random", "message": "Use the seeded Rng singleton so the simulation stays deterministic." },
-          { "object": "Date", "property": "now", "message": "Use the Time singleton." },
-          { "object": "performance", "property": "now", "message": "Use the Time singleton." }
-        ],
+        "determinism/no-approximated-math": "off",
         "determinism/no-exponentiation": "off"
       }
     },

@@ -26,7 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The Linux smoke job runs in the Playwright image for the locked version; read it here so the two can't drift.
+      # The Linux smoke job and "Cross-engine determinism" run in the Playwright image for the locked version; read it
+      # here so they can't drift from it.
       - id: playwright
         run: |
           version=$(pnpm exec playwright --version | awk '{print $2}')
