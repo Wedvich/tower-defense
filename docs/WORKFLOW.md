@@ -49,7 +49,7 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
 8. **Both approved and CI green** (or, on a `gate:light` PR, `reviewer:approved` and CI green): the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The epic's sub-issue progress updates by itself. The PM dispatches whatever the task unblocked, and closes the epic when its last sub-issue closes, unless Martin keeps it open.
 
-The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. A rule-doc PR with meaning changes still needs Martin's OK (see "Rule docs"), and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
+The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. Rule-doc PRs also follow "Rule docs", and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
 
 **Rule docs.** `CLAUDE.md`, `docs/WORKFLOW.md` and the architecture docs (`docs/ARCHITECTURE.md` and any docs split from it) hold the rules. A PR that changes one has a **"Meaning changes"** section in its description: each rule whose meaning changes, or "None". The reviewer checks that the list is complete. With "None", the PR merges on its normal gate without Martin; otherwise it needs Martin's OK. New rules and `architecture` issues still go to Martin.
 
@@ -64,7 +64,7 @@ The PM writes tasks with the `task` template structure:
 - **Depends on:** `#N`, or "none"
 - **Notes:** asset ids, commands, events or components involved, anything the worker needs
 
-Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks, see "Tests in other lanes"), and are vertical: each one leaves the game working.
+Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks and doc text it makes false, see "Tests in other lanes" and "Docs in other lanes"), and are vertical: each one leaves the game working.
 
 ## Branches, commits and PRs
 
