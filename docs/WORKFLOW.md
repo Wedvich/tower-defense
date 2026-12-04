@@ -11,7 +11,7 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | UI dev | `.claude/agents/ui-dev.md` | `src/ui/` | No, one session per issue |
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
 | QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
-| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md`, `.oxlintrc.json`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
+| Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md` and `docs/architecture/`, `.oxlintrc.json`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
@@ -25,7 +25,7 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `epic` | A triaged request that has been broken into tasks. |
 | `task` | One unit of work: one role, one branch, one PR. |
 | `bug` | Something is broken. The PM triages it like `inbox`. |
-| `architecture` | A proposal to change `docs/ARCHITECTURE.md` or the enforced rules. |
+| `architecture` | A proposal to change `docs/ARCHITECTURE.md`, its area docs in `docs/architecture/`, or the enforced rules. |
 | `status-board` | The pinned issue where the PM keeps the project status. |
 | `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:tech-lead` | Which role does the task. |
 | `status:ready` | Dependencies done; can be picked up. Only the PM sets this. |
@@ -45,11 +45,13 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 3. **Each task** gets one `role:*` label and either `status:ready` or `status:blocked` (with "Depends on #N").
 4. **The PM dispatches** ready tasks (see "Starting agents"). The worker sets `status:in-progress` when it starts.
 5. **The worker** branches, builds, runs `pnpm check`, opens a PR with `Closes #N`, and moves the issue to `status:review`.
-6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics. A **light** PR gets one gate instead: a PR is light if every changed file is Markdown, or if additions + deletions are 50 or fewer (tests included). The PM labels it `gate:light` when it dispatches the review. A tech-lead session that didn't write it reviews it and also checks the issue's acceptance criteria against the diff, CI and any screenshots in the PR; there is no QA pass. If a light PR stops being light (it has a non-Markdown file and more than 50 changed lines), the PM removes the label and dispatches QA as usual.
+6. **The tech lead and QA** check the PR. Each adds its label (`reviewer:approved`, `qa:passed`) or `changes-requested` with specifics. A **light** PR gets one gate instead: a PR is light if every changed file is Markdown, or if additions + deletions are 50 or fewer (tests included). The PM labels it `gate:light` when it dispatches the review. A tech-lead session that didn't write it reviews it and also checks the issue's acceptance criteria against the diff, CI and any screenshots in the PR; there is no QA pass. On every PR the tech-lead reviewer also checks the docs: the PR leaves no doc text its change made false, and its doc edits in other lanes change no rule's meaning (see "Docs in other lanes"). If a light PR stops being light (it has a non-Markdown file and more than 50 changed lines), the PM removes the label and dispatches QA as usual.
 7. **Changes requested:** the PM dispatches the same role again on the same branch to address the comments.
 8. **Both approved and CI green** (or, on a `gate:light` PR, `reviewer:approved` and CI green): the PM merges, unless the issue or PR says Martin merges it himself. Merging closes the task. The epic's sub-issue progress updates by itself. The PM dispatches whatever the task unblocked, and closes the epic when its last sub-issue closes, unless Martin keeps it open.
 
-The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. A `docs/ARCHITECTURE.md` PR still needs Martin's OK, and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
+The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. Rule-doc PRs also follow "Rule docs", and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
+
+**Rule docs.** `CLAUDE.md`, `docs/WORKFLOW.md` and the architecture docs (`docs/ARCHITECTURE.md` and any docs split from it) hold the rules. A PR that changes one has a **"Meaning changes"** section in its description: each rule whose meaning changes, or "None". The reviewer checks that the list is complete. With "None", the PR merges on its normal gate without Martin; otherwise it needs Martin's OK. New rules and `architecture` issues still go to Martin.
 
 ## Task anatomy
 
@@ -60,9 +62,9 @@ The PM writes tasks with the `task` template structure:
 - **Acceptance criteria:** a checklist QA can verify, each item observable (a test, a screenshot, a selector value)
 - **Out of scope:** what not to do, so the worker doesn't wander
 - **Depends on:** `#N`, or "none"
-- **Notes:** asset ids, commands, events or components involved, anything the worker needs
+- **Notes:** asset ids, commands, events or components involved, the area docs in `docs/architecture/` the task needs beyond the worker's defaults, anything the worker needs
 
-Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks, see "Tests in other lanes"), and are vertical: each one leaves the game working.
+Good tasks fit in one PR (roughly under 400 changed lines), touch only one role's directories (except the tests the change breaks and doc text it makes false, see "Tests in other lanes" and "Docs in other lanes"), and are vertical: each one leaves the game working.
 
 ## Branches, commits and PRs
 
@@ -89,6 +91,14 @@ A PR fixes the tests its own change breaks, in any lane: `**/*.test.ts` and `**/
 - Production code in another lane still needs a task for that role.
 - The PR body gets a **"Tests in other lanes"** section: each such file and why it changed.
 - QA, the owner of `tests/`, checks that each of those changes keeps its test's intent: the QA verifier on a full-gate PR, the tech-lead reviewer on a `gate:light` PR.
+
+## Docs in other lanes
+
+A PR whose change makes doc text false updates that text in the same PR, in any doc. Examples: a "Still ahead of the code" entry that has now landed, a placeholder note whose real asset is now registered, a status line, a renamed symbol. That's part of the change, not a drive-by.
+
+- Allowed: only text the PR's own change made false.
+- Not allowed: changing a rule's meaning. If the fix needs one, ask on the issue.
+- A rule-doc edit still gets its "Meaning changes" section (see "Rule docs").
 
 ## Starting agents
 
@@ -122,6 +132,20 @@ It ignores the PM's own activity (comments signed `**[PM]**`, the issues it crea
 ## The status board
 
 A single pinned issue labelled `status-board`, maintained only by the PM. It holds: the current milestone and its progress, what's in progress (by role), what's ready, what's blocked and on what, open questions for Martin, and the latest dispatch list. The PM rebuilds it from issues and PRs, so it is never the only copy of anything.
+
+## Cleanup pass
+
+The rule docs (see "Rule docs") pick up stale text and rulings scattered in comments. A periodic pass keeps them short and true.
+
+- **When:** the PM dispatches a tech-lead task when a milestone closes, or after 20 merged PRs since the last pass, whichever comes first.
+- **Reads:** the rule docs, `.claude/agents/`, the status board's rule notes, and rulings made in issue and PR comments since the last pass.
+- **Does:**
+  - Removes text the code has made true or false.
+  - Folds rulings from comments and the status board into the doc that owns them, so each rule has one home and other places point to it.
+  - Drops "rules" that are only good practice.
+  - For a rule broken twice, files an `architecture` issue proposing a mechanical check (a lint rule or a CI step).
+- **Never:** writes new rules, changes a rule's meaning without Martin, or touches code. Changes to `.claude/agents/` and the status board (the PM's) go in the PR description as suggestions for the PM.
+- **Output:** one Markdown-only `gate:light` PR with its "Meaning changes" section, plus the line count of the rule docs before and after.
 
 ## Escalation
 

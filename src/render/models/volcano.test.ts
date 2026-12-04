@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMERA_PITCH } from '../camera.ts';
 import { CRATER_LAVA_HEIGHT, createModel, setVolcanoFill } from './index.ts';
 import type { ShaderSource } from './merge.ts';
-import { VolcanoMaterial, lavaColor } from './volcano.ts';
+import { CRATER_RIM_HEIGHT, VolcanoMaterial, lavaColor } from './volcano.ts';
 
 function volcano(): Mesh {
   const model = createModel('volcano.crater');
@@ -47,14 +47,15 @@ describe('volcano.crater', () => {
     expect(box.max.y).toBeGreaterThan(new Box3().setFromObject(createModel('tower.basic')).max.y);
   });
 
-  it('hides a grunt standing on the lava behind its rim, from the isometric camera at any yaw', () => {
+  const hidden = 'hides %s standing on the lava behind its rim, from the isometric camera at any yaw';
+  it.each(['enemy.grunt', 'enemy.brute'])(hidden, (id) => {
     const crater = volcano();
-    const grunt = createModel('enemy.grunt');
-    grunt.position.y = CRATER_LAVA_HEIGHT;
-    grunt.updateMatrixWorld(true);
+    const enemy = createModel(id);
+    enemy.position.y = CRATER_LAVA_HEIGHT;
+    enemy.updateMatrixWorld(true);
     crater.updateMatrixWorld(true);
     const points: Vector3[] = [];
-    grunt.traverse((child) => {
+    enemy.traverse((child) => {
       if (!(child instanceof Mesh)) return;
       const position = child.geometry.getAttribute('position');
       for (let i = 0; i < position.count; i++) {
@@ -76,7 +77,7 @@ describe('volcano.crater', () => {
       for (const point of points) {
         raycaster.set(point.clone().addScaledVector(toCamera, 20), toCamera.clone().negate());
         const [hit] = raycaster.intersectObject(crater);
-        expect(hit?.distance ?? Infinity, `grunt point ${point.toArray().join(',')} seen at yaw ${yaw}`).toBeLessThan(
+        expect(hit?.distance ?? Infinity, `${id} point ${point.toArray().join(',')} seen at yaw ${yaw}`).toBeLessThan(
           20 - 1e-3,
         );
       }
@@ -135,9 +136,38 @@ describe('volcano.crater', () => {
   it('draws the lava and its glow from the shader patch', () => {
     const shader = compiled(volcano());
 
-    expect(shader.vertexShader).toContain('attribute vec2 lava;');
+    expect(shader.vertexShader).toContain('attribute vec3 lava;');
     expect(shader.fragmentShader).toContain('uniform vec3 lavaGlow;');
-    expect(shader.fragmentShader).toMatch(/outgoingLight = mix\( outgoingLight, lavaGlow, vLava\.x \)/);
+    expect(shader.fragmentShader).toContain('uniform float lavaFill;');
+    expect(shader.fragmentShader).toMatch(/outgoingLight = mix\( outgoingLight, lavaGlow, flow \)/);
+  });
+
+  it('lets its lava tongues flow further down the slope as the meter fills, in the same uniform', () => {
+    const model = volcano();
+    const shader = compiled(model);
+    const fill = (): unknown => shader.uniforms.lavaFill?.value;
+    const lava = model.geometry.getAttribute('lava');
+    const position = model.geometry.getAttribute('position');
+    // Lowest point of the slope that is molten at a fill: what the player sees as how far the lava has run.
+    const lowestFlowing = (ratio: number): number => {
+      let lowest = Infinity;
+      for (let i = 0; i < lava.count; i++) {
+        const tongue = lava.getX(i) === 1 && lava.getZ(i) >= 0;
+        if (tongue && lava.getZ(i) <= ratio) lowest = Math.min(lowest, position.getY(i));
+      }
+      return lowest;
+    };
+
+    setVolcanoFill(model, 0.5);
+    expect(fill()).toBe(0.5);
+    setVolcanoFill(model, 2);
+    expect(fill()).toBe(1);
+    expect(glow(compiled(model))).toBe(glow(shader));
+
+    expect(lowestFlowing(0)).toBeGreaterThan(CRATER_RIM_HEIGHT - 0.2);
+    expect(lowestFlowing(0.5)).toBeLessThan(lowestFlowing(0));
+    expect(lowestFlowing(1)).toBeLessThan(lowestFlowing(0.5));
+    expect(lowestFlowing(1)).toBeLessThan(0.5);
   });
 
   it('stays within budget: at most 5 k triangles and 4 draw calls with shadows', () => {
