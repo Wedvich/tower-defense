@@ -67,6 +67,24 @@ function* sweep(count: number, lo: number, hi: number, seed: number): Generator<
   }
 }
 
+// π/2 in 33-bit pieces, so k·PIO2_1 and k·PIO2_2 are exact for k < 2^20 and their sum rounds to the nearest k·π/2.
+const PIO2_1 = fromBits(0x3ff921fb54400000n);
+const PIO2_2 = fromBits(0x3dd0b4611a600000n);
+const PIO2_2T = fromBits(0x3ba3198a2e037073n);
+const NEAR_ULPS = 3n;
+
+/** The doubles within 3 ulp of ±k·π/2: every k < 20,000, then k up by 1% to 2^20. */
+function* nearMultiplesOfPio2(): Generator<number> {
+  for (let k = 1; k < 2 ** 20; k = k < 20_000 ? k + 1 : Math.ceil(k * 1.01)) {
+    const center = bits(k * PIO2_1 + (k * PIO2_2 + k * PIO2_2T));
+    for (let d = -NEAR_ULPS; d <= NEAR_ULPS; d++) {
+      const x = fromBits(center + d);
+      yield x;
+      yield -x;
+    }
+  }
+}
+
 function maxUlps(fn: (x: number) => number, ref: (x: number) => number, xs: Iterable<number>): number {
   let worst = 0;
   for (const x of xs) worst = Math.max(worst, ulps(fn(x), ref(x)));
@@ -92,6 +110,11 @@ describe('detMath golden values (input bits → output bits)', () => {
     ['tan', tan, 0xbff3333333333333n, 0xc00493c43acb164dn],
     ['tan', tan, 0x3ff8000000000000n, 0x402c33ed50b88777n],
     ['tan', tan, 0x4008000000000000n, 0xbfc23ef71254b86fn],
+    // Nearest doubles to 2247·π/2, 4494·π/2 and 17106·π/2: each moves 1 ulp without the third reduction step, which
+    // the near-k·π/2 sweep's 1-ulp bound alone wouldn't catch.
+    ['cos', cos, 0x40ab9328a0144cfan, 0xbcf3a565295ecf02n],
+    ['sin', sin, 0x40bb9328a0144cfan, 0x3d03a565295ecf02n],
+    ['tan', tan, 0x40da3d82af92ce35n, 0xbcfd40920499b50en],
     ['atan', atan, 0x3fb999999999999an, 0x3fb983e282e2cc4dn],
     ['atan', atan, 0x3feccccccccccccdn, 0x3fe77338a80603ben],
     ['atan', atan, 0x3ff0000000000000n, 0x3fe921fb54442d18n],
@@ -232,6 +255,14 @@ describe('detMath accuracy over the ranges the sim uses', () => {
       worst = Math.max(worst, ulps(hypot(a, small[i] ?? 0), exactHypot(a, small[i] ?? 0)));
     }
     expect(worst).toBeLessThanOrEqual(1);
+  });
+
+  // Reduction cancels most near k·π/2, the only inputs that take its third Cody–Waite step; uniform sweeps miss them.
+  it('keeps sin, cos and tan within 1 ulp of Math within 3 ulp of ±k·π/2', () => {
+    const xs = [...nearMultiplesOfPio2()];
+    expect(maxUlps(sin, Math.sin, xs)).toBeLessThanOrEqual(1);
+    expect(maxUlps(cos, Math.cos, xs)).toBeLessThanOrEqual(1);
+    expect(maxUlps(tan, Math.tan, xs)).toBeLessThanOrEqual(1);
   });
 
   it('checks the exact hypot reference itself', () => {
