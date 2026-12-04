@@ -108,12 +108,17 @@ describe('checkPlacement', () => {
   });
 
   it('allows everything setupGame builds on FIELD_MAP: the starting tower, and a mine on every deposit', () => {
-    const empty = fieldWorld();
-    expect(checkPlacement(empty, START_TOWER_TILE, 'tower')).toEqual({ ok: true });
     const world = newGame();
+    // Every region unlocked, so a deposit outside the start region is checked on its own merits, not reported `locked`.
+    world.singleton(Regions).unlocked.fill(true);
     const { deposits } = world.singleton(GameMap);
     expect(deposits.length).toBeGreaterThan(0);
     for (const { tile } of deposits) expect(checkPlacement(world, tile, 'mine'), `deposit (${tile.x}, ${tile.y})`).toEqual({ ok: true });
+    // With the starting tower gone, its tile is free: no deposit or anything else setupGame made is on it.
+    const [tower] = towers(world);
+    if (tower === undefined) throw new Error('setupGame built no tower');
+    world.destroy(tower);
+    expect(checkPlacement(world, START_TOWER_TILE, 'tower')).toEqual({ ok: true });
   });
 
   it("rejects the starting tower's tile as occupied", () => {
