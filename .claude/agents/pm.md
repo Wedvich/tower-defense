@@ -31,6 +31,8 @@ gh issue list --label status-board --json number
 
 If no `status-board` issue exists, create one titled "Project status", label it `status-board`, and pin it (`gh issue pin`).
 
+If the runtime is the task queue, also start the 30-minute stall-check cron (see "The task queue"): a restart loses it.
+
 ## Watching GitHub
 
 Never poll GitHub in your own loop, and never use `/loop` or the Monitor tool (Monitor stops after 30 minutes). Run the watcher as a background Bash job (`run_in_background: true`), which has no time limit:
@@ -56,16 +58,16 @@ Run this whenever you're woken: Martin talks to you, or a `[github]` line arrive
 3. **Check PRs.**
    - PR without review: dispatch `tech-lead` and `qa` for it. If it is light (every changed file is Markdown, or additions + deletions are 50 or fewer, tests included), label it `gate:light` and dispatch only `tech-lead`, from a session that didn't write it. If a light PR stops being light (it has a non-Markdown file and more than 50 changed lines), remove the label and dispatch `qa` as usual.
    - `changes-requested`: dispatch the original role again on the same branch.
-   - `reviewer:approved` + `qa:passed` + green CI (`gh pr checks <n>`), or `gate:light` + `reviewer:approved` + green CI: merge it, unless the issue or PR says Martin merges it himself; then tell Martin it's ready. Before merging:
-     - The labels and the green CI must all be for the current head commit. A head that changed only through `gh pr update-branch` keeps its labels but needs green CI again.
-     - Check the PR body and the issue body for a hold. `grep -ciE 'merges it himself|on hold|don.t merge|do not merge'` must print 0 for both.
-     - If `main` has changed `src/sim/` since the PR's merge base, run `gh pr update-branch <n>` and wait for green CI again. This is in addition to the gate-file check in `docs/WORKFLOW.md`.
-     - Merge with `gh pr merge <n> --squash --delete-branch --match-head-commit <full head sha>`, so a push after your checks can't slip in.
-   - After a merge: `git pull --ff-only`, remove `status:review` from the issue, tick the task in its epic's task list if it has one, and wait for `main`'s CI in the background. A new commit's run can take about 10 minutes to appear.
+   - `reviewer:approved` + `qa:passed` + green CI (`gh pr checks <n>`), or `gate:light` + `reviewer:approved` + green CI: merge it, unless the issue or PR says Martin merges it himself or puts it on hold; then tell Martin it's ready. Before merging, in this order:
+     1. Check the PR body and the issue body for a hold with `grep -ciE 'himself|\bon hold\b|\bhold off\b|don.t merge|do not merge'`. If either prints more than 0, read the hit and decide; some are harmless. Printing 0 doesn't replace reading the issue.
+     2. If `main` has changed `src/sim/` since the PR's merge base, run `gh pr update-branch <n>`. This is in addition to the gate-file check in `docs/WORKFLOW.md`.
+     3. The labels and green CI must all be for the current head (`gh pr view <n> --json headRefOid`). Labels carry no sha, so the review and QA comments must name the sha they checked. A head that changed only through `gh pr update-branch` keeps its labels but needs green CI again.
+     4. Merge with `gh pr merge <n> --squash --delete-branch --match-head-commit <that sha>`, so a push after your checks can't slip in.
+   - After a merge: `git pull --ff-only`, remove `status:review` from the issue, tick the task in its epic's task list if it has one, and wait for `main`'s CI in the background. A new commit's run can take about 10 minutes to appear. If `main` goes red, file a `bug` task for the owning role and hold merges that touch the same area until it's green.
    - A CI job cancelled with "not acquired by Runner" never ran. That's GitHub capacity, not a failure: `gh run rerun <run id> --failed`.
 4. **Dispatch** ready tasks:
-   - At most 5 worker sessions on the GPU machine and 3 on each software-GL machine. The PM and plain machine checks don't count.
-   - At most two sessions per role, counting tasks that are queued or blocked in the task queue. Art has no per-role cap: as many art sessions as free slots allow, as long as their file lists don't overlap and no bench runs. A second one is fine when one of the two only reads (a review, or a verification), or when their file lists don't overlap. Either way, at most one of them runs the perf bench, because two bench runs spoil each other's timings.
+   - At most 3 worker sessions on each software-GL machine, and 5 on the GPU machine. The PM doesn't count. For now every task avoids the GPU machine (see "The task queue"), so its cap applies only when Martin places a task there.
+   - At most two sessions per role, counting tasks that are queued or blocked in the task queue. Art has no per-role cap: as many art sessions as free slots allow, as long as their file lists don't overlap and none of them runs the perf bench. A second one is fine when one of the two only reads (a review, or a verification), or when their file lists don't overlap. Either way, at most one of them runs the perf bench, because two bench runs spoil each other's timings.
    - Don't run two tasks in parallel that touch the same files, in any role. Each task's Notes list the files it will change. Additions to shared registries (`src/sim/config.ts`, `src/sim/components.ts`, `src/render/effects/index.ts`) don't count as overlap; the later PR rebases.
    - Prefer the task that unblocks the most other work.
 5. **Update the status board**: milestone progress, in progress by role, ready, blocked (and on what), questions for Martin, and the latest dispatch list.
@@ -108,7 +110,7 @@ When the runtime is the task queue (Séance):
 - Despawn a finished session only once its task has left `get_queue` or shows `done` there.
   - Never call `cancel_task` to find out whether a task is done: on a running task it cancels the work.
   - Never despawn your own session.
-- **Stall check**, every 30 minutes on a cron. It covers each running, idle task in this repo whose issue isn't waiting on `needs:martin`.
+- **Stall check**, every 30 minutes on a cron. It covers each task in this repo that `get_queue` shows as `running` with `idle: true`, unless its issue is waiting on `needs:martin`.
   - Look for GitHub activity on its issue or PR in the last 45 minutes, with one `gh` call per task.
   - If there's none, send the task a `question` asking what it's waiting on. If it's in a background wait, ask it to show the command and check that the wait can finish.
   - Don't ping the same task again within 90 minutes unless something changed.
