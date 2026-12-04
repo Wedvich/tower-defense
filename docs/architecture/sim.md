@@ -32,7 +32,7 @@ Part of the architecture docs: the tick and system order, placing buildings, and
 10. `TowerFire`: towers with a target and no cooldown spawn projectiles, but only while facing the aim within `TOWER_AIM_TOLERANCE` and with the barrel within `TOWER_PITCH_TOLERANCE` of the launch pitch. The projectile records both (`launchAngle`, `launchPitch`). A tower without `Pitch` has a fixed barrel and is gated on its heading alone.
 11. `ProjectileMovement`: move projectiles, record hits
 12. `ApplyDamage`: apply recorded hits to `Health`
-13. `Death`: entities at zero health are destroyed; emit `EnemyKilled`
+13. `Death`: entities at zero health are destroyed; emit `enemyKilled`
 14. `Leak`: for each enemy at the end of its lane and not dead: add 1 to `GameState.leaks`, fill the volcano's meter by its `LeakCost.fill` through `fillVolcano` (which may emit `volcanoErupted`, see "The volcano"), emit `enemyLeaked` with the exit's `x, y` (the crater's rim), its `assetId` and its `fill`, and destroy it.
 
 Deferred changes are applied after the last system that ran, paused or not. `paused` is read once at the start of the step, so a `togglePause` applied by `ApplyCommands` takes effect from the next step.

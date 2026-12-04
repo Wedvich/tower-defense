@@ -24,7 +24,8 @@ The project typechecks with TypeScript 7, the native compiler. Its package has n
 
 ## How it's built
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): layers, ECS rules, coordinates, rendering and testing
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the core of the architecture, which everyone reads: layers, ECS rules, the World API, commands, events and selectors, coordinates, UI and testing
+- [`docs/architecture/`](docs/architecture/): one area doc per part of the code, as binding as the core, which lists them: [`sim.md`](docs/architecture/sim.md) (the tick, placing buildings, resources), [`map.md`](docs/architecture/map.md) (map, lanes, regions and the volcano), [`input.md`](docs/architecture/input.md) (input, selection, camera and minimap), [`rendering.md`](docs/architecture/rendering.md) and [`assets.md`](docs/architecture/assets.md)
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how the agent team uses issues, labels and PRs
 - [`docs/TYPE-COST.md`](docs/TYPE-COST.md): what the type check costs and how to make it cheaper
 - [`CLAUDE.md`](CLAUDE.md): the short version every agent reads first
