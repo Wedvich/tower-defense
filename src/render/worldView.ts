@@ -73,16 +73,16 @@ export class WorldView {
     }
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
-    this.effects.handle(frame.events);
-    this.effects.update(this.advanceGameSeconds(world, frame.alpha));
+    const gameTicks = selectClock(world).tick + frame.alpha;
+    this.effects.handle(frame.events, { crater: selectMap(world).crater, gameTicks });
+    this.effects.update(this.advanceGameSeconds(gameTicks));
   }
 
   /**
    * Effects run on game time, like everything else in the world: still while paused, faster at
    * ×2 and ×4. Clamped at 0 so a step backwards in alpha never rewinds them.
    */
-  private advanceGameSeconds(world: WorldReader, alpha: number): number {
-    const gameTicks = selectClock(world).tick + alpha;
+  private advanceGameSeconds(gameTicks: number): number {
     const previous = this.lastGameTicks ?? gameTicks;
     this.lastGameTicks = gameTicks;
     return Math.max(0, gameTicks - previous) * DT;
