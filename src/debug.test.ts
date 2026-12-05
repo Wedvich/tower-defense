@@ -23,7 +23,6 @@ const options: DebugOptions = {
   siteMarkers: () => [],
 };
 
-/** The start region's core: the old 16×13 field's place on the map since #285. */
 /** The events of a fresh seed-1 game's first `n` ticks, unpaused, in order. */
 function eventsOfTicks(n: number): GameEvent[] {
   const world = createWorld({ seed: 1 });
@@ -36,6 +35,7 @@ function eventsOfTicks(n: number): GameEvent[] {
   return events;
 }
 
+/** The start region's core: the old 16×13 field's place on the map since #285. */
 function startCore(world: WorldReader): MapRegion {
   const { regions, start } = selectMap(world);
   const core = regions[start]?.core;
@@ -109,6 +109,18 @@ describe('installDebugApi', () => {
     const order = events.map((event) => event.tick);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(session.frame(1).events).toEqual([]);
+  });
+
+  it('drops the old world\'s pending stepped events on restart', () => {
+    vi.stubGlobal('window', {});
+    const session = createGameSession({ chooseSeed: () => 1 });
+    const api = installDebugApi(session, options);
+
+    api.step(100);
+    session.restart();
+    api.step(2);
+
+    expect(session.frame(0).events).toEqual(eventsOfTicks(2));
   });
 
   it('passes screenOf to project and reads the selection of the current world', () => {

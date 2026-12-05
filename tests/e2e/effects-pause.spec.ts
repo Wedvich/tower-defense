@@ -116,7 +116,8 @@ test('death effects freeze on pause at ×4 and carry on after resume (#58)', asy
   // the view, so the kill could land off screen and its puffs be culled (#424).
   await lookHome(page);
 
-  // Find the first kill after tick 1100 with hook steps, whose events never reach the effects.
+  // Find the first kill after tick 1100 with hook steps. Their events never reach the effects: the replay's restart
+  // below drops them with the old driver.
   const killTick = await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
