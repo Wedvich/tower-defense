@@ -1,7 +1,8 @@
 /**
  * Effects triggered by sim events (docs/architecture/assets.md). Owner: artist.
  *
- * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts), `enemyKilled` → `effect.death`
+ * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts)
+ *   above the health bar of the event's `assetId`, read from the model's `healthBarAnchor` once per id. `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
@@ -17,6 +18,7 @@
 import type { Scene } from 'three';
 import { DT, type GameEvent, type Point } from '../../sim/index.ts';
 import { HOP_TICKS } from '../hop.ts';
+import { createModel, hasModel } from '../models/index.ts';
 import { createDamageText, type DamageText } from './damageText.ts';
 import { createDeath } from './death.ts';
 import type { Effect } from './effect.ts';
@@ -86,7 +88,23 @@ interface Delayed {
   wait: number;
 }
 
+/**
+ * `healthBarAnchor`'s height on the model for each asset id, built once per id; undefined for an unregistered id (or
+ * `''`, a target without `Renderable`) or a model without an anchor. Unregistered ids skip `createModel`, so they fall
+ * back without its placeholder warning.
+ */
+function barAnchors(): (assetId: string) => number | undefined {
+  const anchors = new Map<string, number | undefined>();
+  return (assetId) => {
+    if (anchors.has(assetId)) return anchors.get(assetId);
+    const anchor = hasModel(assetId) ? createModel(assetId).getObjectByName('healthBarAnchor')?.position.y : undefined;
+    anchors.set(assetId, anchor);
+    return anchor;
+  };
+}
+
 export function createEffects(scene: Scene): Effects {
+  const barAnchor = barAnchors();
   const hits: Pool<Hit> = { build: createHit, cap: HIT_CAP, free: [], active: [] };
   const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [] };
   const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
@@ -153,7 +171,9 @@ export function createEffects(scene: Scene): Effects {
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
           play(hits, event.x, event.y, seed).lift(event.height);
-          play(texts, event.x, event.y, seed).show(event.damage);
+          const text = play(texts, event.x, event.y, seed);
+          text.show(event.damage);
+          text.overBar(barAnchor(event.assetId));
         } else if (event.type === 'enemyKilled') {
           const seed = event.entity * 31 + event.tick;
           play(deaths, event.x, event.y, seed);
