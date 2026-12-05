@@ -1,4 +1,4 @@
-import { DataTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
+import { DataTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createFixedStepDriver } from '../driver.ts';
 import {
@@ -24,7 +24,11 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
+import { createDeath } from './effects/death.ts';
+import { GOLD_TEXT_SECONDS } from './effects/goldText.ts';
+import { createHit } from './effects/hit.ts';
 import type { Effects, EffectsFrame } from './effects/index.ts';
+import { missSeconds } from './effects/miss.ts';
 import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
 import { createModel, FOG_LOOK, healthBarFill, INSTANCE_FADE, type InstancedPart } from './models/index.ts';
 import { VolcanoMaterial } from './models/volcano.ts';
@@ -93,6 +97,16 @@ function worldWithCrater(crater: Point | null): World {
   const world = createWorld({ seed: 1 });
   Object.assign(selectMap(world), { crater });
   return world;
+}
+
+/** An object's tree as plain values, to compare an effect with one started and run by hand. */
+function pose(object: Object3D | undefined): unknown[] {
+  const found: unknown[] = [];
+  object?.traverse((child) => {
+    found.push(child.name, child.visible, ...child.position.toArray(), ...child.quaternion.toArray(), ...child.scale.toArray());
+    if (child instanceof Mesh && child.material instanceof MeshBasicMaterial) found.push(child.material.opacity);
+  });
+  return found;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -581,32 +595,45 @@ describe('WorldView fog', () => {
     expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
   });
 
-  it('drops events late enough that their effects would have ended, and keeps those effects time themselves', () => {
-    const effects = recordingEffects();
-    const view = new WorldView(new Scene(), effects);
+  it('starts no effect for a stepped batch past every effect’s life, and the last ticks’ effects at their own ages', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene);
     const world = createWorld({ seed: 1 });
     for (let i = 0; i < 600; i++) step(world);
     const now = selectClock(world).tick;
-    const { regions, start, crater } = selectMap(world);
+    const { regions, start } = selectMap(world);
     const home = regions[start];
-    if (home === undefined || crater === null) throw new Error('no start region or crater');
+    if (home === undefined) throw new Error('no start region');
     const at = { x: home.x + 1, y: home.y + 1 };
-    // Hit 0.22 s and its damage text 0.8 s; death 0.55 s and gold text 1.2 s; muzzle 0.2 s.
-    const events: GameEvent[] = [
-      { type: 'enemyHit', entity: 1, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: now - 60 },
-      { type: 'enemyHit', entity: 2, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: now - 40 },
-      { type: 'enemyKilled', entity: 1, ...at, bounty: 5, tick: now - 90 },
-      { type: 'enemyKilled', entity: 2, ...at, bounty: 5, tick: now - 60 },
-      { type: 'towerFired', entity: 3, ...at, angle: 0, pitch: 0, tick: now - 15 },
-      { type: 'towerFired', entity: 3, ...at, angle: 0, pitch: 0, tick: now - 5 },
-      { type: 'volcanoErupted', eruption: 1, threshold: 20, ...crater, tick: now - 500 },
-      { type: 'enemyLeaked', entity: 4, ...crater, assetId: 'enemy.grunt', fill: 1, tick: now - 500 },
-      { type: 'waveStarted', wave: 1, size: 3, tick: 1 },
+    const old = now - 100;
+    // The gold text lives longest of the event-started effects; a miss's life grows as its bolt slows.
+    expect(Math.max(GOLD_TEXT_SECONDS, missSeconds(8)) / DT).toBeLessThan(now - old);
+    const stale: GameEvent[] = [
+      { type: 'enemyHit', entity: 1, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: old },
+      { type: 'enemyKilled', entity: 1, ...at, bounty: 5, tick: old },
+      { type: 'resourceProduced', entity: 5, resource: 'gold', amount: 3, ...at, tick: old },
+      { type: 'projectileMissed', entity: 6, ...at, heading: 0, speed: 8, tick: old },
+      { type: 'towerLanded', entity: 3, ...at, tick: old },
+      { type: 'towerFired', entity: 3, ...at, angle: 0, pitch: 0, tick: old },
+    ];
+    const recent: GameEvent[] = [
+      { type: 'enemyKilled', entity: 2, ...at, bounty: 5, tick: now - 3 },
+      { type: 'enemyHit', entity: 2, ...at, height: 0.5, assetId: '', damage: 3, tick: now - 2 },
     ];
 
-    view.update(world, frame(events));
+    view.update(world, frame([...stale, ...recent]));
 
-    expect(effects.handled).toEqual([events[1], events[3], events[5], events[6], events[7], events[8]]);
+    const effectNames = scene.children.map((child) => child.name).filter((name) => name.startsWith('effect.'));
+    expect(effectNames.sort()).toEqual(['effect.damageText', 'effect.death', 'effect.goldText', 'effect.hit']);
+    const death = createDeath();
+    death.start(at.x, at.y, 2 * 31 + now - 3);
+    death.update(3 * DT);
+    const hit = createHit();
+    hit.start(at.x, at.y, 2 * 31 + now - 2);
+    hit.lift(0.5);
+    hit.update(2 * DT);
+    expect(pose(scene.getObjectByName('effect.death'))).toEqual(pose(death.object));
+    expect(pose(scene.getObjectByName('effect.hit'))).toEqual(pose(hit.object));
   });
 
   it('plays no effect for what happens on locked ground, and every other as before', () => {

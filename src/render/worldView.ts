@@ -13,13 +13,6 @@ import {
 } from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
-import { DAMAGE_TEXT_SECONDS } from './effects/damageText.ts';
-import { DEATH_SECONDS } from './effects/death.ts';
-import { GOLD_TEXT_SECONDS } from './effects/goldText.ts';
-import { HIT_SECONDS } from './effects/hit.ts';
-import { MISS_PUFF_SECONDS } from './effects/miss.ts';
-import { MUZZLE_SECONDS } from './effects/muzzle.ts';
-import { TOWER_LAND_SECONDS } from './effects/towerLand.ts';
 import { createTerrain, GROUND_NAME, type Terrain } from './chunks.ts';
 import { EnemyInstances, type EnemyArt } from './enemies.ts';
 import { FogLayer, FogReveal } from './fog.ts';
@@ -48,27 +41,6 @@ const REGISTRY: EnemyArt = { isInstanced, instanced, createModel, healthBarFill 
 /** Whether an event plays an effect where it happened: true for events with no place, and for places out of the fog. */
 function inSight(world: WorldReader, event: GameEvent): boolean {
   return !('x' in event) || !inFog(world, event);
-}
-
-/**
- * Game seconds the effects an event starts on arrival live, by event type. Effects start those at age 0 whatever the
- * event's tick, so an event delivered late (the debug hook's `step(n)` hands a frame n ticks of events) would replay
- * effects that have already ended. Types missing here play nothing, or time their effect from the event's tick
- * themselves (the eruption and the splash).
- */
-const EFFECT_SECONDS: Partial<Record<GameEvent['type'], number>> = {
-  enemyHit: Math.max(HIT_SECONDS, DAMAGE_TEXT_SECONDS),
-  enemyKilled: Math.max(DEATH_SECONDS, GOLD_TEXT_SECONDS),
-  resourceProduced: GOLD_TEXT_SECONDS,
-  projectileMissed: MISS_PUFF_SECONDS,
-  towerLanded: TOWER_LAND_SECONDS,
-  towerFired: MUZZLE_SECONDS,
-};
-
-/** Whether an event's effects would still be playing at `gameTicks`, had they started on its tick. */
-function current(event: GameEvent, gameTicks: number): boolean {
-  const seconds = EFFECT_SECONDS[event.type];
-  return seconds === undefined || (gameTicks - event.tick) * DT < seconds;
 }
 
 /**
@@ -127,7 +99,8 @@ export class WorldView {
     }
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
-    const shows = (event: GameEvent): boolean => inSight(world, event) && current(event, gameTicks);
+    // Effects drop events too old to show themselves, so a long stepped batch replays nothing stale.
+    const shows = (event: GameEvent): boolean => inSight(world, event);
     const shown = frame.events.every(shows) ? frame.events : frame.events.filter(shows);
     this.effects.handle(shown, { crater: selectMap(world).crater, gameTicks });
     this.effects.update(this.advanceGameSeconds(gameTicks));
