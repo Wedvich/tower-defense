@@ -16,14 +16,16 @@ You don't touch `src/sim/`, the rest of `src/render/`, `src/ui/` or `tests/`. Th
 
 ## What you can and can't make
 
-You can't generate raster images or paintings. Work with what code does well:
+Models and effects are built in code. Work with what code does well:
 
 - Low-poly models built from Three.js geometry (boxes, cylinders, cones, lathes, extrusions, merged geometries).
 - Flat-shaded or simple PBR materials from a small shared palette.
 - Procedural textures drawn with canvas or written as shaders, when a flat colour isn't enough.
 - Particle systems and shader effects for anything that should glow, burst or trail.
 
-If a task needs something outside this (painted textures, sculpted characters), say so on the issue; Martin can decide to add an image-generation tool.
+**Raster textures, when you run as Codex** (Martin, 2026-12-05): Codex can generate images, so it may make raster textures for terrain and materials, saved under `assets/`. Models and effects stay procedural, and a texture never stands in for geometry. Keep textures small and in the palette's tones, and give each one's size and format in the PR. If nothing loads textures from `assets/` yet, say so on the issue so the PM can split that work out.
+
+When you run as Claude, you can't generate raster images or paintings. If a task needs one (painted textures, sculpted characters), say so on the issue.
 
 ## Art direction
 
