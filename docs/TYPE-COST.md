@@ -8,16 +8,18 @@ Fast type checking keeps the development loop fast for every agent. This runbook
 
 ## When to run it
 
+- The "Type cost" CI job failed on your PR (see below).
 - `pnpm typecheck` or `pnpm lint` takes noticeably longer after a PR than before it.
 - A file is slow in the editor: completions or errors lag after you type.
 - You're adding a type that does real work: a recursive, conditional or mapped type, or a big `as const` table.
 
-## The two scripts
+## The scripts
 
 | Command | What it does | Cost |
 |---|---|---|
 | `pnpm typecheck:stats` | TS 7 with `--extendedDiagnostics` on each tsconfig project, then oxlint's per-rule timings. | About as long as `pnpm typecheck` plus `pnpm lint`. |
 | `pnpm typecheck:stats --single-threaded` | The same with one checker, for counts you can compare across PRs (see below). | About twice that. |
+| `pnpm typecheck:compare --base <dir>` | The "Type cost" CI job: single-threaded counts here and in `<dir>`, a checkout of the base with `pnpm install` run in it, compared against the limits below. | About 5 s. |
 | `pnpm typecheck:trace` | A type-checker trace per project with TS 6, the slowest files and hot spots, and how to open the traces. `--top N` for more than 5. | About 10 s. |
 
 The projects are the references in `tsconfig.json`; a new one is picked up without editing the scripts. Traces go to `type-traces/<project>/{trace,types}.json`, gitignored and replaced on every run.
@@ -44,6 +46,22 @@ Both packages ship a `tsc` binary. pnpm links the newer one into `node_modules/.
 TS 7 runs 4 checkers by default and splits the files between them, and each checker builds its own copy of shared types. So the default counts are higher than single-threaded ones and move when files are added or reordered, even when no type got more expensive. To compare a PR against `main`, use `--single-threaded` on both.
 
 The lint table lists each rule's time, slowest first. Times are summed over all lint threads, so they can add up to more than the "Finished in" wall time. Rules marked `type-aware` run through tsgolint, which builds its own TS 7 program; `typescript/no-floating-promises` leads because it asks for the type of every call expression. A rule that jumps after a PR usually means the PR made some type much more expensive to compute, which the typecheck numbers will show too. Switching a rule off for speed is a lint config change: open an `architecture` issue.
+
+## The Type cost CI job
+
+Every PR runs a "Type cost" job (`.github/workflows/type-cost.yml`). It measures the single-threaded type and instantiation counts of each project on the PR's merge commit and on its base, each with its own TypeScript, and fails if any project's types or instantiations grow by **more than 25% and by more than 2,000**. Both must hold: the share scales with the code, and the floor keeps a small project like sim from tripping on ordinary additions. A new or removed project is listed but never fails. Its job summary has the before and after table, and each failing count gets an error naming the project, the metric, both counts and the change. It measures counts only, never times, so it is deterministic. Calibrated on #326: none of 22 merges before it would have tripped it, and a real blow-up is usually 2× to 10×.
+
+When it fails:
+
+1. Find the type with **Finding the expensive type** below and make a type-level fix (see **The rule**).
+2. If the growth is expected (a big data table, a TypeScript or `@types` upgrade, which moves the counts by itself), the tech lead says why on the PR and adds the `type-cost:accepted` label. Any label change re-runs the job; with the label it passes and its summary says it was overridden. Removing the label makes it fail again.
+
+To reproduce it locally, put a checkout of the base somewhere, install it, and point the script at it:
+
+```sh
+git worktree add --detach ../td-base origin/main && pnpm --dir ../td-base install
+pnpm typecheck:compare --base ../td-base
+```
 
 ## Finding the expensive type
 

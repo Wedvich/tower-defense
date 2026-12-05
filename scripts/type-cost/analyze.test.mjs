@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { fileCheckTimes, hotSpots, lineAndColumn, parseDiagnostics, typeLabel } from './analyze.mjs';
+import {
+  compareCounts,
+  describeChange,
+  fileCheckTimes,
+  hotSpots,
+  lineAndColumn,
+  parseDiagnostics,
+  typeCostReport,
+  typeCostVerdict,
+  typeLabel,
+} from './analyze.mjs';
 
 describe('parseDiagnostics', () => {
   it('reads TS 7 --extendedDiagnostics output', () => {
@@ -117,3 +127,70 @@ describe('typeLabel', () => {
     expect(typeLabel({ id: 9, unionTypes: [42] }, lookup)).toBe('#42');
   });
 });
+
+describe('the Type cost gate', () => {
+  /** @param {number} types @param {number} instantiations */
+  const app = (types, instantiations) => [{ project: 'tsconfig.app.json', types, instantiations }];
+  /** @param {ReturnType<typeof compareCounts>} changes */
+  const over = (changes) => changes.filter((c) => c.over).map((c) => `${c.project} ${c.metric}`);
+
+  it('fails a count only when it grows by more than 25% and by more than 2,000', () => {
+    // Exactly 25% (+2,500): passes; one more fails.
+    expect(over(compareCounts(app(10_000, 1), app(12_500, 1)))).toEqual([]);
+    expect(over(compareCounts(app(10_000, 1), app(12_501, 1)))).toEqual(['tsconfig.app.json types']);
+    // Exactly +2,000 (+50%): passes; one more fails.
+    expect(over(compareCounts(app(1, 4_000), app(1, 6_000)))).toEqual([]);
+    expect(over(compareCounts(app(1, 4_000), app(1, 6_001)))).toEqual(['tsconfig.app.json instantiations']);
+    // Over one limit only: +47% but +1,900 (a small project's normal additions), and +10,000 but +11%.
+    expect(over(compareCounts(app(4_000, 90_000), app(5_900, 100_000)))).toEqual([]);
+  });
+
+  it('passes a shrink', () => {
+    const changes = compareCounts(app(30_000, 40_000), app(3_000, 4_000));
+    expect(over(changes)).toEqual([]);
+    expect(typeCostVerdict(changes, { accepted: false }).status).toBe('pass');
+    expect(describeChange(changes[0] ?? fail())).toBe('tsconfig.app.json: types went from 30,000 to 3,000 (−27,000, −90.0%)');
+  });
+
+  it('lists a new or removed project without failing it', () => {
+    const base = [{ project: 'tsconfig.old.json', types: 100, instantiations: 100 }];
+    const head = [{ project: 'tsconfig.new.json', types: 90_000, instantiations: 90_000 }];
+    const changes = compareCounts(base, head);
+    expect(changes.map((c) => [c.project, c.metric, c.base, c.head, c.over])).toEqual([
+      ['tsconfig.new.json', 'types', undefined, 90_000, false],
+      ['tsconfig.new.json', 'instantiations', undefined, 90_000, false],
+      ['tsconfig.old.json', 'types', 100, undefined, false],
+      ['tsconfig.old.json', 'instantiations', 100, undefined, false],
+    ]);
+    expect(typeCostVerdict(changes, { accepted: false }).status).toBe('pass');
+    expect(describeChange(changes[0] ?? fail())).toBe('tsconfig.new.json: types went from – to 90,000 (new project)');
+  });
+
+  it('names the project, metric, both counts and the change of a failing count, and fails the PR', () => {
+    const changes = compareCounts(app(25_053, 30_060), app(25_100, 300_600));
+    const verdict = typeCostVerdict(changes, { accepted: false });
+    expect(verdict.status).toBe('fail');
+    expect(verdict.over.map(describeChange)).toEqual([
+      'tsconfig.app.json: instantiations went from 30,060 to 300,600 (+270,540, +900.0%)',
+    ]);
+    const report = typeCostReport(changes, verdict);
+    expect(report).toContain('## Type cost: fail');
+    expect(report).toContain('| tsconfig.app.json | instantiations | 30,060 | 300,600 | +270,540, +900.0% | **over** |');
+    expect(report).toContain('| tsconfig.app.json | types | 25,053 | 25,100 | +47, +0.2% |  |');
+  });
+
+  it('passes a failing count with the type-cost:accepted label, and says it was overridden', () => {
+    const changes = compareCounts(app(1, 30_060), app(1, 300_600));
+    const verdict = typeCostVerdict(changes, { accepted: true });
+    expect(verdict.status).toBe('overridden');
+    expect(verdict.over).toHaveLength(1);
+    expect(typeCostReport(changes, verdict)).toContain('`type-cost:accepted` label, so this passes (overridden)');
+    // The label changes nothing when nothing is over.
+    expect(typeCostVerdict(compareCounts(app(1, 1), app(1, 1)), { accepted: true }).status).toBe('pass');
+  });
+});
+
+/** @returns {never} */
+function fail() {
+  throw new Error('expected a change');
+}

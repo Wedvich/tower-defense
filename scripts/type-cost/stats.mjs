@@ -6,27 +6,18 @@
  *   pnpm typecheck:stats                     # as `pnpm typecheck` runs (TS 7's default 4 checkers)
  *   pnpm typecheck:stats --single-threaded   # one checker: type and instantiation counts don't depend on how
  *                                            # files are split across checkers (use these to compare PRs)
+ *
+ * CI's Type cost job compares the single-threaded counts with the PR's base: see compare.mjs.
  */
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { parseDiagnostics } from './analyze.mjs';
-import { oxlint, repo, tsc7, tsconfigProjects } from './projects.mjs';
+import { measureProjects, oxlint, repo, tsc7 } from './projects.mjs';
 
 const LINT_RULES_SHOWN = 15;
 
 const { values } = parseArgs({ options: { 'single-threaded': { type: 'boolean', default: false } } });
 
-const rows = tsconfigProjects().map((project) => {
-  const args = [tsc7, '-p', project, '--extendedDiagnostics', ...(values['single-threaded'] ? ['--singleThreaded'] : [])];
-  // Type errors exit non-zero but still print the numbers.
-  const run = spawnSync(process.execPath, args, { cwd: repo, encoding: 'utf8' });
-  const stats = parseDiagnostics(run.stdout);
-  if (stats['types'] === undefined) {
-    process.stderr.write(run.stdout + run.stderr);
-    throw new Error(`tsc printed no diagnostics for ${project}`);
-  }
-  return { project, ...stats };
-});
+const rows = measureProjects(repo, { singleThreaded: values['single-threaded'] });
 
 const version = spawnSync(process.execPath, [tsc7, '--version'], { encoding: 'utf8' }).stdout.trim();
 console.log(`Type check: ${version}${values['single-threaded'] ? ', single-threaded' : ''}\n`);
