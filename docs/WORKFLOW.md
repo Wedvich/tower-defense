@@ -12,6 +12,7 @@ How Martin and the agent team work together. GitHub issues and pull requests are
 | Artist | `.claude/agents/artist.md` | `src/render/models/`, `src/render/effects/`, `assets/`, `public/` | No, one session per issue |
 | QA | `.claude/agents/qa.md` | `tests/`, `playwright.config.ts`, `vitest.config.ts` | No, one session per PR or issue |
 | Tech lead | `.claude/agents/tech-lead.md` | `docs/ARCHITECTURE.md` and `docs/architecture/`, `.oxlintrc.json`, `tsconfig*.json`; dev tooling: `vite.config.ts`, `index.html`, `.nvmrc`, `.gitignore`, `scripts/`, `.github/`; project docs: `README.md`, `CLAUDE.md`, `docs/WORKFLOW.md` | No, one session per PR or issue |
+| Playtester | `.claude/agents/playtester.md` | Nothing in the repo. Each run leaves one `playtest` issue and screenshots on a `screenshots/playtest-<slug>` branch. | No, one session per run |
 
 Martin is the product owner and game designer. He files ideas, answers questions, and merges PRs the PM can't (see the issue lifecycle).
 
@@ -27,7 +28,8 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `bug` | Something is broken. The PM triages it like `inbox`. |
 | `architecture` | A proposal to change `docs/ARCHITECTURE.md`, its area docs in `docs/architecture/`, or the enforced rules. |
 | `status-board` | The pinned issue where the PM keeps the project status. |
-| `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:tech-lead` | Which role does the task. |
+| `role:gameplay`, `role:ui`, `role:art`, `role:qa`, `role:tech-lead` | Which role does the task. There is no `role:playtester`: the playtester never takes a task (see "Playtests"). |
+| `playtest` | A playtest report from the playtester. The PM routes its findings (see "Playtests"). |
 | `status:ready` | Dependencies done; can be picked up. Only the PM sets this. |
 | `status:in-progress` | A worker is on it. |
 | `status:review` | A PR is open and waiting for review and QA. |
@@ -75,7 +77,7 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
 - **Type-check cost.** If a PR makes `pnpm typecheck` or `pnpm lint` noticeably slower, or a file lags in the editor, follow [`docs/TYPE-COST.md`](TYPE-COST.md): `pnpm typecheck:stats` for the numbers, `pnpm typecheck:trace` for the expensive types. Fixes there are type-level only.
 - Nobody pushes to `main`. Nobody merges their own PR. You may force-push your own task branch with `--force-with-lease` (`CLAUDE.md` hard rule 6).
-- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them.
+- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them. Playtest screenshots go to `screenshots/playtest-<slug>` branches instead, linked the same way from the `playtest` issue, and are kept too.
 - **Running tests.** The machines are shared by several sessions. `pnpm check` and `pnpm test` run whenever a session needs them; they don't wait for other runs on the machine. Local Playwright (`pnpm test:e2e`) and perf bench runs go one at a time per machine. Before starting one, wait for a free slot with this loop, alone in its own shell call and never chained with the test command (chained, the loop can match its own shell):
   ```sh
   while pgrep -f '^[^ ]*node .*(playwright/lib|@playwright/test/cli|bench/run)' >/dev/null; do sleep 15; done
@@ -129,6 +131,15 @@ The PM wakes up when Martin talks to it, or when `scripts/watch-github.mjs` repo
 - comments from Martin or any role except the PM
 
 It ignores the PM's own activity (comments signed `**[PM]**`, the issues it creates, comments on the status board) as well as label changes, edits and pushes. Run it by hand with `pnpm watch:github` to see what it reports; `pnpm watch:github --since <ISO time> --once` replays recent activity.
+
+## Playtests
+
+The playtester plays the production build like a player, through real clicks, and reports what is fun, confusing, unfair or broken. Its role file says how a run works.
+
+- **When:** the PM dispatches a run only after a big game-system change (a new system such as waves, the volcano or a tech tree) or a rebalance (economy, wave strength, tower costs), never after every change. This is Martin's rule.
+- **Dispatch:** the PM starts `playtester` in a fresh worktree on `origin/main` and names the build, the seed, the goal or persona and the turn cap in the task. There is no task issue and no branch to merge.
+- **Output:** one `playtest` issue per run, signed `**[Playtester]**`, with screenshots on a `screenshots/playtest-<slug>` branch. The playtester changes no files, opens no PRs, and files nothing else.
+- **Report-only:** a playtest never gates or blocks a merge. The PM reads the report and files `bug` or `task` issues, or asks Martin, for the findings worth acting on.
 
 ## The status board
 
