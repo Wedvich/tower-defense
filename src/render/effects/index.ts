@@ -7,6 +7,9 @@
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
  *   `volcanoErupted` → `effect.eruption` (eruption.ts).
+ * - Every other effect starts as old as its event: `handle` starts it at once, and the frame's `update` runs it on to
+ *   the frame's game time less its event's tick, instead of by the frame's seconds. An event at or past its effect's
+ *   life starts nothing, so events stepped in bulk while paused (the debug hook's `step(n)`) replay no stale burst.
  * - The splash and the eruption start `HOP_TICKS` after their event, when the leaking enemy's hop (`../hop.ts`) lands in
  *   the crater, so the enemy that fills the meter lands before the volcano blows. Both time it from the event's tick and
  *   the frame's game time, and the splash plays at the crater the frame names.
@@ -19,16 +22,16 @@ import type { Scene } from 'three';
 import { DT, type GameEvent, type Point } from '../../sim/index.ts';
 import { HOP_TICKS } from '../hop.ts';
 import { createModel, hasModel } from '../models/index.ts';
-import { createDamageText, type DamageText } from './damageText.ts';
-import { createDeath } from './death.ts';
+import { createDamageText, DAMAGE_TEXT_SECONDS, type DamageText } from './damageText.ts';
+import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createEruption } from './eruption.ts';
-import { createGoldText, type GoldText } from './goldText.ts';
-import { createHit, type Hit } from './hit.ts';
-import { createMiss, type Miss } from './miss.ts';
-import { createMuzzle, type Muzzle } from './muzzle.ts';
+import { createGoldText, GOLD_TEXT_SECONDS, type GoldText } from './goldText.ts';
+import { createHit, HIT_SECONDS, type Hit } from './hit.ts';
+import { createMiss, missSeconds, type Miss } from './miss.ts';
+import { createMuzzle, MUZZLE_SECONDS, type Muzzle } from './muzzle.ts';
 import { createSplash } from './splash.ts';
-import { createTowerLand } from './towerLand.ts';
+import { createTowerLand, TOWER_LAND_SECONDS } from './towerLand.ts';
 
 /** The frame `Effects.handle`'s events are drawn in. */
 export interface EffectsFrame {
@@ -45,7 +48,10 @@ export interface EffectsFrame {
 export interface Effects {
   /** Events from every step since the last frame, in order, with the frame they're drawn in. */
   handle(events: readonly GameEvent[], frame: EffectsFrame): void;
-  /** Advances running effects by game time: frozen on pause, faster at ×2/×4. */
+  /**
+   * Advances running effects by game time: frozen on pause, faster at ×2/×4. Effects the frame's `handle` started run
+   * to their event's age at its `gameTicks` instead.
+   */
   update(gameSeconds: number): void;
   /** Drops every running effect, e.g. on restart. */
   clear(): void;
@@ -76,6 +82,11 @@ interface Pool<E extends Effect = Effect> {
   readonly free: E[];
   /** Oldest first. */
   readonly active: E[];
+  /**
+   * Game seconds each effect `handle` started this frame is to be run to by `update`, in place of the frame's seconds:
+   * one per effect at the end of `active`, in order.
+   */
+  readonly fresh: number[];
 }
 
 /** An effect waiting for the hop to land. Records are reused, so steady play allocates none. */
@@ -105,15 +116,15 @@ function barAnchors(): (assetId: string) => number | undefined {
 
 export function createEffects(scene: Scene): Effects {
   const barAnchor = barAnchors();
-  const hits: Pool<Hit> = { build: createHit, cap: HIT_CAP, free: [], active: [] };
-  const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [] };
-  const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [] };
-  const golds: Pool<GoldText> = { build: createGoldText, cap: GOLD_TEXT_CAP, free: [], active: [] };
-  const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [] };
-  const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [] };
-  const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [] };
-  const eruptions: Pool = { build: createEruption, cap: ERUPTION_CAP, free: [], active: [] };
-  const splashes: Pool = { build: createSplash, cap: SPLASH_CAP, free: [], active: [] };
+  const hits: Pool<Hit> = { build: createHit, cap: HIT_CAP, free: [], active: [], fresh: [] };
+  const deaths: Pool = { build: createDeath, cap: DEATH_CAP, free: [], active: [], fresh: [] };
+  const texts: Pool<DamageText> = { build: createDamageText, cap: DAMAGE_TEXT_CAP, free: [], active: [], fresh: [] };
+  const golds: Pool<GoldText> = { build: createGoldText, cap: GOLD_TEXT_CAP, free: [], active: [], fresh: [] };
+  const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [], fresh: [] };
+  const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [], fresh: [] };
+  const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [], fresh: [] };
+  const eruptions: Pool = { build: createEruption, cap: ERUPTION_CAP, free: [], active: [], fresh: [] };
+  const splashes: Pool = { build: createSplash, cap: SPLASH_CAP, free: [], active: [], fresh: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
   const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, muzzles, eruptions, splashes];
   const delayed: Delayed[] = [];
@@ -123,10 +134,30 @@ export function createEffects(scene: Scene): Effects {
 
   function play<E extends Effect>(pool: Pool<E>, x: number, y: number, seed: number): E {
     const recycled = pool.active.length >= pool.cap ? pool.active.shift() : undefined;
+    // Restarting an effect started this frame drops its age with it.
+    if (pool.fresh.length > pool.active.length) pool.fresh.shift();
     const effect = recycled ?? pool.free.pop() ?? pool.build();
     effect.start(x, y, seed);
     pool.active.push(effect);
     if (recycled === undefined) scene.add(effect.object);
+    return effect;
+  }
+
+  /**
+   * Plays an effect `age` game seconds into its `life`, or nothing once that's over. `update` runs it on to `age`, so
+   * the caller can still set it up (its text, height, aim) as on its first frame.
+   */
+  function begin<E extends Effect>(
+    pool: Pool<E>,
+    x: number,
+    y: number,
+    seed: number,
+    age: number,
+    life: number,
+  ): E | undefined {
+    if (age >= life) return undefined;
+    const effect = play(pool, x, y, seed);
+    pool.fresh.push(age);
     return effect;
   }
 
@@ -168,26 +199,31 @@ export function createEffects(scene: Scene): Effects {
   return {
     handle(events, { crater, gameTicks }) {
       for (const event of events) {
+        // The game time `update` runs the frame to, less the event's tick; never below 0 should game time go back.
+        const age = Math.max(0, gameTicks - event.tick) * DT;
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
-          play(hits, event.x, event.y, seed).lift(event.height);
-          const text = play(texts, event.x, event.y, seed);
-          text.show(event.damage);
-          text.overBar(barAnchor(event.assetId));
+          begin(hits, event.x, event.y, seed, age, HIT_SECONDS)?.lift(event.height);
+          const text = begin(texts, event.x, event.y, seed, age, DAMAGE_TEXT_SECONDS);
+          text?.show(event.damage);
+          text?.overBar(barAnchor(event.assetId));
         } else if (event.type === 'enemyKilled') {
           const seed = event.entity * 31 + event.tick;
-          play(deaths, event.x, event.y, seed);
-          if (event.bounty > 0) play(golds, event.x, event.y, seed).show(event.bounty);
+          begin(deaths, event.x, event.y, seed, age, DEATH_SECONDS);
+          if (event.bounty > 0) begin(golds, event.x, event.y, seed, age, GOLD_TEXT_SECONDS)?.show(event.bounty);
         } else if (event.type === 'resourceProduced') {
           if (event.resource !== 'gold' || event.amount <= 0) continue;
-          const gold = play(golds, event.x, event.y, event.entity * 31 + event.tick);
-          gold.lift(MINE_GOLD_TEXT_HEIGHT);
-          gold.show(event.amount);
+          const gold = begin(golds, event.x, event.y, event.entity * 31 + event.tick, age, GOLD_TEXT_SECONDS);
+          gold?.lift(MINE_GOLD_TEXT_HEIGHT);
+          gold?.show(event.amount);
         } else if (event.type === 'projectileMissed') {
-          play(misses, event.x, event.y, event.entity * 31 + event.tick).fly(event.heading, event.speed);
-        } else if (event.type === 'towerLanded') play(landings, event.x, event.y, event.entity * 31 + event.tick);
-        else if (event.type === 'towerFired') {
-          play(muzzles, event.x, event.y, event.entity * 31 + event.tick).aim(event.angle, event.pitch);
+          const seed = event.entity * 31 + event.tick;
+          begin(misses, event.x, event.y, seed, age, missSeconds(event.speed))?.fly(event.heading, event.speed);
+        } else if (event.type === 'towerLanded') {
+          begin(landings, event.x, event.y, event.entity * 31 + event.tick, age, TOWER_LAND_SECONDS);
+        } else if (event.type === 'towerFired') {
+          const seed = event.entity * 31 + event.tick;
+          begin(muzzles, event.x, event.y, seed, age, MUZZLE_SECONDS)?.aim(event.angle, event.pitch);
         } else if (event.type === 'volcanoErupted') {
           afterHop(eruptions, event.x, event.y, event.eruption * 31 + event.tick, event.tick, gameTicks);
         } else if (event.type === 'enemyLeaked' && crater !== null) {
@@ -197,9 +233,13 @@ export function createEffects(scene: Scene): Effects {
     },
     update(gameSeconds) {
       for (const pool of pools) {
+        const firstFresh = pool.active.length - pool.fresh.length;
         let kept = 0;
-        for (const effect of pool.active) {
-          if (effect.update(gameSeconds)) {
+        for (let i = 0; i < pool.active.length; i++) {
+          const effect = pool.active[i];
+          if (effect === undefined) continue;
+          const seconds = i < firstFresh ? gameSeconds : (pool.fresh[i - firstFresh] ?? gameSeconds);
+          if (effect.update(seconds)) {
             pool.active[kept++] = effect;
             continue;
           }
@@ -207,6 +247,7 @@ export function createEffects(scene: Scene): Effects {
           pool.free.push(effect);
         }
         pool.active.length = kept;
+        pool.fresh.length = 0;
       }
       startDue(gameSeconds);
     },
@@ -218,6 +259,7 @@ export function createEffects(scene: Scene): Effects {
         for (const effect of pool.active) scene.remove(effect.object);
         pool.free.push(...pool.active);
         pool.active.length = 0;
+        pool.fresh.length = 0;
       }
     },
   };

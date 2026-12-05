@@ -4,7 +4,7 @@ import type { GameEvent } from '../../sim/index.ts';
 import { muzzleTip } from '../arc.ts';
 import { HIT_SECONDS } from './hit.ts';
 import { createEffects } from './index.ts';
-import { UNTIMED } from './testing.ts';
+import { startEffects, UNTIMED } from './testing.ts';
 import { createMuzzle, MUZZLE_SECONDS } from './muzzle.ts';
 
 const DEG = Math.PI / 180;
@@ -128,15 +128,15 @@ describe('effect.muzzle', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 100 }, (_, i) => fired(i)), UNTIMED);
+    startEffects(effects, Array.from({ length: 100 }, (_, i) => fired(i)));
     expect(puffs(scene)).toHaveLength(16);
     effects.update(MUZZLE_SECONDS);
     expect(scene.children).toHaveLength(0);
 
-    effects.handle([fired(1)], UNTIMED);
+    startEffects(effects, [fired(1)]);
     const first = scene.children[0];
     effects.update(MUZZLE_SECONDS);
-    effects.handle([fired(2, 2, 3, Math.PI)], UNTIMED);
+    startEffects(effects, [fired(2, 2, 3, Math.PI)]);
     expect(scene.children).toEqual([first]);
     expect(first?.position.x).toBeCloseTo(muzzleTip({ x: 2, y: 3 }, Math.PI, 0).x, 12);
 
