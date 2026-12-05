@@ -1,4 +1,4 @@
-import { Mesh, MeshBasicMaterial, PlaneGeometry, Scene } from 'three';
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createFixedStepDriver } from '../driver.ts';
 import {
@@ -26,9 +26,9 @@ import {
 } from '../sim/index.ts';
 import type { Effects, EffectsFrame } from './effects/index.ts';
 import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
-import { createModel, healthBarFill, type InstancedPart } from './models/index.ts';
+import { createModel, FOG_LOOK, healthBarFill, INSTANCE_FADE, type InstancedPart } from './models/index.ts';
 import { VolcanoMaterial } from './models/volcano.ts';
-import { REVEAL_TICKS } from './fog.ts';
+import { FOG_HIDE, REVEAL_TICKS } from './fog.ts';
 import { FADE_COLOR_NAME } from './models/fade.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
@@ -313,7 +313,7 @@ describe('WorldView enemy instances', () => {
     };
   }
 
-  function game(): { view: WorldView; world: World; enemy: Entity } {
+  function game(): { view: WorldView; world: World; enemy: Entity; scene: Scene } {
     const world = createWorld({ seed: 1 });
     const map = selectMap(world);
     const start = map.regions[map.start] ?? { x: 0, y: 0 };
@@ -324,7 +324,21 @@ describe('WorldView enemy instances', () => {
     world.add(enemy, Health, { current: 5, max: 10 });
     world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
     world.add(enemy, Selectable, {});
-    return { view: new WorldView(new Scene(), recordingEffects(), art()), world, enemy };
+    const scene = new Scene();
+    return { view: new WorldView(scene, recordingEffects(), art()), world, enemy, scene };
+  }
+
+  /** The fade drawn for the grunt instance standing at `(x, y)`, or undefined if no instance stands there. */
+  function instanceFade(scene: Scene, x: number, y: number): number | undefined {
+    const body = scene.children.find((child): child is InstancedMesh => child instanceof InstancedMesh && child.name === 'body');
+    if (body === undefined) return undefined;
+    const matrix = new Matrix4();
+    const at = new Vector3();
+    for (let slot = 0; slot < body.count; slot++) {
+      at.setFromMatrixPosition((body.getMatrixAt(slot, matrix), matrix));
+      if (Math.abs(at.x - x) < 1e-6 && Math.abs(at.z - y) < 1e-6) return body.geometry.getAttribute(INSTANCE_FADE).getX(slot);
+    }
+    return undefined;
   }
 
   const withOverlay = (overlay: RenderFrame['overlay']): RenderFrame => ({ ...frame(), overlay });
@@ -351,6 +365,84 @@ describe('WorldView enemy instances', () => {
     step(world);
     view.update(world, withOverlay({ hovered: enemy, ghost: { tile: { x: 5, y: 5 }, valid: true }, placing: 'tower' }));
     expect([view.sync.objectFor(enemy), view.instances.has(enemy)]).toEqual([undefined, true]);
+  });
+
+  it('gives an enemy in the fog no slot and no bar, and fades it in with the fog across the edge, without a pop', () => {
+    const { view, world, enemy, scene } = game();
+    const start = selectMap(world).regions[selectMap(world).start] ?? never();
+    const y = start.y + 2;
+    const standAt = (x: number): void => {
+      world.add(enemy, Position, { x, y });
+      view.update(world, frame());
+    };
+    // West of the start region is locked: fully fogged right up to the border.
+    for (const x of [start.x - 3, start.x - 0.5, start.x - 0.01]) {
+      standAt(x);
+      expect([view.instances.has(enemy), view.instances.hasBar(enemy)]).toEqual([false, false]);
+    }
+    // Walking east out of the fog, in steps of a tick's walk at most: never a jump, and drawn exactly when it shows.
+    const fades: number[] = [];
+    for (let x = start.x; x <= start.x + FOG_LOOK.gradientWidth + 0.25; x += 0.02) {
+      standAt(x);
+      const fade = instanceFade(scene, x, y) ?? 0;
+      expect(view.instances.has(enemy)).toBe(fade > 0);
+      expect(view.instances.hasBar(enemy)).toBe(fade > 0);
+      fades.push(fade);
+    }
+    expect(fades[0]).toBe(0);
+    expect(fades.at(-1)).toBe(1);
+    expect(fades).toEqual([...fades].sort((a, b) => a - b));
+    for (let i = 1; i < fades.length; i++) expect((fades[i] ?? 0) - (fades[i - 1] ?? 0)).toBeLessThan(0.15);
+    // The first frame it shows, it is all but invisible.
+    expect(fades.find((fade) => fade > 0)).toBeLessThan(0.1);
+  });
+
+  it('hides a hovered enemy’s own object and bar in the fog, and fades them in across the edge', () => {
+    const { view, world, enemy } = game();
+    const start = selectMap(world).regions[selectMap(world).start] ?? never();
+    const hovered = withOverlay({ hovered: enemy, ghost: null, placing: null });
+    const standAt = (x: number): { visible: boolean; bar: boolean; faded: boolean } => {
+      world.add(enemy, Position, { x, y: start.y + 2 });
+      view.update(world, hovered);
+      const object = view.sync.objectFor(enemy) ?? never();
+      return {
+        visible: object.visible,
+        bar: view.sync.healthBarFor(enemy)?.visible ?? false,
+        faded: object.getObjectByName(FADE_COLOR_NAME) !== undefined,
+      };
+    };
+    expect(standAt(start.x - 0.5)).toMatchObject({ visible: false, bar: false });
+    expect(standAt(start.x + FOG_LOOK.gradientWidth / 2)).toEqual({ visible: true, bar: true, faded: true });
+    expect(standAt(start.x + 2)).toEqual({ visible: true, bar: true, faded: false });
+  });
+
+  it('reveals the enemies in a region it unlocks with the region’s fog, over REVEAL_TICKS', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects(), art());
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    view.update(world, frame());
+    const { region, events } = unlockARegion(world);
+    const bounds = selectRegions(world)[region] ?? never();
+    const centre = { x: bounds.x + bounds.size / 2, y: bounds.y + bounds.size / 2 };
+    const enemy = world.create();
+    world.add(enemy, Enemy, { type: 'grunt' });
+    world.add(enemy, Position, centre);
+    world.add(enemy, Health, { current: 5, max: 10 });
+    world.add(enemy, Renderable, { assetId: 'enemy.grunt' });
+    view.update(world, frame(events));
+    expect(view.instances.has(enemy)).toBe(false);
+    const fades: number[] = [];
+    for (let tick = 0; tick < REVEAL_TICKS; tick++) {
+      step(world);
+      view.update(world, frame());
+      fades.push(instanceFade(scene, centre.x, centre.y) ?? 0);
+    }
+    expect(fades).toEqual([...fades].sort((a, b) => a - b));
+    // Hidden until the fog over it thins past FOG_HIDE, half way when the fog is, and fully in when it clears.
+    expect(fades[0]).toBe(0);
+    expect(fades[REVEAL_TICKS / 2 - 1]).toBeCloseTo(1 - 0.5 / FOG_HIDE, 1);
+    expect(fades.at(-1)).toBe(1);
   });
 
   it('hops a leaked enemy toward the map’s crater, and drops the hop for a new world (Restart)', () => {

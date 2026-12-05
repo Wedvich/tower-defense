@@ -33,6 +33,7 @@ import { CAMERA_ROTATION } from './camera.ts';
 import { boltPose, muzzleTip, type Pose } from './arc.ts';
 import { toScene, toSceneYaw } from './coords.ts';
 import type { EnemyInstances } from './enemies.ts';
+import { fogFade } from './fog.ts';
 import { Hops } from './hop.ts';
 import { setHealthBarFraction } from './models/healthbar.ts';
 import { createModel, setSpawnFade } from './models/index.ts';
@@ -40,6 +41,11 @@ import { recoilOffset } from './recoil.ts';
 import { WALKERS, type Walker } from './walkers.ts';
 
 const NONE: ReadonlySet<Entity> = new Set();
+
+/** The fog's cover at a sim ground point, 0 (clear) to 1: `FogLayer.cover`. */
+export type CoverAt = (x: number, y: number) => number;
+
+const NO_FOG: CoverAt = () => 0;
 
 /**
  * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
@@ -137,11 +143,16 @@ export class EntitySync {
   private readonly target = new Vector3();
   private readonly parent: Object3D;
   private readonly instances: EnemyInstances | undefined;
+  private readonly cover: CoverAt;
 
-  /** Without `instances`, every enemy is drawn as its own object. */
-  constructor(parent: Object3D, instances?: EnemyInstances) {
+  /**
+   * Without `instances`, every enemy is drawn as its own object. `cover` hides enemies in the fog and fades them in
+   * across its edge (`fogFade`); without it, none is.
+   */
+  constructor(parent: Object3D, instances?: EnemyInstances, cover: CoverAt = NO_FOG) {
     this.parent = parent;
     this.instances = instances;
+    this.cover = cover;
   }
 
   get size(): number {
@@ -212,8 +223,10 @@ export class EntitySync {
         continue;
       }
 
-      // Enemies in the fog are #457's: `EnemyInstances` decides those.
-      object.visible = world.get(entity, Enemy) !== undefined || !inFog(world, drawn);
+      // An enemy goes by the fog as drawn, so it fades in across the edge; anything else by the sim's fog.
+      const enemy = world.has(entity, Enemy);
+      const fog = enemy ? fogFade(this.cover(drawn.x, drawn.y)) : 1;
+      object.visible = enemy ? fog > 0 : !inFog(world, drawn);
       const landing = world.get(entity, Landing);
       const height = landing === undefined ? 0 : landingHeight(landing, alpha);
       object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
@@ -222,7 +235,8 @@ export class EntitySync {
       const walker = WALKERS.get(renderable.assetId);
       if (walker !== undefined) syncWalk(world, entity, object, walker, alpha);
       const bar = this.syncHealthBar(world, entity, object, drawn);
-      this.syncSpawnFade(world, entity, alpha, object, bar);
+      if (bar !== undefined) bar.visible = object.visible;
+      this.syncSpawnFade(world, entity, alpha, object, bar, fog);
     }
     for (const [entity, { object }] of this.objects) {
       if (this.seen.has(entity)) continue;
@@ -266,6 +280,9 @@ export class EntitySync {
   private syncInstance(world: WorldReader, entity: Entity, assetId: string, alpha: number): void {
     const drawn = interpolatedPosition(world, entity, alpha);
     if (drawn === undefined || this.instances === undefined) return;
+    const fog = fogFade(this.cover(drawn.x, drawn.y));
+    // Hidden in the fog: no slot, so no bar and nothing for the raycast to hit.
+    if (fog === 0) return;
     const progress = world.get(entity, PathProgress);
     const speed = world.get(entity, Speed);
     const health = world.get(entity, Health);
@@ -275,7 +292,7 @@ export class EntitySync {
       lift: 0,
       yaw: drawnYaw(world, entity, alpha) ?? 0,
       walked: progress === undefined ? undefined : drawnDistance(progress, speed, alpha),
-      fade: progress === undefined ? 1 : spawnFade(progress, speed, alpha),
+      fade: (progress === undefined ? 1 : spawnFade(progress, speed, alpha)) * fog,
       health: health === undefined ? undefined : health.current / health.max,
     });
   }
@@ -298,9 +315,10 @@ export class EntitySync {
   }
 
   /**
-   * Fades a path walker and its bar in from spawn. Runs before `OverlayView` sets this frame's look, so a fading enemy
-   * is always faded then selected or hovered, never the other way round (#239). Once fully in, `setSpawnFade(…, 1)` on
-   * an unfaded object is a no-op, so it draws exactly as before.
+   * Fades a path walker and its bar in from spawn, times `fog` (`fogFade`) as it crosses the fog's edge. Runs
+   * before `OverlayView` sets this frame's look, so a fading enemy is always faded then selected or hovered, never the
+   * other way round (#239). Once fully in, `setSpawnFade(…, 1)` on an unfaded object is a no-op, so it draws exactly
+   * as before.
    */
   private syncSpawnFade(
     world: WorldReader,
@@ -308,10 +326,10 @@ export class EntitySync {
     alpha: number,
     model: Object3D,
     bar: Object3D | undefined,
+    fog: number,
   ): void {
     const progress = world.get(entity, PathProgress);
-    if (progress === undefined) return;
-    const amount = spawnFade(progress, world.get(entity, Speed), alpha);
+    const amount = (progress === undefined ? 1 : spawnFade(progress, world.get(entity, Speed), alpha)) * fog;
     setSpawnFade(model, amount);
     if (bar !== undefined) setSpawnFade(bar, amount);
   }
