@@ -11,9 +11,12 @@ import {
   enqueueCommand,
   lerpAngle,
   selectClock,
+  selectEvents,
+  serialize,
   setupGame,
   step,
   type Entity,
+  type GameEvent,
   type GameSpeed,
   type World,
 } from './sim/index.ts';
@@ -75,6 +78,44 @@ describe('createFixedStepDriver', () => {
     expect(selectClock(world)).toMatchObject({ tick: 1, paused: false });
     driver.frame(ticks(2));
     expect(selectClock(world).tick).toBe(3);
+  });
+
+  it('hands the next frame the events of steps run between frames, in tick order, then its own', () => {
+    const reference = createWorld({ seed: 1 });
+    setupGame(reference);
+    const expected: GameEvent[] = [];
+    for (let i = 0; i < 1000; i++) {
+      step(reference);
+      expected.push(...selectEvents(reference));
+    }
+    expect(new Set(expected.map((event) => event.type)).size).toBeGreaterThan(1);
+
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const driver = createFixedStepDriver(world);
+    for (let i = 0; i < 998; i++) driver.step();
+    const { events } = driver.frame(ticks(2));
+
+    expect(events).toEqual(expected);
+    expect(serialize(world)).toBe(serialize(reference));
+    expect(driver.frame(0).events).toEqual([]);
+  });
+
+  it('hands a paused frame the events of steps run while paused', () => {
+    const world = createWorld({ seed: 1 });
+    const driver = createFixedStepDriver(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    driver.step();
+    enqueueCommand(world, { type: 'setSpeed', speed: 2 });
+    driver.step();
+
+    const paused = driver.frame(ticks(3));
+
+    expect(selectClock(world)).toMatchObject({ tick: 1, paused: true });
+    expect(paused.events).toEqual([
+      { type: 'pauseChanged', paused: true, tick: 0 },
+      { type: 'speedChanged', speed: 2, tick: 1 },
+    ]);
   });
 });
 

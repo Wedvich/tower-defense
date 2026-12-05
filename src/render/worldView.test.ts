@@ -581,6 +581,34 @@ describe('WorldView fog', () => {
     expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
   });
 
+  it('drops events late enough that their effects would have ended, and keeps those effects time themselves', () => {
+    const effects = recordingEffects();
+    const view = new WorldView(new Scene(), effects);
+    const world = createWorld({ seed: 1 });
+    for (let i = 0; i < 600; i++) step(world);
+    const now = selectClock(world).tick;
+    const { regions, start, crater } = selectMap(world);
+    const home = regions[start];
+    if (home === undefined || crater === null) throw new Error('no start region or crater');
+    const at = { x: home.x + 1, y: home.y + 1 };
+    // Hit 0.22 s and its damage text 0.8 s; death 0.55 s and gold text 1.2 s; muzzle 0.2 s.
+    const events: GameEvent[] = [
+      { type: 'enemyHit', entity: 1, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: now - 60 },
+      { type: 'enemyHit', entity: 2, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: now - 40 },
+      { type: 'enemyKilled', entity: 1, ...at, bounty: 5, tick: now - 90 },
+      { type: 'enemyKilled', entity: 2, ...at, bounty: 5, tick: now - 60 },
+      { type: 'towerFired', entity: 3, ...at, angle: 0, pitch: 0, tick: now - 15 },
+      { type: 'towerFired', entity: 3, ...at, angle: 0, pitch: 0, tick: now - 5 },
+      { type: 'volcanoErupted', eruption: 1, threshold: 20, ...crater, tick: now - 500 },
+      { type: 'enemyLeaked', entity: 4, ...crater, assetId: 'enemy.grunt', fill: 1, tick: now - 500 },
+      { type: 'waveStarted', wave: 1, size: 3, tick: 1 },
+    ];
+
+    view.update(world, frame(events));
+
+    expect(effects.handled).toEqual([events[1], events[3], events[5], events[6], events[7], events[8]]);
+  });
+
   it('plays no effect for what happens on locked ground, and every other as before', () => {
     const effects = recordingEffects();
     const view = new WorldView(new Scene(), effects);

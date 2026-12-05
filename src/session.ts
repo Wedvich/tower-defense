@@ -17,6 +17,8 @@ export interface GameSession {
   readonly seed: number;
   /** Drives the current world by `realSeconds` of real time. */
   frame(realSeconds: number): FrameResult;
+  /** Runs one tick of the current world now; its events go out with the next `frame`'s. */
+  step(): void;
   /** Starts a new game with a new world; the old world is never stepped again. */
   restart(): void;
 }
@@ -32,6 +34,7 @@ export function createGameSession({ chooseSeed }: GameSessionOptions): GameSessi
       return game.seed;
     },
     frame: (realSeconds) => game.driver.frame(realSeconds),
+    step: () => game.driver.step(),
     restart() {
       game = startGame(chooseSeed());
     },

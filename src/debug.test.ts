@@ -2,7 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFixedCamera } from './cameraHolder.ts';
 import { installDebugApi, type DebugOptions } from './debug.ts';
 import { createGameSession } from './session.ts';
-import { Selectable, enqueueCommand, selectClock, selectMap, step, type MapRegion, type WorldReader } from './sim/index.ts';
+import {
+  Selectable,
+  createWorld,
+  enqueueCommand,
+  selectClock,
+  selectEvents,
+  selectMap,
+  setupGame,
+  step,
+  type GameEvent,
+  type MapRegion,
+  type WorldReader,
+} from './sim/index.ts';
 
 const options: DebugOptions = {
   project: (x, y) => ({ clientX: x * 10, clientY: y * 100 }),
@@ -12,6 +24,18 @@ const options: DebugOptions = {
 };
 
 /** The start region's core: the old 16×13 field's place on the map since #285. */
+/** The events of a fresh seed-1 game's first `n` ticks, unpaused, in order. */
+function eventsOfTicks(n: number): GameEvent[] {
+  const world = createWorld({ seed: 1 });
+  setupGame(world);
+  const events: GameEvent[] = [];
+  for (let i = 0; i < n; i++) {
+    step(world);
+    events.push(...selectEvents(world));
+  }
+  return events;
+}
+
 function startCore(world: WorldReader): MapRegion {
   const { regions, start } = selectMap(world);
   const core = regions[start]?.core;
@@ -55,6 +79,36 @@ describe('installDebugApi', () => {
 
     api.resume();
     expect(api.hud()).toMatchObject({ tick: 7, paused: false });
+  });
+
+  it('hands the next frame the events of every tick step runs, unpaused', () => {
+    vi.stubGlobal('window', {});
+    const session = createGameSession({ chooseSeed: () => 1 });
+    const api = installDebugApi(session, options);
+
+    api.step(500);
+    api.step(500);
+
+    expect(session.frame(0).events).toEqual(eventsOfTicks(1000));
+    expect(session.frame(0).events).toEqual([]);
+  });
+
+  it('hands the next frame the events of every tick step runs while paused, and stays paused', () => {
+    vi.stubGlobal('window', {});
+    const session = createGameSession({ chooseSeed: () => 1 });
+    const api = installDebugApi(session, options);
+
+    api.pause();
+    api.step(1000);
+    const { events } = session.frame(1);
+
+    expect(api.hud()).toMatchObject({ tick: 1001, paused: true });
+    const gameplay = events.filter((event) => event.type !== 'pauseChanged');
+    expect(gameplay).toEqual(eventsOfTicks(1001));
+    expect(events.filter((event) => event.type === 'pauseChanged').map((event) => event.paused)).toEqual([true, false, true]);
+    const order = events.map((event) => event.tick);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(session.frame(1).events).toEqual([]);
   });
 
   it('passes screenOf to project and reads the selection of the current world', () => {

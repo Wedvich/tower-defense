@@ -10,7 +10,6 @@ import {
   selectBuild,
   selectHud,
   selectSelection,
-  step,
   type BuildView,
   type Hud,
   type Point,
@@ -23,14 +22,14 @@ export interface DebugApi {
   readonly world: World;
   /** Starts a new game, like the Restart button. */
   restart(): void;
-  /** Advances exactly `n` ticks right now, whether or not the game is paused; stays paused if it was. */
+  /**
+   * Advances exactly `n` ticks right now, whether or not the game is paused; stays paused if it was. Their events reach
+   * render with the next frame's, like the driver's own steps'.
+   */
   step(n?: number): void;
   /** Pauses now (no-op if already paused). Like the Pause button, the pausing step still runs one tick. */
   pause(): void;
-  /**
-   * Resumes now without running a tick (no-op if not paused); ticks carry on from the next frame.
-   * Events from steps run by this hook never reach the driver's FrameResult.
-   */
+  /** Resumes now without running a tick (no-op if not paused); ticks carry on from the next frame. */
   resume(): void;
   /** Queues a speed change; applied on the next step. */
   setSpeed(speed: number): void;
@@ -69,7 +68,7 @@ declare global {
 }
 
 /** Every call reads `session.world` afresh, so the hook follows restarts. */
-export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>, options: DebugOptions): DebugApi {
+export function installDebugApi(session: Pick<GameSession, 'world' | 'restart' | 'step'>, options: DebugOptions): DebugApi {
   // Pausing and resuming go through commands like the UI, so the world stays replayable.
   const setPaused = (paused: boolean): void => {
     const { world } = session;
@@ -77,7 +76,7 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>,
     enqueueCommand(world, { type: 'togglePause' });
     // Applies the command. Pause and resume take effect from the next step, so pausing runs one
     // more tick and resuming runs none. `step` relies on the two adding up to exactly one tick.
-    step(world);
+    session.step();
   };
 
   const api: DebugApi = {
@@ -90,7 +89,7 @@ export function installDebugApi(session: Pick<GameSession, 'world' | 'restart'>,
       const { world } = session;
       const wasPaused = selectHud(world).paused;
       if (wasPaused) enqueueCommand(world, { type: 'togglePause' });
-      for (let i = 0; i < n; i++) step(world);
+      for (let i = 0; i < n; i++) session.step();
       if (wasPaused) setPaused(true);
     },
     pause: () => setPaused(true),
