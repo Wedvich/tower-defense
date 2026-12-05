@@ -74,7 +74,7 @@ export class WorldView {
   constructor(scene: Scene, effects: Effects = createEffects(scene), art: EnemyArt = REGISTRY) {
     this.scene = scene;
     this.instances = new EnemyInstances(scene, art);
-    this.sync = new EntitySync(scene, this.instances, (x, y) => this.fog.cover(x, y));
+    this.sync = new EntitySync(scene, this.instances, this.fog);
     this.overlay = new OverlayView(scene);
     this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;
@@ -90,7 +90,9 @@ export class WorldView {
     this.looked.clear();
     if (hovered !== null) this.looked.add(hovered);
     if (selection !== null) this.looked.add(selection.entity);
+    this.fog.beginPresence();
     this.sync.update(world, frame.alpha, this.looked);
+    this.fog.endPresence();
     if (this.volcano?.parent === this.scene) {
       const { fill, threshold } = selectVolcano(world);
       setVolcanoFill(this.volcano, fill / threshold);

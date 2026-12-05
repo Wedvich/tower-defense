@@ -42,10 +42,15 @@ import { WALKERS, type Walker } from './walkers.ts';
 
 const NONE: ReadonlySet<Entity> = new Set();
 
-/** The fog's cover at a sim ground point, 0 (clear) to 1: `FogLayer.cover`. */
-export type CoverAt = (x: number, y: number) => number;
+/** What `EntitySync` needs of the fog: `FogLayer` implements it. */
+export interface EnemyFog {
+  /** The fog's cover at a sim ground point, 0 (clear) to 1. */
+  cover(x: number, y: number): number;
+  /** An enemy at a sim ground point is hidden in the fog (`fogFade` 0) this frame, so it glows instead. */
+  hidden(x: number, y: number): void;
+}
 
-const NO_FOG: CoverAt = () => 0;
+const NO_FOG: EnemyFog = { cover: () => 0, hidden: () => undefined };
 
 /**
  * How far through its drop a landing tower is drawn, in [0, 1]. A pending tower (`elapsedTicks` 0) is at 0. The
@@ -143,16 +148,23 @@ export class EntitySync {
   private readonly target = new Vector3();
   private readonly parent: Object3D;
   private readonly instances: EnemyInstances | undefined;
-  private readonly cover: CoverAt;
+  private readonly fog: EnemyFog;
 
   /**
-   * Without `instances`, every enemy is drawn as its own object. `cover` hides enemies in the fog and fades them in
-   * across its edge (`fogFade`); without it, none is.
+   * Without `instances`, every enemy is drawn as its own object. `fog` hides enemies in the fog and fades them in
+   * across its edge (`fogFade`), and is told of each enemy it hides; without it, none is.
    */
-  constructor(parent: Object3D, instances?: EnemyInstances, cover: CoverAt = NO_FOG) {
+  constructor(parent: Object3D, instances?: EnemyInstances, fog: EnemyFog = NO_FOG) {
     this.parent = parent;
     this.instances = instances;
-    this.cover = cover;
+    this.fog = fog;
+  }
+
+  /** `fogFade` of an enemy at `drawn`; an enemy it hides is reported to the fog, so each is drawn or glows, not both. */
+  private enemyFade(drawn: Point): number {
+    const fade = fogFade(this.fog.cover(drawn.x, drawn.y));
+    if (fade === 0) this.fog.hidden(drawn.x, drawn.y);
+    return fade;
   }
 
   get size(): number {
@@ -225,7 +237,7 @@ export class EntitySync {
 
       // An enemy goes by the fog as drawn, so it fades in across the edge; anything else by the sim's fog.
       const enemy = world.has(entity, Enemy);
-      const fog = enemy ? fogFade(this.cover(drawn.x, drawn.y)) : 1;
+      const fog = enemy ? this.enemyFade(drawn) : 1;
       object.visible = enemy ? fog > 0 : !inFog(world, drawn);
       const landing = world.get(entity, Landing);
       const height = landing === undefined ? 0 : landingHeight(landing, alpha);
@@ -280,7 +292,7 @@ export class EntitySync {
   private syncInstance(world: WorldReader, entity: Entity, assetId: string, alpha: number): void {
     const drawn = interpolatedPosition(world, entity, alpha);
     if (drawn === undefined || this.instances === undefined) return;
-    const fog = fogFade(this.cover(drawn.x, drawn.y));
+    const fog = this.enemyFade(drawn);
     // Hidden in the fog: no slot, so no bar and nothing for the raycast to hit.
     if (fog === 0) return;
     const progress = world.get(entity, PathProgress);
