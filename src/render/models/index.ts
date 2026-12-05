@@ -60,6 +60,11 @@ function createPlaceholder(): Object3D {
   return mesh;
 }
 
+/** Whether `createModel(assetId)` has a model registered for the id, rather than the placeholder. */
+export function hasModel(assetId: string): boolean {
+  return registry.has(assetId);
+}
+
 /** A new instance of the model for `assetId`, or a magenta cube (with one warning per id) if none is registered. */
 export function createModel(assetId: string): Object3D {
   const factory = registry.get(assetId);

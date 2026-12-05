@@ -22,9 +22,11 @@ export type GameEvent =
   | { type: 'volcanoErupted'; eruption: number; threshold: number; x: number; y: number; tick: number }
   /**
    * A bolt hit the enemy. `x, y`: where the bolt first touched its body (`Body`), on the body's edge seen from above,
-   * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`).
+   * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`). `assetId`: the
+   * target's `Renderable`, read while it is still in the world, so the killing hit carries it too; `''` for a target
+   * without one.
    */
-  | { type: 'enemyHit'; entity: Entity; x: number; y: number; height: number; damage: number; tick: number }
+  | { type: 'enemyHit'; entity: Entity; x: number; y: number; height: number; assetId: string; damage: number; tick: number }
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. `bounty`: the gold the kill paid, 0 for none. */
   | { type: 'enemyKilled'; entity: Entity; x: number; y: number; bounty: number; tick: number }
   /**

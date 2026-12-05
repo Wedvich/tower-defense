@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, Vector3 } from 'three';
+import { DataTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createFixedStepDriver } from '../driver.ts';
 import {
@@ -397,6 +397,44 @@ describe('WorldView enemy instances', () => {
     expect(fades.find((fade) => fade > 0)).toBeLessThan(0.1);
   });
 
+  /** The glow's presence the fog draws this frame, summed over the texels the enemy at `(x, y)` splats into. */
+  function glowAt(scene: Scene, x: number, y: number): number {
+    const mesh = scene.getObjectByName('fog')?.children.find((child) => child instanceof Mesh) ?? never();
+    const material = mesh instanceof Mesh && mesh.material instanceof ShaderMaterial ? mesh.material : never();
+    const texture = material.uniforms['tPresence']?.value;
+    const data = texture instanceof DataTexture && texture.image.data instanceof Uint8Array ? texture.image.data : never();
+    const width = texture.image.width;
+    let sum = 0;
+    for (const ty of [Math.floor(y - 0.5), Math.floor(y - 0.5) + 1]) {
+      for (const tx of [Math.floor(x - 0.5), Math.floor(x - 0.5) + 1]) sum += data[ty * width + tx] ?? 0;
+    }
+    return sum;
+  }
+
+  it('glows where a hidden enemy walks and nowhere a drawn one does, so each is drawn or glowing, never both or neither', () => {
+    const { view, world, enemy, scene } = game();
+    const start = selectMap(world).regions[selectMap(world).start] ?? never();
+    const y = start.y + 2.3;
+    let hidden = 0;
+    let drawn = 0;
+    for (let x = start.x - 3; x <= start.x + FOG_LOOK.gradientWidth + 0.25; x += 0.02) {
+      world.add(enemy, Position, { x, y });
+      view.update(world, frame());
+      const glows = glowAt(scene, x, y) > 0;
+      expect(glows).toBe(!view.instances.has(enemy));
+      if (glows) hidden++;
+      else drawn++;
+    }
+    expect([hidden > 0, drawn > 0]).toEqual([true, true]);
+    // Hovered, it is drawn as its own object: the same rule.
+    const hovered = withOverlay({ hovered: enemy, ghost: null, placing: null });
+    for (const x of [start.x - 1, start.x + 1]) {
+      world.add(enemy, Position, { x, y });
+      view.update(world, hovered);
+      expect(glowAt(scene, x, y) > 0).toBe(!(view.sync.objectFor(enemy)?.visible ?? false));
+    }
+  });
+
   it('hides a hovered enemy’s own object and bar in the fog, and fades them in across the edge', () => {
     const { view, world, enemy } = game();
     const start = selectMap(world).regions[selectMap(world).start] ?? never();
@@ -553,8 +591,8 @@ describe('WorldView fog', () => {
     const inSight = { x: home.x + 1, y: home.y + 1 };
     const locked = { x: home.x - 1, y: home.y + 1 };
     const events: GameEvent[] = [
-      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, damage: 3, tick: 1 },
-      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
       { type: 'enemyKilled', entity: 1, ...locked, bounty: 5, tick: 1 },
       { type: 'projectileMissed', entity: 4, ...locked, heading: 0, speed: 8, tick: 1 },
       { type: 'waveStarted', wave: 1, size: 3, tick: 1 },

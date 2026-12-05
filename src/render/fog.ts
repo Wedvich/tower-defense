@@ -46,6 +46,13 @@ export function fogFade(cover: number): number {
   return Math.max(0, 1 - cover / FOG_HIDE);
 }
 
+/**
+ * Presence at which a hidden enemy's glow reaches `FOG_LOOK.marker.strength`. A lone enemy splatted bilinearly and
+ * sampled bilinearly peaks between 0.25 (on a texel corner) and 1 (on a texel centre); full lift at 0.5 keeps a lone
+ * walker from pulsing as it crosses texels while a column still reads stronger than one.
+ */
+export const PRESENCE_FULL = 0.5;
+
 /** Texel `i` of the mask holds corner `i`, so the shader samples half a texel in. Shared by the shader and `fogCover`. */
 const MASK_OFFSET = 0.5;
 
@@ -65,6 +72,46 @@ export interface FogMask {
   readonly height: number;
   readonly texels: Uint8Array;
 }
+
+/**
+ * Where hidden enemies walk: one texel per tile, `mapWidth × mapHeight`, texel `i` centred on tile `i`'s centre. Each
+ * hidden enemy adds 1 spread bilinearly over the 4 texels round it, saturating at 255. Row-major, `y * width + x`.
+ */
+export interface Presence {
+  readonly width: number;
+  readonly height: number;
+  readonly texels: Uint8Array;
+}
+
+/**
+ * Adds an enemy at sim ground point `(x, y)` to `presence`: weight 1 split bilinearly between the 4 texel centres round
+ * it, so the shader's bilinear sample peaks on it and slides smoothly as it walks. Texels off the map are dropped.
+ * Returns whether it wrote anything.
+ */
+export function splatPresence(presence: Presence, x: number, y: number): boolean {
+  const u = x - 0.5;
+  const v = y - 0.5;
+  const x0 = Math.floor(u);
+  const y0 = Math.floor(v);
+  const fx = u - x0;
+  const fy = v - y0;
+  const wrote =
+    addTexel(presence, x0, y0, (1 - fx) * (1 - fy)) |
+    addTexel(presence, x0 + 1, y0, fx * (1 - fy)) |
+    addTexel(presence, x0, y0 + 1, (1 - fx) * fy) |
+    addTexel(presence, x0 + 1, y0 + 1, fx * fy);
+  return wrote !== 0;
+}
+
+function addTexel(presence: Presence, x: number, y: number, weight: number): number {
+  if (x < 0 || y < 0 || x >= presence.width || y >= presence.height || weight <= 0) return 0;
+  const index = y * presence.width + x;
+  presence.texels[index] = Math.min(255, (presence.texels[index] ?? 0) + Math.round(weight * 255));
+  return 1;
+}
+
+/** The shader's presence at sim ground point `ground`: texel `i` is centred on tile `i`'s centre, so no offset. */
+export const PRESENCE_GLSL = 'texture2D(tPresence, ground / presenceSize).r';
 
 /** A region as the fog sees it: `clear` is 0 while locked, 1 once unlocked, and in between while its fog fades. */
 export interface FogRegion extends MapRegion {
@@ -140,17 +187,26 @@ void main() {
 }
 `;
 
-/** Fog colour, as opaque as the cover. Nothing on locked ground is drawn, so under full cover there is only background. */
+/**
+ * Fog colour, as opaque as the cover. Nothing on locked ground is drawn, so under full cover there is only background.
+ * Where hidden enemies walk, the colour lifts towards the marker's by `smoothstep` of presence: one more texture sample
+ * in the same draw, no draw call of its own.
+ */
 export const FOG_FRAGMENT = /* glsl */ `
 uniform sampler2D tMask;
 uniform vec2 maskSize;
 uniform float coverEdge;
 uniform vec3 fogColor;
+uniform sampler2D tPresence;
+uniform vec2 presenceSize;
+uniform vec3 markerColor;
+uniform float markerStrength;
 varying vec2 vGround;
 void main() {
   vec2 ground = vGround;
   float cover = ${COVER_GLSL};
-  gl_FragColor = vec4(fogColor, cover);
+  float glow = markerStrength * smoothstep(0.0, ${PRESENCE_FULL.toFixed(1)}, ${PRESENCE_GLSL});
+  gl_FragColor = vec4(mix(fogColor, markerColor, glow), cover);
   #include <colorspace_fragment>
 }
 `;
@@ -169,9 +225,17 @@ export class FogLayer {
     readonly maskSize: { value: Vector2 };
     readonly coverEdge: { value: number };
     readonly fogColor: { value: Color };
+    readonly tPresence: { value: DataTexture };
+    readonly presenceSize: { value: Vector2 };
+    readonly markerColor: { value: Color };
+    readonly markerStrength: { value: number };
   };
   readonly material: ShaderMaterial;
   private mask: FogMask = { width: 1, height: 1, texels: new Uint8Array([0]) };
+  private presence: Presence = { width: 1, height: 1, texels: new Uint8Array([0]) };
+  /** Whether the presence holds splats from this frame or the last, so a frame with no hidden enemy costs nothing. */
+  private presenceWritten = false;
+  private presenceChanged = false;
   /** The fogged regions' bounds, joined, so the meshes are rebuilt only when that set changes. */
   private meshKey = '';
 
@@ -182,6 +246,10 @@ export class FogLayer {
       maskSize: { value: new Vector2(1, 1) },
       coverEdge: { value: COVER_EDGE },
       fogColor: { value: new Color(FOG_LOOK.color) },
+      tPresence: { value: maskTexture(this.presence) },
+      presenceSize: { value: new Vector2(1, 1) },
+      markerColor: { value: new Color(FOG_LOOK.marker.color) },
+      markerStrength: { value: FOG_LOOK.marker.strength },
     };
     this.material = new ShaderMaterial({
       name: 'fog',
@@ -201,8 +269,42 @@ export class FogLayer {
     return fogCover(this.mask, x, y);
   }
 
+  /** The presence splatted since the last `beginPresence`: what the glow draws this frame. */
+  get presenceTexels(): Presence {
+    return this.presence;
+  }
+
+  /** Starts a frame's presence: clears last frame's splats, if there were any. Before the enemies are synced. */
+  beginPresence(): void {
+    if (!this.presenceWritten) return;
+    this.presence.texels.fill(0);
+    this.presenceWritten = false;
+    this.presenceChanged = true;
+  }
+
+  /**
+   * Records an enemy hidden in the fog at sim ground point `(x, y)` (`fogFade` 0, so not drawn) for the glow. Only
+   * hidden enemies: a drawn one never glows too.
+   */
+  hidden(x: number, y: number): void {
+    if (!splatPresence(this.presence, x, y)) return;
+    this.presenceWritten = true;
+    this.presenceChanged = true;
+  }
+
+  /**
+   * Ends a frame's presence: marks the texture for upload only when it changed. Three uploads it when a fog mesh is
+   * drawn, so with no fog in view it is never sent.
+   */
+  endPresence(): void {
+    if (!this.presenceChanged) return;
+    this.presenceChanged = false;
+    this.uniforms.tPresence.value.needsUpdate = true;
+  }
+
   /** Re-bakes the mask and uploads it, and rebuilds the meshes when the set of fogged regions changed. */
   update(mapWidth: number, mapHeight: number, regions: readonly FogRegion[]): void {
+    this.resizePresence(mapWidth, mapHeight);
     const previous = this.mask;
     this.mask = bakeFogMask(mapWidth, mapHeight, regions, previous);
     if (this.mask.texels === previous.texels) {
@@ -253,6 +355,16 @@ export class FogLayer {
     }
   }
 
+  private resizePresence(mapWidth: number, mapHeight: number): void {
+    if (this.presence.width === mapWidth && this.presence.height === mapHeight) return;
+    this.presence = { width: mapWidth, height: mapHeight, texels: new Uint8Array(mapWidth * mapHeight) };
+    this.presenceWritten = false;
+    this.presenceChanged = false;
+    this.uniforms.tPresence.value.dispose();
+    this.uniforms.tPresence.value = maskTexture(this.presence);
+    this.uniforms.presenceSize.value.set(mapWidth, mapHeight);
+  }
+
   private clearMeshes(): void {
     for (const child of [...this.object.children]) {
       if (child instanceof Mesh) child.geometry.dispose();
@@ -263,6 +375,7 @@ export class FogLayer {
   dispose(): void {
     this.clearMeshes();
     this.uniforms.tMask.value.dispose();
+    this.uniforms.tPresence.value.dispose();
     this.material.dispose();
   }
 }
@@ -380,8 +493,8 @@ function tileGap(a: MapRegion, b: MapRegion): number {
   return Math.hypot(dx, dy);
 }
 
-/** The mask as a texture: bilinear, clamped at the edges, one red byte per corner. */
-export function maskTexture(mask: FogMask): DataTexture {
+/** The mask or the presence as a texture: bilinear, clamped at the edges, one red byte per texel. */
+export function maskTexture(mask: FogMask | Presence): DataTexture {
   const texture = new DataTexture(mask.texels, mask.width, mask.height, RedFormat, UnsignedByteType);
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearFilter;

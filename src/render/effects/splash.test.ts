@@ -135,7 +135,7 @@ describe('effect.splash', () => {
       const tick = from + speed + step;
       const frameEnd = from + 2 * speed;
       const hop: Hop = { entity: 5, assetId: 'enemy.grunt', from: { x: 21.5, y: 18.5 }, to: { x: 20, y: 20 }, tick };
-      const hit: GameEvent = { type: 'enemyHit', entity: 9, x: 0, y: 0, height: 0.5, damage: 1, tick: frameEnd };
+      const hit: GameEvent = { type: 'enemyHit', entity: 9, x: 0, y: 0, height: 0.5, assetId: 'enemy.grunt', damage: 1, tick: frameEnd };
       const landed: number[] = [];
 
       playFrames(effects, {
