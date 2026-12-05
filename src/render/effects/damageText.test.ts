@@ -10,7 +10,7 @@ import {
   DAMAGE_TEXT_SECONDS,
 } from './damageText.ts';
 import { createEffects } from './index.ts';
-import { UNTIMED } from './testing.ts';
+import { startEffects, UNTIMED } from './testing.ts';
 import { labelMesh, labelText } from './readLabel.ts';
 import { TEXT_RENDER_ORDER } from './worldText.ts';
 
@@ -94,9 +94,9 @@ describe('effect.damageText', () => {
   it('a pooled text reused for another enemy moves to that enemy bar', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
-    effects.handle([hit(1, 10, 5, 'enemy.brute')], UNTIMED);
+    startEffects(effects, [hit(1, 10, 5, 'enemy.brute')]);
     effects.update(DAMAGE_TEXT_SECONDS);
-    effects.handle([hit(2, 20, 5, '')], UNTIMED);
+    startEffects(effects, [hit(2, 20, 5, '')]);
 
     const [text, ...rest] = texts(scene);
     expect(rest).toHaveLength(0);
@@ -134,7 +134,7 @@ describe('effect.damageText', () => {
   it('rises, then ends after its lifetime in game seconds', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
-    effects.handle([hit(1, 10)], UNTIMED);
+    startEffects(effects, [hit(1, 10)]);
     const [text] = texts(scene);
     if (text === undefined) throw new Error('expected a damage text');
     const startY = labelPosition(text).y;
@@ -169,10 +169,10 @@ describe('effect.damageText', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i, i)), UNTIMED);
+    startEffects(effects, Array.from({ length: 500 }, (_, i) => hit(i, i)));
     const running = texts(scene);
     expect(running.length).toBeLessThan(100);
-    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i, i + 500)), UNTIMED);
+    startEffects(effects, Array.from({ length: 500 }, (_, i) => hit(i, i + 500)));
     expect(texts(scene).every((text) => running.includes(text))).toBe(true);
   });
 });

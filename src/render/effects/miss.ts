@@ -22,6 +22,20 @@ const END_PITCH = ((): number => {
   return boltPose(muzzleTip(tower, 0, launchPitch(tower, aim)), aim, 1).pitch;
 })();
 
+/** Game seconds from the miss to the falling bolt touching the ground, at `tilesPerSecond` along the ground. */
+function dropSeconds(tilesPerSecond: number): number {
+  const speed = Math.max(0, tilesPerSecond);
+  const fallSpeed = -speed * Math.tan(END_PITCH);
+  // Positive root of HIT_HEIGHT - fallSpeed·t - ½g·t² = MISS_CONTACT_HEIGHT.
+  const drop = HIT_HEIGHT - MISS_CONTACT_HEIGHT;
+  return (Math.sqrt(fallSpeed * fallSpeed + 2 * MISS_GRAVITY * drop) - fallSpeed) / MISS_GRAVITY;
+}
+
+/** A miss's whole life in game seconds: the bolt's drop at `tilesPerSecond`, then the puff. */
+export function missSeconds(tilesPerSecond: number): number {
+  return dropSeconds(tilesPerSecond) + MISS_PUFF_SECONDS;
+}
+
 const PUFFS = 3;
 const EMBERS = 4;
 const EMBER_SIZE = 0.04;
@@ -82,21 +96,21 @@ export function createMiss(): Miss {
   let speed = 0;
   let fallSpeed = 0;
   /** Game seconds from the start to the bolt touching the ground. */
-  let dropSeconds = 0;
+  let drop = 0;
 
   function update(gameSeconds: number): boolean {
     age += gameSeconds;
-    if (age < dropSeconds) {
+    if (age < drop) {
       const distance = speed * age;
       bolt.position.set(dirX * distance, HIT_HEIGHT - fallSpeed * age - 0.5 * MISS_GRAVITY * age * age, dirZ * distance);
       bolt.rotation.z = Math.atan2(-fallSpeed - MISS_GRAVITY * age, speed);
       bolt.scale.setScalar(1);
       return true;
     }
-    const t = (age - dropSeconds) / MISS_PUFF_SECONDS;
+    const t = (age - drop) / MISS_PUFF_SECONDS;
     if (t >= 1) return false;
     bolt.scale.setScalar(0);
-    showPuff(t, age - dropSeconds);
+    showPuff(t, age - drop);
     return true;
   }
 
@@ -108,7 +122,7 @@ export function createMiss(): Miss {
   function showPuff(t: number, seconds: number): void {
     // Starts at 0.5 of peak, so the ground point doesn't blink empty when the bolt vanishes.
     const size = 0.16 * pop(t, 0.3, 0.5);
-    const landing = speed * dropSeconds;
+    const landing = speed * drop;
     const groundX = dirX * landing;
     const groundZ = dirZ * landing;
     const spread = 1 + 0.6 * Math.sqrt(t);
@@ -136,9 +150,7 @@ export function createMiss(): Miss {
     dirZ = Math.sin(heading);
     speed = Math.max(0, tilesPerSecond);
     fallSpeed = -speed * Math.tan(END_PITCH);
-    // Positive root of HIT_HEIGHT - fallSpeed·t - ½g·t² = MISS_CONTACT_HEIGHT.
-    const drop = HIT_HEIGHT - MISS_CONTACT_HEIGHT;
-    dropSeconds = (Math.sqrt(fallSpeed * fallSpeed + 2 * MISS_GRAVITY * drop) - fallSpeed) / MISS_GRAVITY;
+    drop = dropSeconds(speed);
     bolt.rotation.set(0, toSceneYaw(heading), END_PITCH);
     // Nothing shows the puff again until the drop ends, so hiding it once per flight is enough.
     hidePuff();
