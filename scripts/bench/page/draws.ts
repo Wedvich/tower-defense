@@ -69,3 +69,8 @@ function isScene(object: Object3D): boolean {
 export function terrainDrawCalls(owners: Readonly<Record<string, number>>): number {
   return Math.round(TERRAIN_OWNERS.reduce((sum, owner) => sum + (owners[owner] ?? 0), 0));
 }
+
+/** Draw calls per frame on the fog's meshes (#456), from `drawStats`'s `owners`: 0 with no fogged region in view. */
+export function fogDrawCalls(owners: Readonly<Record<string, number>>): number {
+  return Math.round(owners.fog ?? 0);
+}

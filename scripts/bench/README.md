@@ -114,8 +114,8 @@ Firefox and WebKit get the same budgets, relative to their own `stress` numbers 
 draw calls or the whole-frame p95 break it, the next step is instancing enemy models and health bars (§11 step 8a).
 
 The zoomed-out rows are the `zoomedOut` view's draw-call and triangle rows. Until the terrain step's no-entity pass,
-the terrain row stands in for "terrain + fog": it counts the same terrain draws in a full scene, and there is
-no fog yet.
+the terrain and fog draw-call rows added up stand in for "terrain + fog": they count the same draws in a full scene.
+On `bigmap`, with every region unlocked, the fog adds none.
 
 The tail row is the table's `p99 sim + input + camera + minimap + hud`, read against the budget's absolute numbers.
 
@@ -133,9 +133,28 @@ live through `page/lane-schedule.ts`. A `--base` older than regions (#455) or th
 their place, which do nothing: that side walks the lanes its own map has live. Before #448 that is the old U alone,
 so a paired run against such a base is a new baseline, not an A/A, and its verdicts show what the map change costs.
 
-Not in the bench yet; each comes with its own step, and the hook for it is in place:
+**Fog pass** (#461). The fog is flat scene geometry that `WorldView` owns (`docs/architecture/rendering.md`), not a
+post-pass, so it runs inside the render phase and the page can't call it on its own. `page/fog.ts` wraps the per-frame
+methods of `FogLayer` and `FogReveal` on their prototypes during `frames` (as `countOwners` hooks Three.js) and adds up
+their time per frame: the mask bake and mesh rebuild on a change or reveal, the reveal's bookkeeping, the fog's
+culling, and per enemy the cover check and the glow's presence splat. Part of each timed span is the timer itself
+(the second `performance.now()`, `Reflect.apply`, the rest args): 0.01–0.03 ms a frame over ~400 calls on the GPU
+machine, several times the fog's own work. So each `frames` pass first times the same wrapper around an empty
+method and records that cost per call, and the table's `fog (inside render)` row is net of it: mean and p99 per
+frame of `ms − calls × cost`, then the wrapped calls per frame × the cost per call in µs (their product is what was taken off). The wrapper
+runs warm in that loop, so the net is if anything high. Firefox and WebKit clamp the clock to tens of µs, so their
+p99 is mostly clock steps. The row is part of render, so it isn't in the judged tail, and `compare.mjs` shows it
+without a verdict. The wrapper costs about as much again outside its spans, all of it inside render and the whole
+frame: against a base with fog both sides pay it; against an older base the head's frame rows carry it. Not in the
+row: the sim's `inFog` checks in `EntitySync` and for effects, Three.js's submission of the fog's draws and the GPU's
+fill of them. The `fog draw calls` row counts the `fog` owner's draws: one per fogged region in view. On `bigmap`
+every region is unlocked, so it has no fog meshes and the timer shows what the fog costs with none in view, the
+per-enemy cover check and the reveal's bookkeeping; `stress` keeps the start region alone unlocked, so its fog has
+meshes in view and hidden enemies to splat. A `--base` older than the fog (#456) has no
+`src/render/fog.ts`: `run.mjs` builds that side with `page/no-fog.ts`, which records no fog, and its rows read '–'.
 
-- **Fog timer** (fog step): its own timer inside the render phase, shown but not judged (#198).
+Not in the bench yet; it comes with its own step, and the hook for it is in place:
+
 - **Terrain and fog draw calls with no entities** (terrain step): a `drawStats` pass on a world without enemies,
   towers and projectiles.
 

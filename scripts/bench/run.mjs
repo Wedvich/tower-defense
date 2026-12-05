@@ -22,13 +22,13 @@
  * What it measures, per engine (see scripts/bench/README.md for the scenario and how to read the numbers):
  *   sim     N stress steps in the page, so each engine's JIT runs the sim: median and spread over the runs.
  *   frame   full frames (sim, input, camera, render, UI) at ×1 and ×4: p50, p95 and p99 frame time, pooled over the
- *           runs, and each phase's p99 (and of every phase but render). Then ×1 again in each other camera view
- *           (`VIEWS` in page/bench.ts: zoomedOut, panning).
+ *           runs, and each phase's p99 (and of every phase but render), plus the fog pass inside render (#461). Then
+ *           ×1 again in each other camera view (`VIEWS` in page/bench.ts: zoomedOut, panning).
  *   draws   WebGL calls, triangles and draw calls per owner per frame, untimed, in every camera view.
  *   alloc   Chromium only: bytes allocated per tick and per frame (CDP heap sampling) and GC count and time (trace).
  *           Firefox and WebKit expose neither to Playwright.
  */
-import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -189,6 +189,8 @@ function extractBase(ref) {
   // Before regions (#455) and the lane schedule (#450), `bigmap` builds with no-ops in their place: that base's scene.
   if (!readFileSync(join(root, 'src/sim/singletons.ts'), 'utf8').includes('export const Regions ')) cpSync(join(page, 'no-regions.ts'), join(page, 'regions.ts'));
   if (!readFileSync(join(root, 'src/sim/utils/lane.ts'), 'utf8').includes('export function laneOpenWave(')) cpSync(join(page, 'no-lane-schedule.ts'), join(page, 'lane-schedule.ts'));
+  // Before the fog (#456) there is no fog pass to time: that side records no fog timer.
+  if (!existsSync(join(root, 'src/render/fog.ts'))) cpSync(join(page, 'no-fog.ts'), join(page, 'fog.ts'));
   return { sha: baseSha, page };
 }
 

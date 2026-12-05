@@ -39,6 +39,7 @@ import {
 } from '../../../src/ui/index.ts';
 import { bigmap } from './bigmap.ts';
 import { DRAWS, GL_CALLS, ownerOf, trianglesOf } from './draws.ts';
+import { HAS_FOG, startFogTimer } from './fog.ts';
 import { HAS_MINIMAP, mountMinimap } from './minimap.ts';
 import type { BenchMinimap } from './no-minimap.ts';
 import type { Scenario } from './scene.ts';
@@ -247,8 +248,8 @@ function phaseMs(stamps: Stamps, p: number): number {
 /**
  * One frame as `src/main.ts` runs it, fed exactly 1/60 s, plus the bench's top-up (untimed). Returns PHASES' stamps.
  * The HUD phase includes the selection panel. The minimap runs after render, as in `src/main.ts`, so its view outline
- * sees this frame's camera; the judged tail (`nonRender` in `stats.mjs`) takes it in. The fog step times its pass
- * inside render.
+ * sees this frame's camera; the judged tail (`nonRender` in `stats.mjs`) takes it in. `frames` times the fog pass inside
+ * render (`fog.ts`).
  */
 function runFrame(
   world: World,
@@ -344,6 +345,7 @@ const bench = {
       timerResolutionMs: timerResolution(),
       framePadMs: FRAME_PAD_MS,
       minimap: HAS_MINIMAP,
+      fog: HAS_FOG,
       webgl: webglRenderer(),
       devicePixelRatio: window.devicePixelRatio,
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -428,7 +430,8 @@ const bench = {
    * GPU shows up only when it makes WebGL calls block. The pointer sits over the field, so input picks every frame.
    * `view` is a camera pass from VIEWS; the camera controller's `update` gets the same 1/60 s. `phases` holds each
    * frame's time per phase (PHASES), so tails can be judged without render, and every frame is padded to FRAME_PAD_MS
-   * so the CPU's duty cycle doesn't depend on the code (#198).
+   * so the CPU's duty cycle doesn't depend on the code (#198). `fog` holds each frame's fog pass, timed inside render
+   * (`fog.ts`), timer included, and the timer's calibrated cost per call; it is undefined on a base without fog.
    */
   async frames({ frames, warmup = 30, view = 'default' }: FramesOptions) {
     const parts = mounted();
@@ -439,24 +442,35 @@ const bench = {
     const times = new Float64Array(frames);
     const intervals = new Float64Array(frames);
     const phases = PHASES.map((phase) => ({ phase, ms: new Float64Array(frames) }));
-    let last = await nextFrame();
-    for (let i = -warmup; i < frames; i++) {
-      const stamp = await nextFrame();
-      moveView();
-      const stamps = runFrame(world, scenario, driver, parts);
-      padFrame(stamps[0]);
-      if (i >= 0) {
-        times[i] = stamps[PHASES.length] - stamps[0];
-        intervals[i] = stamp - last;
-        for (const [p, { ms }] of phases.entries()) ms[i] = phaseMs(stamps, p);
+    const fogTimer = startFogTimer();
+    const fog = { ms: new Float64Array(frames), calls: new Float64Array(frames) };
+    try {
+      let last = await nextFrame();
+      for (let i = -warmup; i < frames; i++) {
+        const stamp = await nextFrame();
+        moveView();
+        const stamps = runFrame(world, scenario, driver, parts);
+        const fogSpent = fogTimer?.take();
+        padFrame(stamps[0]);
+        if (i >= 0) {
+          times[i] = stamps[PHASES.length] - stamps[0];
+          intervals[i] = stamp - last;
+          for (const [p, { ms }] of phases.entries()) ms[i] = phaseMs(stamps, p);
+          fog.ms[i] = fogSpent?.ms ?? 0;
+          fog.calls[i] = fogSpent?.calls ?? 0;
+        }
+        last = stamp;
       }
-      last = stamp;
+    } finally {
+      fogTimer?.stop();
+      parts.camera.releaseKeys();
     }
-    parts.camera.releaseKeys();
     return {
       times: Array.from(times),
       intervals: Array.from(intervals),
       phases: Object.fromEntries(phases.map(({ phase, ms }) => [phase, Array.from(ms)])),
+      // Inside render, so not a phase of its own: `nonRender` in `stats.mjs` adds up every phase but render.
+      fog: fogTimer === undefined ? undefined : { ms: Array.from(fog.ms), calls: Array.from(fog.calls), overheadMs: fogTimer.overheadMs },
       enemies: count(world, Enemy),
     };
   },
