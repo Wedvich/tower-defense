@@ -18,12 +18,16 @@ export const ENGINE_HASH_TICKS = 7_200;
  * copied to the other.
  *
  * When this fails (usually in Node first, from `pnpm test`):
- * - If your PR isn't meant to change play, don't re-pin. The PR has an engine split or an unintended behaviour
- *   change (for example a `Math` transcendental in the sim) and needs a fix, not a new constant.
+ * - If your PR isn't meant to change play or what `serialize` writes, don't re-pin. The PR has an engine split or an
+ *   unintended behaviour change (for example a `Math` transcendental in the sim) and needs a fix, not a new constant.
  * - If it is meant to change play, take the new value from the failing test's `Received`, put it here, then run
  *   `pnpm exec playwright test -c tests/engines/playwright.config.ts` (or CI's engine job, #497). Keep the value
  *   only if Node and all three browsers give it. If only some engines move, the re-pin is wrong: the PR has an
  *   engine split and needs a fix, not a new constant.
+ * - If it changes what `serialize` writes (a new or renamed event or component field) but not play, re-pin as above,
+ *   and show in the PR that undoing that change in the serialized world (stripping the new field, or renaming it
+ *   back) gives the old hash. If it doesn't, play changed too, and one of the two cases above applies. Precedent:
+ *   #554 added `assetId` to `enemyHit` (`975ff9da` → `a37486aa`).
  */
 export const EXPECTED_BIGMAP_HASH = 'a37486aa';
 
