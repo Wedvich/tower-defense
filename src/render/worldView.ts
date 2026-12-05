@@ -1,11 +1,23 @@
-import type { Object3D, Scene } from 'three';
-import { DT, selectClock, selectMap, selectVolcano, type Entity, type GameEvent, type Point, type WorldReader } from '../sim/index.ts';
+import type { Camera, Object3D, Scene } from 'three';
+import {
+  DT,
+  inFog,
+  selectClock,
+  selectMap,
+  selectRegions,
+  selectVolcano,
+  type Entity,
+  type GameEvent,
+  type Point,
+  type WorldReader,
+} from '../sim/index.ts';
 import type { View } from './camera.ts';
 import { createEffects, type Effects } from './effects/index.ts';
-import { createTerrain, type Terrain } from './chunks.ts';
+import { createTerrain, GROUND_NAME, type Terrain } from './chunks.ts';
 import { EnemyInstances, type EnemyArt } from './enemies.ts';
+import { FogLayer, FogReveal } from './fog.ts';
 import { toScene } from './coords.ts';
-import { createModel, healthBarFill, instanced, isInstanced, setVolcanoFill } from './models/index.ts';
+import { createModel, healthBarFill, instanced, isInstanced, setSpawnFade, setVolcanoFill } from './models/index.ts';
 import { OverlayView, lookedAt, type Overlay } from './overlay.ts';
 import { SiteMarkers } from './siteMarkers.ts';
 import { EntitySync } from './sync.ts';
@@ -26,8 +38,14 @@ export interface RenderFrame {
 /** The asset registry, as enemy instances draw from it. */
 const REGISTRY: EnemyArt = { isInstanced, instanced, createModel, healthBarFill };
 
+/** Whether an event plays an effect where it happened: true for events with no place, and for places out of the fog. */
+function inSight(world: WorldReader, event: GameEvent): boolean {
+  return !('x' in event) || !inFog(world, event);
+}
+
 /**
- * Everything in the scene that belongs to one world: terrain, entity objects, overlay and effects.
+ * Everything in the scene that belongs to one world: terrain, fog, entity objects, overlay and effects. Nothing on
+ * locked ground is drawn: its terrain chunk is hidden and events there play no effect, and the fog covers it.
  * A different world (restart) drops all of it first, since entity ids start over in a new world.
  */
 export class WorldView {
@@ -41,6 +59,9 @@ export class WorldView {
   private readonly effects: Effects;
   private world: WorldReader | undefined;
   private terrain: Terrain | undefined;
+  /** Kept across worlds: one layer, its meshes rebuilt as the fogged regions change. */
+  private readonly fog = new FogLayer();
+  private readonly reveal = new FogReveal();
   /**
    * The volcano on the crater: static for a world's lifetime, not an entity. Kept across worlds and moved, since each
    * one owns a `VolcanoMaterial` that nothing disposes. Built on the first crater; out of the scene on a map without one.
@@ -57,10 +78,13 @@ export class WorldView {
     this.overlay = new OverlayView(scene);
     this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;
+    scene.add(this.fog.object);
   }
 
   update(world: WorldReader, frame: RenderFrame): void {
     if (world !== this.world) this.bind(world);
+    const gameTicks = selectClock(world).tick + frame.alpha;
+    this.updateFog(world, frame.events, gameTicks);
     this.sync.handle(frame.events, selectMap(world).crater);
     const { hovered, selection } = lookedAt(world, frame.overlay);
     this.looked.clear();
@@ -73,9 +97,16 @@ export class WorldView {
     }
     this.overlay.update(world, frame.overlay, (entity) => this.sync.objectFor(entity));
     this.siteMarkers.update(world, frame.overlay.placing, frame.realTime);
-    const gameTicks = selectClock(world).tick + frame.alpha;
-    this.effects.handle(frame.events, { crater: selectMap(world).crater, gameTicks });
+    const shown = frame.events.every((event) => inSight(world, event))
+      ? frame.events
+      : frame.events.filter((event) => inSight(world, event));
+    this.effects.handle(shown, { crater: selectMap(world).crater, gameTicks });
     this.effects.update(this.advanceGameSeconds(gameTicks));
+  }
+
+  /** Draws only the fog `camera` can see; after `update`, with the camera the frame is drawn with. */
+  cull(camera: Camera): void {
+    this.fog.cull(camera);
   }
 
   /**
@@ -86,6 +117,25 @@ export class WorldView {
     const previous = this.lastGameTicks ?? gameTicks;
     this.lastGameTicks = gameTicks;
     return Math.max(0, gameTicks - previous) * DT;
+  }
+
+  /**
+   * Fades unlocked regions' fog out, and shows a region's terrain from the moment it unlocks: its ground under the
+   * fading fog, and its props, which stand above the fog, fading in with it. Only on a change or during a fade: the
+   * bake and the region views aren't free.
+   */
+  private updateFog(world: WorldReader, events: readonly GameEvent[], gameTicks: number): void {
+    this.reveal.handle(events);
+    if (!this.reveal.changed(gameTicks)) return;
+    const { width, height } = selectMap(world);
+    const regions = this.reveal.regions(selectRegions(world), gameTicks);
+    this.fog.update(width, height, regions);
+    for (const [index, region] of regions.entries()) {
+      const chunk = this.terrain?.object.children[index];
+      if (chunk === undefined) continue;
+      chunk.visible = region.clear > 0;
+      for (const part of chunk.children) if (part.name !== GROUND_NAME) setSpawnFade(part, region.clear);
+    }
   }
 
   private bind(world: WorldReader): void {
@@ -100,6 +150,7 @@ export class WorldView {
     // Fixed for the lifetime of a world, so built once per world.
     this.terrain = createTerrain(selectMap(world));
     this.scene.add(this.terrain.object);
+    this.reveal.reset();
     this.placeVolcano(selectMap(world).crater);
     this.world = world;
     this.lastGameTicks = undefined;

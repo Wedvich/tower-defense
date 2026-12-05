@@ -72,6 +72,7 @@ export function createRenderer(container: HTMLElement): Renderer {
       iso.apply(frame.view, viewport.width, viewport.height);
       aimSun(sun, iso.camera, frame.view.center);
       view.update(world, frame);
+      view.cull(iso.camera);
       renderer.render(scene, iso.camera);
       drawn = world;
     },

@@ -17,6 +17,7 @@ import {
   Speed,
   TOWER_DROP_HEIGHT,
   Tower,
+  inFog,
   lerpAngle,
   selectClock,
   type Entity,
@@ -206,9 +207,13 @@ export class EntitySync {
         object.position.copy(toScene(pose.x, pose.y, pose.height, this.target));
         // Euler order XYZ pitches about the model's own z (nose along +x) before yawing it.
         object.rotation.set(0, toSceneYaw(pose.yaw), pose.pitch);
+        // Nothing over locked ground is drawn, at any height: a shot at range flies on into the fog unseen.
+        object.visible = !inFog(world, pose);
         continue;
       }
 
+      // Enemies in the fog are #457's: `EnemyInstances` decides those.
+      object.visible = world.get(entity, Enemy) !== undefined || !inFog(world, drawn);
       const landing = world.get(entity, Landing);
       const height = landing === undefined ? 0 : landingHeight(landing, alpha);
       object.position.copy(toScene(drawn.x, drawn.y, height, this.target));
