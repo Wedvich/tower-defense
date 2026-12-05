@@ -8,9 +8,9 @@ import { MAP } from './startMap.ts';
 import { nextFrames } from './tiles.ts';
 
 // The lane schedule's pings and HUD lines (#450, #451), from #452, production build, seed 1. Pings and the "A new lane
-// opens" line only come from events of real frames: `__game.step()`'s events never reach the frame the UI reads (QA
-// on PR #430). So each test finds its event's tick by stepping, replays the same game to just short of it, and lets the
-// page clock run real frames over it, paused so time moves only when the test runs it.
+// opens" line are checked as a player sees them, from events of real frames. So each test finds its event's tick by
+// stepping, replays the same game to just short of it, and lets the page clock run real frames over it, paused so time
+// moves only when the test runs it.
 
 /** Ticks of real frames to run before the event: more than the catch-up the first frame after a clock jump runs. */
 const FRAMED_TICKS = 30;

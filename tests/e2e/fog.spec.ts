@@ -11,9 +11,9 @@ import { MAP } from './startMap.ts';
 import { clickTile, hoverTile, nextFrames } from './tiles.ts';
 
 // Region unlocking and the fog in the running game (#460: #455, #456, #457, #458), production build, seed 1, paused.
-// The unlock goes through the region panel, so the driver applies it and delivers `regionUnlocked` to the fog: the
-// hook's own steps never would (#531). Hover is tested through the real mouse, since a hidden enemy has no instance for
-// the raycast to hit and `pickAt` skips the sim's `inFog` too (#457).
+// The unlock goes through the region panel, as a player's would, and the driver delivers `regionUnlocked` to the fog
+// (#531). Hover is tested through the real mouse, since a hidden enemy has no instance for the raycast to hit and
+// `pickAt` skips the sim's `inFog` too (#457).
 
 // `FIRST_MAP`'s 3×3 regions, row-major, with the start in the centre.
 const WEST = 3;

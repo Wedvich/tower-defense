@@ -207,9 +207,10 @@ test('placing a tower draws a tower dot at its tile; a restart redraws the terra
   expect(errors).toEqual([]);
 });
 
-// Pings only come from events of real frames: `__game.step()`'s events never reach the frame the minimap reads (QA on
-// PR #430). So the page clock drives the frames, paused so time moves only when the test runs it. Leaks no longer ping
-// (#451): the eruption's own leak, in the same frame, adds nothing to the count.
+// `__game.step()`'s events reach the next frame (#558), so the ticks stepped to just short of the eruption ping the lanes
+// they opened; those pings run out while the game is still paused. The page clock drives the frames, paused so time
+// moves only when the test runs it. Leaks no longer ping (#451): the eruption's own leak, in the same frame, adds
+// nothing to the count.
 test.describe('at device scale 2', () => {
   // So a ring a tile off the crater fails `expectRingAt`: see `RING_DEVICE_SCALE`.
   test.use({ deviceScaleFactor: RING_DEVICE_SCALE });
@@ -242,10 +243,13 @@ test.describe('at device scale 2', () => {
       game.pause();
       game.step(ticks);
       if (game.hud().volcano.eruptions !== 0) throw new Error('erupted before the framed ticks');
-      game.resume();
       return game.hud().lanesLive;
     }, eruptionTick - FRAMED_TICKS_BEFORE_ERUPTION - 1);
+    await page.clock.runFor(FRAME_MS);
+    await expect(minimap).toHaveAttribute('data-pings-lane', /^[1-9]/);
+    await page.clock.runFor(PING_SECONDS * 1000 + 2 * FRAME_MS);
     await expect(minimap).toHaveAttribute('data-pings', '0');
+    await page.evaluate(() => window.__game?.resume());
 
     const eruptions = (): Promise<number> => page.evaluate(() => window.__game?.hud().volcano.eruptions ?? -1);
     let frames = 0;
@@ -254,7 +258,7 @@ test.describe('at device scale 2', () => {
       frames++;
     }
     expect(await eruptions()).toBe(1);
-    // A further eruption or a new lane would start pings of their own; the stepped pausing tick sends its events nowhere.
+    // A further eruption or a new lane would start pings of their own.
     await page.evaluate(() => window.__game?.pause());
     // No lane opened in the framed ticks, so the eruption's ring is the only ping.
     expect(await page.evaluate(() => window.__game?.hud().lanesLive)).toBe(lanesBefore);

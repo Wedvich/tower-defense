@@ -18,8 +18,9 @@ import { parkMouse } from './mouse.ts';
  * mesh with its own geometry, so the probe also keys every label draw by its vertex array object: `labelSpans` follows
  * each label on its own.
  *
- * Real frames on purpose (#368): labels start only from events of the loop's own steps, never the hook's, and their
- * lifetime is counted in frames. Frame cost changes how long a test takes, not what it sees.
+ * Real frames on purpose (#368): labels start on the frame of their event's tick, which a hook step's events miss, since
+ * they reach the next frame late, after a jump in game time. Their lifetime is counted in frames. Frame cost changes how
+ * long a test takes, not what it sees.
  */
 export const INDICES_PER_GLYPH = 12;
 export const DAMAGE_INDICES = INDICES_PER_GLYPH;

@@ -11,8 +11,8 @@ test.use({ viewport: REVIEW_VIEWPORT });
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze
  * on pause. Reads back every rendered frame's pixels, as in #58's reproduction.
  *
- * Real frames on purpose (#368): effects start only from events of the loop's own steps, never the hook's, so the
- * kill has to happen in a frame.
+ * Real frames on purpose (#368): the kill has to happen in a frame, so its effects start on the frame of its own tick.
+ * A hook step hands its events to the next frame late, after a jump in game time.
  */
 
 /**
@@ -116,7 +116,8 @@ test('death effects freeze on pause at ×4 and carry on after resume (#58)', asy
   // the view, so the kill could land off screen and its puffs be culled (#424).
   await lookHome(page);
 
-  // Find the first kill after tick 1100 with hook steps, whose events never reach the effects.
+  // Find the first kill after tick 1100 with hook steps. Their events never reach the effects: the replay's restart
+  // below drops them with the old driver.
   const killTick = await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('no __game');
