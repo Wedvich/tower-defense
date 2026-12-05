@@ -73,6 +73,47 @@ describe('interceptOnPath', () => {
     expect(standing.y).toBe(2.5);
   });
 
+  it('returns exactly the point a tick-by-tick walk finds, though it samples far fewer ticks (#533)', () => {
+    /** The walk before #533: every tick from 1, the first within reach, else the last. */
+    function everyTick(sample: PathSampler, from: Point, distance: number, walkerStep: number, shotStep: number): Point {
+      const length = sample(Infinity).distance;
+      const at = (ticks: number): Point => {
+        const { x, y } = sample(Math.min(length, distance + walkerStep * ticks));
+        return { x, y };
+      };
+      const settled = walkerStep > 0 ? Math.max(0, Math.ceil((length - distance) / walkerStep)) : 0;
+      const rest = at(settled);
+      const last = Math.max(1, settled, Math.ceil(Math.sqrt((rest.x - from.x) ** 2 + (rest.y - from.y) ** 2) / shotStep));
+      for (let ticks = 1; ticks < last; ticks++) {
+        const point = at(ticks);
+        if (Math.sqrt((point.x - from.x) ** 2 + (point.y - from.y) ** 2) <= shotStep * ticks) return point;
+      }
+      return at(last);
+    }
+    let samples = 0;
+    const counted: PathSampler = (distance) => {
+      samples++;
+      return U(distance);
+    };
+    let walked = 0;
+    let calls = 0;
+    for (let fx = -2; fx <= 15; fx += 0.75) {
+      for (let fy = -1; fy <= 13; fy += 0.75) {
+        for (const distance of [0, 3.3, 12.5, 17, 21.9, PATH.length - 0.5, PATH.length]) {
+          for (const walk of [0, WALK, 2 / 60, 0.2]) {
+            const from = { x: fx, y: fy };
+            const before = samples;
+            expect(interceptOnPath(counted, from, distance, walk, SHOT)).toEqual(everyTick(U, from, distance, walk, SHOT));
+            walked += samples - before;
+            calls++;
+          }
+        }
+      }
+    }
+    // Several per call (length, rest, the hit), against about one per tick of shot flight before.
+    expect(walked / calls).toBeLessThan(8);
+  });
+
   it('refuses a shot that does not move', () => {
     expect(() => interceptOnPath(U, { x: 5, y: 4.5 }, 5, WALK, 0)).toThrow();
   });

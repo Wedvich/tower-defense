@@ -24,7 +24,7 @@ export const Targeting = defineSystem('Targeting', (world) => {
     if (!isBuilt(world, entity)) continue;
     if (tower.target === null || !isValidTarget(world, tower.target, position, tower.range)) {
       grid ??= buildEnemyGrid(world);
-      tower.target = furthestInRange(grid, position, tower.range);
+      tower.target = furthestInRange(world, grid, position, tower.range);
     }
     tower.aim = tower.target === null ? null : (leadPoint(world, position, tower.target, PROJECTILE_SPEED) ?? null);
     if (tower.aim === null) continue;

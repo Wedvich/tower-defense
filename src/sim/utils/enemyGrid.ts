@@ -18,7 +18,8 @@ export const ENEMY_GRID_CELL = 4;
 const QUERY_PAD = 1e-6;
 
 /**
- * The enemies a tower can pick this tick, bucketed by cell: alive, out of the fog and on a lane. Built from scratch
+ * This tick's enemies on a lane, bucketed by cell. Whether one is dead or in the fog is left to `furthestInRange`,
+ * which asks only of the few near a tower that would beat its best so far, not of every enemy. Built from scratch
  * each time and never kept, so it holds no state between ticks (ECS rules 1–2) and can't go stale when enemies move,
  * die or leak. Cells are linked lists in flat arrays: `head[cell]` is a cell's first candidate (−1 for none), `next[i]`
  * the one after candidate `i`. Positions off the map go in the nearest edge cell.
@@ -29,8 +30,8 @@ export type EnemyGrid = {
   readonly head: Int32Array;
   readonly next: Int32Array;
   readonly entity: readonly Entity[];
-  readonly x: readonly number[];
-  readonly y: readonly number[];
+  /** Each candidate's live `Position`: read in the same tick only. */
+  readonly position: readonly PositionData[];
   /** Each candidate's `PathProgress.distance`. */
   readonly distance: readonly number[];
 };
@@ -40,15 +41,12 @@ export function buildEnemyGrid(world: World): EnemyGrid {
   const columns = Math.max(1, Math.ceil(map.width / ENEMY_GRID_CELL));
   const rows = Math.max(1, Math.ceil(map.height / ENEMY_GRID_CELL));
   const entity: Entity[] = [];
-  const x: number[] = [];
-  const y: number[] = [];
+  const positions: PositionData[] = [];
   const distance: number[] = [];
   const cells: number[] = [];
   for (const [enemy, , position, progress] of world.query(Enemy, Position, PathProgress)) {
-    if (isDead(world, enemy) || inFog(world, position)) continue;
     entity.push(enemy);
-    x.push(position.x);
-    y.push(position.y);
+    positions.push(position);
     distance.push(progress.distance);
     cells.push(cellRow(position.y, rows) * columns + cellColumn(position.x, columns));
   }
@@ -59,15 +57,16 @@ export function buildEnemyGrid(world: World): EnemyGrid {
     next[i] = head[cell] ?? -1;
     head[cell] = i;
   }
-  return { columns, rows, head, next, entity, x, y, distance };
+  return { columns, rows, head, next, entity, position: positions, distance };
 }
 
 /**
  * The candidate within `range` of `from` (`hypot`, inclusive) furthest along its lane; ties go to the lowest entity id.
- * Null with none. Reads only the cells the range's bounding square touches.
+ * Dead enemies and enemies in the fog don't count. Null with none. Reads only the cells the range's bounding square
+ * touches. `world` must be the one `grid` was built from, this tick.
  */
-export function furthestInRange(grid: EnemyGrid, from: PositionData, range: number): Entity | null {
-  const { columns, rows, head, next, entity, x, y, distance } = grid;
+export function furthestInRange(world: World, grid: EnemyGrid, from: PositionData, range: number): Entity | null {
+  const { columns, rows, head, next, entity, position, distance } = grid;
   const minColumn = cellColumn(from.x - range - QUERY_PAD, columns);
   const maxColumn = cellColumn(from.x + range + QUERY_PAD, columns);
   const minRow = cellRow(from.y - range - QUERY_PAD, rows);
@@ -80,7 +79,8 @@ export function furthestInRange(grid: EnemyGrid, from: PositionData, range: numb
         const candidate = entity[i] ?? 0;
         const along = distance[i] ?? -Infinity;
         if (along < bestDistance || (along === bestDistance && (best === null || candidate > best))) continue;
-        if (hypot((x[i] ?? 0) - from.x, (y[i] ?? 0) - from.y) > range) continue;
+        const at = position[i];
+        if (at === undefined || hypot(at.x - from.x, at.y - from.y) > range || isDead(world, candidate) || inFog(world, at)) continue;
         best = candidate;
         bestDistance = along;
       }

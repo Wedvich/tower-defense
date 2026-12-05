@@ -51,9 +51,20 @@ export function interceptOnPath(
   const settled = walkerStep > 0 ? Math.max(0, Math.ceil((length - distance) / walkerStep)) : 0;
   const rest = at(settled);
   const last = Math.max(1, settled, Math.ceil(hypot(rest.x - from.x, rest.y - from.y) / shotStep));
-  for (let ticks = 1; ticks < last; ticks++) {
+  // Each tick the walker gets at most `walkerStep` closer in a straight line (a path is never shorter than its chord)
+  // and the shot reaches `shotStep` further, so while the walker is `span - reach` out of reach, the next
+  // `(span - reach) / closing` ticks miss too and are skipped unsampled: a few samples a call, not one a tick (#533).
+  // The margin keeps rounding from deciding a skip, so the point returned is the one a tick-by-tick walk finds.
+  const closing = walkerStep + shotStep;
+  for (let ticks = 1; ticks < last; ) {
     const point = at(ticks);
-    if (hypot(point.x - from.x, point.y - from.y) <= shotStep * ticks) return point;
+    const reach = shotStep * ticks;
+    const span = hypot(point.x - from.x, point.y - from.y);
+    if (span <= reach) return point;
+    ticks += Math.max(1, Math.floor((span - reach - SKIP_MARGIN) / closing) + 1);
   }
   return at(last);
 }
+
+/** Tiles of slack in `interceptOnPath`'s skip, far above the sampling's rounding error (~1e-14 tiles). */
+const SKIP_MARGIN = 1e-9;
