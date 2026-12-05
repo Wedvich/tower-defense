@@ -7,7 +7,8 @@
  *   --base <dir>   checkout of the base commit, with `pnpm install` run in it
  *   --accepted     the PR has the `type-cost:accepted` label: report growth past the limits, but pass
  *
- * Writes the before/after table to $GITHUB_STEP_SUMMARY when set, and each failing count as an `::error::` line.
+ * Writes the before/after table to $GITHUB_STEP_SUMMARY when set, and each failing count as an `::error::` line. A
+ * metric missing from either side's tsc output fails the job, label or not.
  */
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -22,7 +23,15 @@ if (values.base === undefined) throw new Error('--base <dir> is required: a chec
 
 const base = measureProjects(resolve(values.base), { singleThreaded: true });
 const head = measureProjects(repo, { singleThreaded: true });
-const changes = compareCounts(base, head);
+/** @type {ReturnType<typeof compareCounts>} */
+let changes;
+try {
+  changes = compareCounts(base, head);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  for (const line of message.split('\n')) console.log(`::error title=Type cost::${line}`);
+  process.exit(1);
+}
 const verdict = typeCostVerdict(changes, { accepted: values.accepted });
 const report = typeCostReport(changes, verdict);
 

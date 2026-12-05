@@ -192,8 +192,12 @@ export const TYPE_COST_LIMITS = { metrics: ['types', 'instantiations'], maxGrowt
  * @param {ProjectCounts[]} base
  * @param {ProjectCounts[]} head
  * @returns {CountChange[]}
+ * @throws if a project on either side lacks a metric: a tsc release that renames or drops a diagnostics line would
+ *   otherwise make that metric pass quietly forever, and the label can't override it.
  */
 export function compareCounts(base, head) {
+  const missing = [...missingMetrics('base', base), ...missingMetrics('head', head)];
+  if (missing.length > 0) throw new Error(missing.join('\n'));
   const projects = [...new Set([...head, ...base].map((p) => p.project))];
   return projects.flatMap((project) => {
     const before = base.find((p) => p.project === project);
@@ -209,6 +213,22 @@ export function compareCounts(base, head) {
       return { project, metric, base: b, head: h, over };
     });
   });
+}
+
+/**
+ * @param {'base' | 'head'} side
+ * @param {ProjectCounts[]} projects
+ */
+function missingMetrics(side, projects) {
+  return projects.flatMap(({ project, ...counts }) =>
+    TYPE_COST_LIMITS.metrics
+      .filter((metric) => typeof counts[metric] !== 'number' || Number.isNaN(counts[metric]))
+      .map(
+        (metric) =>
+          `${side}: tsc printed no "${STAT_LABELS[metric]}" count for ${project}, so its ${metric} can't be compared. ` +
+          'Check the --extendedDiagnostics labels in STAT_LABELS (scripts/type-cost/analyze.mjs).',
+      ),
+  );
 }
 
 /**

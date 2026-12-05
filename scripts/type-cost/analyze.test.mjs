@@ -179,6 +179,23 @@ describe('the Type cost gate', () => {
     expect(report).toContain('| tsconfig.app.json | types | 25,053 | 25,100 | +47, +0.2% |  |');
   });
 
+  it('throws naming the side, project and metric when a count is missing, so the job fails', () => {
+    const noInstantiations = [{ project: 'tsconfig.app.json', types: 1 }];
+    expect(() => compareCounts(noInstantiations, app(1, 1))).toThrow(
+      /^base: tsc printed no "Instantiations" count for tsconfig\.app\.json, so its instantiations can't be compared\./,
+    );
+    expect(() => compareCounts(app(1, 1), noInstantiations)).toThrow(
+      /^head: tsc printed no "Instantiations" count for tsconfig\.app\.json/,
+    );
+    // Both metrics on both sides: one line each.
+    const bare = [{ project: 'tsconfig.sim.json' }];
+    expect(() => compareCounts(bare, bare)).toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(/^base: .*"Types".*\nbase: .*"Instantiations".*\nhead: .*"Types".*\nhead: .*"Instantiations"/),
+      }),
+    );
+  });
+
   it('passes a failing count with the type-cost:accepted label, and says it was overridden', () => {
     const changes = compareCounts(app(1, 30_060), app(1, 300_600));
     const verdict = typeCostVerdict(changes, { accepted: true });
