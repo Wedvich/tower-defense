@@ -11,6 +11,7 @@ const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({
   x,
   y,
   height,
+  assetId: 'enemy.grunt',
   damage: 1,
   tick: 10,
 });

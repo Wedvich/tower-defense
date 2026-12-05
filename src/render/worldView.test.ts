@@ -553,8 +553,8 @@ describe('WorldView fog', () => {
     const inSight = { x: home.x + 1, y: home.y + 1 };
     const locked = { x: home.x - 1, y: home.y + 1 };
     const events: GameEvent[] = [
-      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, damage: 3, tick: 1 },
-      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
       { type: 'enemyKilled', entity: 1, ...locked, bounty: 5, tick: 1 },
       { type: 'projectileMissed', entity: 4, ...locked, heading: 0, speed: 8, tick: 1 },
       { type: 'waveStarted', wave: 1, size: 3, tick: 1 },
