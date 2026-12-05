@@ -74,7 +74,7 @@ export class WorldView {
   constructor(scene: Scene, effects: Effects = createEffects(scene), art: EnemyArt = REGISTRY) {
     this.scene = scene;
     this.instances = new EnemyInstances(scene, art);
-    this.sync = new EntitySync(scene, this.instances);
+    this.sync = new EntitySync(scene, this.instances, (x, y) => this.fog.cover(x, y));
     this.overlay = new OverlayView(scene);
     this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;

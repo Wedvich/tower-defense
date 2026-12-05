@@ -34,6 +34,18 @@ const RAMP_TILES = Math.max(1, Math.ceil(FOG_LOOK.gradientWidth));
  */
 export const COVER_EDGE = 1 - FOG_LOOK.gradientWidth / RAMP_TILES;
 
+/** Cover from which an enemy isn't drawn at all: no slot, no bar, nothing to hover. `fogFade` is 0 from here on. */
+export const FOG_HIDE = 0.98;
+
+/**
+ * How much of an enemy shows at fog cover `cover`, in [0, 1], multiplied into its spawn fade: 1 where clear, falling
+ * with the fog's own opacity to exactly 0 at `FOG_HIDE`, so hiding it there pops nothing. Not `1 − cover`, which is
+ * still 0.02 there: an enemy drawn as its own object blends that in as a faint trace, which hiding would pop (#457).
+ */
+export function fogFade(cover: number): number {
+  return Math.max(0, 1 - cover / FOG_HIDE);
+}
+
 /** Texel `i` of the mask holds corner `i`, so the shader samples half a texel in. Shared by the shader and `fogCover`. */
 const MASK_OFFSET = 0.5;
 
@@ -144,10 +156,10 @@ void main() {
 `;
 
 /**
- * The fog as ordinary scene geometry (docs/architecture/rendering.md, "Fog is ground-level scene geometry"): one mesh
- * per region that isn't fully clear, lying on the ground over the region and over the unlocked tiles its fade reaches.
- * `cull` shows only the meshes whose ground the view covers, so a view with no fog in it draws none, and each fogged
- * region in view costs one draw call. All of them share one material and the mask.
+ * The fog as ordinary scene geometry (docs/architecture/rendering.md, "Fog is flat scene geometry over locked
+ * ground"): one mesh per region that isn't fully clear, lying on the ground over the region and over the unlocked tiles
+ * its fade reaches. `cull` shows only the meshes whose ground the view covers, so a view with no fog in it draws none,
+ * and each fogged region in view costs one draw call. All of them share one material and the mask.
  */
 export class FogLayer {
   /** Add to the scene once; holds the regions' meshes. */
@@ -184,6 +196,11 @@ export class FogLayer {
     });
   }
 
+  /** `fogCover` at sim ground point `(x, y)` on the mask drawn last: 0 until the first `update`. */
+  cover(x: number, y: number): number {
+    return fogCover(this.mask, x, y);
+  }
+
   /** Re-bakes the mask and uploads it, and rebuilds the meshes when the set of fogged regions changed. */
   update(mapWidth: number, mapHeight: number, regions: readonly FogRegion[]): void {
     const previous = this.mask;
@@ -217,11 +234,22 @@ export class FogLayer {
    * where a frustum test of their bounding spheres would still draw regions well off screen.
    */
   cull(camera: Camera): void {
-    const view = VIEW_CORNERS.map(([x, y]) => groundAtNdc(camera, x, y));
+    for (let i = 0; i < VIEW_CORNERS.length; i++) {
+      const [x, y] = VIEW_CORNERS[i] ?? VIEW_CORNERS[0];
+      VIEW[i] = groundAtNdc(camera, x, y);
+    }
     for (const child of this.object.children) {
       if (!(child instanceof Mesh)) continue;
       const box = child.geometry.boundingBox;
-      child.visible = box === null || overlapsRect(view, { x: box.min.x, y: box.min.z }, { x: box.max.x, y: box.max.z });
+      if (box === null) {
+        child.visible = true;
+        continue;
+      }
+      RECT_MIN.x = box.min.x;
+      RECT_MIN.y = box.min.z;
+      RECT_MAX.x = box.max.x;
+      RECT_MAX.y = box.max.z;
+      child.visible = overlapsRect(VIEW, RECT_MIN, RECT_MAX);
     }
   }
 
@@ -242,32 +270,68 @@ export class FogLayer {
 /** The screen's corners in normalized device coordinates, in order round the edge. */
 const VIEW_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
 
+/** `cull`'s scratch, reused every frame: the view's ground outline and the rectangle it tests. */
+const VIEW: (Point | null)[] = VIEW_CORNERS.map(() => null);
+const RECT_MIN = { x: 0, y: 0 };
+const RECT_MAX = { x: 0, y: 0 };
+
+/** `overlapsRect`'s scratch: the rectangle's corners, the axis tested, and each side's span along it. */
+interface Corner {
+  x: number;
+  y: number;
+}
+const RECT: readonly [Corner, Corner, Corner, Corner] = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }];
+const AXIS = { x: 0, y: 0 };
+const SPAN_A = { min: 0, max: 0 };
+const SPAN_B = { min: 0, max: 0 };
+
+/** The span of `points` along `AXIS`, into `out`. Null points are skipped. */
+function span(points: readonly (Point | null)[], out: { min: number; max: number }): { min: number; max: number } {
+  out.min = Infinity;
+  out.max = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    if (point === undefined || point === null) continue;
+    const value = point.x * AXIS.x + point.y * AXIS.y;
+    if (value < out.min) out.min = value;
+    if (value > out.max) out.max = value;
+  }
+  return out;
+}
+
+/** Whether `polygon` and `RECT` are apart along axis `(x, y)`. */
+function apart(polygon: readonly (Point | null)[], x: number, y: number): boolean {
+  AXIS.x = x;
+  AXIS.y = y;
+  const a = span(polygon, SPAN_A);
+  const b = span(RECT, SPAN_B);
+  return a.max <= b.min || b.max <= a.min;
+}
+
 /**
  * Whether convex ground polygon `polygon` (corners in order) meets the rectangle `min`–`max`, by separating axes: the
  * rectangle's two and each polygon edge's normal. A missing corner (a ray that never meets the ground) counts as
- * meeting everything.
+ * meeting everything. Allocates nothing: `cull` runs it per fog mesh every frame.
  */
 export function overlapsRect(polygon: readonly (Point | null)[], min: Point, max: Point): boolean {
-  const corners: Point[] = [];
-  for (const corner of polygon) {
-    if (corner === null) return true;
-    corners.push(corner);
+  if (polygon.includes(null)) return true;
+  const [a, b, c, d] = RECT;
+  a.x = min.x;
+  a.y = min.y;
+  b.x = max.x;
+  b.y = min.y;
+  c.x = max.x;
+  c.y = max.y;
+  d.x = min.x;
+  d.y = max.y;
+  if (apart(polygon, 1, 0) || apart(polygon, 0, 1)) return false;
+  for (let i = 0; i < polygon.length; i++) {
+    const corner = polygon[i];
+    const next = polygon[(i + 1) % polygon.length];
+    if (corner === undefined || corner === null || next === undefined || next === null) continue;
+    if (apart(polygon, corner.y - next.y, next.x - corner.x)) return false;
   }
-  const rect = [min, { x: max.x, y: min.y }, max, { x: min.x, y: max.y }];
-  const apart = (axis: Point): boolean => {
-    const along = (points: readonly Point[]): [number, number] => {
-      const values = points.map((point) => point.x * axis.x + point.y * axis.y);
-      return [Math.min(...values), Math.max(...values)];
-    };
-    const [a0, a1] = along(corners);
-    const [b0, b1] = along(rect);
-    return a1 <= b0 || b1 <= a0;
-  };
-  if (apart({ x: 1, y: 0 }) || apart({ x: 0, y: 1 })) return false;
-  return !corners.some((corner, index) => {
-    const next = corners[(index + 1) % corners.length] ?? corner;
-    return apart({ x: corner.y - next.y, y: next.x - corner.x });
-  });
+  return true;
 }
 
 /** One ground quad, `[x0, x1] × [y0, y1]` in sim tiles, wound counter-clockwise seen from above. */

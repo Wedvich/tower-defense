@@ -1,13 +1,16 @@
-import { Box3, BufferAttribute, ClampToEdgeWrapping, LinearFilter, RedFormat, UnsignedByteType } from 'three';
+import { Box3, BufferAttribute, Mesh, ClampToEdgeWrapping, LinearFilter, RedFormat, UnsignedByteType } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createWorld, selectMap, type GameEvent } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
+import { groundAtNdc } from './pick.ts';
 import {
   bakeFogMask,
   COVER_EDGE,
   COVER_GLSL,
   FOG_FRAGMENT,
+  FOG_HIDE,
   fogCover,
+  fogFade,
   fogGeometries,
   FogLayer,
   FogReveal,
@@ -128,6 +131,39 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1);
   return t * t * (3 - 2 * t);
 }
+
+describe('fogFade', () => {
+  it('shows an enemy fully where clear and nothing from FOG_HIDE on, falling continuously in between', () => {
+    expect(fogFade(0)).toBe(1);
+    expect(fogFade(FOG_HIDE)).toBe(0);
+    expect(fogFade(1)).toBe(0);
+    let previous = 1;
+    for (let cover = 0; cover <= 1; cover += 1 / 1024) {
+      const fade = fogFade(cover);
+      expect(fade).toBeLessThanOrEqual(previous);
+      // No step bigger than the cover's own: an enemy fades with the fog and never pops.
+      expect(previous - fade).toBeLessThanOrEqual(1 / 1024 / FOG_HIDE + 1e-9);
+      previous = fade;
+    }
+  });
+
+  it('follows the fog across a border: nothing on locked ground, all of it past the fade', () => {
+    const mask = bakeFogMask(2 * SIZE, SIZE, twoRegions());
+    expect(fogFade(fogCover(mask, SIZE + 0.01, SIZE / 2))).toBe(0);
+    expect(fogFade(fogCover(mask, SIZE - WIDTH / 2, SIZE / 2))).toBeGreaterThan(0);
+    expect(fogFade(fogCover(mask, SIZE - WIDTH / 2, SIZE / 2))).toBeLessThan(1);
+    expect(fogFade(fogCover(mask, SIZE - WIDTH, SIZE / 2))).toBe(1);
+  });
+
+  it('reads the mask FogLayer draws', () => {
+    const layer = new FogLayer();
+    expect(layer.cover(SIZE + 1, 1)).toBe(0);
+    layer.update(2 * SIZE, SIZE, twoRegions());
+    const mask = bakeFogMask(2 * SIZE, SIZE, twoRegions());
+    for (const x of [0, SIZE - 0.3, SIZE - 0.1, SIZE + 1]) expect(layer.cover(x, 2)).toBe(fogCover(mask, x, 2));
+    layer.dispose();
+  });
+});
 
 describe('fogCover against the fog shader', () => {
   it('is the shader’s cover: its texture sampled as GL does at the shader’s coordinate, then smoothstep', () => {
@@ -281,6 +317,44 @@ describe('fog geometry', () => {
     // Every region clear: no mesh at all.
     layer.update(map.width, map.height, map.regions.map((region) => ({ ...region, clear: 1 })));
     expect(layer.object.children).toHaveLength(0);
+    layer.dispose();
+  });
+
+  it('shows exactly the meshes whose ground the view samples, for any centre and zoom (brute force)', () => {
+    const map = selectMap(createWorld({ seed: 1 }));
+    const layer = new FogLayer();
+    layer.update(map.width, map.height, map.regions.map((region, index) => ({ ...region, clear: index === map.start ? 1 : 0 })));
+    const iso = createIsoCamera();
+    iso.fit(map.regions[map.start]?.core.size ?? never());
+    // Fixed seed: the same views every run.
+    let seed = 457;
+    const random = (): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const GRID = 96;
+    let shown = 0;
+    let hidden = 0;
+    for (let view = 0; view < 24; view++) {
+      const center = { x: random() * map.width, y: random() * map.height };
+      iso.apply({ center, zoom: 0.4 + random() * 1.8 }, 1280, 800);
+      layer.cull(iso.camera);
+      const ground: { x: number; y: number }[] = [];
+      for (let i = 0; i <= GRID; i++) {
+        for (let j = 0; j <= GRID; j++) ground.push(groundAtNdc(iso.camera, (2 * i) / GRID - 1, (2 * j) / GRID - 1) ?? never());
+      }
+      for (const mesh of layer.object.children) {
+        if (!(mesh instanceof Mesh)) continue;
+        const box = mesh.geometry.boundingBox ?? never();
+        const seen = ground.some(({ x, y }) => x >= box.min.x && x <= box.max.x && y >= box.min.z && y <= box.max.z);
+        expect(mesh.visible, `${mesh.name} at ${JSON.stringify(center)}`).toBe(seen);
+        if (seen) shown++;
+        else hidden++;
+      }
+    }
+    // The views both show and cull meshes, so neither half of "exactly" goes untested.
+    expect(shown).toBeGreaterThan(10);
+    expect(hidden).toBeGreaterThan(10);
     layer.dispose();
   });
 
