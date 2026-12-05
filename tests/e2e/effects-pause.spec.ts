@@ -11,8 +11,8 @@ test.use({ viewport: REVIEW_VIEWPORT });
  * Regression test for #58 (fixed by #76): hit and death effects run on game time, so they freeze
  * on pause. Reads back every rendered frame's pixels, as in #58's reproduction.
  *
- * Real frames on purpose (#368): effects start only from events of the loop's own steps, never the hook's, so the
- * kill has to happen in a frame.
+ * Real frames on purpose (#368): the kill has to happen in a frame, so its effects start on the frame of its own tick.
+ * A hook step hands its events to the next frame late, after a jump in game time.
  */
 
 /**

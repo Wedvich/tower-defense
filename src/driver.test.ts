@@ -84,16 +84,21 @@ describe('createFixedStepDriver', () => {
     const reference = createWorld({ seed: 1 });
     setupGame(reference);
     const expected: GameEvent[] = [];
-    for (let i = 0; i < 1000; i++) {
+    let steppedCount = 0;
+    // Seed 1's ticks 959 and 960 carry a hit and a kill, so the frame's own steps have events to order after the stepped.
+    for (let i = 0; i < 960; i++) {
+      if (i === 958) steppedCount = expected.length;
       step(reference);
       expected.push(...selectEvents(reference));
     }
     expect(new Set(expected.map((event) => event.type)).size).toBeGreaterThan(1);
+    expect(steppedCount).toBeGreaterThan(0);
+    expect(expected.length).toBeGreaterThan(steppedCount);
 
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const driver = createFixedStepDriver(world);
-    for (let i = 0; i < 998; i++) driver.step();
+    for (let i = 0; i < 958; i++) driver.step();
     const { events } = driver.frame(ticks(2));
 
     expect(events).toEqual(expected);
