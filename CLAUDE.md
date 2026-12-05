@@ -10,6 +10,7 @@ A browser tower defense game with RPG elements, and later a tech tree and constr
 - The area docs in `docs/architecture/` that your role reads by default (the core's "Area docs" lists them), plus any your task names. They are as binding as the core.
 - `docs/WORKFLOW.md`: issues, labels, branches, PRs and how agents are started.
 - Your role file in `.claude/agents/`, if you were started as a role.
+- **Except the playtester:** it reads only its role file and what that file names, so it plays without knowing the game's insides.
 
 ## Stack
 
@@ -45,7 +46,7 @@ docs/               architecture and workflow
 
 ## Hard rules
 
-1. **Work from an issue.** One issue, one branch, one PR. No drive-by changes outside the issue.
+1. **Work from an issue.** One issue, one branch, one PR. No drive-by changes outside the issue. The playtester, which changes no files, works from the PM's dispatch instead (see `docs/WORKFLOW.md`, "Playtests").
 2. **Stay in your lane.** Only change files your role owns (see `docs/WORKFLOW.md`). If the work needs another area, comment on the issue so the PM can split it. Two exceptions, both limited to what your own change breaks. You fix the tests it breaks, in any lane (`**/*.test.ts`, `**/*.test.mjs`, anything under `tests/`), following the intended change and never loosening an assertion, adding a skip, raising a timeout, or deleting a test (see `docs/WORKFLOW.md`, "Tests in other lanes"). And you update doc text it made false, in any doc, never changing a rule's meaning (see `docs/WORKFLOW.md`, "Docs in other lanes").
 3. **Follow `docs/ARCHITECTURE.md` and its area docs.** Never disable a lint rule, add `@ts-ignore`/`@ts-expect-error`, or loosen a tsconfig to get a change through. If a rule blocks you, open an `architecture` issue.
 4. **`pnpm check` passes** before you open a PR, and every behaviour change comes with a test.
