@@ -1,5 +1,5 @@
 /** Statistics and table formatting shared by run.mjs and compare.mjs. */
-import { drawCalls, terrainDrawCalls } from './page/draws.ts';
+import { drawCalls, fogDrawCalls, terrainDrawCalls } from './page/draws.ts';
 
 export function quantile(sorted, q) {
   if (sorted.length === 0) return Number.NaN;
@@ -63,6 +63,24 @@ export function summarizeFrames(runs) {
     phasesP99PerRun: Object.fromEntries(phaseNames.map((phase) => [phase, summarize(perRun.map((run) => p99(run[phase])))])),
     rafIntervalP50: percentiles(intervals, [50]).p50,
     enemiesAtEnd: runs.at(-1).enemies,
+    fog: summarizeFog(runs),
+  };
+}
+
+/**
+ * The fog pass inside render (#461, `page/fog.ts`): mean and p99 per frame, pooled and per run, and wrapped calls per
+ * frame. Undefined for a side without fog (`page/no-fog.ts`) or a file from before #461. Not in `nonRender`: it is
+ * part of render.
+ */
+function summarizeFog(runs) {
+  if (runs.some((run) => run.fog === undefined)) return undefined;
+  const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+  const p99 = (values) => percentiles(values, [99]).p99;
+  return {
+    msPerFrame: mean(runs.flatMap((run) => run.fog.ms)),
+    p99: p99(runs.flatMap((run) => run.fog.ms)),
+    p99PerRun: summarize(runs.map((run) => p99(run.fog.ms))),
+    callsPerFrame: mean(runs.flatMap((run) => run.fog.calls)),
   };
 }
 
@@ -90,6 +108,8 @@ function frameRows(prefix, framesOf, speeds) {
       [`${label} phases mean ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesMsPerFrame)],
       [`${label} phases p99 ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesP99)],
       [`${label} p99 sim + input + camera + minimap + hud ms`, (e) => ms(of(e).phasesP99.nonRender)],
+      // Inside render; missing (–) on a side without fog and in files from before #461.
+      [`${label} fog (inside render) mean / p99 ms, calls`, (e) => `${ms(of(e).fog.msPerFrame, 3)} / ${ms(of(e).fog.p99, 3)}, ${ms(of(e).fog.callsPerFrame, 0)}`],
     ];
   });
 }
@@ -100,6 +120,7 @@ function drawRows(prefix, drawsOf) {
     [`${prefix}WebGL draw calls (instanced included) / program switches per frame`, (e) => `${drawCalls(drawsOf(e).perFrame)} / ${Math.round(drawsOf(e).perFrame.useProgram)}`],
     // Missing (–) in files from before #406.
     [`${prefix}terrain draw calls per frame`, (e) => String(terrainDrawCalls(drawsOf(e).ownersPerFrame))],
+    [`${prefix}fog draw calls per frame`, (e) => String(fogDrawCalls(drawsOf(e).ownersPerFrame))],
     // Missing (–) in files from before #331.
     [`${prefix}triangles per frame`, (e) => thousands(drawsOf(e).trianglesPerFrame)],
   ];

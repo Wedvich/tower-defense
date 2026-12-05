@@ -62,8 +62,10 @@ export const FLOORS = {
  * - Whole-frame and render p99 (#198). Render includes WebGL calls that block on GPU back-pressure, so when the work
  *   before render gets cheaper, more frames land in the blocking class and the tail rises: PR #197 cut Firefox's sim by
  *   64% and its ×4 frame p99 read +26 to +53%. The tail is judged on sim + input + HUD per frame (kind 'p99') instead.
+ * - The fog pass (#461), a part of render: no floors were measured for it, and its timer's own stamps are a fair share
+ *   of it. It is held to the big map's budget in the README, not to a change.
  */
-const NOT_JUDGED = new Set(['p95', 'p99Frame', 'p99Render']);
+const NOT_JUDGED = new Set(['p95', 'p99Frame', 'p99Render', 'fog']);
 
 const percent = (change) => `${change >= 0 ? '+' : ''}${(change * 100).toFixed(1)}%`;
 
@@ -166,6 +168,9 @@ function frameMetrics(prefix, framesOf, speeds) {
       // `nonRender`: sim + input + HUD before #406 added the camera phase, and the minimap since #421.
       [`${label} p99 sim+input+camera+minimap+hud ms`, 'p99', phase('nonRender'), () => 0],
       [`${label} p99 render ms`, 'p99Render', phase('render'), () => 0],
+      // The fog pass inside render (#461): shown when both sides have one, never judged, like render.
+      [`${label} fog mean ms`, 'fog', (e) => of(e)?.fog?.msPerFrame, () => 0],
+      [`${label} p99 fog ms`, 'fog', (e, paired) => (paired ? of(e)?.fog?.p99PerRun.median : of(e)?.fog?.p99), () => 0],
     ];
   });
 }

@@ -67,3 +67,26 @@ describe('summarizeFrames phase tails', () => {
     close(stalled.phasesP99PerRun.nonRender.median, flat);
   });
 });
+
+describe('summarizeFrames fog pass (#461)', () => {
+  /** `run()` with a fog pass inside render: `ms` per frame, `spike` more on frames 10, 40 and 70. */
+  const withFog = (ms, spike) => ({
+    ...run(),
+    fog: { ms: Array.from({ length: FRAMES }, (_, i) => ms + ([10, 40, 70].includes(i) ? spike : 0)), calls: Array.from({ length: FRAMES }, () => 400) },
+  });
+
+  it('sums the fog pass per frame and keeps it out of the judged tail', () => {
+    const frames = summarizeFrames(Array.from({ length: 5 }, () => withFog(0.05, 1)));
+    close(frames.fog.msPerFrame, 0.05 + (1 * 3) / FRAMES);
+    close(frames.fog.p99, 1.05);
+    close(frames.fog.p99PerRun.median, 1.05);
+    close(frames.fog.callsPerFrame, 400);
+    close(frames.phasesP99.nonRender, BASE.sim + BASE.input + BASE.camera + BASE.minimap + BASE.hud);
+    expect(Object.keys(frames.phasesP99)).not.toContain('fog');
+  });
+
+  it('has no fog summary for a side without fog', () => {
+    expect(summarizeFrames([run(), run()]).fog).toBeUndefined();
+    expect(summarizeFrames([withFog(0.05, 0), run()]).fog).toBeUndefined();
+  });
+});

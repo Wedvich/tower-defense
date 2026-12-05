@@ -350,6 +350,35 @@ describe('camera views', () => {
   });
 });
 
+describe('fog rows (#461)', () => {
+  const blocks = ['fast', 'fast', 'fast', 'fast'];
+  /** A file whose ×1 and ×4 frames carry a fog pass of `ms` per frame, as `summarizeFrames` writes it. */
+  const withFog = (ms) => {
+    const file = result(blocks, { simModes: usual });
+    for (const engine of Object.values(file.engines)) {
+      for (const speed of ['x1', 'x4']) engine.frames[speed].fog = { msPerFrame: ms, p99: ms * 2, p99PerRun: summarize(runs(blocks, () => ms * 2)), callsPerFrame: 400 };
+    }
+    return file;
+  };
+
+  it('shows the fog pass without a verdict, however much it moves', () => {
+    const { text, failing } = formatComparison(withFog(0.05), withFog(0.15), { paired: true });
+    expect(failing).toBe(0);
+    for (const engine of ['chromium', 'firefox', 'webkit']) {
+      for (const speed of ['×1', '×4']) {
+        expect(row(text, engine, `frame ${speed} fog mean ms`)).toMatchObject({ change: '+200.0%', verdict: 'not judged' });
+        expect(verdict(text, engine, `frame ${speed} p99 fog ms`)).toBe('not judged');
+      }
+    }
+  });
+
+  it('skips the fog rows against a side without fog', () => {
+    const { text, failing } = formatComparison(result(blocks, { simModes: usual }), withFog(0.15), { paired: true });
+    expect(failing).toBe(0);
+    expect(rows(text).some((r) => r.metric.includes('fog'))).toBe(false);
+  });
+});
+
 describe('fewRunsWarning', () => {
   it('warns below the default runs per block or rounds, and not at them', () => {
     expect(fewRunsWarning({ runs: DEFAULT_RUNS.paired, rounds: DEFAULT_ROUNDS }, { paired: true })).toBeUndefined();
