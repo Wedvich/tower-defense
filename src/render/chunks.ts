@@ -48,6 +48,9 @@ const TILE_CORNERS = [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const;
 /** A tree's place in each quarter of the tile, before jitter. */
 const TREE_SLOTS = [[0.27, 0.27], [0.73, 0.27], [0.73, 0.73], [0.27, 0.73]] as const;
 
+/** Name of a chunk's ground mesh; every other child of a chunk is a merged prop mesh. */
+export const GROUND_NAME = 'terrain.ground';
+
 export interface Terrain {
   /** One child group per region, `terrain.region.<index>`, in `MapView.regions` order. */
   readonly object: Group;
@@ -130,7 +133,7 @@ function createGround(map: MapView, region: MapRegion, material: Material): Mesh
     .setAttribute('buildable', new BufferAttribute(buildable, 1));
   geometry.computeBoundingSphere();
   const mesh = new Mesh(geometry, material);
-  mesh.name = 'terrain.ground';
+  mesh.name = GROUND_NAME;
   mesh.receiveShadow = true;
   return mesh;
 }

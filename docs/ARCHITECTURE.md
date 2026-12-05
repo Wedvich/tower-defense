@@ -11,7 +11,7 @@ This file is the core, which everyone reads. The rest of the architecture is one
 | [`sim.md`](architecture/sim.md) | The tick (system order), Placing buildings, Resources | Gameplay |
 | [`map.md`](architecture/map.md) | Map and regions (lanes, "Lanes go live by wave", "Region state", the fog in the sim, unlocking), The volcano | Gameplay |
 | [`input.md`](architecture/input.md) | Input and selection ("Input routing"), Camera ("Minimap") | UI |
-| [`rendering.md`](architecture/rendering.md) | Rendering (terrain chunks, "Fog is one screen-space post-pass", "Instanced enemies", "The hop") | Artist; gameplay when the task touches render plumbing |
+| [`rendering.md`](architecture/rendering.md) | Rendering (terrain chunks, "Fog is flat scene geometry over locked ground", "Instanced enemies", "The hop") | Artist; gameplay when the task touches render plumbing |
 | [`assets.md`](architecture/assets.md) | Assets (asset ids, model conventions, the `instanced` registry, looks, effects) | Artist |
 
 QA reads "Testing and debugging" plus the area docs of what the PR or task touches. The tech lead reads the area docs of what the PR touches, and all of them for architecture work.

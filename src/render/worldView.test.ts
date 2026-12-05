@@ -12,7 +12,10 @@ import {
   enqueueCommand,
   selectBuildSites,
   selectClock,
+  selectEvents,
+  selectHud,
   selectMap,
+  selectRegions,
   selectVolcano,
   setupGame,
   step,
@@ -25,6 +28,8 @@ import type { Effects, EffectsFrame } from './effects/index.ts';
 import { HEALTH_BAR_ID, type EnemyArt } from './enemies.ts';
 import { createModel, healthBarFill, type InstancedPart } from './models/index.ts';
 import { VolcanoMaterial } from './models/volcano.ts';
+import { REVEAL_TICKS } from './fog.ts';
+import { FADE_COLOR_NAME } from './models/fade.ts';
 import { WorldView, type RenderFrame } from './worldView.ts';
 
 interface RecordingEffects extends Effects {
@@ -131,7 +136,8 @@ describe('WorldView', () => {
     expect(terrains).toHaveLength(1);
     expect(terrains[0]?.children).toHaveLength(selectMap(next.world).regions.length);
     expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
-    expect(scene.children).toHaveLength(1 + 1 + 1); // the terrain, the volcano and one enemy
+    expect(scene.children.filter((child) => child.name === 'fog')).toHaveLength(1);
+    expect(scene.children).toHaveLength(1 + 1 + 1 + 1); // the fog, the terrain, the volcano and one enemy
   });
 
   it('stands one volcano on the crater and shows the meter’s fill on it each frame', () => {
@@ -197,7 +203,9 @@ describe('WorldView', () => {
     const effects = recordingEffects();
     const view = new WorldView(new Scene(), effects);
     const world = createWorld({ seed: 1 });
-    const leaked: GameEvent = { type: 'enemyLeaked', entity: 3, x: 0, y: 0, assetId: 'enemy.grunt', fill: 1, tick: 9 };
+    const { crater } = selectMap(world);
+    if (crater === null) throw new Error('no crater');
+    const leaked: GameEvent = { type: 'enemyLeaked', entity: 3, ...crater, assetId: 'enemy.grunt', fill: 1, tick: 9 };
 
     view.update(world, frame([leaked]));
     view.update(world, frame());
@@ -379,3 +387,111 @@ describe('WorldView site markers', () => {
     expect(view.siteMarkers.tiles()).toEqual([]);
   });
 });
+
+/** Ten minutes of game ticks: far more than the starting tower needs to earn one unlock's gold. */
+const EARN_TICKS = 60 * 60 * 10;
+
+/** Plays `world` until it can afford a region next to the start, unlocks it, and returns it with that step's events. */
+function unlockARegion(world: World): { region: number; events: GameEvent[] } {
+  const region = selectRegions(world).findIndex((candidate) => candidate.unlockable);
+  const cost = selectRegions(world)[region]?.cost.gold ?? Number.POSITIVE_INFINITY;
+  for (let ticks = 0; selectHud(world).gold < cost; ticks++) {
+    if (ticks > EARN_TICKS) throw new Error(`no ${cost} gold for an unlock in ${EARN_TICKS} ticks`);
+    step(world);
+  }
+  enqueueCommand(world, { type: 'unlockRegion', region });
+  step(world);
+  const events = [...selectEvents(world)];
+  if (!events.some((event) => event.type === 'regionUnlocked')) throw new Error(`region ${region} didn't unlock`);
+  return { region, events };
+}
+
+describe('WorldView fog', () => {
+  const chunks = (scene: Scene): boolean[] =>
+    scene.getObjectByName('terrain')?.children.map((chunk) => chunk.visible) ?? [];
+  const fogMeshes = (scene: Scene): string[] => scene.getObjectByName('fog')?.children.map((mesh) => mesh.name) ?? [];
+
+  it('draws no terrain on locked ground, at any height, and lays the fog over each locked region instead', () => {
+    const scene = new Scene();
+    const world = createWorld({ seed: 1 });
+    new WorldView(scene, recordingEffects()).update(world, frame());
+    const { start, regions } = selectMap(world);
+    expect(chunks(scene)).toEqual(regions.map((_, index) => index === start));
+    expect(fogMeshes(scene)).toEqual(regions.flatMap((_, index) => (index === start ? [] : [`fog.region.${index}`])));
+  });
+
+  it('shows a region’s terrain as soon as it unlocks, fades its fog out and its props in over REVEAL_TICKS', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects());
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    view.update(world, frame());
+    const { region, events } = unlockARegion(world);
+    view.update(world, frame(events));
+    expect(chunks(scene)[region]).toBe(true);
+    expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
+    // Props stand above the ground fog, so they fade in with it rather than pop.
+    const chunk = scene.getObjectByName(`terrain.region.${region}`) ?? never();
+    const fading = (): number => chunk.children.filter((part) => part.getObjectByName(FADE_COLOR_NAME) !== undefined).length;
+    expect(fading()).toBe(chunk.children.length - 1);
+    const unlockedAt = events.find((event) => event.type === 'regionUnlocked')?.tick ?? 0;
+    while (selectClock(world).tick < unlockedAt + REVEAL_TICKS - 1) step(world);
+    view.update(world, frame());
+    expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
+    step(world);
+    view.update(world, frame());
+    expect(fogMeshes(scene)).not.toContain(`fog.region.${region}`);
+    expect(chunks(scene)[region]).toBe(true);
+    expect(fading()).toBe(0);
+
+    // A new world locks it again, with no fade left over.
+    const next = createWorld({ seed: 1 });
+    view.update(next, frame());
+    expect(chunks(scene)[region]).toBe(false);
+    expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
+  });
+
+  it('plays no effect for what happens on locked ground, and every other as before', () => {
+    const effects = recordingEffects();
+    const view = new WorldView(new Scene(), effects);
+    const world = createWorld({ seed: 1 });
+    const { regions, start } = selectMap(world);
+    const home = regions[start];
+    if (home === undefined) throw new Error('no start region');
+    const inSight = { x: home.x + 1, y: home.y + 1 };
+    const locked = { x: home.x - 1, y: home.y + 1 };
+    const events: GameEvent[] = [
+      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, damage: 3, tick: 1 },
+      { type: 'enemyKilled', entity: 1, ...locked, bounty: 5, tick: 1 },
+      { type: 'projectileMissed', entity: 4, ...locked, heading: 0, speed: 8, tick: 1 },
+      { type: 'waveStarted', wave: 1, size: 3, tick: 1 },
+    ];
+    view.update(world, frame(events));
+    expect(effects.handled).toEqual([events[1], events[4]]);
+  });
+
+  it('hides an entity object on locked ground and shows it out of the fog', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); // placeholder warning for the test asset
+    const world = createWorld({ seed: 1 });
+    const { regions, start } = selectMap(world);
+    const home = regions[start];
+    if (home === undefined) throw new Error('no start region');
+    const place = (x: number, y: number): Entity => {
+      const entity = world.create();
+      world.add(entity, Position, { x, y });
+      world.add(entity, Renderable, { assetId: 'test.view' });
+      return entity;
+    };
+    const inSight = place(home.x + 1, home.y + 1);
+    const locked = place(home.x - 1, home.y + 1);
+    const view = new WorldView(new Scene(), recordingEffects());
+    view.update(world, frame());
+    expect(view.sync.objectFor(inSight)?.visible).toBe(true);
+    expect(view.sync.objectFor(locked)?.visible).toBe(false);
+  });
+});
+
+function never(): never {
+  throw new Error('missing test fixture');
+}
