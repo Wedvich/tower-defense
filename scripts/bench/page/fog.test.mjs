@@ -62,6 +62,16 @@ describe('startFogTimer', () => {
     }
   });
 
+  it('refuses to start while another timer is still on', () => {
+    const first = startFogTimer();
+    try {
+      expect(() => startFogTimer()).toThrow(/wasn't stopped/);
+    } finally {
+      first?.stop();
+    }
+    startFogTimer()?.stop();
+  });
+
   it('nets the timer out of a wrapped no-op', () => {
     class Noop {
       run() {}

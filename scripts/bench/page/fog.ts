@@ -36,6 +36,9 @@ export interface Spent {
 const CALIBRATION_BATCHES = 9;
 const CALIBRATION_CALLS = 20_000;
 
+/** The wrappers `timeMethod` has made. */
+const WRAPPED = new WeakSet<object>();
+
 class Empty {
   run(): void {}
 }
@@ -48,18 +51,19 @@ export function timeMethod(proto: object, name: string, spent: Spent): () => voi
   const descriptor = Object.getOwnPropertyDescriptor(proto, name);
   const original: unknown = descriptor?.value;
   if (descriptor === undefined || typeof original !== 'function') throw new Error(`src/render/fog.ts moved ${name}`);
-  Object.defineProperty(proto, name, {
-    ...descriptor,
-    value: function timed(this: unknown, ...args: unknown[]): unknown {
-      const t = performance.now();
-      try {
-        return Reflect.apply(original, this, args);
-      } finally {
-        spent.ms += performance.now() - t;
-        spent.calls++;
-      }
-    },
-  });
+  // A pass that didn't `stop` its timer would leave this wrapped, and the next would time every call twice.
+  if (WRAPPED.has(original)) throw new Error(`${name} is timed already: a fog timer wasn't stopped`);
+  const timed = function timed(this: unknown, ...args: unknown[]): unknown {
+    const t = performance.now();
+    try {
+      return Reflect.apply(original, this, args);
+    } finally {
+      spent.ms += performance.now() - t;
+      spent.calls++;
+    }
+  };
+  WRAPPED.add(timed);
+  Object.defineProperty(proto, name, { ...descriptor, value: timed });
   return () => Object.defineProperty(proto, name, descriptor);
 }
 
