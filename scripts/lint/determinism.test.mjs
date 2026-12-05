@@ -50,11 +50,17 @@ const id = randomUUID().slice(0, 8);
 const simFile = `src/sim/${FIXTURE_PREFIX}${id}.ts`;
 const testFile = `src/sim/${FIXTURE_PREFIX}${id}.test.ts`;
 
-/** Lint diagnostics (rule codes and messages) the repo's config gives for `file`. */
+/**
+ * Lint diagnostics (rule codes and messages) the repo's config gives for `file`, minus the type-aware `typescript(...)`
+ * rules: the fixtures reach Math in deliberately odd ways (`Math['atan2']`, `Math!`, `as typeof Math`) that those
+ * style rules also flag, and they aren't under test here.
+ */
 async function lint(file) {
   // oxlint exits non-zero when it finds errors; the JSON on stdout is what matters.
   const { stdout } = await promisify(execFile)(OXLINT, ['-f', 'json', file], { cwd: ROOT }).catch((error) => error);
-  return JSON.parse(stdout).diagnostics.map(({ code, message }) => ({ code, message }));
+  return JSON.parse(stdout)
+    .diagnostics.filter(({ code }) => !code.startsWith('typescript('))
+    .map(({ code, message }) => ({ code, message }));
 }
 
 describe('determinism lint plugin', () => {

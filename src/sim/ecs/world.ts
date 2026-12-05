@@ -281,7 +281,7 @@ export class World implements WorldReader {
         // Both lists ascend, so one forward walk finds each entity's previous row.
         while (p < previous.length && (previous[p]?.[0] ?? Infinity) < entity) p++;
         const old = previous[p];
-        return old !== undefined && old[0] === entity && sameData(old, entity, stores) ? old : this.row(entity, stores);
+        return old?.[0] === entity && sameData(old, entity, stores) ? old : this.row(entity, stores);
       });
   }
 

@@ -370,7 +370,7 @@ export class EntitySync {
 
   private barOf(entity: Entity, model: Object3D): HealthBar | undefined {
     const existing = this.bars.get(entity);
-    if (existing !== undefined && existing.model === model) return existing;
+    if (existing?.model === model) return existing;
     this.removeBar(entity);
     if (this.unanchored.has(model)) return undefined;
     const anchor = model.getObjectByName('healthBarAnchor');
@@ -444,7 +444,7 @@ export class EntitySync {
 
   private synced(entity: Entity, assetId: string, projectile: boolean): Synced {
     const existing = this.objects.get(entity);
-    if (existing !== undefined && existing.assetId === assetId) return existing;
+    if (existing?.assetId === assetId) return existing;
     if (existing !== undefined) this.parent.remove(existing.object);
     const object = projectile ? centredPivot(createModel(assetId)) : createModel(assetId);
     this.parent.add(object);

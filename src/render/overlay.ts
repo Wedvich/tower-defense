@@ -141,14 +141,15 @@ export class OverlayView {
   }
 
   private drawSelectionRange(selection: SelectionView | null): void {
-    if (selection === null || selection.range === null) {
+    const range = selection?.range ?? null;
+    if (selection === null || range === null) {
       this.range?.removeFromParent();
       return;
     }
     this.range ??= createModel('indicator.range');
     if (this.range.parent !== this.parent) this.parent.add(this.range);
     this.range.position.copy(toScene(selection.x, selection.y, 0, this.target));
-    this.range.scale.set(selection.range, 1, selection.range);
+    this.range.scale.set(range, 1, range);
   }
 
   private drawGhost(ghost: Overlay['ghost'], build: BuildView | null): void {

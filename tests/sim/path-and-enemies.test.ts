@@ -261,7 +261,7 @@ describe('path and enemies (#5)', () => {
       const touched = arcSpans.filter(({ start, end }) => start < after && end > before);
       expect(touched.length).toBeLessThanOrEqual(1);
       const [corner] = touched;
-      if (corner === undefined || corner.piece.kind !== 'arc') expect(delta).toBe(0);
+      if (corner?.piece.kind !== 'arc') expect(delta).toBe(0);
       else expect(Math.sign(delta)).toBe(corner.piece.turn);
       expect(Math.abs(delta)).toBeLessThanOrEqual(maxTurnPerTick);
     }
