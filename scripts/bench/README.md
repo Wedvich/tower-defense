@@ -138,10 +138,10 @@ post-pass, so it runs inside the render phase and the page can't call it on its 
 methods of `FogLayer` and `FogReveal` on their prototypes during `frames` (as `countOwners` hooks Three.js) and adds up
 their time per frame: the mask bake and mesh rebuild on a change or reveal, the reveal's bookkeeping, the fog's
 culling, and per enemy the cover check and the glow's presence splat. Part of each timed span is the timer itself
-(the second `performance.now()`, `Reflect.apply`, the rest args): a few hundredths of a ms a frame over ~400 calls,
-as much as the fog's own work. So each `frames` pass first times the same wrapper around an empty method and records
-that cost per call, and the table's `fog (inside render)` row is net of it: mean and p99 per frame of `ms − calls ×
-cost`, then the wrapped calls per frame × the cost per call in µs (their product is what was taken off). The wrapper
+(the second `performance.now()`, `Reflect.apply`, the rest args): 0.01–0.03 ms a frame over ~400 calls on the GPU
+machine, several times the fog's own work. So each `frames` pass first times the same wrapper around an empty
+method and records that cost per call, and the table's `fog (inside render)` row is net of it: mean and p99 per
+frame of `ms − calls × cost`, then the wrapped calls per frame × the cost per call in µs (their product is what was taken off). The wrapper
 runs warm in that loop, so the net is if anything high. Firefox and WebKit clamp the clock to tens of µs, so their
 p99 is mostly clock steps. The row is part of render, so it isn't in the judged tail, and `compare.mjs` shows it
 without a verdict. The wrapper costs about as much again outside its spans, all of it inside render and the whole
