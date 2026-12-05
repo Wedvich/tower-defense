@@ -4,8 +4,8 @@ import { parkMouse } from './mouse.ts';
 import { collectErrors } from './errors.ts';
 import { meterText } from './volcano.ts';
 
-// An eruption in the HUD (#443, #444), seed 1. The hook's own steps never reach the HUD's events, so the flash needs the
-// game loop to run the eruption's tick: find that tick with the hook, restart, step to the tick before it, and resume.
+// An eruption in the HUD (#443, #444), seed 1. The flash is checked as a player sees it, with the game loop running the
+// eruption's tick: find that tick with the hook, restart, step to the tick before it, and resume.
 
 test('an eruption flashes the volcano meter, drops its bar and counts up Eruptions', async ({ page }) => {
   const errors = collectErrors(page);
