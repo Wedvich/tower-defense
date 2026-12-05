@@ -356,7 +356,7 @@ describe('fog rows (#461)', () => {
   const withFog = (ms) => {
     const file = result(blocks, { simModes: usual });
     for (const engine of Object.values(file.engines)) {
-      for (const speed of ['x1', 'x4']) engine.frames[speed].fog = { msPerFrame: ms, p99: ms * 2, p99PerRun: summarize(runs(blocks, () => ms * 2)), callsPerFrame: 400 };
+      for (const speed of ['x1', 'x4']) engine.frames[speed].fog = { msPerFrame: ms, p99: ms * 2, p99PerRun: summarize(runs(blocks, () => ms * 2)), callsPerFrame: 400, overheadMsPerCall: 0.0001 };
     }
     return file;
   };

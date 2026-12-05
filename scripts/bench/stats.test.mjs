@@ -69,24 +69,38 @@ describe('summarizeFrames phase tails', () => {
 });
 
 describe('summarizeFrames fog pass (#461)', () => {
-  /** `run()` with a fog pass inside render: `ms` per frame, `spike` more on frames 10, 40 and 70. */
-  const withFog = (ms, spike) => ({
+  const CALLS = 400;
+  /**
+   * `run()` with a fog pass inside render: `ms` per frame of the fog's own, `spike` more on frames 10, 40 and 70, and
+   * CALLS wrapped calls whose timer costs `overheadMs` each, as `page/fog.ts` records them.
+   */
+  const withFog = (ms, spike, overheadMs = 0.0001) => ({
     ...run(),
-    fog: { ms: Array.from({ length: FRAMES }, (_, i) => ms + ([10, 40, 70].includes(i) ? spike : 0)), calls: Array.from({ length: FRAMES }, () => 400) },
+    fog: {
+      ms: Array.from({ length: FRAMES }, (_, i) => ms + ([10, 40, 70].includes(i) ? spike : 0) + CALLS * overheadMs),
+      calls: Array.from({ length: FRAMES }, () => CALLS),
+      overheadMs,
+    },
   });
 
-  it('sums the fog pass per frame and keeps it out of the judged tail', () => {
-    const frames = summarizeFrames(Array.from({ length: 5 }, () => withFog(0.05, 1)));
+  it("sums the fog pass per frame net of the timer's cost and keeps it out of the judged tail", () => {
+    // Each run calibrates its own timer cost; the net takes off each run's own.
+    const frames = summarizeFrames([0.0001, 0.00012, 0.00008, 0.0001, 0.00011].map((overheadMs) => withFog(0.05, 1, overheadMs)));
     close(frames.fog.msPerFrame, 0.05 + (1 * 3) / FRAMES);
     close(frames.fog.p99, 1.05);
     close(frames.fog.p99PerRun.median, 1.05);
-    close(frames.fog.callsPerFrame, 400);
+    close(frames.fog.callsPerFrame, CALLS);
+    close(frames.fog.overheadMsPerCall, 0.0001);
     close(frames.phasesP99.nonRender, BASE.sim + BASE.input + BASE.camera + BASE.minimap + BASE.hud);
     expect(Object.keys(frames.phasesP99)).not.toContain('fog');
   });
 
-  it('has no fog summary for a side without fog', () => {
+  it('has no fog summary for a side without fog or without the calibration', () => {
     expect(summarizeFrames([run(), run()]).fog).toBeUndefined();
     expect(summarizeFrames([withFog(0.05, 0), run()]).fog).toBeUndefined();
+    // A file from before the calibration: its raw time can't be netted.
+    const uncalibrated = withFog(0.05, 0);
+    delete uncalibrated.fog.overheadMs;
+    expect(summarizeFrames([uncalibrated, withFog(0.05, 0)]).fog).toBeUndefined();
   });
 });

@@ -68,19 +68,22 @@ export function summarizeFrames(runs) {
 }
 
 /**
- * The fog pass inside render (#461, `page/fog.ts`): mean and p99 per frame, pooled and per run, and wrapped calls per
- * frame. Undefined for a side without fog (`page/no-fog.ts`) or a file from before #461. Not in `nonRender`: it is
- * part of render.
+ * The fog pass inside render (#461, `page/fog.ts`), net of the timer's own cost inside each span (`calls` × the run's
+ * calibrated `overheadMs`): mean and p99 per frame, pooled and per run, wrapped calls per frame, and the median cost
+ * per call. Undefined for a side without fog (`page/no-fog.ts`) or a file without the calibration. Not in
+ * `nonRender`: it is part of render.
  */
 function summarizeFog(runs) {
-  if (runs.some((run) => run.fog === undefined)) return undefined;
+  if (runs.some((run) => run.fog?.overheadMs === undefined)) return undefined;
   const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
   const p99 = (values) => percentiles(values, [99]).p99;
+  const net = runs.map(({ fog }) => fog.ms.map((ms, i) => ms - fog.calls[i] * fog.overheadMs));
   return {
-    msPerFrame: mean(runs.flatMap((run) => run.fog.ms)),
-    p99: p99(runs.flatMap((run) => run.fog.ms)),
-    p99PerRun: summarize(runs.map((run) => p99(run.fog.ms))),
+    msPerFrame: mean(net.flat()),
+    p99: p99(net.flat()),
+    p99PerRun: summarize(net.map(p99)),
     callsPerFrame: mean(runs.flatMap((run) => run.fog.calls)),
+    overheadMsPerCall: summarize(runs.map((run) => run.fog.overheadMs)).median,
   };
 }
 
@@ -108,8 +111,11 @@ function frameRows(prefix, framesOf, speeds) {
       [`${label} phases mean ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesMsPerFrame)],
       [`${label} phases p99 ${PHASE_COLUMNS.join(' / ')} ms`, (e) => phases(of(e).phasesP99)],
       [`${label} p99 sim + input + camera + minimap + hud ms`, (e) => ms(of(e).phasesP99.nonRender)],
-      // Inside render; missing (–) on a side without fog and in files from before #461.
-      [`${label} fog (inside render) mean / p99 ms, calls`, (e) => `${ms(of(e).fog.msPerFrame, 3)} / ${ms(of(e).fog.p99, 3)}, ${ms(of(e).fog.callsPerFrame, 0)}`],
+      // Inside render, net of the timer; missing (–) on a side without fog and in files without the calibration.
+      [
+        `${label} fog (inside render) net mean / p99 ms, calls × timer µs`,
+        (e) => `${ms(of(e).fog.msPerFrame, 3)} / ${ms(of(e).fog.p99, 3)}, ${ms(of(e).fog.callsPerFrame, 0)} × ${ms(of(e).fog.overheadMsPerCall * 1000, 3)}`,
+      ],
     ];
   });
 }

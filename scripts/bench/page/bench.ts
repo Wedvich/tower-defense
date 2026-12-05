@@ -431,7 +431,7 @@ const bench = {
    * `view` is a camera pass from VIEWS; the camera controller's `update` gets the same 1/60 s. `phases` holds each
    * frame's time per phase (PHASES), so tails can be judged without render, and every frame is padded to FRAME_PAD_MS
    * so the CPU's duty cycle doesn't depend on the code (#198). `fog` holds each frame's fog pass, timed inside render
-   * (`fog.ts`), and is undefined on a base without fog.
+   * (`fog.ts`), timer included, and the timer's calibrated cost per call; it is undefined on a base without fog.
    */
   async frames({ frames, warmup = 30, view = 'default' }: FramesOptions) {
     const parts = mounted();
@@ -470,7 +470,7 @@ const bench = {
       intervals: Array.from(intervals),
       phases: Object.fromEntries(phases.map(({ phase, ms }) => [phase, Array.from(ms)])),
       // Inside render, so not a phase of its own: `nonRender` in `stats.mjs` adds up every phase but render.
-      fog: fogTimer === undefined ? undefined : { ms: Array.from(fog.ms), calls: Array.from(fog.calls) },
+      fog: fogTimer === undefined ? undefined : { ms: Array.from(fog.ms), calls: Array.from(fog.calls), overheadMs: fogTimer.overheadMs },
       enemies: count(world, Enemy),
     };
   },

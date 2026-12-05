@@ -4,7 +4,7 @@
  * Imports nothing from `src/`, so it builds against any base.
  */
 
-/** The fog's CPU time and wrapped calls since the last `take`. */
+/** The fog's CPU time, timer included, and wrapped calls since the last `take`. */
 export interface FogSpent {
   readonly ms: number;
   readonly calls: number;
@@ -12,6 +12,8 @@ export interface FogSpent {
 
 /** Times the fog pass inside render (`fog.ts`); `stop` puts the fog's own methods back. */
 export interface BenchFogTimer {
+  /** The timer's own cost inside each timed span, ms per wrapped call, calibrated when the timer starts. */
+  readonly overheadMs: number;
   take(): FogSpent;
   stop(): void;
 }
