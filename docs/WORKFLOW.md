@@ -35,6 +35,7 @@ All agents act through Martin's GitHub account, so **every comment starts with t
 | `needs:martin` | Waiting for a decision from Martin. |
 | `reviewer:approved`, `qa:passed`, `changes-requested` | Review outcomes on PRs. |
 | `gate:light` | A light PR: one tech-lead review, no QA pass (see the issue lifecycle). Only the PM sets this. |
+| `type-cost:accepted` | The PR's type-count growth is expected, so the "Type cost" CI job passes (see `docs/TYPE-COST.md`). Only the tech lead sets this, with a comment saying why. |
 
 GitHub won't let an account approve its own PR, and every agent shares Martin's account. So review outcomes are labels plus a comment, not GitHub reviews.
 

@@ -173,3 +173,104 @@ function contains(a, b) {
 function overlaps(a, b) {
   return contains(a, b) || contains(b, a);
 }
+
+/**
+ * The Type cost CI job's limits (#534, chosen on #326). A count fails only when it grows past both: the share scales
+ * with the code, and the floor keeps a small project like sim from tripping on ordinary additions.
+ */
+export const TYPE_COST_LIMITS = { metrics: ['types', 'instantiations'], maxGrowthShare: 0.25, maxGrowthCount: 2000 };
+
+/**
+ * @typedef {{ project: string } & Record<string, number>} ProjectCounts
+ * @typedef {{ project: string, metric: string, base: number | undefined, head: number | undefined, over: boolean }} CountChange
+ * @typedef {{ status: 'pass' | 'fail' | 'overridden', over: CountChange[] }} Verdict
+ */
+
+/**
+ * One row per project and metric, in the head's project order, then projects only the base has. A project on one side
+ * only is listed with the other count undefined and never fails.
+ * @param {ProjectCounts[]} base
+ * @param {ProjectCounts[]} head
+ * @returns {CountChange[]}
+ */
+export function compareCounts(base, head) {
+  const projects = [...new Set([...head, ...base].map((p) => p.project))];
+  return projects.flatMap((project) => {
+    const before = base.find((p) => p.project === project);
+    const after = head.find((p) => p.project === project);
+    return TYPE_COST_LIMITS.metrics.map((metric) => {
+      const b = before?.[metric];
+      const h = after?.[metric];
+      const growth = b === undefined || h === undefined ? 0 : h - b;
+      const over =
+        b !== undefined &&
+        growth > TYPE_COST_LIMITS.maxGrowthCount &&
+        growth > b * TYPE_COST_LIMITS.maxGrowthShare;
+      return { project, metric, base: b, head: h, over };
+    });
+  });
+}
+
+/**
+ * @param {CountChange[]} changes
+ * @param {{ accepted: boolean }} options whether the PR has the `type-cost:accepted` label
+ * @returns {Verdict}
+ */
+export function typeCostVerdict(changes, { accepted }) {
+  const over = changes.filter((c) => c.over);
+  if (over.length === 0) return { status: 'pass', over };
+  return { status: accepted ? 'overridden' : 'fail', over };
+}
+
+/**
+ * The line a failing count gets, naming the project, the metric, both counts and the change.
+ * @param {CountChange} change
+ * @returns {string}
+ */
+export function describeChange(change) {
+  const { project, metric, base, head } = change;
+  return `${project}: ${metric} went from ${count(base)} to ${count(head)} (${changeText(change)})`;
+}
+
+/** @param {CountChange} change */
+function changeText({ base, head }) {
+  if (base === undefined) return 'new project';
+  if (head === undefined) return 'project removed';
+  const growth = head - base;
+  const sign = growth >= 0 ? '+' : '−';
+  const share = base === 0 ? '' : `, ${sign}${((Math.abs(growth) / base) * 100).toFixed(1)}%`;
+  return `${sign}${count(Math.abs(growth))}${share}`;
+}
+
+/**
+ * Markdown for the job summary: the verdict, then every count before and after.
+ * @param {CountChange[]} changes
+ * @param {Verdict} verdict
+ * @returns {string}
+ */
+export function typeCostReport(changes, verdict) {
+  const limits = `more than +${TYPE_COST_LIMITS.maxGrowthShare * 100}% and more than +${count(TYPE_COST_LIMITS.maxGrowthCount)}`;
+  const headline = {
+    pass: `No project's types or instantiations grew by ${limits}.`,
+    fail: `Type cost grew by ${limits}. Find the type with docs/TYPE-COST.md; if the growth is expected, the tech lead adds the \`type-cost:accepted\` label.`,
+    overridden: `Type cost grew by ${limits}, but the PR has the \`type-cost:accepted\` label, so this passes (overridden).`,
+  }[verdict.status];
+  const rows = changes.map(
+    (c) => `| ${c.project} | ${c.metric} | ${count(c.base)} | ${count(c.head)} | ${changeText(c)} | ${c.over ? '**over**' : ''} |`,
+  );
+  return [
+    `## Type cost: ${verdict.status}`,
+    '',
+    headline,
+    '',
+    '| project | metric | base | head | change | |',
+    '|---|---|---|---|---|---|',
+    ...rows,
+    '',
+  ].join('\n');
+}
+
+/** @param {number | undefined} n */
+function count(n) {
+  return n === undefined ? '–' : n.toLocaleString('en-US');
+}

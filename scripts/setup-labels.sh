@@ -38,5 +38,6 @@ label "needs:martin"       "e99695" "Waiting for a decision from Martin"
 label "reviewer:approved"  "0e8a16" "Tech lead found no blockers"
 label "qa:passed"          "0e8a16" "QA verified all acceptance criteria"
 label "changes-requested"  "b60205" "Tech lead or QA requested changes"
+label "type-cost:accepted" "c5def5" "Expected type-count growth: the Type cost CI job passes (docs/TYPE-COST.md)"
 
 echo "Labels are set up."

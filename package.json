@@ -13,6 +13,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
+    "typecheck:compare": "node scripts/type-cost/compare.mjs",
     "typecheck:stats": "node scripts/type-cost/stats.mjs",
     "typecheck:trace": "node scripts/type-cost/trace.mjs",
     "typeslayer": "pnpm dlx typeslayer@0.1.32",
