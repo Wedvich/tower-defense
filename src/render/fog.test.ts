@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, Mesh, ClampToEdgeWrapping, LinearFilter, RedFormat, UnsignedByteType } from 'three';
+import { Box3, BufferAttribute, DataTexture, Mesh, ClampToEdgeWrapping, LinearFilter, RedFormat, UnsignedByteType } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createWorld, selectMap, type GameEvent } from '../sim/index.ts';
 import { createIsoCamera } from './camera.ts';
@@ -16,9 +16,13 @@ import {
   FogReveal,
   maskTexture,
   overlapsRect,
+  PRESENCE_FULL,
+  PRESENCE_GLSL,
   REVEAL_TICKS,
+  splatPresence,
   type FogMask,
   type FogRegion,
+  type Presence,
 } from './fog.ts';
 import { FOG_LOOK } from './models/index.ts';
 
@@ -171,7 +175,7 @@ describe('fogCover against the fog shader', () => {
     // Assigned once, read only by the one write to the fragment, so nothing between can change what the test holds.
     expect(FOG_FRAGMENT.match(/\bcover\b/g)).toHaveLength(2);
     expect(FOG_FRAGMENT.match(/gl_FragColor/g)).toHaveLength(1);
-    expect(FOG_FRAGMENT).toContain('gl_FragColor = vec4(fogColor, cover);');
+    expect(FOG_FRAGMENT).toContain('gl_FragColor = vec4(mix(fogColor, markerColor, glow), cover);');
     expect(FOG_FRAGMENT).toContain('vec2 ground = vGround;');
     expect(COVER_GLSL).toBe('smoothstep(coverEdge, 1.0, texture2D(tMask, (ground + 0.5) / maskSize).r)');
     const layer = new FogLayer();
@@ -203,6 +207,94 @@ describe('fogCover against the fog shader', () => {
         expect(fogCover(mask, x, y)).toBeCloseTo(shader, 9);
       }
     }
+  });
+});
+
+describe('the glow where hidden enemies walk', () => {
+  const blank = (): Presence => ({ width: SIZE, height: SIZE, texels: new Uint8Array(SIZE * SIZE) });
+  /** The shader's presence at sim ground point `(x, y)`: `PRESENCE_GLSL` through GL's bilinear filter. */
+  const sampled = (presence: Presence, x: number, y: number): number =>
+    sampleLinear(presence.texels, presence.width, presence.height, x / presence.width, y / presence.height);
+
+  it('splats each enemy bilinearly over the 4 texels round it, weight 1 in all', () => {
+    const presence = blank();
+    expect(splatPresence(presence, 3.5, 4.5)).toBe(true);
+    expect(presence.texels[4 * SIZE + 3]).toBe(255);
+    expect(presence.texels.reduce((sum, value) => sum + value, 0)).toBe(255);
+
+    const between = blank();
+    splatPresence(between, 3.75, 4.25);
+    const written = [...between.texels.entries()].filter(([, value]) => value > 0);
+    expect(written.map(([index]) => index)).toEqual([3 * SIZE + 3, 3 * SIZE + 4, 4 * SIZE + 3, 4 * SIZE + 4]);
+    expect(written.map(([, value]) => value)).toEqual([48, 16, 143, 48]);
+  });
+
+  it('adds up where enemies walk together and saturates, and drops what falls off the map', () => {
+    const presence = blank();
+    for (let i = 0; i < 3; i++) splatPresence(presence, 2.5, 2.5);
+    expect(presence.texels[2 * SIZE + 2]).toBe(255);
+    expect(splatPresence(presence, -3, 5)).toBe(false);
+    expect(splatPresence(presence, SIZE + 2, 5)).toBe(false);
+    expect(presence.texels.reduce((sum, value) => sum + value, 0)).toBe(255);
+  });
+
+  it('glows on a walking enemy, at least half-lit and peaking where it is, without a seam between texels', () => {
+    expect(FOG_FRAGMENT).toContain(`smoothstep(0.0, ${PRESENCE_FULL.toFixed(1)}, ${PRESENCE_GLSL})`);
+    expect(PRESENCE_GLSL).toBe('texture2D(tPresence, ground / presenceSize).r');
+    let previous: number | undefined;
+    for (let x = 2; x <= 7; x += 0.05) {
+      const y = 3.2 + x / 10;
+      const presence = blank();
+      splatPresence(presence, x, y);
+      const here = sampled(presence, x, y);
+      expect(smoothstep(0, PRESENCE_FULL, here)).toBeGreaterThanOrEqual(0.5);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        expect(sampled(presence, x + dx, y + dy)).toBeLessThan(here);
+      }
+      if (previous !== undefined) expect(Math.abs(here - previous)).toBeLessThan(0.1);
+      previous = here;
+    }
+  });
+
+  it('lifts the fog towards FOG_LOOK.marker at its strength, from one presence texel per tile', () => {
+    const layer = new FogLayer();
+    const uniforms = layer.material.uniforms;
+    expect(uniforms['markerColor']?.value.getHex()).toBe(FOG_LOOK.marker.color);
+    expect(uniforms['markerStrength']?.value).toBe(FOG_LOOK.marker.strength);
+    layer.update(2 * SIZE, SIZE, twoRegions());
+    expect([layer.presenceTexels.width, layer.presenceTexels.height]).toEqual([2 * SIZE, SIZE]);
+    expect(uniforms['presenceSize']?.value.toArray()).toEqual([2 * SIZE, SIZE]);
+    expect(uniforms['tPresence']?.value.image.data).toBe(layer.presenceTexels.texels);
+    layer.dispose();
+  });
+
+  it('clears and re-uploads the presence each frame enemies hide, and costs nothing when none does', () => {
+    const layer = new FogLayer();
+    layer.update(2 * SIZE, SIZE, twoRegions());
+    const texture = (): unknown => layer.material.uniforms['tPresence']?.value;
+    const version = (): number => {
+      const value = texture();
+      return value instanceof DataTexture ? value.version : -1;
+    };
+    const frame = (hidden: readonly (readonly [number, number])[]): number => {
+      const before = version();
+      layer.beginPresence();
+      for (const [x, y] of hidden) layer.hidden(x, y);
+      layer.endPresence();
+      return version() - before;
+    };
+    const total = (): number => layer.presenceTexels.texels.reduce((sum, value) => sum + value, 0);
+
+    expect(frame([])).toBe(0);
+    expect(frame([[SIZE + 2.5, 3.5]])).toBe(1);
+    expect(total()).toBe(255);
+    expect(frame([[SIZE + 4.5, 3.5]])).toBe(1);
+    expect([total(), layer.presenceTexels.texels[3 * 2 * SIZE + SIZE + 4]]).toEqual([255, 255]);
+    // The last one gone: cleared once, then nothing more to send.
+    expect(frame([])).toBe(1);
+    expect(total()).toBe(0);
+    expect(frame([])).toBe(0);
+    layer.dispose();
   });
 });
 
