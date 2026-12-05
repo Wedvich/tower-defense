@@ -1,6 +1,6 @@
 /**
- * The fog's look (ARCHITECTURE.md, "Fog is one screen-space post-pass"). Render plumbing's fog pass reads it and keeps
- * no colours of its own. First values, set before the pass draws anything (#447); tuned from screenshots once it does.
+ * The fog's look (rendering.md, "Fog is flat scene geometry over locked ground"). Render plumbing's fog meshes, their
+ * shader and `fogCover` read it and keep no colours or widths of their own. Set for the reworked fog (#540).
  */
 import { PALETTE } from './palette.ts';
 
