@@ -54,7 +54,9 @@ Every PR runs a "Type cost" job (`.github/workflows/type-cost.yml`). It measures
 When it fails:
 
 1. Find the type with **Finding the expensive type** below and make a type-level fix (see **The rule**).
-2. If the growth is expected (a big data table, a TypeScript or `@types` upgrade, which moves the counts by itself), the tech lead says why on the PR and adds the `type-cost:accepted` label. Any label change re-runs the job; with the label it passes and its summary says it was overridden. Removing the label makes it fail again.
+2. If the growth is expected (a big data table, a TypeScript or `@types` upgrade, which moves the counts by itself), the tech lead says why on the PR and adds the `type-cost:accepted` label. Any label change re-runs the job; with the label it passes and its summary says it was overridden. Removing the label makes it fail again. To change the verdict, add or remove the label: don't use "Re-run jobs" on an old run, which replays that run's event with its old labels.
+
+If tsc prints no `Types` or `Instantiations` count for a project on either side (say a TypeScript release renames the line), the job fails with an error naming the side, project and metric, label or not. Fix the label in `STAT_LABELS` (`scripts/type-cost/analyze.mjs`).
 
 To reproduce it locally, put a checkout of the base somewhere, install it, and point the script at it:
 
