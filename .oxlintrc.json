@@ -45,6 +45,34 @@
     // Flags `new Array<number>(n).fill(0)`: deliberate preallocation, faster than `Array.from({ length })`. See #328.
     "unicorn/no-new-array": "off",
 
+    // Stricter type-aware rules chosen on #535.
+    "typescript/no-misused-promises": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/require-await": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/return-await": "error",
+    "typescript/prefer-readonly": "error",
+    "typescript/consistent-return": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-arguments": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    // `dataset['state']`-style access to index signatures is the house style; dotted access to declared properties is still enforced.
+    "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
+    "typescript/prefer-find": "error",
+    "typescript/prefer-string-starts-ends-with": "error",
+    "typescript/prefer-optional-chain": "error",
+    // `||` on strings deliberately treats '' as missing (empty env vars, CDP's anonymous function names).
+    "typescript/prefer-nullish-coalescing": ["error", { "ignorePrimitives": { "string": true } }],
+    // Flags deliberate guards: switches over one-member unions meant to grow, checks on tuning constants and on
+    // three's mistyped null return. Hits listed on #535's PR.
+    "typescript/no-unnecessary-condition": "off",
+
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "typescript/consistent-type-imports": "error",
     // Hot paths must not create a closure per call. Use for..of, or an indexed for loop when you need the index.
