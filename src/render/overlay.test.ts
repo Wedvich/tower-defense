@@ -161,6 +161,43 @@ describe('OverlayView', () => {
     expect(rangeCircles(scene)).toHaveLength(0);
   });
 
+  it("draws a fainter second ring at a previewed upgrade's range, only for the selected tower", () => {
+    const { scene, towers, draw, select } = fixture();
+    const [a, b] = towers;
+    select(a);
+
+    draw({ rangePreview: { entity: a, range: 5.5 } });
+    const circles = rangeCircles(scene);
+    expect(circles.map((circle) => circle.scale.toArray())).toEqual([
+      [4.5, 1, 4.5],
+      [5.5, 1, 5.5],
+    ]);
+    expect(circles.map(lookOf)).toEqual(['none', 'ghost']);
+    expect(circles.map(groundOf)).toEqual(Array(2).fill([CORE.x + 1.5, CORE.y + 10.5]));
+    const [current, preview] = circles;
+
+    // Stale: names a tower that isn't selected.
+    draw({ rangePreview: { entity: b, range: 5.5 } });
+    expect(rangeCircles(scene)).toEqual([current]);
+
+    draw({ rangePreview: null });
+    expect(rangeCircles(scene)).toEqual([current]);
+    expect(current?.scale.toArray()).toEqual([4.5, 1, 4.5]);
+
+    // The same ring comes back, not a new one.
+    draw({ rangePreview: { entity: a, range: 6 } });
+    expect(rangeCircles(scene)).toEqual([current, preview]);
+    expect(preview?.scale.toArray()).toEqual([6, 1, 6]);
+
+    select(b);
+    draw({ rangePreview: { entity: b, range: 3 } });
+    expect(rangeCircles(scene).map(groundOf)).toEqual(Array(2).fill([CORE.x + 2.5, CORE.y + 2.5]));
+
+    select(null);
+    draw({ rangePreview: { entity: b, range: 3 } });
+    expect(rangeCircles(scene)).toHaveLength(0);
+  });
+
   it('removes the circle and the looks when the selected tower stops being Selectable', () => {
     const { world, scene, towers, objectOf, draw, select } = fixture();
     select(towers[0]);
@@ -176,7 +213,8 @@ describe('OverlayView', () => {
   it('resets every look and the circle on clear', () => {
     const { scene, towers, objectOf, draw, select, view } = fixture();
     select(towers[0]);
-    draw({ hovered: towers[1] });
+    draw({ hovered: towers[1], rangePreview: { entity: towers[0], range: 5.5 } });
+    expect(rangeCircles(scene)).toHaveLength(2);
 
     view.clear();
 
