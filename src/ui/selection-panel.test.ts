@@ -98,6 +98,34 @@ describe('createSelectionPanel', () => {
       expect(text('tower-range')).toBe('4.5');
     });
 
+    it('says a built tower doesn’t shoot into the fog, without the starter tag', () => {
+      show(towerSelection());
+
+      expect(byTestId(root, 'tower-fog-note').hidden).toBe(false);
+      expect(text('tower-fog-note')).toBe("Doesn't shoot into the fog");
+      expect(byTestId(root, 'tower-starter').hidden).toBe(true);
+    });
+
+    it('tags the starter tower and says it doesn’t shoot into the fog either', () => {
+      show(towerSelection({ ...basic, starter: true }));
+
+      expect(text('selection-panel-title')).toBe('Tower');
+      expect(byTestId(root, 'tower-starter').hidden).toBe(false);
+      expect(text('tower-starter')).toBe('Starter tower');
+      expect(byTestId(root, 'tower-fog-note').hidden).toBe(false);
+    });
+
+    it('drops the starter tag when the selection moves to a built tower, and both lines off a tower', () => {
+      show(towerSelection({ ...basic, starter: true }));
+      show(towerSelection());
+      expect(byTestId(root, 'tower-starter').hidden).toBe(true);
+
+      show(towerSelection({ ...basic, starter: true }));
+      show(enemySelection());
+      expect(byTestId(root, 'tower-starter').hidden).toBe(true);
+      expect(byTestId(root, 'tower-fog-note').hidden).toBe(true);
+    });
+
     it('shows damage dealt as a whole number and keeps one decimal on whole ranges', () => {
       show(towerSelection({ ...basic, damageDealt: 12.75, range: 4 }));
 
