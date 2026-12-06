@@ -15,6 +15,9 @@ export const Renderable = defineComponent<RenderableData>('Renderable');
 /** Tag: the player can select the entity. Towers and enemies get it; another kind becomes selectable by adding it. */
 export const Selectable = defineComponent<Record<string, never>>('Selectable');
 
+/** Tag: the tower `setupGame` places, so the UI can tell it from towers the player builds (#596). */
+export const Starter = defineComponent<Record<string, never>>('Starter');
+
 /**
  * A placed tower dropping into place. `elapsedTicks` counts gameplay ticks since the landing started; 0 means pending
  * (placed, landing not started, still cancellable). The `Landing` system removes it once `elapsedTicks > durationTicks`.
