@@ -22,7 +22,7 @@ import { createBuildSiteMarker } from './marker.ts';
 import { createMine } from './mine.ts';
 import { MOUNTAINS } from './mountain.ts';
 import { ROCK, TREE, TUFT, type InstancedPart } from './props.ts';
-import { createTower } from './tower.ts';
+import { createTower, createTowerTier2 } from './tower.ts';
 import { createVolcano } from './volcano.ts';
 
 export { INSTANCE_FADE, setSpawnFade } from './fade.ts';
@@ -47,6 +47,7 @@ const registry = new Map<string, ModelFactory>([
   ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
   ['tower.basic', createTower],
+  ['tower.basic.2', createTowerTier2],
   ['volcano.crater', createVolcano],
 ]);
 

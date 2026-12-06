@@ -19,6 +19,8 @@ export const PALETTE = {
   towerStone: 0x6b7587,
   towerSteel: 0xa9bcd6,
   towerDark: 0x2c3442,
+  // Tier-2 trim (#610): duller and browner than `gold`, so an upgraded tower never reads as a gold deposit or bounty.
+  towerBrass: 0xb8914a,
   energy: 0x7ff3ff,
   // Range circle and tile outline: near-white with a cool cast, so it reads on both grass and dirt.
   groundIndicator: 0xe6f8ff,
