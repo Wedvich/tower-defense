@@ -228,6 +228,11 @@ export type TowerTypeName = 'basic';
 export type TowerTierId = 'basic' | 'basic.2';
 /** Something the player has been granted that a tier can require. What grants it is the tech tree's business. */
 export type UnlockId = 'upgrade.tier2';
+/**
+ * What a new world has unlocked: every `UnlockId` for now, so every tier can be bought (#607). The tech tree will start
+ * with fewer and grant the rest; nothing in the upgrade code changes when it does.
+ */
+export const STARTING_UNLOCKS = ['upgrade.tier2'] as const satisfies readonly UnlockId[];
 
 /** A kind of tower: its class, and `base`, the tier building it makes. */
 export type TowerType = { readonly name: TowerTypeName; readonly towerClass: TowerClass; readonly base: TowerTierId };

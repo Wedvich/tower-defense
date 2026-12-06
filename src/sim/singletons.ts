@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
-import { STARTING_GOLD, type GameSpeed } from './config.ts';
+import { STARTING_GOLD, STARTING_UNLOCKS, type GameSpeed, type UnlockId } from './config.ts';
 import type { GameEvent } from './events.ts';
 import { buildMap, type GameMapData } from './map/build.ts';
 import { FIRST_MAP } from './map/first.ts';
@@ -74,3 +74,10 @@ export const Regions = defineSingleton<RegionsData>('Regions', () => ({ unlocked
 /** The player's gold: placing a tower spends it, kills pay it. A new world starts with `STARTING_GOLD`, so restart resets it. */
 export type BuildData = { gold: number };
 export const Build = defineSingleton<BuildData>('Build', () => ({ gold: STARTING_GOLD }));
+
+/**
+ * What the player has unlocked: the tiers they may buy. A new world starts with `STARTING_UNLOCKS`, so restart resets
+ * it. Read it only through `hasUnlock` (utils/unlocks.ts), the one gate on a tier.
+ */
+export type UnlocksData = { granted: UnlockId[] };
+export const Unlocks = defineSingleton<UnlocksData>('Unlocks', () => ({ granted: [...STARTING_UNLOCKS] }));
