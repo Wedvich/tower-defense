@@ -185,6 +185,22 @@ describe('FIRST_MAP', () => {
     }
   });
 
+  it('gives every region but the start a gold deposit, clear of the lanes by a tile on every side (#571)', () => {
+    for (const [index] of map.regions.entries()) {
+      if (index === map.start) continue;
+      const gold = map.deposits.filter(({ region, resource }) => region === index && resource === 'gold');
+      expect(gold.length, `region ${index} has no gold deposit`).toBeGreaterThan(0);
+      for (const { tile } of gold) {
+        expect(regionOf(map, tile), `deposit (${key(tile)})`).toBe(index);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            expect(isLaneTile(map, { x: tile.x + dx, y: tile.y + dy }), `deposit (${key(tile)}) next to a lane`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
   it('puts the starting tower on buildable ground, off the lanes and the crater', () => {
     const tile = { x: start.x + START_TOWER_TILE.x, y: start.y + START_TOWER_TILE.y };
     expect(terrainAt(map, tile)).toBe('grass');

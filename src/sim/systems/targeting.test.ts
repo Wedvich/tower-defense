@@ -302,9 +302,10 @@ describe('Targeting on a busy big map (#533)', () => {
     }
     const hud = selectHud(world);
     // Recorded on main before the grid (22b294c), when every tower scanned every enemy, as hash 1441332644 over 40698
-    // targets. Re-pinned for #568: wave 16's field no longer clears in these ticks, so wave 17 never spawns.
+    // targets. Re-pinned for #568: wave 16's field no longer clears in these ticks, so wave 17 never spawns. Re-pinned for
+    // #571: setup's 8 new deposits shift every enemy's entity id, which the hash folds in; the counts didn't move.
     expect({ hash, targeted, targets: seen.size, kills: hud.kills, leaks: hud.leaks }).toEqual({
-      hash: 3179962040,
+      hash: 4214651472,
       targeted: 40403,
       targets: 411,
       kills: 301,

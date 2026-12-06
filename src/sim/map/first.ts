@@ -220,9 +220,12 @@ function lane(...tiles: readonly (readonly [number, number])[]): LaneDef {
   return { waypoints: tiles.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) };
 }
 
-/** A region around the start: terrain only. Deposits outside the start come with the regions step (#262 §11 step 8). */
-function wild(terrain: readonly string[]): RegionDef {
-  return { terrain, deposits: [] };
+/**
+ * A region around the start, with a gold deposit on each region-local [x, y] tile in `deposits`, so every unlock buys
+ * income (#571). Each sits on open grass towards the start region, off any lane and its neighbouring tiles.
+ */
+function wild(terrain: readonly string[], ...deposits: readonly (readonly [number, number])[]): RegionDef {
+  return { terrain, deposits: deposits.map(([x, y]) => ({ resource: 'gold', tile: { x, y } })) };
 }
 
 /** The start region: an open field round the volcano. Its deposit sits inside the west lane's last bend. */
@@ -254,9 +257,9 @@ const LANES: readonly LaneDef[] = [
 /** The one hand-designed map: 3×3 regions with the start, and the volcano, in the centre. */
 export const FIRST_MAP: MapDef = {
   regions: [
-    [wild(NW), wild(N), wild(NE)],
-    [wild(W), START, wild(E)],
-    [wild(SW), wild(S), wild(SE)],
+    [wild(NW, [15, 15]), wild(N, [17, 13]), wild(NE, [12, 16])],
+    [wild(W, [8, 15]), START, wild(E, [7, 17])],
+    [wild(SW, [15, 6]), wild(S, [17, 11]), wild(SE, [7, 7])],
   ],
   start: { x: 1, y: 1 },
   lanes: LANES,

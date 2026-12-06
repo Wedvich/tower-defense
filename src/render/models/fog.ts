@@ -10,9 +10,9 @@ export const FOG_LOOK = {
   // Width in tiles of the fade from clear to full fog, on the unlocked side of the border: locked ground is full fog.
   gradientWidth: 0.5,
   marker: {
-    // Hue of the glow where hidden enemies walk: enemy red, so it reads as hostile, not as gold or a selection.
+    // Hue of the dot over each enemy hidden in the fog: enemy red, so it reads as hostile, not as gold or a selection.
     color: PALETTE.enemySkin,
-    // How far the glow lifts the fog towards `color` at its peak (0–1): faint, only "something is there".
-    strength: 0.25,
+    // The dot's diameter in tiles. Placeholder set by plumbing (#573) for art to restyle.
+    size: 0.3,
   },
 } as const;
