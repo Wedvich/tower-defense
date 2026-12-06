@@ -29,7 +29,7 @@ The project typechecks with TypeScript 7, the native compiler. Its package has n
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how the agent team uses issues, labels and PRs
 - [`docs/TYPE-COST.md`](docs/TYPE-COST.md): what the type check costs and how to make it cheaper
 - [`CLAUDE.md`](CLAUDE.md): the short version every agent reads first
-- [`.claude/agents/`](.claude/agents/): the role files (PM, gameplay dev, UI dev, artist, QA, tech lead)
+- [`.claude/agents/`](.claude/agents/): the role files (PM, gameplay dev, UI dev, artist, QA, tech lead, playtester)
 
 To ask for something, open an issue with the **Idea / request** template. The PM agent takes it from there.
 
