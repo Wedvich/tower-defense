@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from '../commands.ts';
-import { Deposit, Enemy, PathProgress, Position, Selectable, Tower } from '../components.ts';
+import { Deposit, Enemy, Extractor, PathProgress, Position, Selectable, Tower } from '../components.ts';
 import { STARTING_GOLD, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import type { GameEvent } from '../events.ts';
 import { selectEvents, selectHud, selectMap, selectPlacement, selectRegions, selectSelection } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import { Build } from '../singletons.ts';
+import { Build, GameMap } from '../singletons.ts';
 import { addDepositComponents } from './mine.ts';
 import { createWorld, serialize, step } from '../world.ts';
 import { inFog, UNLOCK_GOLD_PER_REGION, unlockCost } from './regions.ts';
@@ -17,9 +17,12 @@ import { inFog, UNLOCK_GOLD_PER_REGION, unlockCost } from './regions.ts';
 //   6 7 8
 const NORTH_WEST = 0;
 const NORTH = 1;
+const NORTH_EAST = 2;
 const WEST = 3;
 const START = 4;
 const EAST = 5;
+const SOUTH_WEST = 6;
+const SOUTH = 7;
 const SOUTH_EAST = 8;
 
 function newWorld(gold = STARTING_GOLD): World {
@@ -198,6 +201,34 @@ describe('the fog and building', () => {
     send(world, { type: 'placeMine', ...tile }, { type: 'placeTower', x: tile.x + 1, y: tile.y });
     step(control);
     expect(serialize(world)).toBe(serialize(control));
+  });
+});
+
+describe("FIRST_MAP's outer deposits (#571)", () => {
+  it('can be mined once their region is unlocked, and not before', () => {
+    const world = newWorld(100_000);
+    setupGame(world);
+    const { deposits, start, regions } = world.singleton(GameMap);
+    const outer = deposits.filter(({ region }) => region !== start);
+    expect(new Set(outer.map(({ region }) => region)).size).toBe(regions.length - 1);
+    for (const { tile } of outer) expect(selectPlacement(world, tile, 'mine'), `deposit (${tile.x}, ${tile.y})`).toEqual({ ok: false, reason: 'locked' });
+    send(world, ...outer.map(({ tile }): Command => ({ type: 'placeMine', ...tile })));
+    expect([...world.query(Extractor)]).toEqual([]);
+
+    // Sides first, so each corner shares an edge with an unlocked region when its turn comes.
+    const order = [NORTH, WEST, EAST, SOUTH, NORTH_WEST, NORTH_EAST, SOUTH_WEST, SOUTH_EAST];
+    for (const region of order) {
+      send(world, { type: 'unlockRegion', region });
+      expect(selectRegions(world)[region]?.unlocked, `region ${region}`).toBe(true);
+      for (const { tile } of outer.filter((deposit) => deposit.region === region)) {
+        const where = `deposit (${tile.x}, ${tile.y}) in region ${region}`;
+        expect(selectPlacement(world, tile, 'mine'), where).toEqual({ ok: true });
+        send(world, { type: 'placeMine', ...tile });
+        const mined = [...world.query(Extractor, Position)].some(([, , at]) => Math.floor(at.x) === tile.x && Math.floor(at.y) === tile.y);
+        expect(mined, where).toBe(true);
+      }
+    }
+    expect([...world.query(Extractor)]).toHaveLength(outer.length);
   });
 });
 

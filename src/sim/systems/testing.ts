@@ -85,8 +85,11 @@ export function field(x: number, y: number): Point {
 /** The tile `setupGame` puts the starting tower on, in world tiles. */
 export const START_TOWER_TILE: Point = { x: START_REGION.x + REGION_TOWER_TILE.x, y: START_REGION.y + REGION_TOWER_TILE.y };
 
-/** Every deposit `setupGame` creates, in world tiles, in creation order. */
-export const START_DEPOSITS = START_MAP.deposits;
+/** Every deposit `setupGame` creates, in world tiles, in creation order: every region's, locked or not. */
+export const MAP_DEPOSITS = START_MAP.deposits;
+
+/** The deposits in the start region, the only ones a new game can mine, in creation order. */
+export const START_DEPOSITS = MAP_DEPOSITS.filter(({ region }) => region === START_MAP.start);
 
 /** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
 export const NO_SOURCE: Entity = -1;

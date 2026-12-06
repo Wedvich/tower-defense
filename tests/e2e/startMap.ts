@@ -20,11 +20,11 @@ export const START_VIEW: CameraView = defaultView(MAP_WORLD);
 /** The start region's core, which the default camera frames. */
 export const START_CORE = startCore(MAP_WORLD);
 
-/** The first gold deposit's tile, in world tiles. */
+/** The start region's gold deposit's tile, in world tiles: the only one a new game can mine. */
 export const GOLD_DEPOSIT_TILE: Point = goldDepositTile();
 
 function goldDepositTile(): Point {
-  const deposit = mapDeposits(MAP_WORLD).find(({ resource }) => resource === 'gold');
-  if (deposit === undefined) throw new Error('map has no gold deposit');
+  const deposit = mapDeposits(MAP_WORLD).find(({ resource, region }) => resource === 'gold' && region === MAP.start);
+  if (deposit === undefined) throw new Error('the start region has no gold deposit');
   return deposit.tile;
 }
