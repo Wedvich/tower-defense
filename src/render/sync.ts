@@ -46,7 +46,7 @@ const NONE: ReadonlySet<Entity> = new Set();
 export interface EnemyFog {
   /** The fog's cover at a sim ground point, 0 (clear) to 1. */
   cover(x: number, y: number): number;
-  /** An enemy at a sim ground point is hidden in the fog (`fogFade` 0) this frame, so it glows instead. */
+  /** An enemy at a sim ground point is hidden in the fog (`fogFade` 0) this frame, so it is drawn as a dot instead. */
   hidden(x: number, y: number): void;
 }
 
@@ -160,7 +160,7 @@ export class EntitySync {
     this.fog = fog;
   }
 
-  /** `fogFade` of an enemy at `drawn`; an enemy it hides is reported to the fog, so each is drawn or glows, not both. */
+  /** `fogFade` of an enemy at `drawn`; an enemy it hides is reported to the fog, so each is drawn or a dot, never both. */
   private enemyFade(drawn: Point): number {
     const fade = fogFade(this.fog.cover(drawn.x, drawn.y));
     if (fade === 0) this.fog.hidden(drawn.x, drawn.y);

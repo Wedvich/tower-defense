@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FogLayer, FogReveal } from '../../../src/render/fog.ts';
-import { HAS_FOG, LAYER_METHODS, REVEAL_METHODS, startFogTimer, timeMethod, wrapperOverheadMs } from './fog.ts';
+import { HAS_FOG, LAYER_METHODS, REVEAL_METHODS, layerMethods, startFogTimer, timeMethod, wrapperOverheadMs } from './fog.ts';
 import * as noFog from './no-fog.ts';
 
 const MAP = 60;
@@ -23,12 +23,12 @@ describe('startFogTimer', () => {
     try {
       reveal.handle([]);
       layer.update(MAP, MAP, regions);
-      layer.beginPresence();
+      layer.beginDots();
       // Inside the start region and deep in a locked one: the wrapped methods still return what they did.
       expect(layer.cover(30, 30)).toBe(0);
       expect(layer.cover(5, 5)).toBe(1);
       layer.hidden(5, 5);
-      layer.endPresence();
+      layer.endDots();
       expect(timer?.overheadMs).toBeGreaterThan(0);
       const spent = timer?.take();
       expect(spent?.calls).toBe(7);
@@ -44,7 +44,7 @@ describe('startFogTimer', () => {
   it('times every per-frame method of the fog layer and the reveal', () => {
     // Set up once or torn down, not per frame; or private and called only from inside a timed method (`update`).
     // A new method outside these is one the timer would miss: time it, or add it here if it is either.
-    const untimed = new Set(['constructor', 'reset', 'dispose', 'resizePresence', 'clearMeshes']);
+    const untimed = new Set(['constructor', 'reset', 'dispose', 'clearMeshes']);
     expect(methods(FogLayer.prototype).filter((name) => !untimed.has(name)).sort()).toEqual([...LAYER_METHODS].sort());
     expect(methods(FogReveal.prototype).filter((name) => !untimed.has(name)).sort()).toEqual([...REVEAL_METHODS].sort());
   });
@@ -60,6 +60,47 @@ describe('startFogTimer', () => {
     } finally {
       if (descriptor !== undefined) Object.defineProperty(FogReveal.prototype, 'handle', descriptor);
     }
+  });
+
+  it("times an older base's fog layer, which has the presence splat instead of the dots", () => {
+    // A pre-#573 `FogLayer`, as `run.mjs` builds a `--base` with this page copied onto it.
+    const proto = FogLayer.prototype;
+    const dots = { beginDots: Object.getOwnPropertyDescriptor(proto, 'beginDots'), endDots: Object.getOwnPropertyDescriptor(proto, 'endDots') };
+    delete proto.beginDots;
+    delete proto.endDots;
+    const beginPresence = () => {};
+    Object.assign(proto, { beginPresence, endPresence: () => {} });
+    const layer = new FogLayer();
+    try {
+      expect(layerMethods(proto)).toEqual(['update', 'cull', 'cover', 'hidden', 'beginPresence', 'endPresence']);
+      const timer = startFogTimer();
+      try {
+        layer.update(MAP, MAP, regions);
+        layer.beginPresence();
+        layer.cover(5, 5);
+        layer.endPresence();
+        expect(timer?.take().calls).toBe(4);
+      } finally {
+        timer?.stop();
+      }
+      expect(method(proto, 'beginPresence')).toBe(beginPresence);
+      expect(proto).not.toHaveProperty('beginDots');
+    } finally {
+      layer.dispose();
+      delete proto.beginPresence;
+      delete proto.endPresence;
+      for (const [name, descriptor] of Object.entries(dots)) if (descriptor !== undefined) Object.defineProperty(proto, name, descriptor);
+    }
+    expect(layerMethods(proto)).toEqual([...LAYER_METHODS]);
+  });
+
+  it('still reports a layer method moved off the prototype but still reachable', () => {
+    class Base {
+      cover() {}
+    }
+    class Moved extends Base {}
+    expect(layerMethods(Moved.prototype)).toEqual(['cover']);
+    expect(() => timeMethod(Moved.prototype, 'cover', { ms: 0, calls: 0 })).toThrow(/moved cover/);
   });
 
   it('refuses to start while another timer is still on', () => {

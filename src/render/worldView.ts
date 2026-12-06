@@ -78,7 +78,7 @@ export class WorldView {
     this.overlay = new OverlayView(scene);
     this.siteMarkers = new SiteMarkers(scene);
     this.effects = effects;
-    scene.add(this.fog.object);
+    scene.add(this.fog.object, this.fog.dots.object);
   }
 
   update(world: WorldReader, frame: RenderFrame): void {
@@ -90,9 +90,9 @@ export class WorldView {
     this.looked.clear();
     if (hovered !== null) this.looked.add(hovered);
     if (selection !== null) this.looked.add(selection.entity);
-    this.fog.beginPresence();
+    this.fog.beginDots();
     this.sync.update(world, frame.alpha, this.looked);
-    this.fog.endPresence();
+    this.fog.endDots();
     if (this.volcano?.parent === this.scene) {
       const { fill, threshold } = selectVolcano(world);
       setVolcanoFill(this.volcano, fill / threshold);
