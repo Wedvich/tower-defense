@@ -12,7 +12,7 @@ import {
 } from '../sim/index.ts';
 import { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';
 
-const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: TICK_RATE / 51, range: 4.5 };
+const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false };
 const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, tilesPerSecond: 1.5 };
 const brute: EnemyView = { type: 'brute', health: 40, maxHealth: 40, tilesPerSecond: 1.5 };
 

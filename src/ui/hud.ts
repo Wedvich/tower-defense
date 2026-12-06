@@ -10,6 +10,7 @@ import {
 } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
 import { createCost } from './cost.ts';
+import { LANE_OPENED_SECONDS } from './lane-opened.ts';
 import { createRateMeter } from './rate-meter.ts';
 import { isTextEntry } from './text-entry.ts';
 
@@ -23,8 +24,6 @@ const SIZER_ENEMIES_LEFT = 999;
 /** Two digits: a call pays at most 1 gold per second of the 10 s break. */
 const SIZER_CALL_REWARD = 99;
 const NEXT_WAVE_LABEL = 'Next wave';
-/** How long "A new lane opens from …" stays up, in real seconds: long enough to read at ×4. */
-export const LANE_OPENED_SECONDS = 5;
 
 export interface HudView {
   /**
@@ -255,9 +254,20 @@ export function sideOf(point: Point, centre: Point): Side {
   return dy > 0 ? 'south' : 'north';
 }
 
+/**
+ * Where each map side shows on screen, as the player names it (#595). Depends on render's fixed view yaw (`CAMERA_YAW`
+ * in src/render/camera.ts, 45°: map north-west straight up), which UI can't import; a camera turn must update these.
+ */
+const SIDE_ON_SCREEN = {
+  north: 'top right',
+  east: 'bottom right',
+  south: 'bottom left',
+  west: 'top left',
+} as const satisfies Record<Side, string>;
+
 /** The side is the spawn's against the crater; a map without one has no centre to name a side by. */
 function laneOpenedText(spawn: Point, crater: Point | null): string {
-  return crater === null ? 'A new lane opens' : `A new lane opens from the ${sideOf(spawn, crater)}`;
+  return crater === null ? 'A new lane opens' : `A new lane opens from the ${SIDE_ON_SCREEN[sideOf(spawn, crater)]}`;
 }
 
 /**

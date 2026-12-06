@@ -1,4 +1,4 @@
-import { Selectable } from './components.ts';
+import { Selectable, Starter } from './components.ts';
 import { START_TOWER_TILE } from './config.ts';
 import type { World } from './ecs/world.ts';
 import { GameMap, Spawner, Time } from './singletons.ts';
@@ -17,6 +17,7 @@ export function setupGame(world: World): void {
   const tower = world.create();
   addTowerComponents((def, data) => world.add(tower, def, data), { x: start.x + START_TOWER_TILE.x, y: start.y + START_TOWER_TILE.y });
   world.add(tower, Selectable, {});
+  world.add(tower, Starter, {});
   for (const { resource, tile } of map.deposits) {
     const deposit = world.create();
     addDepositComponents((def, data) => world.add(deposit, def, data), resource, tile);

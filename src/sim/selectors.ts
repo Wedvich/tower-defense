@@ -1,5 +1,5 @@
 import { TICK_RATE, type EnemyTypeName, type Point, type ResourceType } from './config.ts';
-import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Tower, TowerStats, type TowerData } from './components.ts';
+import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import type { GameMapData, MapRegion } from './map/build.ts';
@@ -327,6 +327,8 @@ export interface TowerStatsView {
   readonly shotsPerSecond: number;
   /** In tiles. */
   readonly range: number;
+  /** True for the tower the game starts with, false for every tower the player builds. */
+  readonly starter: boolean;
 }
 
 /** The selected entity, or null when nothing is selected or the selected entity is no longer `Selectable` (or gone). */
@@ -376,5 +378,12 @@ function enemyView(world: WorldReader, entity: Entity): EnemyView | null {
 /** A tower without `TowerStats` (never one the game builds) reads as having done nothing yet. */
 function towerStats(world: WorldReader, entity: Entity, tower: TowerData): TowerStatsView {
   const { kills, damageDealt } = world.get(entity, TowerStats) ?? { kills: 0, damageDealt: 0 };
-  return { kills, damageDealt, damage: tower.damage, shotsPerSecond: TICK_RATE / tower.fireIntervalTicks, range: tower.range };
+  return {
+    kills,
+    damageDealt,
+    damage: tower.damage,
+    shotsPerSecond: TICK_RATE / tower.fireIntervalTicks,
+    range: tower.range,
+    starter: world.has(entity, Starter),
+  };
 }

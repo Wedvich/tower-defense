@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
+import { CAMERA_PITCH } from '../../src/render/camera.ts';
+import { LANE_OPENED_SECONDS } from '../../src/ui/lane-opened.ts';
 import { PING_SECONDS } from '../../src/ui/minimap-pings.ts';
+import { minimapProjection } from '../../src/ui/minimap.ts';
 import { collectErrors } from './errors.ts';
 import { cssColor, expectRingAt, pixelsNear, RING_DEVICE_SCALE, snapshot } from './minimapPixels.ts';
 import { parkMouse } from './mouse.ts';
@@ -18,14 +21,17 @@ const FRAMED_TICKS = 30;
 const FRAME_MS = 16;
 /** Frames to wait for the event at most: the framed ticks at ×1, with room to spare. */
 const MAX_FRAMES = FRAMED_TICKS * 4;
-/** Lane 1, the second lane, opens with wave 6 and spawns in the north region (#448's W, N, E, S order). */
+/**
+ * Lane 1, the second lane, opens with wave 6 and spawns in the north region (#448's W, N, E, S order), which the fixed
+ * view shows at the top right (#595).
+ */
 const LANE = 1;
 const LANE_WAVE = 6;
 /**
- * `LANE_OPENED_SECONDS` from `src/ui/hud.ts`, which this spec can't import: the HUD imports SVG icons that Playwright's
- * loader rejects. A change there fails the checks either side of it below rather than drifting past them.
+ * Most backing-store px a pulse pixel may lie from its nearest road tile's centre: half a tile's diagonal on the minimap
+ * plus anti-aliasing. A pixel of another lane's road lies a tile or more off.
  */
-const LANE_OPENED_SECONDS = 5;
+const PULSE_ROAD_TOLERANCE_PX = 2;
 
 /** What a test waits for: the HUD's wave reaching `wave`, or its leak count reaching `leaks`. */
 type Target = { readonly wave?: number; readonly leaks?: number };
@@ -82,17 +88,47 @@ test('a lane opening through real frames announces it under the bar for the line
 
   expect(await page.evaluate(() => window.__game?.hud())).toMatchObject({ wave: LANE_WAVE, lanesLive: 2, nextLaneWave: 11 });
   await expect(opened).toBeVisible();
-  await expect(opened).toHaveText('A new lane opens from the north');
+  await expect(opened).toHaveText('A new lane opens from the top right');
   await expect(next).toHaveText('New lane at wave 11');
+  // The minimap pulses the new lane's road alongside: on its tiles only, as bright as it gets on the first frame.
+  const minimap = minimapOf(page);
+  await expect(minimap).toHaveAttribute('data-pulse-lane', String(LANE));
+  const pulseColor = await cssColor(minimap, '--minimap-lane-pulse');
+  const pulsing = await pixelsNear(minimap, pulseColor);
+  expect(pulsing.pixels.size).toBeGreaterThan(0);
+  await expectOnRoad(minimap, pulsing, LANE);
 
-  // The line started on the frame that collected the event, within one frame of now.
+  // The line started on the frame that collected the event, within one frame of now; the pulse goes with it.
   await page.clock.runFor(LANE_OPENED_SECONDS * 1000 - 6 * FRAME_MS);
   await expect(opened).toBeVisible();
+  await expect(minimap).toHaveAttribute('data-pulse-lane', String(LANE));
   await page.clock.runFor(8 * FRAME_MS);
   await expect(opened).toBeHidden();
+  await expect(minimap).toHaveAttribute('data-pulse-lane', '');
+  expect((await pixelsNear(minimap, pulseColor)).pixels.size).toBe(0);
   await expect(next).toHaveText('New lane at wave 11');
   expect(errors).toEqual([]);
 });
+
+/** Expects every pixel in `pixels` to lie on lane `lane`'s road on the minimap, within `PULSE_ROAD_TOLERANCE_PX`. */
+async function expectOnRoad(minimap: Locator, { width, pixels }: Awaited<ReturnType<typeof pixelsNear>>, lane: number): Promise<void> {
+  // One round trip for the projection, then pure math per tile: each `minimapPixel` waits out a software-GL frame.
+  const { width: cssWidth, ratio } = await minimap.evaluate((element) => ({
+    width: element.getBoundingClientRect().width,
+    ratio: window.devicePixelRatio,
+  }));
+  const projection = minimapProjection(MAP.width, MAP.height, CAMERA_PITCH, cssWidth);
+  const centres = (MAP.lanes[lane]?.tiles ?? []).map((tile) => {
+    const at = projection.toMinimap(tile.x + 0.5, tile.y + 0.5, { x: 0, y: 0 });
+    return { x: at.x * ratio, y: at.y * ratio };
+  });
+  const off = [...pixels].filter((pixel) => {
+    const x = (pixel % width) + 0.5;
+    const y = Math.floor(pixel / width) + 0.5;
+    return !centres.some((centre) => Math.hypot(centre.x - x, centre.y - y) <= PULSE_ROAD_TOLERANCE_PX);
+  });
+  expect(off, `pulse pixels off lane ${lane}'s road`).toEqual([]);
+}
 
 test('a leak through real frames adds no ping, and opens no lane', async ({ page }) => {
   const errors = collectErrors(page);
