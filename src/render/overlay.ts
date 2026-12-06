@@ -12,6 +12,7 @@ import {
 } from '../sim/index.ts';
 import { toScene } from './coords.ts';
 import { createModel, setLook, type Look } from './models/index.ts';
+import { RegionHighlight } from './regionHighlight.ts';
 
 /**
  * UI view state drawn on top of the world. Declared here, not imported from the UI, so render and UI never import
@@ -23,6 +24,8 @@ export interface Overlay {
   readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind?: BuildKind } | null;
   /** What is being placed, cursor on the map or not; null when nothing is. The ghost is null off the map, so can't tell. */
   readonly placing: BuildKind | null;
+  /** The region the unlock panel offers, as an index into `selectMap().regions`; null or absent while it's closed. */
+  readonly region?: number | null;
 }
 
 /** The entities with a hover or selection look this frame. */
@@ -80,7 +83,8 @@ class Footprint {
 
 /**
  * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower, the
- * placement ghost with its footprint, and a pending tower's ghost look and footprint. Placing wins: while a ghost
+ * placement ghost with its footprint, a pending tower's ghost look and footprint, and the outline of the region the
+ * unlock panel offers. Placing wins: while a ghost
  * shows, no tower gets a hover or selection look. Reads the world and the overlay; holds only scene objects.
  */
 export class OverlayView {
@@ -93,12 +97,14 @@ export class OverlayView {
   private ghost: { readonly object: Object3D; readonly assetId: string } | undefined;
   private readonly ghostFootprint: Footprint;
   private readonly pendingFootprint: Footprint;
+  readonly regionHighlight: RegionHighlight;
   private readonly target = new Vector3();
 
   constructor(parent: Object3D) {
     this.parent = parent;
     this.ghostFootprint = new Footprint(parent);
     this.pendingFootprint = new Footprint(parent);
+    this.regionHighlight = new RegionHighlight(parent);
   }
 
   /** `objectFor` answers with the objects synced this frame, so call this after `EntitySync.update`. */
@@ -122,6 +128,7 @@ export class OverlayView {
     const pendingRange = build.pending === null ? undefined : world.get(build.pending.entity, Tower)?.range;
     if (build.pending === null || pendingRange === undefined) this.pendingFootprint.hide();
     else this.pendingFootprint.show(build.pending.tile, pendingRange, 'ghost');
+    this.regionHighlight.update(world, overlay.region ?? null);
   }
 
   /** Resets every look and removes everything drawn, e.g. when a new world replaces the old one. */
@@ -130,6 +137,7 @@ export class OverlayView {
     this.drawSelectionRange(null);
     this.drawGhost(null, null);
     this.pendingFootprint.hide();
+    this.regionHighlight.hide();
   }
 
   private applyLooks(next: Map<Object3D, Look>): void {

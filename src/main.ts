@@ -91,7 +91,7 @@ function frame(now: number): void {
   last = now;
   const realTime = now / 1000;
   const { alpha, events } = session.frame(realSeconds);
-  const overlay = { ...input.update(session.world), placing: input.placing };
+  const overlay = { ...input.update(session.world), placing: input.placing, region: regionPanel.region };
   camera.update(realSeconds);
   renderer.render(session.world, { alpha, events, overlay, view: camera.view(), realTime });
   const drawn = afterDraw;
