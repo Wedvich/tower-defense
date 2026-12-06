@@ -120,7 +120,21 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
   title.className = 'selection-panel-title';
   title.setAttribute('data-testid', 'selection-panel-title');
 
+  // Tag, not a new title, so the heading stays "Tower" for every tower (playtest #592: the pre-placed tower looked unexplained).
+  const starter = document.createElement('p');
+  starter.className = 'selection-panel-tag';
+  starter.setAttribute('data-testid', 'tower-starter');
+  starter.textContent = 'Starter tower';
+  starter.hidden = true;
+
   const tower = createSection('tower', TOWER_ROWS);
+
+  // Right under Range: targeting skips enemies in the fog, which is why the range ring stops at the fog edge.
+  const fogNote = document.createElement('p');
+  fogNote.className = 'selection-panel-note';
+  fogNote.setAttribute('data-testid', 'tower-fog-note');
+  fogNote.textContent = "Doesn't shoot into the fog";
+  fogNote.hidden = true;
   const enemy = createSection('enemy', ENEMY_ROWS);
   const mine = createSection('mine', MINE_ROWS);
 
@@ -131,7 +145,7 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
 
   const build = createBuildButton(send);
 
-  panel.append(title, tower.list, enemy.list, mine.list, hint, build.button);
+  panel.append(title, starter, tower.list, fogNote, enemy.list, mine.list, hint, build.button);
   root.append(panel);
 
   return {
@@ -148,6 +162,10 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
       if (panel.hidden !== hidden) panel.hidden = hidden;
       if (heading !== null && title.textContent !== heading) title.textContent = heading;
       tower.update(stats);
+      const starterHidden = stats?.starter !== true;
+      if (starter.hidden !== starterHidden) starter.hidden = starterHidden;
+      const fogHidden = stats === null;
+      if (fogNote.hidden !== fogHidden) fogNote.hidden = fogHidden;
       enemy.update(enemyView);
       mine.update(mineView);
 

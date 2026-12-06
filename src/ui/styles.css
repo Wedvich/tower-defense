@@ -544,6 +544,22 @@ body {
   color: var(--ui-fg-muted);
 }
 
+/* Under the title, in the label look, so it reads as a note on the heading rather than a stat. */
+.selection-panel-tag {
+  margin: -2px 0 6px;
+  font-size: var(--ui-label-size);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ui-accent);
+}
+
+.selection-panel-note {
+  margin: 6px 0 0;
+  font-size: var(--ui-label-size);
+  font-style: italic;
+  color: var(--ui-fg-muted);
+}
+
 /* Full width under the hint, so the panel doesn't grow sideways for it. */
 .selection-panel-build {
   display: block;
