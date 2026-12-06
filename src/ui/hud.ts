@@ -24,6 +24,11 @@ const SIZER_ENEMIES_LEFT = 999;
 /** Two digits: a call pays at most 1 gold per second of the 10 s break. */
 const SIZER_CALL_REWARD = 99;
 const NEXT_WAVE_LABEL = 'Next wave';
+/**
+ * Readout's cap, so its widest text is three digits, the 3ch styles.css reserves (#627). Real play stays under it: FPS is bound by the
+ * display's refresh, UPS by 60 × 4 speed; only the debug hook's big steps go past.
+ */
+const RATE_SHOWN_MAX = 999;
 
 export interface HudView {
   /**
@@ -214,8 +219,8 @@ export function createHud(
 
       const rates = meter.sample(nowMs, hud.tick);
       if (!rates) return;
-      setText(fps.value, String(rates.fps));
-      setText(ups.value, String(rates.ups));
+      setText(fps.value, String(Math.min(rates.fps, RATE_SHOWN_MAX)));
+      setText(ups.value, String(Math.min(rates.ups, RATE_SHOWN_MAX)));
     },
     dispose() {
       listeners.abort();
