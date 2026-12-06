@@ -29,7 +29,7 @@ export const ENGINE_HASH_TICKS = 7_200;
  *   back) gives the old hash. If it doesn't, play changed too, and one of the two cases above applies. Precedent:
  *   #554 added `assetId` to `enemyHit` (`975ff9da` → `a37486aa`).
  */
-export const EXPECTED_BIGMAP_HASH = 'a37486aa';
+export const EXPECTED_BIGMAP_HASH = '770cd885';
 
 /** FNV-1a, 32 bits, over UTF-16 code units: integer math only, so it is the same in every engine. */
 export function fnv1a(text: string): string {

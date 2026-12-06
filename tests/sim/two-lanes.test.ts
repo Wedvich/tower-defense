@@ -44,11 +44,8 @@ const TWO_LANES: MapDef = {
 };
 /** Enemies in waves 1–3: 6, 7 and 8. */
 const THREE_WAVES = 21;
-/**
- * Wave 3's last spawn is at tick 2821 and a 16-tile lane takes 640 ticks at 1.5 tiles/s, so by here every enemy of the
- * first three waves has died or leaked; wave 4 (from tick 3421) hasn't reached an exit.
- */
-const END_TICK = 3_600;
+/** Wave 4 starts only once every enemy of wave 3 has died or leaked (#568), so by then waves 1–3 are all done. */
+const END_WAVE = 4;
 
 type Outcome = 'leaked' | 'killed' | 'alive';
 type Tracked = { entity: Entity; lane: number; assetId: string; last: Point; outcome: Outcome; at: Point | null };
@@ -64,10 +61,10 @@ function towers(world: World): Entity[] {
   return [...world.query(Tower)].map(([entity]) => entity);
 }
 
-/** Steps to `END_TICK`, following every enemy in spawn order from its spawn to its end; the first `THREE_WAVES` are waves 1–3. */
+/** Steps until wave `END_WAVE` starts, following every enemy in spawn order from its spawn to its end; the first `THREE_WAVES` are waves 1–3. */
 function play(world: World): Tracked[] {
   const tracked = new Map<Entity, Tracked>();
-  while (selectHud(world).tick < END_TICK) {
+  while (selectHud(world).wave < END_WAVE) {
     step(world);
     for (const event of selectEvents(world)) {
       if (event.type !== 'enemyLeaked' && event.type !== 'enemyKilled') continue;

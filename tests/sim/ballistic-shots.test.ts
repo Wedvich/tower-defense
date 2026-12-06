@@ -16,12 +16,12 @@ import {
 import { field, startLane } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
-// Acceptance criteria from #109 (bug #104), seed 1, over 10 minutes of game time, updated for hits on the body's
+// Acceptance criteria from #109 (bug #104), seed 1, over 20 minutes of game time, updated for hits on the body's
 // surface (#267, #269): a bolt now ends where it first touches its target's body, on its way to the landing point.
 // Everything is observed from outside the sim: where each bolt starts, flies and ends, where its target is, and which
 // hits land. `contact-hits.test.ts` checks that each hit lies on the target's body circle.
 const SEED = 1;
-const TEN_MINUTES = 36_000;
+const TWENTY_MINUTES = 72_000;
 // Float error in positions and angles, far below a visible difference.
 const EPSILON = 1e-9;
 
@@ -96,7 +96,7 @@ function onSegment(p: Point, a: Point, b: Point): boolean {
   return distanceToLine(p, a, b) < EPSILON && along >= -EPSILON && along <= length + EPSILON;
 }
 
-/** Plays seed 1 for ten minutes, with `layout` in place of the default tower if given, and returns every shot that ended. */
+/** Plays seed 1 for twenty minutes, with `layout` in place of the default tower if given, and returns every shot that ended. */
 function play(layout?: readonly Layout[]): Shot[] {
   const world = createWorld({ seed: SEED });
   setupGame(world);
@@ -107,7 +107,7 @@ function play(layout?: readonly Layout[]): Shot[] {
   const flights = new Map<Entity, Flight>();
   const landed: Shot[] = [];
 
-  for (let tick = 1; tick <= TEN_MINUTES; tick++) {
+  for (let tick = 1; tick <= TWENTY_MINUTES; tick++) {
     const aliveBefore = new Set([...flights.values()].map(({ target }) => target).filter((t) => world.exists(t)));
     step(world);
     const events = selectEvents(world);

@@ -33,6 +33,8 @@ const base: Hud = {
   wavePhase: 'spawning',
   breakSecondsLeft: 0,
   canCallWave: false,
+  callReward: 0,
+  enemiesLeft: 0,
   lanesLive: 1,
   nextLaneWave: 6,
 };

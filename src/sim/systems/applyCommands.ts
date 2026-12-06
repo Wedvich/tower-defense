@@ -1,6 +1,6 @@
 import { GAME_SPEEDS, type GameSpeed, type Point } from '../config.ts';
 import { defineSystem, type Entity } from '../ecs/world.ts';
-import { Commands, Selection, Spawner, Time } from '../singletons.ts';
+import { Commands, Selection, Time } from '../singletons.ts';
 import { emitEvent } from '../utils/events.ts';
 import { cancelTower, placeMine, placeTower } from '../utils/placement.ts';
 import { unlockRegion } from '../utils/regions.ts';
@@ -46,7 +46,7 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         if (cancelTower(world, command.entity)) cancelled.add(command.entity);
         break;
       case 'callWave':
-        callWave(world.singleton(Spawner), time.tick);
+        callWave(world);
         break;
       case 'unlockRegion':
         unlockRegion(world, command.region);

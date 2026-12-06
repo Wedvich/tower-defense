@@ -5,6 +5,7 @@ import {
   Position,
   createWorld,
   enqueueCommand,
+  inFog,
   selectBuildSites,
   setupGame,
   step,
@@ -21,12 +22,12 @@ interface Fixture {
   readonly draw: (placing: BuildKind | null, realTime?: number) => readonly Object3D[];
 }
 
-/** A set-up game with a second free deposit, so there is more than one site. */
+/** A set-up game with a second free deposit beside the start region's, so there is more than one site. */
 function fixture(): Fixture {
   const world = createWorld({ seed: 1 });
   setupGame(world);
-  const [[, , first] = []] = [...world.query(Deposit, Position)];
-  if (first === undefined) throw new Error('setupGame made no deposit');
+  const [[, , first] = []] = [...world.query(Deposit, Position)].filter(([, , position]) => !inFog(world, position));
+  if (first === undefined) throw new Error('setupGame made no deposit out of the fog');
   const second = world.create();
   world.add(second, Position, { x: first.x + 2, y: first.y });
   world.add(second, Deposit, { resource: 'gold' });

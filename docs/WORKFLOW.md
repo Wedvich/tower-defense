@@ -137,7 +137,7 @@ It ignores the PM's own activity (comments signed `**[PM]**`, the issues it crea
 The playtester plays the production build like a player, through real clicks, and reports what is fun, confusing, unfair or broken. Its role file says how a run works.
 
 - **When:** the PM dispatches a run only after a big game-system change (a new system such as waves, the volcano or a tech tree) or a rebalance (economy, wave strength, tower costs), never after every change. This is Martin's rule.
-- **Dispatch:** the PM starts `playtester` in a fresh worktree on `origin/main` and names the build, the seed, the goal or persona and the turn cap in the task. There is no task issue and no branch to merge.
+- **Dispatch:** the PM starts `playtester` in a fresh worktree on `origin/main` and names the build, the seed, the goal or persona and the turn cap in the task, and carries a short rules sheet: what a player is told (controls, costs, how to win and lose), never how the game works inside. There is no task issue and no branch to merge.
 - **Output:** one `playtest` issue per run, signed `**[Playtester]**`, with screenshots on a `screenshots/playtest-<slug>` branch. The playtester changes no files, opens no PRs, and files nothing else.
 - **Report-only:** a playtest never gates or blocks a merge. The PM reads the report and files `bug` or `task` issues, or asks Martin, for the findings worth acting on.
 
