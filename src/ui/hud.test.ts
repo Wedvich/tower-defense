@@ -218,6 +218,7 @@ describe('createHud', () => {
       'hud-kills',
       'hud-eruptions',
       'hud-gold',
+      'hud-gold-gain',
       'hud-pause',
       'hud-restart',
     ]);
@@ -337,8 +338,8 @@ describe('Wave readout', () => {
   it('disables the button while a wave spawns and enables it in a break', () => {
     const view = mount();
 
-    view.update(base);
-    expect(status()).toBe('Spawning');
+    view.update({ ...base, enemiesLeft: 6 });
+    expect(status()).toBe('Enemies left: 6');
     expect(nextWave().disabled).toBe(true);
 
     view.update(brk);
@@ -348,8 +349,8 @@ describe('Wave readout', () => {
     view.update({ ...brk, breakSecondsLeft: 1 / 60, canCallWave: false });
     expect(nextWave().disabled).toBe(true);
 
-    view.update({ ...brk, wave: 2, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false });
-    expect(status()).toBe('Spawning');
+    view.update({ ...brk, wave: 2, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false, enemiesLeft: 8 });
+    expect(status()).toBe('Enemies left: 8');
     expect(nextWave().disabled).toBe(true);
   });
 
@@ -388,6 +389,78 @@ describe('Wave readout', () => {
     document.body.append(field);
     press('n', {}, field);
     expect(sent).toEqual([]);
+  });
+
+  it('counts the enemies left while a wave is out, down to the break', () => {
+    const view = mount();
+    const out: Hud = { ...base, tick: 600, wave: 1, enemiesLeft: 6 };
+
+    view.update(out);
+    expect(status()).toBe('Enemies left: 6');
+    view.update({ ...out, enemiesLeft: 1, canCallWave: true, callReward: 10 });
+    expect(status()).toBe('Enemies left: 1');
+    view.update({ ...brk, breakSecondsLeft: 10 });
+    expect(status()).toBe('Next wave in 10 s');
+  });
+
+  it('shows what calling the wave pays on the button, and nothing at 0', () => {
+    const view = mount();
+    const reward = (): Element | null => root.querySelector('[data-testid="hud-next-wave-reward"]');
+
+    view.update(base);
+    expect(nextWave().textContent).toBe('Next wave');
+    expect(reward()).toBeNull();
+
+    view.update({ ...brk, callReward: 7 });
+    expect(nextWave().textContent).toBe('Next wave +7');
+    expect(reward()?.querySelector('.cost img')?.getAttribute('alt')).toBe('gold');
+
+    view.update({ ...brk, callReward: 10 });
+    expect(nextWave().textContent).toBe('Next wave +10');
+
+    view.update({ ...brk, breakSecondsLeft: 0.5, callReward: 0 });
+    expect(nextWave().textContent).toBe('Next wave');
+    expect(reward()).toBeNull();
+  });
+
+  it('shows "+N" by the gold readout when a call pays, and not when it pays nothing', () => {
+    const view = mount();
+    const gain = byTestId(root, 'hud-gold-gain');
+    const called = (gold: number): GameEvent => ({ type: 'waveCalled', wave: 2, gold, tick: 900 });
+
+    view.update(brk, undefined, [called(0)]);
+    expect(gain.hidden).toBe(true);
+
+    view.update(brk, undefined, [called(10)]);
+    expect(gain.hidden).toBe(false);
+    expect(gain.textContent).toBe('+10');
+    expect(gain.getAttribute('aria-hidden')).toBe('true');
+    const flash = gain.dataset.flash;
+
+    // A second gain restarts the animation on the other keyframes.
+    view.update(brk, undefined, [called(4)]);
+    expect(gain.textContent).toBe('+4');
+    expect(gain.dataset.flash).not.toBe(flash);
+
+    gain.dispatchEvent(new Event('animationend'));
+    expect(gain.hidden).toBe(true);
+  });
+
+  it('builds the reward from the sim: callReward after the last spawn, the same gold on waveCalled', () => {
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const view = mount();
+    while (!selectHud(world).canCallWave) step(world);
+    const hud = selectHud(world);
+    expect(hud.callReward).toBeGreaterThan(0);
+    view.update(hud);
+    expect(nextWave().textContent).toBe(`Next wave +${hud.callReward}`);
+
+    nextWave().click();
+    for (const command of sent) enqueueCommand(world, command);
+    step(world);
+    view.update(selectHud(world), undefined, selectEvents(world));
+    expect(byTestId(root, 'hud-gold-gain').textContent).toBe(`+${hud.callReward}`);
   });
 
   it('stops listening for N once disposed', () => {

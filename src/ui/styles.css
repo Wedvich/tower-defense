@@ -250,6 +250,65 @@ body {
   color: var(--ui-gold);
 }
 
+/* "+N" gold from calling a wave early: under the readout, out of flow, rising into it as it fades (hud.ts). */
+.hud-gold {
+  position: relative;
+}
+
+.hud-gold-gain {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  font-weight: 600;
+  color: var(--ui-gold);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+}
+
+.hud-gold-gain[data-flash='a'] {
+  animation: hud-gold-gain-a 1.5s ease-out forwards;
+}
+
+.hud-gold-gain[data-flash='b'] {
+  animation: hud-gold-gain-b 1.5s ease-out forwards;
+}
+
+@keyframes hud-gold-gain-a {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  15%,
+  60% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes hud-gold-gain-b {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  15%,
+  60% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 .hud-speeds {
   display: flex;
   gap: 4px;
@@ -360,7 +419,7 @@ body {
   vertical-align: -0.15em;
 }
 
-/* Wave readout: wave reserves 999; the status reserves its widest text through a sizer, like the pause button. */
+/* Wave readout: wave reserves 999; the status reserves its widest texts, countdown and enemies left, through sizers, like the pause button. */
 .hud-wave .hud-stat-value {
   min-width: 3ch;
 }
@@ -371,11 +430,41 @@ body {
   color: var(--ui-fg-muted);
 }
 
-.hud-wave-status::before {
-  content: attr(data-sizer-a) / '';
+.hud-wave-status::before,
+.hud-wave-status::after {
   height: 0;
   overflow: hidden;
   visibility: hidden;
+}
+
+.hud-wave-status::before {
+  content: attr(data-sizer-a) / '';
+}
+
+.hud-wave-status::after {
+  content: attr(data-sizer-b) / '';
+}
+
+/* Sized like the pause button, by a hidden copy of its widest label; the padding stands in for the coin (.resource-icon). */
+.hud-next-wave {
+  display: inline-grid;
+  flex-shrink: 0;
+  justify-items: center;
+}
+
+.hud-next-wave::before {
+  content: attr(data-sizer-a) / '';
+  height: 0;
+  /* 1px spare: the real coin and text round up past the sizer by a fraction of a pixel. */
+  padding-right: calc(1.25em + 1px);
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* What calling now pays, in the gold costs' style. */
+.hud-next-wave-reward {
+  color: var(--ui-gold);
+  white-space: nowrap;
 }
 
 /* FPS/UPS readout. Values reserve 3ch, so changing numbers never resize it. */
