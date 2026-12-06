@@ -12,6 +12,8 @@
   --ui-radius: 8px;
   --ui-fg-muted: rgb(242 239 232 / 0.65);
   --ui-danger: #ff6b5e;
+  /* A gain: the upgrade preview's new stat values. */
+  --ui-positive: #7fdc84;
   --ui-divider: rgb(242 239 232 / 0.2);
   /* Volcano meter's bar and eruption flash. */
   --ui-lava: #ff7a2e;
@@ -520,7 +522,10 @@ body {
 
 .selection-panel[hidden],
 .selection-panel-stats[hidden],
-.selection-panel-build[hidden] {
+.selection-panel-tags[hidden],
+.selection-panel-upgrades[hidden],
+.selection-panel-build[hidden],
+.selection-panel-build [hidden] {
   display: none;
 }
 
@@ -544,8 +549,10 @@ body {
   color: var(--ui-fg-muted);
 }
 
-/* Under the title, in the label look, so it reads as a note on the heading rather than a stat. */
-.selection-panel-tag {
+/* Under the title, in the label look, so it reads as a note on the heading rather than a stat. Starter and tier share the line. */
+.selection-panel-tags {
+  display: flex;
+  gap: 10px;
   margin: -2px 0 6px;
   font-size: var(--ui-label-size);
   text-transform: uppercase;
@@ -572,6 +579,19 @@ body {
   margin: 0;
   text-align: right;
   font-weight: 600;
+}
+
+.selection-panel-change[data-change='rise'] {
+  color: var(--ui-positive);
+}
+
+.selection-panel-change[data-change='fall'] {
+  color: var(--ui-danger);
+}
+
+/* The upgrade's cost while gold is short of it. */
+.selection-panel-build .cost[data-short] {
+  color: var(--ui-danger);
 }
 
 /*
