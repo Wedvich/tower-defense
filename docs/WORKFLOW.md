@@ -54,7 +54,7 @@ GitHub won't let an account approve its own PR, and every agent shares Martin's 
 
 The PM merges only with `reviewer:approved`, `qa:passed` and green CI, or on a `gate:light` PR with `reviewer:approved` and green CI. It never merges a PR without those labels or one Martin has kept for himself. Rule-doc PRs also follow "Rule docs", and the PM's gate-file check (`.github/`, `playwright.config.ts`, `tests/e2e/viewport.ts`) still applies to light PRs: if one of them changed on `main` since the branch's merge base, the PM updates the branch from `main` and waits for CI to pass again before merging. Martin can still merge anything.
 
-**Rule docs.** `CLAUDE.md`, `docs/WORKFLOW.md` and the architecture docs (`docs/ARCHITECTURE.md` and any docs split from it) hold the rules. A PR that changes one has a **"Meaning changes"** section in its description: each rule whose meaning changes, or "None". The reviewer checks that the list is complete. With "None", the PR merges on its normal gate without Martin; otherwise it needs Martin's OK. New rules and `architecture` issues still go to Martin.
+**Rule docs.** `CLAUDE.md`, `docs/WORKFLOW.md` and the architecture docs (`docs/ARCHITECTURE.md` and its area docs in `docs/architecture/`) hold the rules. A PR that changes one has a **"Meaning changes"** section in its description: each rule whose meaning changes, or "None". The reviewer checks that the list is complete. With "None", the PR merges on its normal gate without Martin; otherwise it needs Martin's OK. New rules and `architecture` issues still go to Martin.
 
 ## Task anatomy
 
@@ -76,8 +76,8 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
 - PR title: same style as commits. Body follows the PR template: `Closes #N`, what changed, how it was tested, and how to see it (`pnpm dev`, then `?debug=1&seed=1`).
 - `pnpm check` must pass before opening a PR. CI runs it again plus the Playwright suite.
 - **Type-check cost.** If a PR makes `pnpm typecheck` or `pnpm lint` noticeably slower, or a file lags in the editor, follow [`docs/TYPE-COST.md`](TYPE-COST.md): `pnpm typecheck:stats` for the numbers, `pnpm typecheck:trace` for the expensive types. Fixes there are type-level only.
-- Nobody pushes to `main`. Nobody merges their own PR. You may force-push your own task branch with `--force-with-lease` (`CLAUDE.md` hard rule 6).
-- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. The repo is private, so `raw.githubusercontent.com` links don't load in PR descriptions; the `github.com` form loads for anyone signed in with access. Never delete these branches: merged PRs link to them. Playtest screenshots go to `screenshots/playtest-<slug>` branches instead, linked the same way from the `playtest` issue, and are kept too.
+- Pushing and merging: `CLAUDE.md` hard rule 6.
+- **Screenshots.** Push PR images to a `screenshots/<issue>` branch and link them from the PR as `https://github.com/Wedvich/tower-defense/blob/screenshots/<issue>/<file>?raw=true`. Never delete these branches: merged PRs link to them. Playtest screenshots go to `screenshots/playtest-<slug>` branches instead, linked the same way from the `playtest` issue, and are kept too.
 - **Running tests.** The machines are shared by several sessions. `pnpm check` and `pnpm test` run whenever a session needs them; they don't wait for other runs on the machine. Local Playwright (`pnpm test:e2e`) and perf bench runs go one at a time per machine. Before starting one, wait for a free slot with this loop, alone in its own shell call and never chained with the test command (chained, the loop can match its own shell):
   ```sh
   while pgrep -f '^[^ ]*node .*(playwright/lib|@playwright/test/cli|bench/run)' >/dev/null; do sleep 15; done
