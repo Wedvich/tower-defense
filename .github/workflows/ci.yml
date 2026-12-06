@@ -75,9 +75,11 @@ jobs:
           path: test-results/
           retention-days: 14
 
-  # Software GL only: catches a SwiftShader path that breaks outright, without the full suite's frame-bound timeouts (#382).
+  # Linux for two reasons the macOS shards can't cover. Software GL: catches a SwiftShader path that breaks outright, without the full
+  # suite's frame-bound timeouts (#382). Fonts: Linux's system-ui fallback (DejaVu Sans) is wider than macOS's, so @fonts tests (the top
+  # bar's widths) run here too; the bar wrapped on Linux while the macOS shards passed (#627, #629).
   e2e-smoke-linux:
-    name: Playwright smoke (Linux, software GL)
+    name: Playwright smoke (Linux, software GL and fonts)
     runs-on: ubuntu-latest
     needs: check
     # Prebuilt image with Chromium and its system packages: apt-installing them took ~200 s per job.
@@ -91,7 +93,19 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:e2e smoke.spec.ts --reporter=github
+      # The image has no DejaVu, so system-ui fell back to a narrower CJK font and the @fonts tests passed with #628 reverted. Linux
+      # desktops' default is DejaVu Sans; fail if system-ui stops resolving to it, so the check can't go quiet.
+      - name: Use DejaVu Sans for system-ui
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends fonts-dejavu-core
+          font=$(fc-match -f '%{family}' system-ui)
+          if [ "$font" != "DejaVu Sans" ]; then
+            echo "::error::system-ui resolves to '$font', not DejaVu Sans"
+            exit 1
+          fi
+      # Grep matches the file name as well as tags, so one run (one build) covers both.
+      - run: pnpm test:e2e --grep 'smoke\.spec\.ts|@fonts' --reporter=github
 
   # The bigmap world hash in Chromium, WebKit and Firefox (#496, #497); `pnpm test` in `check` runs the Node leg. No
   # rendering, so software GL is enough. The image has all three browsers and their system packages for the locked version.

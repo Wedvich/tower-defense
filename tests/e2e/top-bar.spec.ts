@@ -198,9 +198,9 @@ for (const width of WIDTHS) {
 const WIDEST_READOUT = '999';
 
 // Fonts set how much of the line the readout gets: CI's macOS fonts leave it room that Linux's wider fallback doesn't (#627). 1439 and
-// 1440 are the compact spacing's edges.
+// 1440 are the compact spacing's edges. @fonts: CI's Linux smoke job runs these on Linux fonts too (#629).
 for (const width of [1440, 1439, 1280, 1279, ONE_LINE_MIN_WIDTH] as const) {
-  test.describe(`top bar at ${width} wide with the readout at its widest`, () => {
+  test.describe(`top bar at ${width} wide with the readout at its widest`, { tag: '@fonts' }, () => {
     test.use({ viewport: { width, height: 720 } });
 
     test(`keeps the readout at the HUD line's right end${width >= WAVES_ONE_LINE_MIN_WIDTH ? ', the bar on one line' : ''}`, async ({
