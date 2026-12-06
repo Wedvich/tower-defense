@@ -76,6 +76,7 @@ function distanceToLine(p: Point, a: Point, b: Point): number {
 function addTower(world: World, { at, range, damage, fireIntervalTicks }: Layout): void {
   const tower = world.create();
   world.add(tower, Tower, {
+    tier: 'basic',
     range,
     damage,
     fireIntervalTicks,

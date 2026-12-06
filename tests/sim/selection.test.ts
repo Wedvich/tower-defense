@@ -65,7 +65,7 @@ describe('selection', () => {
       entity: tower,
       ...field(world, { x: 3.5, y: 12.5 }),
       range: 4.5,
-      stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5, starter: true },
+      stats: { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: expect.closeTo(1.18, 2), range: 4.5, starter: true, tier: 'basic', level: 1 },
       enemy: null,
       deposit: null,
       mine: null,

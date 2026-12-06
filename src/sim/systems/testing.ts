@@ -136,6 +136,7 @@ export function addEnemy(world: World, distance: number, tilesPerSecond: number,
 export function addTower(world: World, x: number, y: number, stats: Partial<TowerData> = {}, pitch: Partial<PitchData> = {}): Entity {
   const entity = world.create();
   world.add(entity, Tower, {
+    tier: 'basic',
     range: 2,
     damage: 4,
     fireIntervalTicks: 30,
