@@ -1,6 +1,6 @@
 # Architecture: Simulation
 
-Part of the architecture docs: the tick and system order, placing buildings, and resources. It is as binding as the core, [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), which everyone reads first, and like the core it is a rule doc (see `docs/WORKFLOW.md`, "Rule docs"). A section named in quotes, such as "Layers", is in this file or in the core.
+Part of the architecture docs: the tick and system order, placing buildings, tower types and upgrades, and resources. It is as binding as the core, [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), which everyone reads first, and like the core it is a rule doc (see `docs/WORKFLOW.md`, "Rule docs"). A section named in quotes, such as "Layers", is in this file or in the core.
 
 ## The tick
 
@@ -41,7 +41,7 @@ Deferred changes are applied after the last system that ran, paused or not. `pau
 
 ## Placing buildings
 
-The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The table `BUILDS` in `src/sim/utils/placement.ts` gives each kind's model, cost and range; a new kind is a new row there.
+The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The table `BUILDS` in `src/sim/utils/placement.ts` gives each kind's model, cost and range; a new kind is a new row there. `BUILDS.tower` comes from `TOWER_TIERS.basic` (see "Tower types and upgrades"), so building a tower and its tier-1 row can't drift apart.
 
 - **One placement rule, by kind:** `checkPlacement(world, tile, kind)` in `src/sim/utils/placement.ts` decides whether a building of `kind` can go on a tile. `ApplyCommands` uses it to reject a bad `placeTower` or `placeMine`, and the UI reads it through `selectPlacement(world, tile, kind)`. Render never calls it: it draws the `valid` flag the UI passes. Don't write a second copy. When it says no, it gives a reason:
   - for both kinds, checked first: `offMap`, `locked` (the tile is in a locked region), `terrain` (forest, mountain, or any terrain whose `buildable` is false) and `crater` (the crater's footprint or ring, `isCraterTile`, see "The volcano"); and, checked last, `gold` when the player can't afford it;
@@ -54,6 +54,20 @@ The player builds two kinds of building, `BuildKind = 'tower' | 'mine'`. The tab
 - **A tower doesn't target or fire until it has landed.** Systems check that through one utility (`isBuilt`), not their own `Landing` test.
 - Render draws the pending tower and the drop from the sim's `Landing`, not from UI state. The drop height (`TOWER_DROP_HEIGHT`) and its gravity (`TOWER_DROP_GRAVITY`) are sim config, because they set how long a landing takes (`TOWER_LANDING_TICKS`), and so when the tower can fire. The easing of the drop is a look, so it's render's.
 - **A mine builds at once.** `placeMine` applies in any step, paused or not, and spawns the mine at the end of that step: no `Landing`, no pending state, nothing to cancel. Its first payout is one interval after `Time.tick` when the command applies, so a mine built while paused pays a full interval of gameplay ticks after unpause, like one built at ×1.
+
+## Tower types and upgrades
+
+A tower has a type and a tier. Both are tables in `src/sim/config.ts`, the one source of a tower's numbers.
+
+- **`TOWER_TYPES`** holds each tower type with its class (`TowerClass`) and its `base`, the tier you build: `basic` is `ballistic`, built as tier `basic`. A new type is a new row naming its class; a new class is a new member of `TowerClass`. The class is there so the later tech tree can act on a whole class without touching tower code; nothing reads it yet.
+- **`TOWER_TIERS`** holds each tier (`TowerTierId`) with its type, `level`, `cost`, `damage`, `fireIntervalTicks`, `range`, `assetId`, `from` and `requires`. `from` is the tier it upgrades from, null for the tier you build. `requires` is the `UnlockId` it needs, null when it's always available. `cost` is the gold to build a level-1 tier, or to upgrade to any other. Today there are two rows: `basic` (`tower.basic`, built) and `basic.2` (`tower.basic.2`, `from: 'basic'`, `requires: 'upgrade.tier2'`).
+- **A tier's upgrades are every row whose `from` is that tier.** Nothing assumes a tier has one successor, so a choice between upgrades needs only rows: no function, command, event or selector changes shape.
+- **`Tower.tier`** records a tower's tier, as a `TowerTierId` string. Every built tower starts at its type's `base` tier.
+- **A tower's stats come only from `tierStats(tier)`** in `src/sim/utils/tower.ts`. `addTowerComponents` and `upgradeTower` copy its result onto `Tower`, and each `UpgradeView`'s numbers come from it, so the panel previews what the tower will get. Systems read `Tower`, never `TOWER_TIERS`. Anything that changes a tier's numbers later (class buffs) goes inside `tierStats`.
+- **One upgrade rule:** `checkUpgrade(world, entity, to)` in `src/sim/utils/tower.ts` decides whether a tower can upgrade to `to` now. `ApplyCommands` uses it to reject a bad `upgradeTower`, and the selector uses it for each `UpgradeView.check`. Don't write a second copy. When it says no, it gives a reason: `notTower`, `notBuilt` (pending or landing, through `isBuilt`), `notNext` (`to.from` isn't the tower's tier), `locked` (`to.requires` isn't granted) or `gold`.
+- **An upgrade applies at once, paused or not**, like `placeTower`. `upgradeTower(world, entity, to)` spends the gold, writes `tierStats(to)` and `to` onto `Tower`, sets `Renderable.assetId` to the tier's, keeps `nextFireTick`, and emits `towerUpgraded`. It writes component values and changes no structure, so nothing is deferred. A second `upgradeTower` for the same tower in the same step sees the new tier and fails `notNext`, so it can't spend twice. A rejected upgrade is dropped silently.
+- **`hasUnlock(world, id)`** in `src/sim/utils/unlocks.ts`, reading the `Unlocks { granted }` singleton, **is the only gate** on a tier. A new world starts with `STARTING_UNLOCKS`, every `UnlockId` for now. What grants an unlock is not the upgrade code's concern.
+- The starter tower upgrades like any built tower and keeps its `Starter` tag. Restart makes a new world, so upgrades reset with it.
 
 ## Resources
 

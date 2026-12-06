@@ -22,6 +22,7 @@ Part of the architecture docs: input, selection, the camera and the minimap. It 
 | Hover entity, placement mode, ghost tile | UI view state in `src/ui/input.ts` |
 | Cursor style (`canvas.style.cursor`) | UI |
 | Escape and right-click | UI |
+| Upgrade range preview (`rangePreview`: the range of the upgrade button hovered or focused) | UI view state in the selection panel, passed to render as `Overlay.rangePreview` through `main.ts` |
 | Drawing hover, selection and ghost | Render, from the `Overlay` the UI passes and from the sim's selectors |
 | Camera state and pan/zoom behaviour | UI: `src/ui/camera.ts`, fed by `src/ui/input.ts` (see "Camera") |
 
