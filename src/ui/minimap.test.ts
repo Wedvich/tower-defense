@@ -16,6 +16,7 @@ import {
   type Point,
   type World,
 } from '../sim/index.ts';
+import { LANE_OPENED_SECONDS } from './lane-opened.ts';
 import { MAX_PINGS, PING_SECONDS } from './minimap-pings.ts';
 import { createMinimap, minimapProjection, type Minimap, type MutablePoint } from './minimap.ts';
 
@@ -281,32 +282,22 @@ describe('createMinimap pings', () => {
   });
 });
 
-/** One call on a recorded 2D context: which canvas, the method, its arguments and the fill style it ran with. */
+/** One call on a recorded 2D context: which canvas, the method, its arguments and the fill style and alpha it ran with. */
 interface Call {
   readonly canvas: HTMLCanvasElement;
   readonly method: string;
   readonly args: readonly unknown[];
   readonly fillStyle: unknown;
+  readonly globalAlpha: unknown;
 }
 
-describe('createMinimap fog layer', () => {
-  const ENEMY = '#ff4a3d';
-  const FOG = 'rgb(40 44 56 / 0.8)';
+/**
+ * happy-dom has no 2D context: for the calling `describe`, records every call on every canvas instead, in the order a
+ * browser would draw them, into the returned list, which each test starts empty.
+ */
+function recordCanvasCalls(): Call[] {
   const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext');
-  let minimap: Minimap | null = null;
-  let calls: Call[];
-
-  beforeEach(() => {
-    document.body.replaceChildren();
-    calls = [];
-    // happy-dom has no 2D context: record every call on every canvas instead, in the order a browser would draw them.
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-      configurable: true,
-      value(this: HTMLCanvasElement) {
-        return recordingContext(this);
-      },
-    });
-  });
+  const calls: Call[] = [];
 
   function recordingContext(canvas: HTMLCanvasElement): Record<string | symbol, unknown> {
     return new Proxy<Record<string | symbol, unknown>>(
@@ -315,7 +306,13 @@ describe('createMinimap fog layer', () => {
         get(target, key) {
           if (key in target) return target[key];
           return (...args: unknown[]) => {
-            calls.push({ canvas, method: String(key), args, fillStyle: target['fillStyle'] });
+            calls.push({
+              canvas,
+              method: String(key),
+              args,
+              fillStyle: target['fillStyle'],
+              globalAlpha: target['globalAlpha'] ?? 1,
+            });
           };
         },
         set(target, key, value) {
@@ -326,10 +323,43 @@ describe('createMinimap fog layer', () => {
     );
   }
 
+  beforeEach(() => {
+    document.body.replaceChildren();
+    calls.length = 0;
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value(this: HTMLCanvasElement) {
+        return recordingContext(this);
+      },
+    });
+  });
+  afterEach(() => {
+    if (original !== undefined) Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', original);
+  });
+  return calls;
+}
+
+/** The calls of the last frame on the minimap's own canvas, from its clear. */
+function lastFrame(calls: readonly Call[], canvas: HTMLCanvasElement): Call[] {
+  const own = calls.filter((call) => call.canvas === canvas);
+  return own.slice(own.map((call) => call.method).lastIndexOf('clearRect'));
+}
+
+function newWorld(): World {
+  const world = createWorld({ seed: 1 });
+  setupGame(world);
+  return world;
+}
+
+describe('createMinimap fog layer', () => {
+  const ENEMY = '#ff4a3d';
+  const FOG = 'rgb(40 44 56 / 0.8)';
+  const calls = recordCanvasCalls();
+  let minimap: Minimap | null = null;
+
   afterEach(() => {
     minimap?.dispose();
     minimap = null;
-    if (original !== undefined) Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', original);
   });
 
   function mount(world: World): HTMLCanvasElement {
@@ -349,12 +379,6 @@ describe('createMinimap fog layer', () => {
     return canvas;
   }
 
-  function newWorld(): World {
-    const world = createWorld({ seed: 1 });
-    setupGame(world);
-    return world;
-  }
-
   /** A seed-1 game stepped until an enemy walks in a locked region; every lane spawns outside the start region. */
   function worldWithEnemyInFog(): World {
     const world = newWorld();
@@ -370,15 +394,9 @@ describe('createMinimap fog layer', () => {
     throw new Error('no enemy in the fog within a minute');
   }
 
-  /** The calls of the last frame on the minimap's own canvas, from its clear. */
-  function lastFrame(canvas: HTMLCanvasElement): Call[] {
-    const own = calls.filter((call) => call.canvas === canvas);
-    return own.slice(own.map((call) => call.method).lastIndexOf('clearRect'));
-  }
-
   const fogFills = (): Call[] => calls.filter((call) => call.method === 'fillRect' && call.fillStyle === FOG);
   const images = (canvas: HTMLCanvasElement): unknown[] =>
-    lastFrame(canvas)
+    lastFrame(calls, canvas)
       .filter((call) => call.method === 'drawImage')
       .map((call) => call.args[0]);
 
@@ -402,7 +420,7 @@ describe('createMinimap fog layer', () => {
     expect(terrainCalls.slice(firstFog).every((call) => call.fillStyle === FOG)).toBe(true);
     expect(images(canvas)).toContain(fog);
 
-    const frame = lastFrame(canvas);
+    const frame = lastFrame(calls, canvas);
     const fogAt = frame.findIndex((call) => call.method === 'drawImage' && call.args[0] === fog);
     const enemyDots = frame.flatMap((call, index) => (call.method === 'fillRect' && call.fillStyle === ENEMY ? [index] : []));
     expect(enemyDots.length).toBeGreaterThan(0);
@@ -433,6 +451,105 @@ describe('createMinimap fog layer', () => {
     minimap?.update(newWorld(), { events: [], realTime: 0.2 });
     expect(canvas.dataset['fogRegions']).toBe(locked);
     expect(images(canvas)).toContain(fogFills().at(-1)?.canvas);
+  });
+});
+
+describe('createMinimap lane pulse', () => {
+  const PULSE = '#ffa08a';
+  const calls = recordCanvasCalls();
+  let minimap: Minimap | null = null;
+  let canvas: HTMLCanvasElement;
+  const world = newWorld();
+  const { lanes, width, height } = selectMap(world);
+
+  afterEach(() => {
+    minimap?.dispose();
+    minimap = null;
+  });
+
+  beforeEach(() => {
+    // In the document, so the colour set on the canvas below is its computed style.
+    const root = document.createElement('div');
+    document.body.append(root);
+    minimap = createMinimap(root, {
+      groundAt: () => null,
+      lookAt: () => undefined,
+      viewport: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+      pitch: PITCH,
+    });
+    canvas = minimap.element;
+    canvas.style.setProperty('--minimap-lane-pulse', PULSE);
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 180, 110);
+  });
+
+  const opened = (lane: number): GameEvent => {
+    const spawn = lanes[lane]?.waypoints[0] ?? { x: 0, y: 0 };
+    return { type: 'laneOpened', lane, x: spawn.x, y: spawn.y, tick: 1 };
+  };
+
+  /** Draws a frame and returns the tiles it filled in the pulse colour, as "x,y" keys. */
+  function frame(events: readonly GameEvent[], realTime: number, on: World = world): string[] {
+    minimap?.update(on, { events, realTime });
+    return lastFrame(calls, canvas)
+      .filter((call) => call.method === 'fillRect' && call.fillStyle === PULSE)
+      .map((call) => `${String(call.args[0])},${String(call.args[1])}`);
+  }
+
+  /** Lane `lane`'s road tiles on the map, as "x,y" keys. */
+  function road(lane: number): string[] {
+    return (lanes[lane]?.tiles ?? [])
+      .filter(({ x, y }) => x >= 0 && y >= 0 && x < width && y < height)
+      .map(({ x, y }) => `${x},${y}`);
+  }
+
+  it('pulses nothing before a lane opens', () => {
+    expect(frame([], 0)).toEqual([]);
+    expect(canvas.dataset['pulseLane']).toBe('');
+  });
+
+  it('pulses only the opened lane’s road, for the banner’s lifetime of real time, and still pings its spawn', () => {
+    expect(lanes.length).toBeGreaterThan(1);
+    const tiles = road(1);
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.some((tile) => !road(0).includes(tile))).toBe(true);
+
+    expect(frame([opened(1)], 10)).toEqual(tiles);
+    expect(canvas.dataset['pulseLane']).toBe('1');
+    expect(canvas.dataset['pingsLane']).toBe('1');
+    expect(frame([], 10 + LANE_OPENED_SECONDS - 0.01)).toEqual(tiles);
+    expect(frame([], 10 + LANE_OPENED_SECONDS)).toEqual([]);
+    expect(canvas.dataset['pulseLane']).toBe('');
+  });
+
+  it('fades from bright to dim and back while it lasts, and leaves the dots at full alpha', () => {
+    const alphas = [0, 0.25, 0.5, 1].map((age) => {
+      frame(age === 0 ? [opened(1)] : [], 10 + age);
+      const drawn = lastFrame(calls, canvas);
+      const first = drawn.findIndex((call) => call.fillStyle === PULSE);
+      expect(first).toBeGreaterThanOrEqual(0);
+      // The next fill after the road (the crater) is back at full alpha.
+      const after = drawn.slice(first).find((call) => call.method === 'fillRect' && call.fillStyle !== PULSE);
+      expect(after?.globalAlpha).toBe(1);
+      return Number(drawn[first]?.globalAlpha);
+    });
+    expect(alphas[0]).toBe(1);
+    expect(alphas[1]).toBeLessThan(1);
+    expect(alphas[2]).toBeLessThan(alphas[1] ?? 0);
+    expect(alphas[2]).toBeGreaterThan(0);
+    expect(alphas[3]).toBeCloseTo(1, 9);
+  });
+
+  it('moves to the next lane that opens, restarting its lifetime', () => {
+    frame([opened(1)], 10);
+    expect(frame([opened(2)], 10 + LANE_OPENED_SECONDS / 2)).toEqual(road(2));
+    expect(canvas.dataset['pulseLane']).toBe('2');
+    expect(frame([], 10 + LANE_OPENED_SECONDS + 0.5)).toEqual(road(2));
+  });
+
+  it('stops on a new world, as a restart does', () => {
+    frame([opened(1)], 10);
+    expect(frame([], 11, newWorld())).toEqual([]);
+    expect(canvas.dataset['pulseLane']).toBe('');
   });
 });
 

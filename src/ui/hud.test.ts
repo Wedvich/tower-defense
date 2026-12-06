@@ -17,7 +17,8 @@ import {
   type Point,
 } from '../sim/index.ts';
 import goldIcon from '../../assets/icons/resource-gold.svg?url';
-import { createHud, LANE_OPENED_SECONDS, sideOf, type BuildControls, type HudView } from './hud.ts';
+import { createHud, sideOf, type BuildControls, type HudView } from './hud.ts';
+import { LANE_OPENED_SECONDS } from './lane-opened.ts';
 
 const base: Hud = {
   tick: 0,
@@ -919,18 +920,19 @@ describe('lane lines', () => {
     expect(byTestId(root, 'hud-next-lane').textContent).toBe('');
   });
 
+  // Words as the fixed view shows each map side: north-west is straight up (#595).
   it.each([
-    ['north', { x: 30, y: 0.5 }],
-    ['east', { x: 59.5, y: 30 }],
-    ['south', { x: 31, y: 59.5 }],
-    ['west', { x: 0.5, y: 31 }],
+    ['north', 'top right', { x: 30, y: 0.5 }],
+    ['east', 'bottom right', { x: 59.5, y: 30 }],
+    ['south', 'bottom left', { x: 31, y: 59.5 }],
+    ['west', 'top left', { x: 0.5, y: 31 }],
     // Off-axis: the larger offset wins.
-    ['north', { x: 40, y: 10 }],
-    ['west', { x: 5, y: 40 }],
-  ] as const)('names the %s side for a spawn at %o', (side, spawn) => {
+    ['north', 'top right', { x: 40, y: 10 }],
+    ['west', 'top left', { x: 5, y: 40 }],
+  ] as const)('names the map’s %s side as the %s of the screen for a spawn at %o', (side, words, spawn) => {
     expect(sideOf(spawn, CRATER)).toBe(side);
     view.update(withCrater, undefined, [opened(spawn.x, spawn.y)]);
-    expect(shown('hud-lane-opened')).toBe(`A new lane opens from the ${side}`);
+    expect(shown('hud-lane-opened')).toBe(`A new lane opens from the ${words}`);
   });
 
   it('names no side on a map without a crater', () => {
@@ -944,7 +946,7 @@ describe('lane lines', () => {
     view.update(withCrater, undefined, [opened(30, 0.5)]);
     time += LANE_OPENED_SECONDS * 1000 - 1;
     view.update({ ...withCrater, paused: true });
-    expect(shown('hud-lane-opened')).toBe('A new lane opens from the north');
+    expect(shown('hud-lane-opened')).toBe('A new lane opens from the top right');
     time += 1;
     view.update({ ...withCrater, paused: true });
     expect(shown('hud-lane-opened')).toBeNull();
@@ -956,7 +958,7 @@ describe('lane lines', () => {
     view.update(withCrater, undefined, [opened(59.5, 30)]);
     time += LANE_OPENED_SECONDS * 500 + 1;
     view.update(withCrater);
-    expect(shown('hud-lane-opened')).toBe('A new lane opens from the east');
+    expect(shown('hud-lane-opened')).toBe('A new lane opens from the bottom right');
   });
 
   it('hides the new-lane line on a restart', () => {
@@ -965,20 +967,24 @@ describe('lane lines', () => {
     expect(shown('hud-lane-opened')).toBeNull();
   });
 
-  it('announces seed 1’s second lane, from the north, when wave 6 starts, and then names wave 11', () => {
+  it('names seed 1’s lanes at waves 6, 11 and 16 by where they open on screen, and the wave of the next', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     view.update(selectHud(world));
     expect(shown('hud-next-lane')).toBe('New lane at wave 6');
-    let laneEvents: readonly GameEvent[] = [];
-    for (let ticks = 0; laneEvents.length === 0 && ticks < 20_000; ticks++) {
+    const announced: (readonly [number, string | null, string | null])[] = [];
+    for (let ticks = 0; announced.length < 3 && ticks < 100_000; ticks++) {
       if (selectHud(world).canCallWave) enqueueCommand(world, { type: 'callWave' });
       step(world);
-      laneEvents = selectEvents(world).filter((event) => event.type === 'laneOpened');
+      const events = selectEvents(world);
+      if (!events.some((event) => event.type === 'laneOpened')) continue;
+      view.update(selectHud(world), undefined, events);
+      announced.push([selectHud(world).wave, shown('hud-lane-opened'), shown('hud-next-lane')]);
     }
-    expect(selectHud(world).wave).toBe(6);
-    view.update(selectHud(world), undefined, selectEvents(world));
-    expect(shown('hud-lane-opened')).toBe('A new lane opens from the north');
-    expect(shown('hud-next-lane')).toBe('New lane at wave 11');
+    expect(announced).toEqual([
+      [6, 'A new lane opens from the top right', 'New lane at wave 11'],
+      [11, 'A new lane opens from the bottom right', 'New lane at wave 16'],
+      [16, 'A new lane opens from the bottom left', null],
+    ]);
   });
 });

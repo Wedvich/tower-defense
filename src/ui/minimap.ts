@@ -1,7 +1,7 @@
 /**
  * The minimap (docs/ARCHITECTURE.md, "Minimap"): the whole map as a Canvas 2D in the lower left, with fog over locked
  * regions, enemy, tower and mine dots on top of it, the crater marked, the camera's view outlined, a ring where a lane
- * opens or the volcano erupts, and click or drag to look there. It draws in the view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
+ * opens or the volcano erupts, a new lane's road pulsing while the HUD announces it, and click or drag to look there. It draws in the view's own iso projection, so the map is the same diamond as on screen. It knows the camera's pitch only as the
  * number `main.ts` passes.
  */
 import {
@@ -19,6 +19,7 @@ import {
   type WorldReader,
 } from '../sim/index.ts';
 import type { CanvasRect } from './camera.ts';
+import { LANE_OPENED_SECONDS } from './lane-opened.ts';
 import { createMinimapPings, PING_KINDS, type PingKind, type PingView } from './minimap-pings.ts';
 
 export interface MinimapOptions {
@@ -34,7 +35,7 @@ export interface MinimapOptions {
 
 /** What the minimap needs from the frame besides the world. */
 export interface MinimapFrame {
-  /** The frame's events, read only: each `laneOpened` and `volcanoErupted` starts a ping. */
+  /** The frame's events, read only: each `laneOpened` and `volcanoErupted` starts a ping, and a `laneOpened` the pulse. */
   readonly events: readonly GameEvent[];
   /** Real time in seconds, which pings age by, so they fade while the game is paused too. */
   readonly realTime: number;
@@ -42,13 +43,15 @@ export interface MinimapFrame {
 
 export interface Minimap {
   /**
-   * Carries `data-pings`, the number of live pings, per kind `data-pings-lane` and `data-pings-eruption`, and
-   * `data-fog-regions`, the number of locked regions the fog layer covers.
+   * Carries `data-pings`, the number of live pings, per kind `data-pings-lane` and `data-pings-eruption`,
+   * `data-fog-regions`, the number of locked regions the fog layer covers, and `data-pulse-lane`, the index of the lane
+   * whose road pulses, empty while none does.
    */
   readonly element: HTMLCanvasElement;
   /**
    * Once per frame, after render: redraws the terrain, with the fog over locked regions, when `world` has a new map or
-   * the unlocked set changes, then draws it, the crater, the dots, the view outline and the pings, in that order.
+   * the unlocked set changes, then draws it, the new lane's pulse, the crater, the dots, the view outline and the pings,
+   * in that order.
    */
   update(world: WorldReader, frame: MinimapFrame): void;
   dispose(): void;
@@ -64,6 +67,10 @@ const PING_RADIUS_START = [3, 4] as const satisfies Record<PingKind, number>;
 const PING_RADIUS_END = [14, 26] as const satisfies Record<PingKind, number>;
 /** `data-*` keys of the per-kind live counts, by kind. */
 const PING_COUNT_KEY = ['pingsLane', 'pingsEruption'] as const satisfies Record<PingKind, string>;
+/** One bright-to-dim-to-bright cycle of the new lane's pulse, in real seconds. */
+const PULSE_PERIOD = 1;
+/** The pulse's opacity at its dimmest; it starts, and peaks, at 1. */
+const PULSE_MIN_ALPHA = 0.25;
 
 /** Mutable on purpose: the projection writes into a caller's scratch point so a frame allocates nothing. */
 export interface MutablePoint {
@@ -119,6 +126,7 @@ interface Colors {
   readonly ping: Readonly<Record<PingKind, string>>;
   readonly crater: string;
   readonly craterLava: string;
+  readonly lanePulse: string;
 }
 
 /** Draws the minimap into a new `.ui-interactive` canvas appended to `root`. */
@@ -130,6 +138,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   canvas.dataset['pings'] = '0';
   for (const key of PING_COUNT_KEY) canvas.dataset[key] = '0';
   canvas.dataset['fogRegions'] = '0';
+  canvas.dataset['pulseLane'] = '';
   root.append(canvas);
   // Software-drawn from the first frame. Chrome moves a GPU canvas to software after a few `getImageData` reads, and the
   // two round the map's anti-aliased edge differently, so the same frame could draw differently before and after
@@ -156,6 +165,13 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
   /** Set when the window resizes, since the width is in `vw`; reading the rect every frame would force layout. */
   let resized = true;
   let dragging = false;
+  /**
+   * The road of the lane that opened last, for `LANE_OPENED_SECONDS` of real time from `pulseStart`, as the HUD shows its
+   * line (#595); null otherwise. The map view's own array, so tracking it allocates nothing.
+   */
+  let pulseTiles: readonly Point[] | null = null;
+  let pulseStart = 0;
+  let pulseWorld: WorldReader | null = null;
 
   /** A new projection, canvas size and backing store when the map, the CSS width or the device pixel ratio changes. */
   function fit(next: MapView, newMap: boolean): MinimapProjection {
@@ -223,6 +239,7 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       const newMap = next !== map;
       map = next;
       trackPings(newMap, events, realTime);
+      trackPulse(world, next, newMap, events, realTime);
       trackRegions(world, newMap, events);
       if (context === null) return;
       colors ??= readColors(canvas);
@@ -241,6 +258,8 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
       context.imageSmoothingEnabled = false;
       // Holds the fog, under the dots, so an enemy in the fog shows as the same red dot as any other (#458).
       context.drawImage(terrain, 0, 0);
+      // Over the fog, as a new lane mostly runs through locked regions, and under the crater and dots.
+      if (pulseTiles !== null) drawPulse(context, next, pulseTiles, colors.lanePulse, realTime - pulseStart);
       if (next.crater !== null) drawCrater(context, next.crater, colors);
       context.setTransform(r, 0, 0, r, 0, 0);
 
@@ -280,6 +299,35 @@ export function createMinimap(root: HTMLElement, { groundAt, lookAt, viewport, p
     setData('pings', pings.count);
     setData(PING_COUNT_KEY[PING_KINDS.lane], pings.countOf(PING_KINDS.lane));
     setData(PING_COUNT_KEY[PING_KINDS.eruption], pings.countOf(PING_KINDS.eruption));
+  }
+
+  /** Starts the pulse on a `laneOpened`, restarting it on the next, and ends it on time or on a new world or map. */
+  function trackPulse(
+    world: WorldReader,
+    next: MapView,
+    newMap: boolean,
+    events: readonly GameEvent[],
+    realTime: number,
+  ): void {
+    // A restart's world is a new game: the old lane's announcement is over, as the HUD hides its line.
+    if (newMap || world !== pulseWorld) pulseTiles = null;
+    pulseWorld = world;
+    let lane = -1;
+    for (let i = 0; i < events.length; i++) {
+      const event = events[i];
+      if (event?.type !== 'laneOpened') continue;
+      const tiles = next.lanes[event.lane]?.tiles;
+      if (tiles === undefined) continue;
+      lane = event.lane;
+      pulseTiles = tiles;
+      pulseStart = realTime;
+    }
+    if (pulseTiles !== null && realTime - pulseStart >= LANE_OPENED_SECONDS) pulseTiles = null;
+    if (pulseTiles === null) {
+      if (canvas.dataset['pulseLane'] !== '') canvas.dataset['pulseLane'] = '';
+    } else if (lane >= 0) {
+      setData('pulseLane', lane);
+    }
   }
 
   /** `selectRegions` allocates, so it's read only when the unlocked set can have changed: a new world or map, or an unlock. */
@@ -371,6 +419,7 @@ function readColors(element: HTMLElement): Colors {
     ping: [style.getPropertyValue('--minimap-ping-lane'), style.getPropertyValue('--minimap-ping-eruption')],
     crater: style.getPropertyValue('--minimap-crater'),
     craterLava: style.getPropertyValue('--minimap-crater-lava'),
+    lanePulse: style.getPropertyValue('--minimap-lane-pulse'),
   };
 }
 
@@ -384,6 +433,23 @@ function drawCrater(target: CanvasRenderingContext2D, crater: Point, colors: Col
   target.fillRect(crater.x - half, crater.y - half, CRATER_SIZE, CRATER_SIZE);
   target.fillStyle = colors.craterLava;
   target.fillRect(crater.x - 0.5, crater.y - 0.5, 1, 1);
+}
+
+/**
+ * The new lane's road tiles in `color`, drawn in tile coordinates under the terrain's transform, fading between full and
+ * `PULSE_MIN_ALPHA` every `PULSE_PERIOD`, `age` real seconds in. Tiles off the map are skipped: the canvas holds more
+ * than the map's diamond.
+ */
+function drawPulse(target: CanvasRenderingContext2D, map: MapView, tiles: readonly Point[], color: string, age: number): void {
+  const wave = (1 + Math.cos((2 * Math.PI * age) / PULSE_PERIOD)) / 2;
+  target.globalAlpha = PULSE_MIN_ALPHA + (1 - PULSE_MIN_ALPHA) * wave;
+  target.fillStyle = color;
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    if (tile === undefined || tile.x < 0 || tile.y < 0 || tile.x >= map.width || tile.y >= map.height) continue;
+    target.fillRect(tile.x, tile.y, 1, 1);
+  }
+  target.globalAlpha = 1;
 }
 
 /** Per terrain kind, plus lane tiles, which draw over their terrain, and the fog over locked regions. */
