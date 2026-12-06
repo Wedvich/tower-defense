@@ -26,6 +26,8 @@ export interface Overlay {
   readonly placing: BuildKind | null;
   /** The region the unlock panel offers, as an index into `selectMap().regions`; null or absent while it's closed. */
   readonly region?: number | null;
+  /** An upgrade's range the selection panel previews; drawn as a second ring only while `entity` is selected. */
+  readonly rangePreview?: { readonly entity: Entity; readonly range: number } | null;
 }
 
 /** The entities with a hover or selection look this frame. */
@@ -82,9 +84,9 @@ class Footprint {
 }
 
 /**
- * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower, the
- * placement ghost with its footprint, a pending tower's ghost look and footprint, and the outline of the region the
- * unlock panel offers. Placing wins: while a ghost shows, no tower gets a hover or selection look. Reads the world and
+ * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower and a fainter
+ * one at the range of an upgrade the panel previews, the placement ghost with its footprint, a pending tower's ghost
+ * look and footprint, and the outline of the region the unlock panel offers. Placing wins: while a ghost shows, no tower gets a hover or selection look. Reads the world and
  * the overlay; holds only scene objects.
  */
 export class OverlayView {
@@ -93,6 +95,8 @@ export class OverlayView {
   private looks = new Map<Object3D, Look>();
   /** Built on first selection and kept, so selecting again doesn't rebuild it. */
   private range: Object3D | undefined;
+  /** The previewed upgrade's ring: a second `indicator.range`, built once and kept like `range`. */
+  private previewRange: Object3D | undefined;
   /** The ghost tower and the asset it was built from; rebuilt only when the asset changes. */
   private ghost: { readonly object: Object3D; readonly assetId: string } | undefined;
   private readonly ghostFootprint: Footprint;
@@ -122,7 +126,7 @@ export class OverlayView {
     if (pending !== undefined) next.set(pending, 'ghost');
     this.applyLooks(next);
 
-    this.drawSelectionRange(selection);
+    this.drawSelectionRange(selection, overlay.rangePreview ?? null);
     this.drawGhost(overlay.ghost, build);
     // The pending tower's own range, not what placing builds: the two differ once there is more than one tower type.
     const pendingRange = build.pending === null ? undefined : world.get(build.pending.entity, Tower)?.range;
@@ -134,7 +138,7 @@ export class OverlayView {
   /** Resets every look and removes everything drawn, e.g. when a new world replaces the old one. */
   clear(): void {
     this.applyLooks(new Map());
-    this.drawSelectionRange(null);
+    this.drawSelectionRange(null, null);
     this.drawGhost(null, null);
     this.pendingFootprint.hide();
     this.regionHighlight.hide();
@@ -148,16 +152,36 @@ export class OverlayView {
     this.looks = next;
   }
 
-  private drawSelectionRange(selection: SelectionView | null): void {
+  /** A preview naming any entity but the selected one is stale, e.g. from a frame before the selection changed. */
+  private drawSelectionRange(
+    selection: SelectionView | null,
+    preview: NonNullable<Overlay['rangePreview']> | null,
+  ): void {
     const range = selection?.range ?? null;
     if (selection === null || range === null) {
       this.range?.removeFromParent();
+      this.previewRange?.removeFromParent();
       return;
     }
+    const centre = toScene(selection.x, selection.y, 0, this.target);
     this.range ??= createModel('indicator.range');
-    if (this.range.parent !== this.parent) this.parent.add(this.range);
-    this.range.position.copy(toScene(selection.x, selection.y, 0, this.target));
-    this.range.scale.set(range, 1, range);
+    this.placeRing(this.range, centre, range);
+    if (preview === null || preview.entity !== selection.entity) {
+      this.previewRange?.removeFromParent();
+      return;
+    }
+    if (this.previewRange === undefined) {
+      this.previewRange = createModel('indicator.range');
+      // Fainter than today's ring, so the two read as now and after the upgrade.
+      setLook(this.previewRange, 'ghost');
+    }
+    this.placeRing(this.previewRange, centre, preview.range);
+  }
+
+  private placeRing(ring: Object3D, centre: Vector3, range: number): void {
+    if (ring.parent !== this.parent) this.parent.add(ring);
+    ring.position.copy(centre);
+    ring.scale.set(range, 1, range);
   }
 
   private drawGhost(ghost: Overlay['ghost'], build: BuildView | null): void {
