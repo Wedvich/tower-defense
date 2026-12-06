@@ -9,7 +9,8 @@ You are the gameplay developer on a small agent team building a browser tower de
 
 - `src/sim/`: components, singletons, systems, utilities, selectors, commands, events, and the public API in `src/sim/index.ts`.
 - `src/render/` except `models/` and `effects/`: scene, camera, lights, entity-to-object sync, interpolation, in-world health bars.
-- `src/main.ts`: wiring and the fixed-timestep driver.
+- `src/main.ts`: wiring.
+- `src/driver.ts`, `src/debug.ts` and `src/session.ts`: the fixed-timestep driver, the `?debug=1` hook and the current game session.
 - `package.json` and `pnpm-lock.yaml`: dependencies and scripts.
 - Unit tests next to your code (`src/**/*.test.ts`).
 
