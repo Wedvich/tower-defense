@@ -70,8 +70,9 @@ describe('the lane schedule on FIRST_MAP (#450, #452)', () => {
     const opened: { lane: number; x: number; y: number; tick: number; afterWaveStarted: boolean }[] = [];
     const schedule: { wave: number; lanesLive: number; nextLaneWave: number | null }[] = [];
     while (selectHud(world).wave < LAST_WAVE || selectHud(world).wavePhase !== 'break') {
-      // Calling each wave as its break begins keeps the run short; the schedule counts waves, not ticks.
-      if (selectHud(world).canCallWave) enqueueCommand(world, { type: 'callWave' });
+      // Calling each wave once the last has spawned keeps the run short; the schedule counts waves, not ticks. The last
+      // wave is left uncalled, so its field clears and the loop ends at its break.
+      if (selectHud(world).wave < LAST_WAVE && selectHud(world).canCallWave) enqueueCommand(world, { type: 'callWave' });
       step(world);
       const events = selectEvents(world);
       for (const [i, event] of events.entries()) {

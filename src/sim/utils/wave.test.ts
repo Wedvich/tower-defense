@@ -24,13 +24,17 @@ describe('waveHealth', () => {
 });
 
 describe('canCallWave', () => {
-  it('is true only in a break that ends after the next tick', () => {
+  it('is true after the last spawn while the field clears, and in a break that ends after the next tick', () => {
     const spawner = { nextSpawnTick: 1_000, spawned: 6, wave: 1, leftInWave: 0 };
     expect(canCallWave(spawner, 500)).toBe(true);
     expect(canCallWave(spawner, 998)).toBe(true);
     expect(canCallWave(spawner, 999)).toBe(false);
     expect(canCallWave({ ...spawner, leftInWave: 3 }, 500)).toBe(false);
     expect(canCallWave({ ...spawner, wave: 0, spawned: 0 }, 500)).toBe(false);
-    expect(canCallWave({ ...spawner, nextSpawnTick: null }, 500)).toBe(false);
+    // After the last spawn, enemies still on the field: no break yet, but callable.
+    expect(canCallWave({ ...spawner, nextSpawnTick: null }, 500)).toBe(true);
+    expect(canCallWave({ ...spawner, nextSpawnTick: null, leftInWave: 3 }, 500)).toBe(false);
+    // Before setupGame starts the spawner.
+    expect(canCallWave({ nextSpawnTick: null, spawned: 0, wave: 0, leftInWave: 0 }, 500)).toBe(false);
   });
 });

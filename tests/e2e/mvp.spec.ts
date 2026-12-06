@@ -27,24 +27,25 @@ async function expectHudShows(page: Page, hud: Pick<Hud, 'volcano' | 'kills'>): 
 }
 
 // With seed 1 the first leak comes at about tick 1,600 (wave 1's fourth enemy, a grunt, on the lanes to the crater
-// behind the fog, #448 and #455) and the first eruption on tick 6,250, so 9,000 ticks has kills, leaks and an eruption.
+// behind the fog, #448 and #455) and the first eruption on tick 11,540 (#568), so 12,000 ticks has kills, leaks and an
+// eruption.
 // Fill per leaked enemy type is checked exactly in tests/sim; here the volcano only has to stay within its range.
-test('MVP loop: the HUD tracks kills, the volcano and its eruptions after 9,000 ticks, and Restart starts over', async ({ page }) => {
+test('MVP loop: the HUD tracks kills, the volcano and its eruptions after 12,000 ticks, and Restart starts over', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/?debug=1&seed=1');
   await expect(page.locator('#game canvas')).toBeVisible();
   await parkMouse(page);
   for (const id of ['hud-time', 'hud-volcano', 'hud-kills', 'hud-eruptions']) await expect(page.getByTestId(id)).toBeVisible();
 
-  const after = await stepPaused(page, 9_000);
-  expect(after.tick).toBeGreaterThanOrEqual(9_000);
+  const after = await stepPaused(page, 12_000);
+  expect(after.tick).toBeGreaterThanOrEqual(12_000);
   expect(after.kills).toBeGreaterThan(0);
   expect(after.leaks).toBeGreaterThan(0);
   expect(after.volcano.eruptions).toBeGreaterThan(0);
   expect(sacrificed(after.volcano)).toBeGreaterThanOrEqual(Math.min(...LEAK_COSTS) * after.leaks);
   expect(sacrificed(after.volcano)).toBeLessThanOrEqual(Math.max(...LEAK_COSTS) * after.leaks);
   await expectHudShows(page, after);
-  await page.screenshot({ path: 'test-results/mvp-9000.png' });
+  await page.screenshot({ path: 'test-results/mvp-12000.png' });
 
   // Click and pause in one task, so no frame runs on the new game before we read it.
   await expect(page.getByTestId('hud-restart')).toBeVisible();

@@ -247,7 +247,7 @@ describe('ProjectileMovement', () => {
       let landedTotal = 0;
       let missedTotal = 0;
       const mismatches: string[] = [];
-      for (let i = 0; i < 3600; i++) {
+      for (let i = 0; i < 7200; i++) {
         step(world);
         const events = selectEvents(world);
         const landed = [...flying].filter((entity) => !world.exists(entity));
@@ -405,7 +405,7 @@ describe('ProjectileMovement', () => {
       const world = fieldWorld();
       setupGame(world);
       const events: GameEvent[] = [];
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 6000; i++) {
         step(world);
         events.push(...selectEvents(world));
       }

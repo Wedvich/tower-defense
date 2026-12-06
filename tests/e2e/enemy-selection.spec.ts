@@ -24,12 +24,12 @@ const GRASS = field({ x: 14.5, y: 11.5 });
 /**
  * Seed 1 on the lanes to the crater (#448): at tick 880 the first enemy, a grunt, walks the west lane along its row 13,
  * at (20.5, 33.5), half a tile into the start region and so out of the fog (#455), not yet hit, the next grunt over two
- * tiles behind it. Wave 1's and 2's brutes are gone by then, so the brute here is wave 3's first spawn (tick 2191, 48
- * health from the wave ramp), which leaks: at tick 3070 it stands where the grunt stood at 880, not yet hit, the grunt
- * behind it over two tiles away.
+ * tiles behind it. Wave 1's and 2's brutes are gone by then, so the brute here is wave 3's first spawn (tick 4823, 48
+ * health from the wave ramp; tick 2191 before the break waited for a clear field, #568), which leaks: 879 ticks after
+ * its spawn, at tick 5702, it stands where the grunt stood at 880, not yet hit, the grunt behind it over two tiles away.
  */
 const GRUNT_TICK = 880;
-const BRUTE_TICK = 3_070;
+const BRUTE_TICK = 5_702;
 /** Longer than any enemy takes to walk the whole lane or die on it. */
 const LIFETIME_TICKS = 6_000;
 

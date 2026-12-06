@@ -35,14 +35,14 @@ export const SPAWN_INTERVAL_TICKS = Math.round(1.5 * TICK_RATE);
 
 /*
  * Waves (#274): wave k has `WAVE_FIRST_SIZE + (k − 1) × WAVE_SIZE_STEP` enemies, `SPAWN_INTERVAL_TICKS` apart, then a
- * break of `WAVE_BREAK_TICKS` from its last spawn to the next wave's first. Endless: there is no last wave.
+ * break of `WAVE_BREAK_TICKS` from the tick the field is clear (its last enemy killed or leaked) to the next wave's first. Endless: there is no last wave.
  */
 
 /** Enemies in wave 1. */
 export const WAVE_FIRST_SIZE = 6;
 /** Enemies each wave adds over the one before it. */
 export const WAVE_SIZE_STEP = 1;
-/** Game ticks from a wave's last spawn to the next wave's first (10 s); `callWave` cuts it short. */
+/** Game ticks from the field clearing after a wave's last spawn to the next wave's first (10 s); `callWave` cuts it short. */
 export const WAVE_BREAK_TICKS = 10 * TICK_RATE;
 /**
  * Health each wave adds, as a fraction of a type's base health: wave k's enemies spawn with

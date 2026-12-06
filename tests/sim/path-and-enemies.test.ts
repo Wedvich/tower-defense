@@ -18,7 +18,7 @@ import { CRATER_RING, CRATER_SIZE, ENEMY_SPEED, ENEMY_TYPES, PATH_CORNER_RADIUS,
 import { selectMap } from '../../src/sim/selectors.ts';
 import { pathLength } from '../../src/sim/utils/path.ts';
 import { startLane } from './startMap.ts';
-import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
+import { clearAfter, firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
 
 // Waypoints from #448: the west lane, the first to open. Defaults from #5: a grunt's leak adds 1 to the volcano's meter (#438). Since #258 brutes come by seeded chance (brutes.test.ts), so checks on every
 // enemy count `Enemy`, and grunt-specific ones watch the first enemy, a grunt on seed 1 (its first brute is 3rd).
@@ -202,15 +202,18 @@ describe('path and enemies (#5)', () => {
     expect(world.get(first, Position)).toEqual(WAYPOINTS[0]);
 
     // The tower kills some along the way, so count every enemy spawned: alive, killed or leaked. Ten spawns cross
-    // wave 1's break into wave 2.
-    const schedule = firstSpawns(10);
-    expect(schedule.at(-1)?.wave).toBe(2);
-    const lastTick = schedule.at(-1)?.tick ?? 0;
-    for (let tick = 2; tick <= lastTick; tick++) {
+    // wave 1's break into wave 2, which starts a break after wave 1's field is clear.
+    const alive = [enemies(world).length];
+    const counted = [1];
+    while (selectHud(world).wave < 2 || counted.at(-1) !== 10) {
       step(world);
       const { kills, leaks } = selectHud(world);
-      expect(enemies(world).length + kills + leaks).toBe(spawnedBy(schedule, tick));
+      alive.push(enemies(world).length);
+      counted.push(enemies(world).length + kills + leaks);
     }
+    const schedule = firstSpawns(10, clearAfter(alive), alive.length);
+    expect(schedule.at(-1)?.wave).toBe(2);
+    expect(counted).toEqual(counted.map((_, i) => spawnedBy(schedule, i + 1)));
     expect(selectHud(world).kills).toBeGreaterThan(0);
   });
 
@@ -323,8 +326,10 @@ describe('path and enemies (#5)', () => {
     let usedUp = 0;
     // Each enemy's type, kept from the tick before: a leaked enemy is gone by the time its event is read.
     let assets = new Map<Entity, string>();
-    for (let i = 0; i < 6_000; i++) {
+    const alive: number[] = [];
+    for (let i = 0; i < 9_000; i++) {
       step(world);
+      alive.push(enemies(world).length);
       for (const { entity } of leakEvents(world)) {
         events += 1;
         const type = Object.values(ENEMY_TYPES).find(({ assetId }) => assetId === assets.get(entity));
@@ -342,11 +347,11 @@ describe('path and enemies (#5)', () => {
     }
     const { leaks } = selectHud(world);
     expect(events).toBe(leaks);
-    // Each enemy leaks WALK_TICKS after its spawn, or one later from float drift; 6,000 ticks cross several waves.
-    const schedule = spawnSchedule(6_000);
+    // Each enemy leaks WALK_TICKS after its spawn, or one later from float drift; 9,000 ticks cross several waves.
+    const schedule = spawnSchedule(9_000, clearAfter(alive));
     expect(schedule.at(-1)?.wave).toBeGreaterThan(3);
-    expect(leaks).toBeGreaterThanOrEqual(spawnedBy(schedule, 6_000 - 1 - WALK_TICKS));
-    expect(leaks).toBeLessThanOrEqual(spawnedBy(schedule, 6_000 - WALK_TICKS));
+    expect(leaks).toBeGreaterThanOrEqual(spawnedBy(schedule, 9_000 - 1 - WALK_TICKS));
+    expect(leaks).toBeLessThanOrEqual(spawnedBy(schedule, 9_000 - WALK_TICKS));
     expect(selectVolcano(world).eruptions).toBeGreaterThan(0);
   });
 });

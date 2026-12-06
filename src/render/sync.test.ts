@@ -130,7 +130,7 @@ describe('EntitySync barrel and bolts', () => {
       const expected = new Vector3();
       let onFrame = 0;
       let late = 0;
-      for (let frame = 0; frame < 3600 / speed; frame++) {
+      for (let frame = 0; frame < 7200 / speed; frame++) {
         // The sim's head and barrel on each tick a bolt left: what render draws at the end of that tick (alpha 1).
         const fired = new Map<Entity, { yaw: number; pitch: number }>();
         for (let i = 0; i < speed; i++) {
@@ -189,7 +189,7 @@ describe('EntitySync barrel and bolts', () => {
     let launched = 0;
     let landed = 0;
     let previous = new Map<Entity, Object3D>();
-    for (let tick = 0; tick < 2400; tick++) {
+    for (let tick = 0; tick < 4800; tick++) {
       step(world);
       // A tower mid-turn is drawn behind its sim heading; launches early and late in a tick must both line up.
       const alpha = tick % 2 === 0 ? 0.1 : 0.9;
@@ -239,7 +239,7 @@ describe('EntitySync barrel and bolts', () => {
       // to the landing point. The tip is ≥ 0.45 tiles out along the shot line (pivot offset plus the barrel at 30°)
       // and the bolt is first seen ≤ 0.33 tiles out (2.5 ticks' flight at ×4, alpha 0.5), so d < D: the bolt moves
       // under `flown` at every speed. A real jump moves tiles a frame.
-      for (let frame = 0; frame < 2400 / speed; frame++) {
+      for (let frame = 0; frame < 4800 / speed; frame++) {
         for (let i = 0; i < speed; i++) step(world);
         sync.update(world, 0.5);
         const target = world.get(tower, Tower)?.target ?? null;
