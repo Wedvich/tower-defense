@@ -86,17 +86,20 @@ describe('registered models', () => {
     expect(box.max.x).toBeGreaterThan(-box.min.x);
   });
 
-  it('builds tower.basic within a 1×1 footprint, 1–1.5 tiles tall, standing on the origin and casting shadows', () => {
+  it.each([
+    ['tower.basic', 1, 1.5],
+    ['tower.basic.2', 1.5, 1.9],
+  ] as const)('builds %s within a 1×1 footprint, %d–%d tiles tall, standing on the origin and casting shadows', (id, min, max) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const tower = createModel('tower.basic');
+    const tower = createModel(id);
     const box = new Box3().setFromObject(tower);
     const size = box.getSize(new Vector3());
 
     expect(warn).not.toHaveBeenCalled();
     expect(isPlaceholder(tower)).toBe(false);
     expect(box.min.y).toBeCloseTo(0, 5);
-    expect(size.y).toBeGreaterThanOrEqual(1);
-    expect(size.y).toBeLessThanOrEqual(1.5);
+    expect(size.y).toBeGreaterThanOrEqual(min);
+    expect(size.y).toBeLessThanOrEqual(max);
     for (const extent of [box.min.x, box.max.x, box.min.z, box.max.z]) {
       expect(Math.abs(extent)).toBeLessThanOrEqual(0.5);
     }
@@ -144,7 +147,7 @@ describe('registered models', () => {
   });
 
   it('shares geometry and materials between instances', () => {
-    for (const id of ['enemy.grunt', 'tower.basic', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
+    for (const id of ['enemy.grunt', 'tower.basic', 'tower.basic.2', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
       const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
       expect(a).toHaveLength(b.length);
       for (let i = 0; i < a.length; i++) {
@@ -159,6 +162,7 @@ describe('registered models', () => {
     ['enemy.grunt', 1],
     ['enemy.brute', 1],
     ['tower.basic', 3],
+    ['tower.basic.2', 3],
     ['indicator.healthbar', 2],
     ['deposit.gold', 1],
     ['mine.gold', 1],
