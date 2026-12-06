@@ -84,8 +84,8 @@ class Footprint {
 /**
  * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower, the
  * placement ghost with its footprint, a pending tower's ghost look and footprint, and the outline of the region the
- * unlock panel offers. Placing wins: while a ghost
- * shows, no tower gets a hover or selection look. Reads the world and the overlay; holds only scene objects.
+ * unlock panel offers. Placing wins: while a ghost shows, no tower gets a hover or selection look. Reads the world and
+ * the overlay; holds only scene objects.
  */
 export class OverlayView {
   private readonly parent: Object3D;
@@ -97,7 +97,7 @@ export class OverlayView {
   private ghost: { readonly object: Object3D; readonly assetId: string } | undefined;
   private readonly ghostFootprint: Footprint;
   private readonly pendingFootprint: Footprint;
-  readonly regionHighlight: RegionHighlight;
+  private readonly regionHighlight: RegionHighlight;
   private readonly target = new Vector3();
 
   constructor(parent: Object3D) {

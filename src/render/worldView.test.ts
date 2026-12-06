@@ -644,6 +644,9 @@ describe('WorldView fog', () => {
     expect(fogMeshes(scene)).toContain(`fog.region.${region}`);
   });
 
+  /** Mirrors the effect seed in `handle` (`effects/index.ts`): a change there should fail here by name, not as a pose mismatch. */
+  const seed = (entity: number, tick: number): number => entity * 31 + tick;
+
   it('starts no effect for a stepped batch past every effect’s life, and the last ticks’ effects at their own ages', () => {
     const scene = new Scene();
     const view = new WorldView(scene);
@@ -675,10 +678,10 @@ describe('WorldView fog', () => {
     const effectNames = scene.children.map((child) => child.name).filter((name) => name.startsWith('effect.'));
     expect(effectNames.sort()).toEqual(['effect.damageText', 'effect.death', 'effect.goldText', 'effect.hit']);
     const death = createDeath();
-    death.start(at.x, at.y, 2 * 31 + now - 3);
+    death.start(at.x, at.y, seed(2, now - 3));
     death.update(3 * DT);
     const hit = createHit();
-    hit.start(at.x, at.y, 2 * 31 + now - 2);
+    hit.start(at.x, at.y, seed(2, now - 2));
     hit.lift(0.5);
     hit.update(2 * DT);
     expect(pose(scene.getObjectByName('effect.death'))).toEqual(pose(death.object));

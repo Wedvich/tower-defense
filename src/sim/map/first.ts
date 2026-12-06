@@ -1,5 +1,5 @@
 import type { Point } from '../config.ts';
-import type { LaneDef, MapDef, RegionDef } from './types.ts';
+import type { DepositDef, LaneDef, MapDef, RegionDef } from './types.ts';
 
 /*
  * The first map, a first draft for Martin to approve from screenshots (#262 §12, choice 18). Each region's terrain is
@@ -220,16 +220,21 @@ function lane(...tiles: readonly (readonly [number, number])[]): LaneDef {
   return { waypoints: tiles.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) };
 }
 
+/** A gold deposit on region-local tile `(x, y)`. */
+function gold(x: number, y: number): DepositDef {
+  return { resource: 'gold', tile: { x, y } };
+}
+
 /**
- * A region around the start, with a gold deposit on each region-local [x, y] tile in `deposits`, so every unlock buys
- * income (#571). Each sits on open grass towards the start region, off any lane and its neighbouring tiles.
+ * A region around the start, with `deposits` so every unlock buys income (#571). Each sits on open grass towards the
+ * start region, off any lane and its neighbouring tiles.
  */
-function wild(terrain: readonly string[], ...deposits: readonly (readonly [number, number])[]): RegionDef {
-  return { terrain, deposits: deposits.map(([x, y]) => ({ resource: 'gold', tile: { x, y } })) };
+function wild(terrain: readonly string[], ...deposits: readonly DepositDef[]): RegionDef {
+  return { terrain, deposits };
 }
 
 /** The start region: an open field round the volcano. Its deposit sits inside the west lane's last bend. */
-const START: RegionDef = { terrain: CENTRE, deposits: [{ resource: 'gold', tile: { x: 5, y: 11 } }] };
+const START: RegionDef = { terrain: CENTRE, deposits: [gold(5, 11)] };
 
 /** Regions across and down in `FIRST_MAP`. Only this module reads them: everything else reads the built map's size. */
 export const MAP_REGIONS_X = 3;
@@ -257,9 +262,9 @@ const LANES: readonly LaneDef[] = [
 /** The one hand-designed map: 3×3 regions with the start, and the volcano, in the centre. */
 export const FIRST_MAP: MapDef = {
   regions: [
-    [wild(NW, [15, 15]), wild(N, [17, 13]), wild(NE, [12, 16])],
-    [wild(W, [8, 15]), START, wild(E, [7, 17])],
-    [wild(SW, [15, 6]), wild(S, [17, 11]), wild(SE, [7, 7])],
+    [wild(NW, gold(15, 15)), wild(N, gold(17, 13)), wild(NE, gold(12, 16))],
+    [wild(W, gold(8, 15)), START, wild(E, gold(7, 17))],
+    [wild(SW, gold(15, 6)), wild(S, gold(17, 11)), wild(SE, gold(7, 7))],
   ],
   start: { x: 1, y: 1 },
   lanes: LANES,
