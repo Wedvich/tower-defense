@@ -27,28 +27,33 @@ const TEN_MINUTES = 36_000;
 const LANDED_FROM = TOWER_LANDING_TICKS + 1;
 
 /**
- * The whole world but the build count, which is the one thing placing is meant to change. Drops the `Build` singleton
- * from the snapshot instead of using a `JSON.stringify` replacer: a replacer runs for every key of the map, and this
+ * The whole world but the build count, which is the one thing placing is meant to change, and the `Starter` tag, which
+ * only names the tower the game started with (#596). Drops both from the snapshot instead of using a `JSON.stringify` replacer: a replacer runs for every key of the map, and this
  * runs ~700 times per world, which made the test slow enough to time out under load (#350).
  */
 function playState(world: World): string {
   const snapshot = world.toJSON();
-  const { singletons } = snapshot;
+  const { components, singletons } = snapshot;
   if (singletons === undefined || singletons === null || typeof singletons !== 'object' || Array.isArray(singletons)) {
     throw new Error('world snapshot has no singletons object');
   }
+  if (components === undefined || components === null || typeof components !== 'object' || Array.isArray(components)) {
+    throw new Error('world snapshot has no components object');
+  }
   const played = Object.fromEntries(Object.entries(singletons).filter(([name]) => name !== 'Build'));
-  return JSON.stringify({ ...snapshot, singletons: played });
+  const tagged = Object.fromEntries(Object.entries(components).filter(([name]) => name !== 'Starter'));
+  return JSON.stringify({ ...snapshot, components: tagged, singletons: played });
 }
 
 /**
- * `playState` without what landing is meant to change: `Landing`, the late `Selectable` and `towerLanded`. Comparing
+ * `playState` without what landing is meant to change: `Landing`, the late `Selectable` and `towerLanded`, nor the
+ * `Starter` tag. Comparing
  * this through the drop proves the drop changes nothing else; in particular the starting tower doesn't aim or fire
  * during it, which would make the two games differ in a way skipping the window would hide.
  */
 function playStateIgnoringLanding(world: World): string {
   return JSON.stringify(world, (key: string, value: unknown) => {
-    if (key === 'Build' || key === 'Landing' || key === 'Selectable') return undefined;
+    if (key === 'Build' || key === 'Landing' || key === 'Selectable' || key === 'Starter') return undefined;
     if (key === 'list' && Array.isArray(value)) {
       return value.filter((event: unknown) => !(typeof event === 'object' && event !== null && 'type' in event && event.type === 'towerLanded'));
     }
