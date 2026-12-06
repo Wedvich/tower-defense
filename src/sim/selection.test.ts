@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
 import { Deposit, Enemy, Extractor, Health, Selectable, Tower, TowerStats } from './components.ts';
-import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE } from './config.ts';
+import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_LANDING_TICKS, TOWER_RANGE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
-import { addEnemy, addTower, FIELD, MAP_DEPOSITS, START_DEPOSITS, START_LANE, START_TOWER_TILE, startDeposit } from './systems/testing.ts';
+import { addEnemy, addTower, field, FIELD, fieldWorld, MAP_DEPOSITS, START_DEPOSITS, START_LANE, START_TOWER_TILE, startDeposit, stepN } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
 
 /** Three tiles short of the start lane's exit: in the start region, out of the fog (#455). */
 const IN_START = START_LANE.length - 3;
+
+/** Free grass in the start region, off the lane: where the player builds a tower. */
+const BUILT_TILE = field(5, 3);
 
 function startingTower(world: World): Entity {
   const [[entity] = []] = [...world.query(Tower)];
@@ -202,13 +205,29 @@ describe('selection', () => {
       damage: TOWER_DAMAGE,
       shotsPerSecond: TICK_RATE / TOWER_FIRE_INTERVAL_TICKS,
       range: TOWER_RANGE,
+      starter: true,
     });
 
     const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { damage: 7, fireIntervalTicks: 20, range: 3 });
     world.add(other, Selectable, {});
     world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
     select(world, other);
-    expect(selectSelection(world)?.stats).toEqual({ kills: 2, damageDealt: 25, damage: 7, shotsPerSecond: 3, range: 3 });
+    expect(selectSelection(world)?.stats).toEqual({ kills: 2, damageDealt: 25, damage: 7, shotsPerSecond: 3, range: 3, starter: false });
+  });
+
+  it('marks only the starting tower as the starter, not a tower the player builds', () => {
+    const world = fieldWorld();
+    setupGame(world);
+    const starting = startingTower(world);
+    enqueueCommand(world, { type: 'placeTower', x: BUILT_TILE.x, y: BUILT_TILE.y });
+    stepN(world, TOWER_LANDING_TICKS + 2);
+    const built = [...world.query(Tower)].map(([entity]) => entity).find((entity) => entity !== starting);
+    if (built === undefined) throw new Error('the tower was not built');
+
+    select(world, starting);
+    expect(selectSelection(world)?.stats?.starter).toBe(true);
+    select(world, built);
+    expect(selectSelection(world)?.stats?.starter).toBe(false);
   });
 
   it('makes every deposit Selectable, in every new world', () => {
