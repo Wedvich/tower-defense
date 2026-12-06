@@ -586,6 +586,11 @@ body {
   --minimap-ping-eruption: var(--ui-lava);
   --minimap-crater: #3b2b25;
   --minimap-crater-lava: var(--ui-lava);
+  /*
+   * A new lane's road while the HUD announces it (#595): a lighter kin of the lane ping's red, bright over terrain and
+   * fog. Kept apart from the ping's colour so the ring and the road can each be told apart, by eye and by pixel.
+   */
+  --minimap-lane-pulse: #ffa08a;
   /* Over locked regions (#458): dims the terrain while lanes still read, and the red enemy dots stay bright on it. */
   --minimap-fog: rgb(40 44 56 / 0.8);
 }
