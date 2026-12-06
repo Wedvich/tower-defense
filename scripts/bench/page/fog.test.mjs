@@ -113,25 +113,28 @@ describe('startFogTimer', () => {
     startFogTimer()?.stop();
   });
 
-  it('nets the timer out of a wrapped no-op', () => {
-    class Noop {
-      run() {}
+  it("nets the timer's own cost out of a timed method", () => {
+    // A clock that moves only when read or when the method works, never with the runner's speed. Each read stands in
+    // for the timer's own cost. Powers of two keep every sum exact, so the checks can be exact too.
+    const READ_MS = 2 ** -12;
+    const WORK_MS = 2 ** -9;
+    let t = 0;
+    const clock = { now: () => (t += READ_MS) };
+    class Work {
+      run() {
+        t += WORK_MS;
+      }
     }
-    const overheadMs = wrapperOverheadMs();
+    const overheadMs = wrapperOverheadMs(clock);
     const spent = { ms: 0, calls: 0 };
-    const undo = timeMethod(Noop.prototype, 'run', spent);
+    const undo = timeMethod(Work.prototype, 'run', spent, clock);
     try {
-      const noop = new Noop();
-      // Median of several batches, as the calibration takes it, so one GC or interrupt doesn't decide the test.
-      const net = Array.from({ length: 9 }, () => {
-        spent.ms = 0;
-        spent.calls = 0;
-        for (let i = 0; i < 20_000; i++) noop.run();
-        return spent.ms / spent.calls - overheadMs;
-      }).sort((a, b) => a - b)[4];
-      expect(overheadMs).toBeGreaterThan(0);
-      // Raw, the no-op reads `overheadMs` a call; net, well under half of it.
-      expect(Math.abs(net)).toBeLessThan(overheadMs / 2);
+      const work = new Work();
+      for (let i = 0; i < 1000; i++) work.run();
+      expect(overheadMs).toBe(READ_MS);
+      // Raw, each call reads its work plus the timer; net, the work alone.
+      expect(spent.ms / spent.calls).toBe(WORK_MS + READ_MS);
+      expect(spent.ms / spent.calls - overheadMs).toBe(WORK_MS);
     } finally {
       undo();
     }

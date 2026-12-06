@@ -51,6 +51,11 @@ export interface Spent {
 const CALIBRATION_BATCHES = 9;
 const CALIBRATION_CALLS = 20_000;
 
+/** What the timer reads; `performance` itself in the bench, so the timed span holds the same call as before. */
+export interface Clock {
+  now(): number;
+}
+
 /** The wrappers `timeMethod` has made. */
 const WRAPPED = new WeakSet<object>();
 
@@ -62,18 +67,18 @@ class Empty {
  * Replaces `proto[name]` with a timed copy that adds to `spent`; returns a function that puts the original back.
  * None of the wrapped methods calls another, so the times don't nest.
  */
-export function timeMethod(proto: object, name: string, spent: Spent): () => void {
+export function timeMethod(proto: object, name: string, spent: Spent, clock: Clock = performance): () => void {
   const descriptor = Object.getOwnPropertyDescriptor(proto, name);
   const original: unknown = descriptor?.value;
   if (descriptor === undefined || typeof original !== 'function') throw new Error(`src/render/fog.ts moved ${name}`);
   // A pass that didn't `stop` its timer would leave this wrapped, and the next would time every call twice.
   if (WRAPPED.has(original)) throw new Error(`${name} is timed already: a fog timer wasn't stopped`);
   const timed = function timed(this: unknown, ...args: unknown[]): unknown {
-    const t = performance.now();
+    const t = clock.now();
     try {
       return Reflect.apply(original, this, args);
     } finally {
-      spent.ms += performance.now() - t;
+      spent.ms += clock.now() - t;
       spent.calls++;
     }
   };
@@ -87,9 +92,9 @@ export function timeMethod(proto: object, name: string, spent: Spent): () => voi
  * rest args, measured on the same wrapper around an empty method. In a tight loop the wrapper runs warm, so this is if
  * anything low and the fog's net time an upper bound.
  */
-export function wrapperOverheadMs(): number {
+export function wrapperOverheadMs(clock: Clock = performance): number {
   const spent: Spent = { ms: 0, calls: 0 };
-  const undo = timeMethod(Empty.prototype, 'run', spent);
+  const undo = timeMethod(Empty.prototype, 'run', spent, clock);
   try {
     const empty = new Empty();
     const perCall: number[] = [];
