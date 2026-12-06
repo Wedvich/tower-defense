@@ -30,12 +30,13 @@ function regionsOf(world: World): { readonly adjacent: number; readonly far: num
   const regions = selectRegions(world);
   const far = regions.findIndex((region) => !region.unlocked && !region.unlockable);
   const corner = regions[far];
-  const adjacent = regions.findIndex(
-    (region) =>
-      region.unlockable &&
-      corner !== undefined &&
-      Math.abs(region.x - corner.x) + Math.abs(region.y - corner.y) === corner.size,
-  );
+  const adjacent =
+    corner === undefined
+      ? -1
+      : regions.findIndex(
+          (region) =>
+            region.unlockable && Math.abs(region.x - corner.x) + Math.abs(region.y - corner.y) === corner.size,
+        );
   if (adjacent < 0 || far < 0) throw new Error('the start map has no adjacent or no far locked region');
   return { adjacent, far };
 }
