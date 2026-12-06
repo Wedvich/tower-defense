@@ -6,16 +6,15 @@ function isColor(value: number): boolean {
 }
 
 describe('FOG_LOOK', () => {
-  it('has valid colours, a glow strength between 0 and 1, and a positive gradient width', () => {
+  it('has valid colours, a positive dot size and a positive gradient width', () => {
     expect(isColor(FOG_LOOK.color)).toBe(true);
     expect(isColor(FOG_LOOK.marker.color)).toBe(true);
-    expect(FOG_LOOK.marker.strength).toBeGreaterThan(0);
-    expect(FOG_LOOK.marker.strength).toBeLessThanOrEqual(1);
+    expect(FOG_LOOK.marker.size).toBeGreaterThan(0);
     expect(FOG_LOOK.gradientWidth).toBeGreaterThan(0);
   });
 
-  it('keeps the glow faint and its colour distinct from the fog', () => {
-    expect(FOG_LOOK.marker.strength).toBeLessThan(0.5);
+  it('keeps the dot smaller than a tile, so a column reads as separate dots, and its colour distinct from the fog', () => {
+    expect(FOG_LOOK.marker.size).toBeLessThan(1);
     expect(FOG_LOOK.marker.color).not.toBe(FOG_LOOK.color);
   });
 });

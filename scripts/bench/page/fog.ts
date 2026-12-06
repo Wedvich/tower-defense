@@ -6,7 +6,7 @@
  * `src/render/fog.ts`, so `run.mjs` builds that side with `no-fog.ts` in this file's place.
  *
  * What it holds: re-baking the mask and rebuilding the meshes (`update`, on a change or during a reveal), the reveal's
- * bookkeeping, the culling of the fog's meshes, and per enemy the cover check and the presence splat for the glow.
+ * bookkeeping, the culling of the fog's meshes, and per enemy the cover check and the dot for each hidden one.
  * What it can't: the sim's `inFog` checks in `EntitySync` and for effects (a module export, not a method), Three.js's
  * submission of the fog's draw calls, and the GPU's fill of them, which no CPU timer sees. The fog's draw calls are
  * the `fog` owner in `drawStats`.
@@ -17,7 +17,7 @@ import type { BenchFogTimer, FogSpent } from './no-fog.ts';
 export type { BenchFogTimer, FogSpent } from './no-fog.ts';
 
 /** `FogLayer`'s methods `WorldView` and `EntitySync` call each frame, or on a change. */
-export const LAYER_METHODS = ['update', 'cull', 'cover', 'hidden', 'beginPresence', 'endPresence'] as const satisfies readonly (keyof FogLayer)[];
+export const LAYER_METHODS = ['update', 'cull', 'cover', 'hidden', 'beginDots', 'endDots'] as const satisfies readonly (keyof FogLayer)[];
 
 /** `FogReveal`'s methods `WorldView.update` calls each frame. */
 export const REVEAL_METHODS = ['handle', 'changed', 'regions'] as const satisfies readonly (keyof FogReveal)[];

@@ -23,12 +23,12 @@ describe('startFogTimer', () => {
     try {
       reveal.handle([]);
       layer.update(MAP, MAP, regions);
-      layer.beginPresence();
+      layer.beginDots();
       // Inside the start region and deep in a locked one: the wrapped methods still return what they did.
       expect(layer.cover(30, 30)).toBe(0);
       expect(layer.cover(5, 5)).toBe(1);
       layer.hidden(5, 5);
-      layer.endPresence();
+      layer.endDots();
       expect(timer?.overheadMs).toBeGreaterThan(0);
       const spent = timer?.take();
       expect(spent?.calls).toBe(7);
@@ -44,7 +44,7 @@ describe('startFogTimer', () => {
   it('times every per-frame method of the fog layer and the reveal', () => {
     // Set up once or torn down, not per frame; or private and called only from inside a timed method (`update`).
     // A new method outside these is one the timer would miss: time it, or add it here if it is either.
-    const untimed = new Set(['constructor', 'reset', 'dispose', 'resizePresence', 'clearMeshes']);
+    const untimed = new Set(['constructor', 'reset', 'dispose', 'clearMeshes']);
     expect(methods(FogLayer.prototype).filter((name) => !untimed.has(name)).sort()).toEqual([...LAYER_METHODS].sort());
     expect(methods(FogReveal.prototype).filter((name) => !untimed.has(name)).sort()).toEqual([...REVEAL_METHODS].sort());
   });

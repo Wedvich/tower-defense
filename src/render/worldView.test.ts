@@ -1,4 +1,4 @@
-import { DataTexture, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
+import { InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createFixedStepDriver } from '../driver.ts';
 import {
@@ -6,6 +6,7 @@ import {
   Enemy,
   Health,
   Position,
+  PreviousPosition,
   Renderable,
   Selectable,
   createWorld,
@@ -151,7 +152,8 @@ describe('WorldView', () => {
     expect(terrains[0]?.children).toHaveLength(selectMap(next.world).regions.length);
     expect(scene.children.filter((child) => child.name === 'volcano')).toHaveLength(1);
     expect(scene.children.filter((child) => child.name === 'fog')).toHaveLength(1);
-    expect(scene.children).toHaveLength(1 + 1 + 1 + 1); // the fog, the terrain, the volcano and one enemy
+    expect(scene.children.filter((child) => child.name === 'fogDots')).toHaveLength(1);
+    expect(scene.children).toHaveLength(1 + 1 + 1 + 1 + 1); // the fog, its dots, the terrain, the volcano and one enemy
   });
 
   it('stands one volcano on the crater and shows the meter’s fill on it each frame', () => {
@@ -411,32 +413,35 @@ describe('WorldView enemy instances', () => {
     expect(fades.find((fade) => fade > 0)).toBeLessThan(0.1);
   });
 
-  /** The glow's presence the fog draws this frame, summed over the texels the enemy at `(x, y)` splats into. */
-  function glowAt(scene: Scene, x: number, y: number): number {
-    const mesh = scene.getObjectByName('fog')?.children.find((child) => child instanceof Mesh) ?? never();
-    const material = mesh instanceof Mesh && mesh.material instanceof ShaderMaterial ? mesh.material : never();
-    const texture = material.uniforms['tPresence']?.value;
-    const data = texture instanceof DataTexture && texture.image.data instanceof Uint8Array ? texture.image.data : never();
-    const width = texture.image.width;
-    let sum = 0;
-    for (const ty of [Math.floor(y - 0.5), Math.floor(y - 0.5) + 1]) {
-      for (const tx of [Math.floor(x - 0.5), Math.floor(x - 0.5) + 1]) sum += data[ty * width + tx] ?? 0;
-    }
-    return sum;
+  /** The hidden enemies' dots drawn this frame, in sim ground points: none when their mesh isn't drawn. */
+  function dotsIn(scene: Scene): Point[] {
+    const mesh = scene.getObjectByName('fog.dots');
+    if (!(mesh instanceof InstancedMesh) || !mesh.visible) return [];
+    const matrix = new Matrix4();
+    const at = new Vector3();
+    return Array.from({ length: mesh.count }, (_, slot) => {
+      at.setFromMatrixPosition((mesh.getMatrixAt(slot, matrix), matrix));
+      return { x: at.x, y: at.z };
+    });
   }
 
-  it('glows where a hidden enemy walks and nowhere a drawn one does, so each is drawn or glowing, never both or neither', () => {
+  const dotAt = (scene: Scene, x: number, y: number): boolean =>
+    dotsIn(scene).some((dot) => Math.abs(dot.x - x) < 1e-4 && Math.abs(dot.y - y) < 1e-4);
+
+  it('draws a dot where a hidden enemy walks and none where a drawn one does, so each is drawn or a dot, never both or neither', () => {
     const { view, world, enemy, scene } = game();
     const start = selectMap(world).regions[selectMap(world).start] ?? never();
     const y = start.y + 2.3;
     let hidden = 0;
     let drawn = 0;
+    // Across the fog's edge in steps finer than a tick's walk, so the hand-over is checked where it happens.
     for (let x = start.x - 3; x <= start.x + FOG_LOOK.gradientWidth + 0.25; x += 0.02) {
       world.add(enemy, Position, { x, y });
       view.update(world, frame());
-      const glows = glowAt(scene, x, y) > 0;
-      expect(glows).toBe(!view.instances.has(enemy));
-      if (glows) hidden++;
+      const dot = dotAt(scene, x, y);
+      expect(dot).toBe(!view.instances.has(enemy));
+      expect(dotsIn(scene)).toHaveLength(dot ? 1 : 0);
+      if (dot) hidden++;
       else drawn++;
     }
     expect([hidden > 0, drawn > 0]).toEqual([true, true]);
@@ -445,8 +450,52 @@ describe('WorldView enemy instances', () => {
     for (const x of [start.x - 1, start.x + 1]) {
       world.add(enemy, Position, { x, y });
       view.update(world, hovered);
-      expect(glowAt(scene, x, y) > 0).toBe(!(view.sync.objectFor(enemy)?.visible ?? false));
+      expect(dotAt(scene, x, y)).toBe(!(view.sync.objectFor(enemy)?.visible ?? false));
     }
+  });
+
+  it('moves a hidden enemy’s dot with its drawn position between frames within one tick', () => {
+    const { view, world, enemy, scene } = game();
+    const start = selectMap(world).regions[selectMap(world).start] ?? never();
+    const y = start.y + 2.5;
+    world.add(enemy, PreviousPosition, { x: start.x - 3, y });
+    world.add(enemy, Position, { x: start.x - 2.9, y });
+    const dots = [0, 0.25, 0.5, 0.75].map((alpha) => {
+      view.update(world, { ...frame(), alpha });
+      return dotsIn(scene);
+    });
+    expect(dots.map((frameDots) => frameDots.length)).toEqual([1, 1, 1, 1]);
+    const xs = dots.map((frameDots) => frameDots[0]?.x ?? never());
+    for (const [i, alpha] of [0, 0.25, 0.5, 0.75].entries()) expect(xs[i]).toBeCloseTo(start.x - 3 + 0.1 * alpha, 5);
+    for (const frameDots of dots) expect(frameDots[0]?.y).toBeCloseTo(y, 5);
+  });
+
+  it('draws one dot per hidden enemy in one instanced mesh, and no mesh at all with none hidden', () => {
+    const { view, world, scene } = game();
+    const start = selectMap(world).regions[selectMap(world).start] ?? never();
+    view.update(world, frame());
+    expect(dotsIn(scene)).toEqual([]);
+    expect(scene.getObjectByName('fog.dots')?.visible).toBe(false);
+    // More than the mesh starts with room for, so it grows and still draws them all in one.
+    const hiddenAt = Array.from({ length: 100 }, (_, i) => ({ x: start.x - 2 - (i % 10) * 0.3, y: start.y + 1 + Math.floor(i / 10) }));
+    const enemies = hiddenAt.map((point) => {
+      const entity = world.create();
+      world.add(entity, Enemy, { type: 'grunt' });
+      world.add(entity, Position, point);
+      world.add(entity, Renderable, { assetId: 'enemy.grunt' });
+      return entity;
+    });
+    view.update(world, frame());
+    const meshes: InstancedMesh[] = [];
+    scene.getObjectByName('fogDots')?.traverseVisible((child) => {
+      if (child instanceof InstancedMesh) meshes.push(child);
+    });
+    expect(meshes).toHaveLength(1);
+    expect(dotsIn(scene)).toHaveLength(hiddenAt.length);
+    for (const point of hiddenAt) expect(dotAt(scene, point.x, point.y)).toBe(true);
+    for (const entity of enemies) world.destroy(entity);
+    view.update(world, frame());
+    expect(dotsIn(scene)).toEqual([]);
   });
 
   it('hides a hovered enemy’s own object and bar in the fog, and fades them in across the edge', () => {
