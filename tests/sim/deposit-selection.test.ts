@@ -15,6 +15,7 @@ import {
   type Entity,
   type World,
 } from '../../src/sim/index.ts';
+import { startDeposit } from '../../src/sim/systems/testing.ts';
 import { mapDeposits } from './startMap.ts';
 
 // Acceptance criteria from #293 (scenario: #297), seed 1: deposits and mines are Selectable, and the selection
@@ -36,13 +37,6 @@ function deposits(world: World): Entity[] {
   return [...world.query(Deposit)].map(([entity]) => entity);
 }
 
-/** A new game's one deposit out of the fog: the start region's. Every other region's starts locked (#571). */
-function startDeposit(world: World): Entity {
-  const [deposit, ...rest] = deposits(world).filter((entity) => !inFog(world, world.get(entity, Position) ?? { x: -1, y: -1 }));
-  if (deposit === undefined || rest.length > 0) throw new Error(`expected one deposit out of the fog, found ${rest.length + (deposit === undefined ? 0 : 1)}`);
-  return deposit;
-}
-
 function placeMineOn(world: World, deposit: Entity): Entity {
   const position = world.get(deposit, Position);
   if (position === undefined) throw new Error('deposit has no position');
@@ -61,10 +55,14 @@ describe('selectable deposits and mines', () => {
       expect(all).toHaveLength(mapDeposits(world).length);
       for (const deposit of all) {
         expect(world.has(deposit, Selectable), `seed ${seed}, deposit ${deposit}`).toBe(true);
-        // A deposit in a locked region is in the fog, where `select` is ignored (`src/sim/utils/regions.test.ts`).
-        if (inFog(world, world.get(deposit, Position) ?? { x: -1, y: -1 })) continue;
         select(world, deposit);
+        // A deposit in a locked region is in the fog, where `select` is ignored (`src/sim/utils/regions.test.ts`).
+        if (inFog(world, world.get(deposit, Position) ?? { x: -1, y: -1 })) {
+          expect(selectSelection(world), `seed ${seed}, deposit ${deposit} in the fog`).toBeNull();
+          continue;
+        }
         expect(selectSelection(world)).toMatchObject({ entity: deposit, deposit: { resource: 'gold', mined: false } });
+        select(world, null);
       }
     }
   });

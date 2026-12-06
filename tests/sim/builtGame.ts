@@ -1,4 +1,5 @@
-import { createWorld, Deposit, enqueueCommand, inFog, Position, selectHud, setupGame, step, type World } from '../../src/sim/index.ts';
+import { createWorld, enqueueCommand, Position, selectHud, setupGame, step, type World } from '../../src/sim/index.ts';
+import { startDeposit } from '../../src/sim/systems/testing.ts';
 import { field } from './startMap.ts';
 
 /** What the built game builds, and the tick it queues each build on; the step after applies it. */
@@ -17,9 +18,8 @@ const BUILDS = [
 export function builtGame(seed: number): { world: World; stepTo: (tick: number, afterStep?: () => void) => void } {
   const world = createWorld({ seed });
   setupGame(world);
-  const [deposit] = [...world.query(Deposit, Position)].filter(([, , position]) => !inFog(world, position));
-  if (deposit === undefined) throw new Error('no deposit out of the fog');
-  const [, , site] = deposit;
+  const site = world.get(startDeposit(world), Position);
+  if (site === undefined) throw new Error('start deposit has no position');
   const stepTo = (tick: number, afterStep?: () => void): void => {
     while (selectHud(world).tick < tick) {
       const now = selectHud(world).tick;
