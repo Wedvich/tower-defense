@@ -24,6 +24,11 @@ const RING_CENTRE_TOLERANCE_PX = 1.5;
  * ring a frame old covers more than this.
  */
 const MIN_RING_PIXELS = 8;
+/**
+ * Most pixels any group besides the ring may have: a stray dot pixel whose blend with the ring's edge moved near the
+ * colour. A ring split into arcs leaves a second group bigger than this, and fails here instead of off-centre.
+ */
+const MAX_STRAY_PIXELS = 4;
 
 export interface Snapshot {
   /** The whole minimap as drawn last frame. */
@@ -43,7 +48,10 @@ export async function minimapPixel(minimap: Locator, tile: Point): Promise<Point
   return { x: at.x * ratio, y: at.y * ratio };
 }
 
-/** The minimap's picture and its pixel under `tile`, in one round trip: each waits out a software-GL frame (#352). */
+/**
+ * The minimap's picture and its pixel under `tile`, in two round trips (`minimapPixel` reads the rect first): each waits
+ * out a software-GL frame (#352).
+ */
 export async function snapshot(minimap: Locator, tile: Point): Promise<Snapshot> {
   const at = await minimapPixel(minimap, tile);
   return minimap.evaluate(
@@ -87,10 +95,10 @@ export async function pixelsNear(minimap: Locator, color: readonly number[]): Pr
 
 type PixelSet = Awaited<ReturnType<typeof pixelsNear>>;
 
-/** The largest 8-connected group of `pixels`, by backing-store index in a canvas `width` wide. */
-function largestGroup(pixels: readonly number[], width: number): number[] {
+/** The 8-connected groups of `pixels`, by backing-store index in a canvas `width` wide, largest first. */
+function groupsOf(pixels: readonly number[], width: number): number[][] {
   const left = new Set(pixels);
-  let largest: number[] = [];
+  const groups: number[][] = [];
   for (const first of pixels) {
     if (!left.delete(first)) continue;
     const group = [first];
@@ -105,24 +113,28 @@ function largestGroup(pixels: readonly number[], width: number): number[] {
         }
       }
     }
-    if (group.length > largest.length) largest = group;
+    groups.push(group);
   }
-  return largest;
+  return groups.sort((a, b) => b.length - a.length);
 }
 
 /**
  * Expects the pixels near a ping's colour while it lived (`alive`) and not after it was gone (`gone`), with the game
- * paused in between, to hold a ring centred on `tile`'s projection. The ring is their largest connected group: a stray
- * dot pixel near the colour can change between the two frames too. Its centre is its bounding box's, since a ring a few
- * pixels across is drawn thicker on one side than the other, which would pull an average.
+ * paused in between, to hold a ring centred on `tile`'s projection. The ring is their largest connected group; any other
+ * may only be a stray dot pixel near the colour that changed between the two frames too. The ring's centre is its
+ * bounding box's, since a ring a few pixels across is drawn thicker on one side than the other, which would pull an
+ * average.
  */
 export async function expectRingAt(minimap: Locator, alive: PixelSet, gone: PixelSet, tile: Point): Promise<void> {
   const { width } = alive;
-  const ring = largestGroup(
+  const [ring = [], stray = []] = groupsOf(
     [...alive.pixels].filter((pixel) => !gone.pixels.has(pixel)),
     width,
   );
   expect(ring.length, 'pixels only the ring drew').toBeGreaterThanOrEqual(MIN_RING_PIXELS);
+  expect(stray.length, 'the next group after the ring: more than a stray pixel means the ring split into arcs').toBeLessThanOrEqual(
+    MAX_STRAY_PIXELS,
+  );
   const xs = ring.map((pixel) => pixel % width);
   const ys = ring.map((pixel) => Math.floor(pixel / width));
   // A pixel covers [index, index + 1), so the box runs to one past the last index.

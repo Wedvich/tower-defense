@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Facing, Health, PathProgress, Pitch, Position, Tower } from '../components.ts';
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
-import { GameMap } from '../singletons.ts';
+import { selectHud } from '../selectors.ts';
+import { setupGame } from '../setup.ts';
+import { GameMap, Regions, Spawner } from '../singletons.ts';
+import { laneOpenWave } from '../utils/lane.ts';
 import { launchPitch } from '../utils/launch.ts';
 import { samplePath } from '../utils/path.ts';
 import { createWorld, step } from '../world.ts';
@@ -244,5 +247,67 @@ describe('Targeting and the fog (#455)', () => {
     step(world);
     expect(world.get(tower, Tower)?.target).toBe(enemy);
     expect(projectiles(world)).toHaveLength(1);
+  });
+});
+
+describe('Targeting on a busy big map (#533)', () => {
+  /** Tower ranges cycled over the towers: under a grid cell, about one, and spanning several. */
+  const RANGES = [2, 4.5, 4, 7.25, 12] as const;
+  const TICKS = 3_000;
+
+  /**
+   * Seed 3's `setupGame` with every lane live, two regions left in the fog, and a tower every 5 tiles across the whole
+   * map, every third one on whole-tile coordinates (cell borders), and 100 extra grunts strung along each lane at
+   * mixed speeds. The towers fire, so enemies die as well as leak.
+   */
+  function busyGame(): World {
+    const world = createWorld({ seed: 3 });
+    setupGame(world);
+    const unlocked = world.singleton(Regions).unlocked;
+    unlocked.fill(true);
+    unlocked[2] = false;
+    unlocked[6] = false;
+    world.singleton(Spawner).wave = laneOpenWave(world.singleton(GameMap).lanes.length - 1);
+    const { width, height, lanes } = world.singleton(GameMap);
+    for (const [lane, { geometry }] of lanes.entries()) {
+      for (let k = 0; k < 100; k++) addEnemy(world, (k * geometry.length) / 100, 1 + (k % 5) * 0.4, 1, lane);
+    }
+    let n = 0;
+    for (let y = 2; y < height; y += 5) {
+      for (let x = 2; x < width; x += 5) {
+        const offset = n % 3 === 0 ? 0 : 0.5;
+        addTower(world, x + offset, y + offset, { range: RANGES[n % RANGES.length] ?? 2, fireIntervalTicks: 20 });
+        n++;
+      }
+    }
+    return world;
+  }
+
+  it('picks the same target for every tower on every tick as the full scan did before the grid', () => {
+    const world = busyGame();
+    const towers = [...world.query(Tower)].map(([entity]) => entity);
+    let hash = 0x811c9dc5;
+    let targeted = 0;
+    const seen = new Set<Entity>();
+    for (let tick = 0; tick < TICKS; tick++) {
+      step(world);
+      for (const tower of towers) {
+        const target = world.get(tower, Tower)?.target ?? null;
+        if (target !== null) {
+          targeted++;
+          seen.add(target);
+        }
+        hash = Math.imul(hash ^ (target ?? 0), 0x01000193) >>> 0;
+      }
+    }
+    const hud = selectHud(world);
+    // Recorded on main before the grid (22b294c), when every tower scanned every enemy.
+    expect({ hash, targeted, targets: seen.size, kills: hud.kills, leaks: hud.leaks }).toEqual({
+      hash: 1441332644,
+      targeted: 40698,
+      targets: 412,
+      kills: 302,
+      leaks: 126,
+    });
   });
 });

@@ -1,13 +1,14 @@
-import { Enemy, Health, TowerStats } from '../components.ts';
+import { Enemy, Health, Renderable, TowerStats } from '../components.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { Time, type PendingHit } from '../singletons.ts';
 import { emitEvent } from './events.ts';
 
 /**
  * Takes the hit's damage off its target's health, emits `enemyHit` at the hit's contact point and credits its `source`
- * tower (see `creditHit`). Ignores a target that is gone or has no health. A target that already died this tick is
- * still in the world (its destruction is deferred) and takes the hit, health going further below zero: a bolt that
- * visibly strikes it is a hit. `Death` still kills it, and emits `enemyKilled`, once.
+ * tower (see `creditHit`). The event carries the target's `Renderable` asset id, `''` without one: `Death` may destroy
+ * the target later this step, so render can't look it up. Ignores a target that is gone or has no health. A target
+ * that already died this tick is still in the world (its destruction is deferred) and takes the hit, health going
+ * further below zero: a bolt that visibly strikes it is a hit. `Death` still kills it, and emits `enemyKilled`, once.
  */
 export function applyDamage(world: World, hit: PendingHit): void {
   const { source, target, damage, x, y, height } = hit;
@@ -16,7 +17,8 @@ export function applyDamage(world: World, hit: PendingHit): void {
   const before = health.current;
   health.current -= damage;
   creditHit(world, source, target, before, damage);
-  emitEvent(world, { type: 'enemyHit', entity: target, x, y, height, damage, tick: world.singleton(Time).tick });
+  const assetId = world.get(target, Renderable)?.assetId ?? '';
+  emitEvent(world, { type: 'enemyHit', entity: target, x, y, height, assetId, damage, tick: world.singleton(Time).tick });
 }
 
 /**

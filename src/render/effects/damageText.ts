@@ -5,7 +5,12 @@ import { sequence, type Effect } from './effect.ts';
 import { createTextLabel } from './worldText.ts';
 
 export const DAMAGE_TEXT_SECONDS = 0.8;
-/** Label centre: its bottom edge starts just above the grunt health bar (anchor 1.02, bar ~0.16 tall). */
+/**
+ * Label centre above a model's `healthBarAnchor`: its bottom edge starts just above the bar (~0.16 tall). One offset for
+ * every enemy, so the number follows the bar's height whatever the model's size.
+ */
+export const DAMAGE_TEXT_ABOVE_BAR = 0.4;
+/** Label centre for a target without a bar anchor: where it sits over the grunt's bar (anchor 1.02). */
 export const DAMAGE_TEXT_HEIGHT = 1.42;
 /** Total rise over the lifetime, in tiles; eased out so the number clears the bar in the first few frames. */
 const RISE = 0.55;
@@ -24,6 +29,11 @@ export const DAMAGE_TEXT_COLOR = 0xffffff;
 export interface DamageText extends Effect {
   /** Shows `damage`, rounded and clamped to 0..9999. Allocates nothing. */
   show(damage: number): void;
+  /**
+   * Moves the label above a health bar anchored `anchor` tiles up; undefined (no anchor) keeps `DAMAGE_TEXT_HEIGHT`.
+   * Set after `start`, before the next frame. Allocates nothing.
+   */
+  overBar(anchor: number | undefined): void;
 }
 
 /**
@@ -72,6 +82,9 @@ export function createDamageText(): DamageText {
     },
     show(damage) {
       text.show(damage);
+    },
+    overBar(anchor) {
+      object.position.y = anchor === undefined ? DAMAGE_TEXT_HEIGHT : anchor + DAMAGE_TEXT_ABOVE_BAR;
     },
   };
 }

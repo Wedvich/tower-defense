@@ -1,13 +1,44 @@
 import { Mesh, Scene, Vector3, type Object3D } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
-import { createDamageText, DAMAGE_TEXT_COLOR, DAMAGE_TEXT_HEIGHT, DAMAGE_TEXT_SECONDS } from './damageText.ts';
+import { createModel } from '../models/index.ts';
+import {
+  createDamageText,
+  DAMAGE_TEXT_ABOVE_BAR,
+  DAMAGE_TEXT_COLOR,
+  DAMAGE_TEXT_HEIGHT,
+  DAMAGE_TEXT_SECONDS,
+} from './damageText.ts';
 import { createEffects } from './index.ts';
-import { UNTIMED } from './testing.ts';
+import { startEffects, UNTIMED } from './testing.ts';
 import { labelMesh, labelText } from './readLabel.ts';
 import { TEXT_RENDER_ORDER } from './worldText.ts';
 
-const hit = (entity: number, tick: number, damage = 5): GameEvent => ({ type: 'enemyHit', entity, x: 4, y: 7, height: 0.6, damage, tick });
+const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt'): GameEvent => ({
+  type: 'enemyHit',
+  entity,
+  x: 4,
+  y: 7,
+  height: 0.6,
+  assetId,
+  damage,
+  tick,
+});
+
+function barAnchor(assetId: string): number {
+  const anchor = createModel(assetId).getObjectByName('healthBarAnchor');
+  if (anchor === undefined) throw new Error(`${assetId} has no healthBarAnchor`);
+  return anchor.position.y;
+}
+
+/** The start height of the damage number one hit on `assetId` shows. */
+function startHeight(assetId: string): number {
+  const scene = new Scene();
+  createEffects(scene).handle([hit(1, 10, 5, assetId)], UNTIMED);
+  const [text] = texts(scene);
+  if (text === undefined) throw new Error('expected a damage text');
+  return text.position.y;
+}
 
 /** The digits a damage text shows, left to right. */
 const shown = (text: Object3D): number[] => Array.from(labelText(text), Number);
@@ -31,7 +62,45 @@ describe('effect.damageText', () => {
     if (text === undefined) throw new Error('expected a damage text');
     expect(rest).toHaveLength(0);
     expect(shown(text)).toEqual([5]);
-    expect(text.position.toArray()).toEqual([4, DAMAGE_TEXT_HEIGHT, 7]);
+    expect(text.position.x).toBe(4);
+    expect(text.position.z).toBe(7);
+  });
+
+  it('starts one offset above the target health bar: the grunt as before, the brute higher with its taller bar', () => {
+    const grunt = startHeight('enemy.grunt');
+    const brute = startHeight('enemy.brute');
+
+    expect(grunt).toBeCloseTo(barAnchor('enemy.grunt') + DAMAGE_TEXT_ABOVE_BAR);
+    expect(brute).toBeCloseTo(barAnchor('enemy.brute') + DAMAGE_TEXT_ABOVE_BAR);
+    // The grunt's number stays where QA signed it off; the brute's lifts by its taller bar.
+    expect(grunt).toBeCloseTo(DAMAGE_TEXT_HEIGHT);
+    expect(brute - grunt).toBeCloseTo(barAnchor('enemy.brute') - barAnchor('enemy.grunt'));
+    expect(brute).toBeGreaterThan(grunt);
+  });
+
+  it('falls back to DAMAGE_TEXT_HEIGHT for a target without Renderable, an unknown id or a model without a bar anchor', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(startHeight('')).toBe(DAMAGE_TEXT_HEIGHT);
+      expect(startHeight('enemy.unknown')).toBe(DAMAGE_TEXT_HEIGHT);
+      expect(createModel('tower.basic').getObjectByName('healthBarAnchor')).toBeUndefined();
+      expect(startHeight('tower.basic')).toBe(DAMAGE_TEXT_HEIGHT);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('a pooled text reused for another enemy moves to that enemy bar', () => {
+    const scene = new Scene();
+    const effects = createEffects(scene);
+    startEffects(effects, [hit(1, 10, 5, 'enemy.brute')]);
+    effects.update(DAMAGE_TEXT_SECONDS);
+    startEffects(effects, [hit(2, 20, 5, '')]);
+
+    const [text, ...rest] = texts(scene);
+    expect(rest).toHaveLength(0);
+    expect(text?.position.y).toBe(DAMAGE_TEXT_HEIGHT);
   });
 
   it('draws one white label mesh over everything', () => {
@@ -65,7 +134,7 @@ describe('effect.damageText', () => {
   it('rises, then ends after its lifetime in game seconds', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
-    effects.handle([hit(1, 10)], UNTIMED);
+    startEffects(effects, [hit(1, 10)]);
     const [text] = texts(scene);
     if (text === undefined) throw new Error('expected a damage text');
     const startY = labelPosition(text).y;
@@ -100,10 +169,10 @@ describe('effect.damageText', () => {
     const scene = new Scene();
     const effects = createEffects(scene);
 
-    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i, i)), UNTIMED);
+    startEffects(effects, Array.from({ length: 500 }, (_, i) => hit(i, i)));
     const running = texts(scene);
     expect(running.length).toBeLessThan(100);
-    effects.handle(Array.from({ length: 500 }, (_, i) => hit(i, i + 500)), UNTIMED);
+    startEffects(effects, Array.from({ length: 500 }, (_, i) => hit(i, i + 500)));
     expect(texts(scene).every((text) => running.includes(text))).toBe(true);
   });
 });

@@ -6,6 +6,14 @@ import type { Effects, EffectsFrame } from './index.ts';
 export const UNTIMED: EffectsFrame = { crater: null, gameTicks: 0 };
 
 /**
+ * Starts `events`' effects on the frame drawn at their own tick, so they are 0 seconds old and the next `update`'s
+ * seconds age them from there. (The first `update` after `handle` runs new effects to their event's age instead.)
+ */
+export function startEffects(effects: Effects, events: readonly GameEvent[]): void {
+  frame(effects, events, UNTIMED, 0);
+}
+
+/**
  * One frame in `WorldView`'s order (worldView.ts): `handle` the steps' events, then `update` by the frame's game
  * seconds, which end at `drawn.gameTicks` and so mostly passed before those events.
  */
