@@ -45,6 +45,11 @@ export const WAVE_SIZE_STEP = 1;
 /** Game ticks from the field clearing after a wave's last spawn to the next wave's first (10 s); `callWave` cuts it short. */
 export const WAVE_BREAK_TICKS = 10 * TICK_RATE;
 /**
+ * Ticks of break a `callWave` must skip to earn 1 gold (#570): 1 gold a second skipped, so a call before the field is
+ * clear, which skips the whole break, pays `WAVE_BREAK_TICKS / CALL_WAVE_TICKS_PER_GOLD` (10).
+ */
+export const CALL_WAVE_TICKS_PER_GOLD = TICK_RATE;
+/**
  * Health each wave adds, as a fraction of a type's base health: wave k's enemies spawn with
  * `round(base × (1 + WAVE_HEALTH_STEP × (k − 1)))`. At 0.1 and 5 damage a bolt, a grunt takes 2 hits in wave 1, 3 in
  * waves 2–6 (11–15 health) and 4 from wave 7.

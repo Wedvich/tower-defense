@@ -55,6 +55,11 @@ export type GameEvent =
   | { type: 'resourceProduced'; entity: Entity; resource: ResourceType; amount: number; x: number; y: number; tick: number }
   /** Wave `wave` started this tick, with its first spawn; `size`: how many enemies it spawns in all. */
   | { type: 'waveStarted'; wave: number; size: number; tick: number }
+  /**
+   * The player called wave `wave` early: it starts next tick. `gold`: what the call paid, 0 for none (#570). Only an
+   * accepted `callWave` emits this.
+   */
+  | { type: 'waveCalled'; wave: number; gold: number; tick: number }
   /** Lane `lane` went live with the wave that started this tick, before its first spawn. `x, y`: the lane's spawn point. */
   | { type: 'laneOpened'; lane: number; x: number; y: number; tick: number }
   /** The player unlocked `region`, an index into `GameMap.regions`, and paid for it. */
