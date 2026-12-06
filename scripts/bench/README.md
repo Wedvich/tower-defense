@@ -137,7 +137,7 @@ so a paired run against such a base is a new baseline, not an A/A, and its verdi
 post-pass, so it runs inside the render phase and the page can't call it on its own. `page/fog.ts` wraps the per-frame
 methods of `FogLayer` and `FogReveal` on their prototypes during `frames` (as `countOwners` hooks Three.js) and adds up
 their time per frame: the mask bake and mesh rebuild on a change or reveal, the reveal's bookkeeping, the fog's
-culling, and per enemy the cover check and the glow's presence splat. Part of each timed span is the timer itself
+culling, and per enemy the cover check and the dot for each hidden one. Part of each timed span is the timer itself
 (the second `performance.now()`, `Reflect.apply`, the rest args): 0.01–0.03 ms a frame over ~400 calls on the GPU
 machine, several times the fog's own work. So each `frames` pass first times the same wrapper around an empty
 method and records that cost per call, and the table's `fog (inside render)` row is net of it: mean and p99 per
