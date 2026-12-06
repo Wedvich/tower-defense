@@ -38,6 +38,8 @@ export const PALETTE = {
   // Deposits (#253): warm grey stone, muted like terrain, so the gold in it is what pops.
   rock: 0x8c8478,
   rockDark: 0x5f5a52,
+  // Gold-stained soil under a deposit (#600): warm ochre between the grass and `goldDark`, so the tile reads gold zoomed out.
+  goldSoil: 0x9a7a2e,
   // Terrain (#287), from Martin's big-map mock-up: muted greens and greys so units, lanes and deposits pop.
   grass: 0x5d7a46,
   forestFloor: 0x46623a,
