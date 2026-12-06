@@ -78,9 +78,12 @@ interface BarLayout {
   readonly scrollX: number;
 }
 
-/** One page round trip, so every box comes from the same frame. */
-const measureBar = (page: Page): Promise<BarLayout> =>
-  page.evaluate(() => {
+/**
+ * One page round trip, so every box comes from the same frame. `readout` replaces both readout values first, in the same round trip, so
+ * the meter's next refresh can't overwrite it before the measurement.
+ */
+const measureBar = (page: Page, readout?: string): Promise<BarLayout> =>
+  page.evaluate((forced) => {
     const box = (element: Element): Box => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
@@ -97,6 +100,9 @@ const measureBar = (page: Page): Promise<BarLayout> =>
       if (element === null) throw new Error(`${selector} missing`);
       return element;
     };
+    if (forced !== undefined) {
+      for (const id of ['perf-fps', 'perf-ups']) one(`[data-testid="${id}"]`).textContent = forced;
+    }
     const bar = one('[data-testid="top-bar"]');
     return {
       bar: box(bar),
@@ -110,7 +116,7 @@ const measureBar = (page: Page): Promise<BarLayout> =>
       clientWidth: document.documentElement.clientWidth,
       scrollX: window.scrollX,
     };
-  });
+  }, readout);
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -184,6 +190,35 @@ for (const width of WIDTHS) {
         expect(waves.y, `${label}: below the HUD line`).toBeGreaterThanOrEqual(Math.max(hud.y + hud.height, perf.y + perf.height));
       }
       // Below 1024 the line it lands on depends on the font: by 1023 it fits line one with macOS fonts, line two with Linux's.
+    });
+  });
+}
+
+/** Readout's widest text: hud.ts caps both rates at 999, and tabular digits make every three-digit number this wide (#627). */
+const WIDEST_READOUT = '999';
+
+// Fonts set how much of the line the readout gets: CI's macOS fonts leave it room that Linux's wider fallback doesn't (#627). 1439 and
+// 1440 are the compact spacing's edges.
+for (const width of [1440, 1439, 1280, 1279, ONE_LINE_MIN_WIDTH] as const) {
+  test.describe(`top bar at ${width} wide with the readout at its widest`, () => {
+    test.use({ viewport: { width, height: 720 } });
+
+    test(`keeps the readout at the HUD line's right end${width >= WAVES_ONE_LINE_MIN_WIDTH ? ', the bar on one line' : ''}`, async ({
+      page,
+    }) => {
+      await openPaused(page);
+      const { bar, barPaddingRight, hud, perf, waves } = await measureBar(page, WIDEST_READOUT);
+      const label = `readout ${JSON.stringify(perf)}, HUD ${JSON.stringify(hud)}, wave readout ${JSON.stringify(waves)}`;
+
+      expect(sameLine(perf, hud), `${label}: on the HUD line`).toBe(true);
+      expect(Math.abs(perf.x + perf.width - (bar.x + bar.width - barPaddingRight)), `${label}: right edge`).toBeLessThanOrEqual(
+        TOLERANCE_PX,
+      );
+      if (width >= WAVES_ONE_LINE_MIN_WIDTH) {
+        expect(sameLine(waves, hud), `${label}: wave readout on the HUD line`).toBe(true);
+        expect(waves.x + waves.width, `${label}: wave readout left of the readout`).toBeLessThanOrEqual(perf.x);
+      }
+      await page.screenshot({ path: `test-results/top-bar-widest-readout-${width}.png` });
     });
   });
 }

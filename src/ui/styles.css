@@ -469,12 +469,12 @@ body {
   white-space: nowrap;
 }
 
-/* FPS/UPS readout. Values reserve 3ch, so changing numbers never resize it. */
+/* FPS/UPS readout. Values reserve 3ch, and hud.ts caps them at 999, so changing numbers never resize it (#627). */
 .perf {
   margin-left: auto;
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--perf-gap, 12px);
 }
 
 .perf .hud-stat-value {
@@ -485,13 +485,19 @@ body {
  * Wave readout makes the bar's first line about 1265px at 15px with macOS fonts and 1320px with CI's Linux fonts. The compact spacing below
  * brings that to about 1155px and 1210px, so up to 1440px the bar uses it. From 1280px everything fits one line, which matters: at 1280 the
  * map's top tile starts 27px down, so a two-line bar would hide it (#228). The volcano meter (#443) added about 65px to the HUD line, which
- * the 1280px line still fits. Scoped to the bar so the tower panel keeps its size.
+ * the 1280px line still fits. With Linux's system-ui fallback (DejaVu Sans) it had grown to about 1307px, so the readout wrapped
+ * there while CI, on macOS, passed (#627). The tighter gaps and padding below bring it to about 1272px with the readout at its widest. Scoped to the bar so
+ * the tower panel keeps its size.
  */
 @media (width < 1440px) {
   .top-bar {
     --hud-font-size: 14px;
     --hud-gap: 6px;
     --hud-button-padding-x: 4px;
+    --perf-gap: 8px;
+
+    column-gap: 8px;
+    padding-inline: 8px;
   }
 }
 

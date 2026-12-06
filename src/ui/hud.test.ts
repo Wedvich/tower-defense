@@ -789,6 +789,11 @@ describe('Time and FPS/UPS readouts', () => {
     expect(readout()).toBe('120 240');
   });
 
+  it('caps both at 999, the three digits the bar reserves', () => {
+    play(3000, 3000, 50);
+    expect(readout()).toBe('999 999');
+  });
+
   it('reads 0 UPS while paused, once the last second has no ticks', () => {
     play(60, 60, 1);
     play(30, 60, 0, true);
