@@ -2,7 +2,7 @@
 
 A browser tower defense game with RPG elements, and later a tech tree and construction. It's Martin's hobby project, built by a team of Claude agents coordinated through GitHub issues. Everything runs client-side: no server, no anti-cheat.
 
-**Current milestone: Waves and the big map (#261).** Enemies come in waves instead of a steady stream, on one hand-designed map of square regions with a panning, zooming camera, terrain and a minimap. The map has several lanes, and you unlock regions out of fog of war. Enemies walk to a volcano in the start region and sacrifice themselves in it: a sacrifice meter with eruptions replaces lives (#438).
+**Current milestone: being planned.** Waves and the big map (#261) is done: enemies come in waves over a map of regions you unlock out of the fog, and walk to a volcano whose sacrifice meter replaces lives. Martin is planning the next milestone in #226.
 
 ## Read before you work
 
@@ -36,7 +36,7 @@ src/render/         Three.js renderer: reads the world, never writes to it
   models/           procedural models and the asset registry (artist)
   effects/          particles, trails, impact effects (artist)
 src/ui/             HTML/CSS overlay: reads selectors and events, writes only commands
-src/main.ts         wires sim, render and UI together; owns the fixed-timestep loop
+src/main.ts         wires sim, render and UI together; src/driver.ts is the fixed-timestep driver
 assets/             glTF models and textures (artist)
 tests/sim/          headless gameplay scenario tests (QA)
 tests/e2e/          Playwright tests (QA)
