@@ -5,7 +5,7 @@
  *   above the health bar of the event's `assetId`, read from the model's `healthBarAnchor` once per id. `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
- *   `towerFired` → `effect.muzzle` (muzzle.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
+ *   `towerFired` → `effect.muzzle` (muzzle.ts), `towerUpgraded` → `effect.upgrade` (upgrade.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
  *   `volcanoErupted` → `effect.eruption` (eruption.ts).
  * - Every other effect starts as old as its event: `handle` starts it at once, and the frame's `update` runs it on to
  *   the frame's game time less its event's tick, instead of by the frame's seconds. An event at or past its effect's
@@ -32,6 +32,7 @@ import { createMiss, missSeconds, type Miss } from './miss.ts';
 import { createMuzzle, MUZZLE_SECONDS, type Muzzle } from './muzzle.ts';
 import { createSplash } from './splash.ts';
 import { createTowerLand, TOWER_LAND_SECONDS } from './towerLand.ts';
+import { createUpgrade, UPGRADE_SECONDS } from './upgrade.ts';
 
 /** The frame `Effects.handle`'s events are drawn in. */
 export interface EffectsFrame {
@@ -69,6 +70,8 @@ export const MINE_GOLD_TEXT_HEIGHT = 1.5;
 const MISS_CAP = 24;
 // Towers land one at a time; a few covers fast clicks at ×4.
 const TOWER_LAND_CAP = 8;
+// Upgrades are bought one click at a time, like landings.
+const UPGRADE_CAP = 8;
 // A puff lasts 12 ticks against a 51-tick fire interval, so about one per four towers plays at once; 16 covers 64.
 const MUZZLE_CAP = 16;
 // Eruptions are a whole threshold of leaks apart (20 or more), so two overlap only under a flood of leaks.
@@ -122,11 +125,12 @@ export function createEffects(scene: Scene): Effects {
   const golds: Pool<GoldText> = { build: createGoldText, cap: GOLD_TEXT_CAP, free: [], active: [], fresh: [] };
   const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [], fresh: [] };
   const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [], fresh: [] };
+  const upgrades: Pool = { build: createUpgrade, cap: UPGRADE_CAP, free: [], active: [], fresh: [] };
   const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [], fresh: [] };
   const eruptions: Pool = { build: createEruption, cap: ERUPTION_CAP, free: [], active: [], fresh: [] };
   const splashes: Pool = { build: createSplash, cap: SPLASH_CAP, free: [], active: [], fresh: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
-  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, muzzles, eruptions, splashes];
+  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, upgrades, muzzles, eruptions, splashes];
   const delayed: Delayed[] = [];
   // Queued by this frame's `handle`: not counted down until the next frame's `update` (see afterHop).
   const incoming: Delayed[] = [];
@@ -221,6 +225,8 @@ export function createEffects(scene: Scene): Effects {
           begin(misses, event.x, event.y, seed, age, missSeconds(event.speed))?.fly(event.heading, event.speed);
         } else if (event.type === 'towerLanded') {
           begin(landings, event.x, event.y, event.entity * 31 + event.tick, age, TOWER_LAND_SECONDS);
+        } else if (event.type === 'towerUpgraded') {
+          begin(upgrades, event.x, event.y, event.entity * 31 + event.tick, age, UPGRADE_SECONDS);
         } else if (event.type === 'towerFired') {
           const seed = event.entity * 31 + event.tick;
           begin(muzzles, event.x, event.y, seed, age, MUZZLE_SECONDS)?.aim(event.angle, event.pitch);

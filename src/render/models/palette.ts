@@ -22,6 +22,8 @@ export const PALETTE = {
   // Tier-2 trim (#610): duller and browner than `gold`, so an upgraded tower never reads as a gold deposit or bounty.
   towerBrass: 0xb8914a,
   energy: 0x7ff3ff,
+  // Near-white cyan: the upgrade flash reads as the core's energy at full power, not as fire or a hit.
+  upgradeFlash: 0xe8fdff,
   // Range circle and tile outline: near-white with a cool cast, so it reads on both grass and dirt.
   groundIndicator: 0xe6f8ff,
   // Health bar: ramp runs high -> mid -> low; frame and track stay dark so the fill pops on grass and path.
@@ -90,6 +92,7 @@ export const MATERIALS = {
   terrainParts: new PartsMaterial(FINISHES.flat),
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
+  upgradeFlash: new MeshBasicMaterial({ color: PALETTE.upgradeFlash }),
   // Unlit: indicators (health bar backing, build-site marker) read the same in sun and shadow.
   unlitParts: new MeshBasicMaterial({ vertexColors: true }),
   // Instanced enemies and their bars (#370): the same looks, dithering by the per-instance spawn fade (dither.ts).

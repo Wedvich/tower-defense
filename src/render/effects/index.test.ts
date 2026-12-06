@@ -11,6 +11,7 @@ import { createMiss, missSeconds } from './miss.ts';
 import { createMuzzle, MUZZLE_SECONDS } from './muzzle.ts';
 import { createTowerLand, TOWER_LAND_SECONDS } from './towerLand.ts';
 import { startEffects } from './testing.ts';
+import { createUpgrade, UPGRADE_SECONDS } from './upgrade.ts';
 
 const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({
   type: 'enemyHit',
@@ -227,6 +228,16 @@ const CASES: readonly Case[] = [
     life: TOWER_LAND_SECONDS,
     reference: () => {
       const effect = createTowerLand();
+      effect.start(3, 4, SEED);
+      return effect;
+    },
+  },
+  {
+    name: 'effect.upgrade',
+    event: { type: 'towerUpgraded', entity: 7, tier: 'basic.2', level: 2, assetId: 'tower.basic.2', x: 3, y: 4, tick: TICK },
+    life: UPGRADE_SECONDS,
+    reference: () => {
+      const effect = createUpgrade();
       effect.start(3, 4, SEED);
       return effect;
     },
