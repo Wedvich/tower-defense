@@ -1,4 +1,4 @@
-import type { EnemyTypeName, ResourceType } from './config.ts';
+import type { EnemyTypeName, ResourceType, TowerTierId } from './config.ts';
 import { defineComponent, type Entity } from './ecs/world.ts';
 
 /** Ground position in tiles. +x east, +y south. */
@@ -78,11 +78,13 @@ export type SpeedData = { tilesPerSecond: number };
 export const Speed = defineComponent<SpeedData>('Speed');
 
 /**
- * A tower's stats and firing state. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again.
+ * A tower's stats and firing state. `tier` is its row in `TOWER_TIERS`; `range`, `damage` and `fireIntervalTicks` are
+ * that tier's `tierStats`, copied on so systems read the component, never the table. `target` is the enemy it aims at; `nextFireTick` the first tick it may fire again.
  * `turnRadiansPerSecond` caps how fast its Facing turns towards `aim`: where a shot fired this tick would meet the
  * target (`leadPoint`), or null without a target.
  */
 export type TowerData = {
+  tier: TowerTierId;
   range: number;
   damage: number;
   fireIntervalTicks: number;

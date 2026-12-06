@@ -206,16 +206,28 @@ describe('selection', () => {
       shotsPerSecond: TICK_RATE / TOWER_FIRE_INTERVAL_TICKS,
       range: TOWER_RANGE,
       starter: true,
+      tier: 'basic',
+      level: 1,
     });
 
-    const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { damage: 7, fireIntervalTicks: 20, range: 3 });
+    // Its numbers are its own Tower data, and its level is its tier's: neither is looked up from the other.
+    const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { tier: 'basic.2', damage: 7, fireIntervalTicks: 20, range: 3 });
     world.add(other, Selectable, {});
     world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
     select(world, other);
-    expect(selectSelection(world)?.stats).toEqual({ kills: 2, damageDealt: 25, damage: 7, shotsPerSecond: 3, range: 3, starter: false });
+    expect(selectSelection(world)?.stats).toEqual({
+      kills: 2,
+      damageDealt: 25,
+      damage: 7,
+      shotsPerSecond: 3,
+      range: 3,
+      starter: false,
+      tier: 'basic.2',
+      level: 2,
+    });
   });
 
-  it('marks only the starting tower as the starter, not a tower the player builds', () => {
+  it('marks only the starting tower as the starter, not a tower the player builds; both are tier 1', () => {
     const world = fieldWorld();
     setupGame(world);
     const starting = startingTower(world);
@@ -225,9 +237,9 @@ describe('selection', () => {
     if (built === undefined) throw new Error('the tower was not built');
 
     select(world, starting);
-    expect(selectSelection(world)?.stats?.starter).toBe(true);
+    expect(selectSelection(world)?.stats).toMatchObject({ starter: true, tier: 'basic', level: 1 });
     select(world, built);
-    expect(selectSelection(world)?.stats?.starter).toBe(false);
+    expect(selectSelection(world)?.stats).toMatchObject({ starter: false, tier: 'basic', level: 1 });
   });
 
   it('makes every deposit Selectable, in every new world', () => {

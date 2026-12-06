@@ -220,6 +220,79 @@ export function fallTicks(height: number): number {
 /** Gameplay ticks a placed tower takes to land (15, 0.25 s); it can't target or fire until then. */
 export const TOWER_LANDING_TICKS = fallTicks(TOWER_DROP_HEIGHT);
 
+/** A class the tech tree buffs as a whole (#226). A new tower type names its class; a new class is a new member. */
+export type TowerClass = 'ballistic';
+/** Every tower type's key. `TOWER_TYPES` must have exactly these keys, each row naming its own. */
+export type TowerTypeName = 'basic';
+/** Every tower tier's key. `TOWER_TIERS` must have exactly these keys, each row naming its own. */
+export type TowerTierId = 'basic' | 'basic.2';
+/** Something the player has been granted that a tier can require. What grants it is the tech tree's business. */
+export type UnlockId = 'upgrade.tier2';
+
+/** A kind of tower: its class, and `base`, the tier building it makes. */
+export type TowerType = { readonly name: TowerTypeName; readonly towerClass: TowerClass; readonly base: TowerTierId };
+
+/**
+ * One tier of a tower type. A tier's upgrades are every row whose `from` is that tier, so a choice between upgrades
+ * needs only rows. A tower's numbers come from its row through `tierStats`, never straight from this table.
+ */
+export type TowerTier = {
+  /** Its key in `TOWER_TIERS`; recorded on the tower as `Tower.tier`. */
+  readonly id: TowerTierId;
+  readonly type: TowerTypeName;
+  readonly level: 1 | 2;
+  /** The tier it upgrades from; null for the tier you build. Two rows with the same `from` are a choice. */
+  readonly from: TowerTierId | null;
+  /** Gold to build it (level 1) or to upgrade to it. */
+  readonly cost: number;
+  /** Health one projectile takes off its target. */
+  readonly damage: number;
+  /** Ticks between shots. */
+  readonly fireIntervalTicks: number;
+  /** Reach in tiles, centre to centre. */
+  readonly range: number;
+  readonly assetId: string;
+  /** Null: always available. */
+  readonly requires: UnlockId | null;
+};
+
+/** Every tower type by name. A new type is a new row with its own tier rows. */
+export const TOWER_TYPES = {
+  basic: { name: 'basic', towerClass: 'ballistic', base: 'basic' },
+} as const satisfies { readonly [K in TowerTypeName]: TowerType & { readonly name: K } };
+
+/**
+ * Every tower tier by id (#607). Tier 1 reads the `TOWER_*` constants above, which keep its balance history. Tier 2
+ * doubles damage a second and adds reach for 60 gold, 110 in the tower: gold for gold it leaks less than another
+ * tier-1 tower against brutes, and its range pays off once the region in front of it is unlocked (#607's revision, §2).
+ */
+export const TOWER_TIERS = {
+  basic: {
+    id: 'basic',
+    type: 'basic',
+    level: 1,
+    from: null,
+    cost: TOWER_COST,
+    damage: TOWER_DAMAGE,
+    fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+    range: TOWER_RANGE,
+    assetId: 'tower.basic',
+    requires: null,
+  },
+  'basic.2': {
+    id: 'basic.2',
+    type: 'basic',
+    level: 2,
+    from: 'basic',
+    cost: 60,
+    damage: 10,
+    fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+    range: 5.5,
+    assetId: 'tower.basic.2',
+    requires: 'upgrade.tier2',
+  },
+} as const satisfies { readonly [K in TowerTierId]: TowerTier & { readonly id: K } };
+
 /** Every resource the map can hold, with the model its deposit is drawn as. A new resource is a new row. */
 export const RESOURCE_TYPES = {
   gold: { depositAssetId: 'deposit.gold' },

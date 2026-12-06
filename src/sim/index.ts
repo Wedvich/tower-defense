@@ -28,6 +28,7 @@ export {
   type GameSpeed,
   type Point,
   type ResourceType,
+  type TowerTierId,
 } from './config.ts';
 export { Deposit, Enemy, Extractor, Facing, Health, Landing, PathProgress, Pitch, Position, PreviousFacing, PreviousPitch, PreviousPosition, Projectile, Renderable, Selectable, Speed, Tower } from './components.ts';
 export type { LandingData, PathProgressData, ProjectileData, SpeedData } from './components.ts';
