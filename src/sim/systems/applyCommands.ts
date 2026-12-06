@@ -5,6 +5,7 @@ import { emitEvent } from '../utils/events.ts';
 import { cancelTower, placeMine, placeTower } from '../utils/placement.ts';
 import { unlockRegion } from '../utils/regions.ts';
 import { isSelectable } from '../utils/selection.ts';
+import { upgradeTower } from '../utils/tower.ts';
 import { callWave } from '../utils/wave.ts';
 
 function isGameSpeed(speed: number): speed is GameSpeed {
@@ -50,6 +51,9 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         break;
       case 'unlockRegion':
         unlockRegion(world, command.region);
+        break;
+      case 'upgradeTower':
+        upgradeTower(world, command.entity, command.to);
         break;
     }
   }

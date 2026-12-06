@@ -11,7 +11,7 @@ import { laneOpenWave, liveLaneCount } from './utils/lane.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
-import { BASIC_TOWER } from './utils/tower.ts';
+import { BASIC_TOWER, checkUpgrade, tierStats, type UpgradeCheck } from './utils/tower.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { awaitingClear, breakEndTick, callWaveReward, canCallWave, enemiesOnField } from './utils/wave.ts';
@@ -333,6 +333,23 @@ export interface TowerStatsView {
   readonly tier: TowerTierId;
   /** That row's level: 1 for a tower as built. */
   readonly level: TowerTier['level'];
+  /** One per tier it can upgrade to next (every row whose `from` is its tier); empty at the top tier. */
+  readonly upgrades: readonly UpgradeView[];
+}
+
+/** An upgrade the selected tower is offered, with what it would get. The numbers come from `tierStats`. */
+export interface UpgradeView {
+  readonly to: TowerTierId;
+  readonly level: TowerTier['level'];
+  /** Gold. */
+  readonly cost: number;
+  /** Per hit. */
+  readonly damage: number;
+  readonly shotsPerSecond: number;
+  /** In tiles. */
+  readonly range: number;
+  /** `checkUpgrade` now, so the panel disables exactly what the sim would refuse. */
+  readonly check: UpgradeCheck;
 }
 
 /** The selected entity, or null when nothing is selected or the selected entity is no longer `Selectable` (or gone). */
@@ -391,5 +408,24 @@ function towerStats(world: WorldReader, entity: Entity, tower: TowerData): Tower
     starter: world.has(entity, Starter),
     tier: tower.tier,
     level: TOWER_TIERS[tower.tier].level,
+    upgrades: upgradeViews(world, entity, tower.tier),
   };
+}
+
+function upgradeViews(world: WorldReader, entity: Entity, from: TowerTierId): UpgradeView[] {
+  const rows: readonly TowerTier[] = Object.values(TOWER_TIERS);
+  return rows
+    .filter((row) => row.from === from)
+    .map((row) => {
+      const stats = tierStats(row.id);
+      return {
+        to: row.id,
+        level: row.level,
+        cost: row.cost,
+        damage: stats.damage,
+        shotsPerSecond: TICK_RATE / stats.fireIntervalTicks,
+        range: stats.range,
+        check: checkUpgrade(world, entity, row.id),
+      };
+    });
 }

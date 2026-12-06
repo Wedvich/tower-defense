@@ -36,7 +36,7 @@ export { lerpAngle } from './utils/angle.ts';
 export { arcHeight, arcSlope, launchPitch, muzzleTip } from './utils/launch.ts';
 export { enqueueCommand, type Command, type PlaceMineCommand } from './commands.ts';
 export type { GameEvent, ResourceProducedEvent } from './events.ts';
-export type { LaneOpenedEvent, RegionUnlockedEvent, WaveStartedEvent } from './events.ts';
+export type { LaneOpenedEvent, RegionUnlockedEvent, TowerUpgradedEvent, WaveStartedEvent } from './events.ts';
 export {
   selectBuild,
   selectBuildSites,
@@ -64,6 +64,7 @@ export {
   type RegionView,
   type SelectionView,
   type TowerStatsView,
+  type UpgradeView,
   type VolcanoView,
   type WaveView,
 } from './selectors.ts';
@@ -73,3 +74,4 @@ export type { TerrainKind } from './map/types.ts';
 export { extractorAt } from './utils/mine.ts';
 export { inFog, type Cost } from './utils/regions.ts';
 export { isSelectable } from './utils/selection.ts';
+export type { UpgradeCheck, UpgradeRefusal } from './utils/tower.ts';

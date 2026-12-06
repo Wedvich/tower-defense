@@ -1,4 +1,4 @@
-import type { ResourceType } from './config.ts';
+import type { ResourceType, TowerTier, TowerTierId } from './config.ts';
 import type { Entity } from './ecs/world.ts';
 
 /**
@@ -63,7 +63,12 @@ export type GameEvent =
   /** Lane `lane` went live with the wave that started this tick, before its first spawn. `x, y`: the lane's spawn point. */
   | { type: 'laneOpened'; lane: number; x: number; y: number; tick: number }
   /** The player unlocked `region`, an index into `GameMap.regions`, and paid for it. */
-  | { type: 'regionUnlocked'; region: number; tick: number };
+  | { type: 'regionUnlocked'; region: number; tick: number }
+  /**
+   * The player upgraded tower `entity` to `tier`, at once, paused or not, and paid for it. `level`: that tier's level;
+   * `assetId`: its model, already on `Renderable`. `x, y`: the tower's tile centre.
+   */
+  | { type: 'towerUpgraded'; entity: Entity; tier: TowerTierId; level: TowerTier['level']; assetId: string; x: number; y: number; tick: number };
 
 export type ResourceProducedEvent = Extract<GameEvent, { type: 'resourceProduced' }>;
 
@@ -72,3 +77,5 @@ export type WaveStartedEvent = Extract<GameEvent, { type: 'waveStarted' }>;
 export type LaneOpenedEvent = Extract<GameEvent, { type: 'laneOpened' }>;
 
 export type RegionUnlockedEvent = Extract<GameEvent, { type: 'regionUnlocked' }>;
+
+export type TowerUpgradedEvent = Extract<GameEvent, { type: 'towerUpgraded' }>;

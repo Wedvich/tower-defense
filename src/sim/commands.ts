@@ -1,3 +1,4 @@
+import type { TowerTierId } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import { Commands } from './singletons.ts';
 
@@ -10,7 +11,8 @@ import { Commands } from './singletons.ts';
  * wave on the next tick from the current wave's last spawn on, enemies still on the field or not, and pays
  * `callWaveReward` (`utils/wave.ts`) into the player's gold; it's ignored while a wave is spawning. `unlockRegion` buys
  * `region` (an index into `GameMap.regions`) if it is locked, next to an unlocked region and affordable; it's ignored
- * otherwise.
+ * otherwise. `upgradeTower` upgrades tower `entity` to tier `to` at once if `checkUpgrade` (`utils/tower.ts`) allows it,
+ * and is ignored otherwise.
  */
 export type Command =
   | { type: 'togglePause' }
@@ -20,7 +22,8 @@ export type Command =
   | { type: 'placeMine'; x: number; y: number }
   | { type: 'cancelTower'; entity: Entity }
   | { type: 'callWave' }
-  | { type: 'unlockRegion'; region: number };
+  | { type: 'unlockRegion'; region: number }
+  | { type: 'upgradeTower'; entity: Entity; to: TowerTierId };
 
 /** Queues a command; `ApplyCommands` handles it in the next step, paused or not. */
 export function enqueueCommand(world: World, command: Command): void {

@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
 import { Deposit, Enemy, Extractor, Health, Selectable, Tower, TowerStats } from './components.ts';
-import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_LANDING_TICKS, TOWER_RANGE } from './config.ts';
+import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_LANDING_TICKS, TOWER_RANGE, TOWER_TIERS, type TowerTierId } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
 import { addEnemy, addTower, field, FIELD, fieldWorld, MAP_DEPOSITS, START_DEPOSITS, START_LANE, START_TOWER_TILE, startDeposit, stepN } from './systems/testing.ts';
+import { tierStats } from './utils/tower.ts';
 import { createWorld, step } from './world.ts';
+
+/** What an `UpgradeView` to `tier` should show: its row's cost and its numbers from `tierStats`. */
+function upgradeNumbers(tier: TowerTierId): { cost: number; damage: number; shotsPerSecond: number; range: number } {
+  const stats = tierStats(tier);
+  return { cost: TOWER_TIERS[tier].cost, damage: stats.damage, shotsPerSecond: TICK_RATE / stats.fireIntervalTicks, range: stats.range };
+}
 
 /** Three tiles short of the start lane's exit: in the start region, out of the fog (#455). */
 const IN_START = START_LANE.length - 3;
@@ -208,6 +215,14 @@ describe('selection', () => {
       starter: true,
       tier: 'basic',
       level: 1,
+      upgrades: [
+        {
+          to: 'basic.2',
+          level: 2,
+          ...upgradeNumbers('basic.2'),
+          check: { ok: false, reason: 'gold' },
+        },
+      ],
     });
 
     // Its numbers are its own Tower data, and its level is its tier's: neither is looked up from the other.
@@ -224,6 +239,7 @@ describe('selection', () => {
       starter: false,
       tier: 'basic.2',
       level: 2,
+      upgrades: [],
     });
   });
 
