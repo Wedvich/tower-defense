@@ -19,6 +19,21 @@ export type { BenchFogTimer, FogSpent } from './no-fog.ts';
 /** `FogLayer`'s methods `WorldView` and `EntitySync` call each frame, or on a change. */
 export const LAYER_METHODS = ['update', 'cull', 'cover', 'hidden', 'beginDots', 'endDots'] as const satisfies readonly (keyof FogLayer)[];
 
+/**
+ * Per-frame methods a `--base`'s `FogLayer` had before the head's: #459's presence splat, which #573 replaced with the
+ * dots. `run.mjs` copies this file onto the base's `src/`, so the timer must also fit an older `FogLayer`.
+ */
+const OLDER_LAYER_METHODS = ['beginPresence', 'endPresence'] as const;
+
+/**
+ * The per-frame methods of `proto` to time: `LAYER_METHODS` and `OLDER_LAYER_METHODS`, less any it doesn't have, so
+ * each side of a paired bench times its own full set. A method still reachable but not its own (moved to a base class
+ * or an accessor) stays in, so `timeMethod` reports the move rather than the timer missing it.
+ */
+export function layerMethods(proto: object): readonly string[] {
+  return [...LAYER_METHODS, ...OLDER_LAYER_METHODS].filter((name) => name in proto);
+}
+
 /** `FogReveal`'s methods `WorldView.update` calls each frame. */
 export const REVEAL_METHODS = ['handle', 'changed', 'regions'] as const satisfies readonly (keyof FogReveal)[];
 
@@ -95,7 +110,8 @@ export function wrapperOverheadMs(): number {
 /**
  * Calibrates the wrapper (`overheadMs`), then starts timing every fog layer's and reveal's methods. The fog's own time
  * in a frame is `ms - calls * overheadMs`; most calls are the per-enemy cover checks. If a method can't be wrapped,
- * the ones already wrapped are put back before the error goes on.
+ * the ones already wrapped are put back before the error goes on. A layer method the base lacks is skipped, as in
+ * `layerMethods`.
  */
 export function startFogTimer(): BenchFogTimer | undefined {
   const overheadMs = wrapperOverheadMs();
@@ -105,7 +121,7 @@ export function startFogTimer(): BenchFogTimer | undefined {
     for (const undo of restore.splice(0)) undo();
   };
   try {
-    for (const name of LAYER_METHODS) restore.push(timeMethod(FogLayer.prototype, name, spent));
+    for (const name of layerMethods(FogLayer.prototype)) restore.push(timeMethod(FogLayer.prototype, name, spent));
     for (const name of REVEAL_METHODS) restore.push(timeMethod(FogReveal.prototype, name, spent));
   } catch (error) {
     stop();

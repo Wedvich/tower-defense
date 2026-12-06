@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FogLayer, FogReveal } from '../../../src/render/fog.ts';
-import { HAS_FOG, LAYER_METHODS, REVEAL_METHODS, startFogTimer, timeMethod, wrapperOverheadMs } from './fog.ts';
+import { HAS_FOG, LAYER_METHODS, REVEAL_METHODS, layerMethods, startFogTimer, timeMethod, wrapperOverheadMs } from './fog.ts';
 import * as noFog from './no-fog.ts';
 
 const MAP = 60;
@@ -60,6 +60,47 @@ describe('startFogTimer', () => {
     } finally {
       if (descriptor !== undefined) Object.defineProperty(FogReveal.prototype, 'handle', descriptor);
     }
+  });
+
+  it("times an older base's fog layer, which has the presence splat instead of the dots", () => {
+    // A pre-#573 `FogLayer`, as `run.mjs` builds a `--base` with this page copied onto it.
+    const proto = FogLayer.prototype;
+    const dots = { beginDots: Object.getOwnPropertyDescriptor(proto, 'beginDots'), endDots: Object.getOwnPropertyDescriptor(proto, 'endDots') };
+    delete proto.beginDots;
+    delete proto.endDots;
+    const beginPresence = () => {};
+    Object.assign(proto, { beginPresence, endPresence: () => {} });
+    const layer = new FogLayer();
+    try {
+      expect(layerMethods(proto)).toEqual(['update', 'cull', 'cover', 'hidden', 'beginPresence', 'endPresence']);
+      const timer = startFogTimer();
+      try {
+        layer.update(MAP, MAP, regions);
+        layer.beginPresence();
+        layer.cover(5, 5);
+        layer.endPresence();
+        expect(timer?.take().calls).toBe(4);
+      } finally {
+        timer?.stop();
+      }
+      expect(method(proto, 'beginPresence')).toBe(beginPresence);
+      expect(proto).not.toHaveProperty('beginDots');
+    } finally {
+      layer.dispose();
+      delete proto.beginPresence;
+      delete proto.endPresence;
+      for (const [name, descriptor] of Object.entries(dots)) if (descriptor !== undefined) Object.defineProperty(proto, name, descriptor);
+    }
+    expect(layerMethods(proto)).toEqual([...LAYER_METHODS]);
+  });
+
+  it('still reports a layer method moved off the prototype but still reachable', () => {
+    class Base {
+      cover() {}
+    }
+    class Moved extends Base {}
+    expect(layerMethods(Moved.prototype)).toEqual(['cover']);
+    expect(() => timeMethod(Moved.prototype, 'cover', { ms: 0, calls: 0 })).toThrow(/moved cover/);
   });
 
   it('refuses to start while another timer is still on', () => {
