@@ -5,6 +5,7 @@ import {
   Deposit,
   enqueueCommand,
   Extractor,
+  inFog,
   Position,
   Selectable,
   selectBuild,
@@ -35,9 +36,10 @@ function deposits(world: World): Entity[] {
   return [...world.query(Deposit)].map(([entity]) => entity);
 }
 
-function onlyDeposit(world: World): Entity {
-  const [deposit, ...rest] = deposits(world);
-  if (deposit === undefined || rest.length > 0) throw new Error(`expected one deposit, found ${rest.length + (deposit === undefined ? 0 : 1)}`);
+/** A new game's one deposit out of the fog: the start region's. Every other region's starts locked (#571). */
+function startDeposit(world: World): Entity {
+  const [deposit, ...rest] = deposits(world).filter((entity) => !inFog(world, world.get(entity, Position) ?? { x: -1, y: -1 }));
+  if (deposit === undefined || rest.length > 0) throw new Error(`expected one deposit out of the fog, found ${rest.length + (deposit === undefined ? 0 : 1)}`);
   return deposit;
 }
 
@@ -59,6 +61,8 @@ describe('selectable deposits and mines', () => {
       expect(all).toHaveLength(mapDeposits(world).length);
       for (const deposit of all) {
         expect(world.has(deposit, Selectable), `seed ${seed}, deposit ${deposit}`).toBe(true);
+        // A deposit in a locked region is in the fog, where `select` is ignored (`src/sim/utils/regions.test.ts`).
+        if (inFog(world, world.get(deposit, Position) ?? { x: -1, y: -1 })) continue;
         select(world, deposit);
         expect(selectSelection(world)).toMatchObject({ entity: deposit, deposit: { resource: 'gold', mined: false } });
       }
@@ -67,7 +71,7 @@ describe('selectable deposits and mines', () => {
 
   it('describes a selected deposit as a deposit only: no range ring, stats, enemy or mine', () => {
     const world = newGame();
-    const deposit = onlyDeposit(world);
+    const deposit = startDeposit(world);
     const position = world.get(deposit, Position);
     select(world, deposit);
     expect(selectSelection(world)).toEqual({
@@ -84,7 +88,7 @@ describe('selectable deposits and mines', () => {
 
   it('makes a mine built on the deposit Selectable, paying 1 gold every 5 seconds, and marks the deposit mined', () => {
     const world = newGame();
-    const deposit = onlyDeposit(world);
+    const deposit = startDeposit(world);
     const mine = placeMineOn(world, deposit);
     expect(selectBuild(world).gold).toBe(STARTING_GOLD - MINE_COST);
     expect(world.has(mine, Selectable)).toBe(true);
@@ -108,7 +112,7 @@ describe('selectable deposits and mines', () => {
 
   it('keeps a selected deposit selected through a mine build, which turns it mined', () => {
     const world = newGame();
-    const deposit = onlyDeposit(world);
+    const deposit = startDeposit(world);
     select(world, deposit);
     placeMineOn(world, deposit);
     expect(selectSelection(world)).toMatchObject({ entity: deposit, deposit: { resource: 'gold', mined: true } });
@@ -116,7 +120,7 @@ describe('selectable deposits and mines', () => {
 
   it('selects a deposit and deselects it through commands, and switches between deposit and mine', () => {
     const world = newGame();
-    const deposit = onlyDeposit(world);
+    const deposit = startDeposit(world);
 
     select(world, deposit);
     expect(selectSelection(world)?.entity).toBe(deposit);

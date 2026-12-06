@@ -248,8 +248,9 @@ describe('pickAt and the fog (#455)', () => {
 
 describe('pickAt on a deposit', () => {
   function only(world: World, def: typeof Deposit | typeof Extractor): Entity {
-    const [[entity] = [], ...more] = [...world.query(def)];
-    if (entity === undefined || more.length > 0) throw new Error(`expected one ${def.name}`);
+    // Every region has a deposit; only the start region's is out of the fog in a new game.
+    const [[entity] = [], ...more] = [...world.query(def, Position)].filter(([, , position]) => !inFog(world, position));
+    if (entity === undefined || more.length > 0) throw new Error(`expected one ${def.name} out of the fog`);
     return entity;
   }
 

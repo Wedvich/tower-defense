@@ -16,7 +16,7 @@ import { selectBuild, selectClock, selectEvents, selectHud, selectMap, selectPla
 import { setupGame } from '../setup.ts';
 import { TERRAIN_KINDS } from '../map/terrain.ts';
 import { Build, GameMap, Regions, Spawner } from '../singletons.ts';
-import { field, fieldWorld, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
+import { field, fieldWorld, MAP_DEPOSITS, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
 import { serialize, step } from '../world.ts';
 import { checkPlacement } from './placement.ts';
 
@@ -433,7 +433,7 @@ describe('setupGame', () => {
       renderable,
     }));
     expect(deposits).toEqual(
-      START_DEPOSITS.map(({ resource, tile }) => ({
+      MAP_DEPOSITS.map(({ resource, tile }) => ({
         deposit: { resource },
         position: { x: tile.x + 0.5, y: tile.y + 0.5 },
         renderable: { assetId: `deposit.${resource}` },
