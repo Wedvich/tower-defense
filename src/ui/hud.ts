@@ -17,6 +17,12 @@ export type { BuildControls } from './build-menu.ts';
 
 const PAUSE_LABEL = { paused: 'Resume', running: 'Pause' } as const;
 const NEXT_WAVE_KEY = 'n';
+/** Widest counts the status sizers reserve: the break is 10 s, and a wave's enemies stay under 1000 for many waves yet. */
+const SIZER_BREAK_SECONDS = 99;
+const SIZER_ENEMIES_LEFT = 999;
+/** Two digits: a call pays at most 1 gold per second of the 10 s break. */
+const SIZER_CALL_REWARD = 99;
+const NEXT_WAVE_LABEL = 'Next wave';
 /** How long "A new lane opens from …" stays up, in real seconds: long enough to read at ×4. */
 export const LANE_OPENED_SECONDS = 5;
 
@@ -24,8 +30,8 @@ export interface HudView {
   /**
    * Call once per frame; touches the DOM only when something changed.
    * Without `build` the build menu keeps what they last showed: callers without them need not pass it.
-   * `events` are the frame's sim events: a `volcanoErupted` among them flashes the volcano meter, and a `laneOpened`
-   * shows which side the new lane comes from for `LANE_OPENED_SECONDS`.
+   * `events` are the frame's sim events: a `volcanoErupted` among them flashes the volcano meter, a `laneOpened`
+   * shows which side the new lane comes from for `LANE_OPENED_SECONDS`, and a `waveCalled` that paid gold shows "+N" by the gold readout.
    */
   update(hud: Hud, build?: BuildControls, events?: readonly GameEvent[]): void;
   /** Removes the window key listener for N. */
@@ -69,6 +75,8 @@ export function createHud(
   const goldAmount = createCost('gold');
   // The coin is the label: the word too would cost the bar width it has little of (QA on #404). Its alt still says gold.
   const gold = createStat(null, 'hud-gold', goldAmount.element);
+  const goldGain = createGoldGain();
+  gold.element.append(goldGain.element);
 
   const pause = createButton(() => send({ type: 'togglePause' }));
   pause.className = 'hud-pause';
@@ -104,15 +112,28 @@ export function createHud(
   const waveStatus = document.createElement('span');
   waveStatus.className = 'hud-wave-status';
   waveStatus.setAttribute('data-testid', 'hud-wave-status');
-  // Sizer reserves a two-digit countdown (tabular digits), the widest status, so the button never moves as it ticks or the phase changes.
-  waveStatus.dataset.sizerA = waveStatusText({ wavePhase: 'break', breakSecondsLeft: 99 });
+  // Sizers reserve the widest countdown and count (tabular digits), so the button never moves as they tick or the phase changes.
+  waveStatus.dataset.sizerA = waveStatusText({ wavePhase: 'break', breakSecondsLeft: SIZER_BREAK_SECONDS, enemiesLeft: 0 });
+  waveStatus.dataset.sizerB = waveStatusText({ wavePhase: 'spawning', breakSecondsLeft: 0, enemiesLeft: SIZER_ENEMIES_LEFT });
   // Disabled rather than hidden while a wave spawns, so the bar doesn't reflow twice a wave.
   const nextWave = createButton(() => send({ type: 'callWave' }));
-  nextWave.textContent = 'Next wave';
+  nextWave.className = 'hud-next-wave';
+  // Sizer reserves the label with a two-digit reward (styles.css adds the coin's width), so the reward coming and going moves nothing.
+  nextWave.dataset.sizerA = `${NEXT_WAVE_LABEL} +${SIZER_CALL_REWARD}`;
+  // One grid item for label and reward, beside the sizer.
+  const nextWaveContent = document.createElement('span');
+  nextWaveContent.textContent = NEXT_WAVE_LABEL;
+  nextWave.append(nextWaveContent);
   nextWave.title = 'Start the next wave now (N)';
   nextWave.setAttribute('aria-keyshortcuts', 'N');
   nextWave.setAttribute('data-testid', 'hud-next-wave');
   nextWave.disabled = true;
+  // In the button, so the reward reads as what pressing it pays; out of the tree at 0, so the button's text is then just its label.
+  const reward = document.createElement('span');
+  reward.className = 'hud-next-wave-reward';
+  reward.setAttribute('data-testid', 'hud-next-wave-reward');
+  const rewardAmount = createCost('gold');
+  reward.append(' +', rewardAmount.element);
   waves.append(wave.element, waveStatus, nextWave);
 
   panel.append(time.element, volcano.element, kills.element, eruptions.element, gold.element, pause, speedGroup, restartButton);
@@ -167,9 +188,17 @@ export function createHud(
         for (const { speed, button } of speeds) button.setAttribute('aria-pressed', String(speed === hud.speed));
       }
       goldAmount.set(hud.gold);
+      const called = events.findLast((event) => event.type === 'waveCalled' && event.gold > 0);
+      if (called?.type === 'waveCalled') goldGain.show(called.gold);
       setText(wave.value, hud.wave > 0 ? String(hud.wave) : '–');
       setText(waveStatus, waveStatusText(hud));
       if (hud.canCallWave !== shown?.canCallWave) nextWave.disabled = !hud.canCallWave;
+      rewardAmount.set(hud.callReward);
+      const showReward = hud.callReward > 0;
+      if (showReward !== reward.isConnected) {
+        if (showReward) nextWaveContent.append(reward);
+        else reward.remove();
+      }
       // Tick running backwards is a restart, from the button or the debug hook: a menu left open would offer the old game.
       const restarted = shown !== undefined && hud.tick < shown.tick;
       if (restarted) buildMenu?.close();
@@ -231,9 +260,45 @@ function laneOpenedText(spawn: Point, crater: Point | null): string {
   return crater === null ? 'A new lane opens' : `A new lane opens from the ${sideOf(spawn, crater)}`;
 }
 
-/** Whole game seconds, rounded up, so it reads 1 s until the wave starts rather than 0 s for most of the last second. */
-function waveStatusText({ wavePhase, breakSecondsLeft }: Pick<Hud, 'wavePhase' | 'breakSecondsLeft'>): string {
-  return wavePhase === 'break' ? `Next wave in ${Math.ceil(breakSecondsLeft)} s` : 'Spawning';
+/**
+ * The break's countdown, or while a wave spawns or its enemies are still out, how many are left.
+ * Whole game seconds, rounded up, so it reads 1 s until the wave starts rather than 0 s for most of the last second.
+ */
+function waveStatusText({
+  wavePhase,
+  breakSecondsLeft,
+  enemiesLeft,
+}: Pick<Hud, 'wavePhase' | 'breakSecondsLeft' | 'enemiesLeft'>): string {
+  return wavePhase === 'break' ? `Next wave in ${Math.ceil(breakSecondsLeft)} s` : `Enemies left: ${enemiesLeft}`;
+}
+
+interface GoldGain {
+  readonly element: HTMLElement;
+  show(gold: number): void;
+}
+
+/**
+ * "+N" that rises and fades under the gold readout, out of flow so the bar never moves. Hidden from screen readers: the
+ * readout's own number already changes. Restarts on each gain by swapping two identical keyframes, like the volcano flash.
+ */
+function createGoldGain(): GoldGain {
+  const element = document.createElement('span');
+  element.className = 'hud-gold-gain';
+  element.setAttribute('data-testid', 'hud-gold-gain');
+  element.setAttribute('aria-hidden', 'true');
+  element.hidden = true;
+  element.addEventListener('animationend', () => {
+    element.hidden = true;
+    element.removeAttribute('data-flash');
+  });
+  return {
+    element,
+    show(gold) {
+      element.textContent = `+${gold}`;
+      element.hidden = false;
+      element.dataset.flash = element.dataset.flash === 'a' ? 'b' : 'a';
+    },
+  };
 }
 
 /** `mm:ss`; minutes keep counting past 59. */
