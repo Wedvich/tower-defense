@@ -38,9 +38,9 @@ export const Volcano = defineSingleton<VolcanoData>('Volcano', () => ({ fill: 0,
 export const GameMap = defineSingleton<GameMapData>('GameMap', () => buildMap(FIRST_MAP));
 
 /**
- * The spawner and its waves (#274). `nextSpawnTick` null means no spawning: an empty world stays empty until `setupGame`
- * starts the spawner. Otherwise it is the tick of the next spawn: within a wave, or after a break, the next wave's
- * first. `spawned` counts enemies spawned so far across all waves, which picks each one's type; a new world starts it
+ * The spawner and its waves (#274). `nextSpawnTick` null means no spawn is due: in wave 0, an empty world stays empty
+ * until `setupGame` starts the spawner; after a wave's last spawn, the break waits for the field to clear (#568).
+ * Otherwise it is the tick of the next spawn: within a wave, or after a break, the next wave's first. `spawned` counts enemies spawned so far across all waves, which picks each one's type; a new world starts it
  * from 0. `wave` is the current wave's number, 0 before the first spawn; `leftInWave` is how many of its enemies are
  * still to spawn, so 0 means a break.
  */

@@ -5,10 +5,10 @@ import { createWorld, Facing, Position, selectHud, setupGame, step, type Entity 
 import { launchPitch } from '../../src/sim/utils/launch.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
 
-// Acceptance criteria from #34, seed 1 and default config, over 10 minutes of game time.
+// Acceptance criteria from #34, seed 1 and default config, over 20 minutes of game time.
 // Leak rate is checked only for sanity, in mvp.test.ts (#176); balance bounds come back when balance work starts.
 const SEED = 1;
-const TEN_MINUTES = 36_000;
+const TWENTY_MINUTES = 72_000;
 // Tolerance for float error in angle arithmetic, far below a visible difference.
 const EPSILON = 1e-9;
 
@@ -43,7 +43,7 @@ function record(): TickRecord[] {
   const seenBolts = new Set<Entity>();
   const records: TickRecord[] = [];
 
-  for (let i = 0; i < TEN_MINUTES; i++) {
+  for (let i = 0; i < TWENTY_MINUTES; i++) {
     const facingBefore = towerFacing.angle;
     step(world);
     const { tick } = selectHud(world);

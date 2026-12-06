@@ -82,7 +82,7 @@ describe('TowerFire towerFired', () => {
     setupGame(world);
     const seen = new Set<Entity>();
     let fired = 0;
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 6000; i++) {
       step(world);
       const { tick } = selectClock(world);
       const events = selectEvents(world).filter((event) => event.type === 'towerFired');
@@ -254,7 +254,7 @@ describe('TowerFire pitch gate (#166)', () => {
     expect(world.get(projectile, Projectile)?.launchPitch).toBe(desired);
   });
 
-  it('never fires off its launch pitch or heading, on seed 1 over 2 minutes with a second tower that idles between enemies', { timeout: LONG_TEST_TIMEOUT_MS }, () => {
+  it('never fires off its launch pitch or heading, on seed 1 over 4 minutes with a second tower that idles between enemies', { timeout: LONG_TEST_TIMEOUT_MS }, () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const [[first] = []] = world.query(Tower);
@@ -266,8 +266,8 @@ describe('TowerFire pitch gate (#166)', () => {
     const shots = new Map<Entity, number>();
     const lastShot = new Map<Entity, number>();
     let secondAfterIdle = 0;
-    // 2 minutes, not 10, so the test stays quick (#360); seed 1's second tower comes back from idle 5 times in them.
-    for (let i = 0; i < 2 * 60 * TICK_RATE; i++) {
+    // 4 minutes, not 10, so the test stays quick (#360); seed 1's second tower comes back from idle at least 5 times in them.
+    for (let i = 0; i < 4 * 60 * TICK_RATE; i++) {
       step(world);
       const { tick } = selectClock(world);
       for (const [, projectile] of world.query(Projectile)) {
@@ -288,7 +288,7 @@ describe('TowerFire pitch gate (#166)', () => {
     }
     expect(shots.get(first)).toBeGreaterThan(50);
     expect(shots.get(second)).toBeGreaterThan(50);
-    // The case this test exists for; fails if a wave change moves the idle gaps past 2 minutes.
+    // The case this test exists for; fails if a wave change moves the idle gaps past 4 minutes.
     expect(secondAfterIdle).toBeGreaterThanOrEqual(5);
   });
 });

@@ -6,7 +6,7 @@ import type { GameMapData, MapRegion } from './map/build.ts';
 import { isBuildable, isCraterTile, isLaneTile, regionCore } from './map/query.ts';
 import { TERRAIN_KINDS } from './map/terrain.ts';
 import type { TerrainKind } from './map/types.ts';
-import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano } from './singletons.ts';
+import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano, type SpawnerData } from './singletons.ts';
 import { laneOpenWave, liveLaneCount } from './utils/lane.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
@@ -14,7 +14,7 @@ import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } f
 import { BASIC_TOWER } from './utils/tower.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
-import { canCallWave, inBreak } from './utils/wave.ts';
+import { awaitingClear, breakEndTick, canCallWave, enemiesOnField } from './utils/wave.ts';
 
 export interface Clock {
   readonly tick: number;
@@ -65,30 +65,44 @@ export function selectVolcano(world: WorldReader): VolcanoView {
 export interface WaveView {
   /** The current wave's number, counting from 1; 0 before the first spawn. */
   readonly wave: number;
-  /** `'break'` from a wave's last spawn until the next wave starts; `'spawning'` otherwise, including before wave 1. */
+  /**
+   * `'spawning'` while the wave spawns and after its last spawn until the field is clear (every enemy killed or leaked),
+   * and before wave 1; `'break'` from then until the next wave starts.
+   */
   readonly wavePhase: 'spawning' | 'break';
-  /** Game seconds until the next wave starts (ticks left / `TICK_RATE`); 0 while spawning. Round up for display. */
+  /** Game seconds until the next wave starts (ticks left / `TICK_RATE`); 0 until the break starts. Round up for display. */
   readonly breakSecondsLeft: number;
   /** Whether a `callWave` now would bring the next wave forward. */
   readonly canCallWave: boolean;
+  /** Enemies on the field plus those the current wave still has to spawn; 0 in a break. */
+  readonly enemiesLeft: number;
   /** Lanes spawning enemies this wave (wave 1's before the first spawn). */
   readonly lanesLive: number;
   /** The wave the next lane opens in; null once every lane is open. */
   readonly nextLaneWave: number | null;
 }
 
+/** The tick the next wave starts, or null until the break starts. */
+function nextWaveTick(spawner: Readonly<SpawnerData>, onField: number, tick: number): number | null {
+  if (spawner.wave === 0 || spawner.leftInWave > 0) return null;
+  // The step that cleared the field started the break; `Spawn` stores its end on the next tick.
+  if (awaitingClear(spawner)) return onField === 0 ? breakEndTick(tick) : null;
+  return spawner.nextSpawnTick;
+}
+
 function selectWave(world: WorldReader): WaveView {
   const spawner = world.singleton(Spawner);
   const { tick } = world.singleton(Time);
-  const next = spawner.nextSpawnTick;
-  const breaking = next !== null && inBreak(spawner);
+  const onField = enemiesOnField(world);
+  const next = nextWaveTick(spawner, onField, tick);
   const lanes = world.singleton(GameMap).lanes.length;
   const lanesLive = liveLaneCount(lanes, spawner.wave);
   return {
     wave: spawner.wave,
-    wavePhase: breaking ? 'break' : 'spawning',
-    breakSecondsLeft: breaking ? (next - tick) / TICK_RATE : 0,
+    wavePhase: next === null ? 'spawning' : 'break',
+    breakSecondsLeft: next === null ? 0 : (next - tick) / TICK_RATE,
     canCallWave: canCallWave(spawner, tick),
+    enemiesLeft: onField + spawner.leftInWave,
     lanesLive,
     nextLaneWave: lanesLive < lanes ? laneOpenWave(lanesLive) : null,
   };

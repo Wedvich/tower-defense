@@ -109,31 +109,109 @@ function towerless(seed = 1): World {
   return world;
 }
 
-/** Steps until the current wave's last spawn, so the world is on the first tick of a break. */
-function toBreak(world: World): void {
+/** Steps to the current wave's last spawn. */
+function toLastSpawn(world: World): void {
   step(world);
-  while (selectHud(world).wavePhase !== 'break') step(world);
+  while (world.singleton(Spawner).leftInWave > 0) step(world);
+}
+
+/** Removes every enemy at once, as if they all died on the tick the world is on. */
+function clearField(world: World): void {
+  for (const [entity] of [...world.query(Enemy)]) world.destroy(entity);
+}
+
+/** Steps to the current wave's last spawn and clears the field there, so the world is on the first tick of a break. */
+function toBreak(world: World): void {
+  toLastSpawn(world);
+  clearField(world);
 }
 
 describe('Spawn waves', () => {
-  it('spawns waves of 6, 7, 8 and 9 enemies, SPAWN_INTERVAL_TICKS apart, with WAVE_BREAK_TICKS from a wave’s last spawn to the next one’s first', () => {
-    // Towerless: nothing dies, and from tick 1,490 on enemies leak, so the waves don't wait on either.
-    const { spawns, waves } = recordSpawns(towerless(), 6 + 7 + 8 + 9);
+  it('spawns waves of 6, 7, 8 and 9 enemies, SPAWN_INTERVAL_TICKS apart, with WAVE_BREAK_TICKS from the tick the field clears to the next one’s first', () => {
+    // Towerless: nothing dies, so each wave's field clears on the tick its last enemy leaks, long after its last spawn.
+    const world = towerless();
+    const spawnTicks: number[][] = [];
+    const clears: { tick: number; lastLeak: number | undefined }[] = [];
+    let lastLeak: number | undefined;
+    let onField = 0;
+    while (spawnTicks.length < 5) {
+      step(world);
+      const { tick } = selectClock(world);
+      const events = selectEvents(world);
+      if (events.some(({ type }) => type === 'waveStarted')) spawnTicks.push([]);
+      for (const event of events) if (event.type === 'enemyLeaked') lastLeak = event.tick;
+      const count = enemyCount(world);
+      if (count > onField) spawnTicks.at(-1)?.push(tick);
+      if (onField > 0 && count === 0) clears.push({ tick, lastLeak });
+      onField = count;
+    }
 
     expect(WAVE_BREAK_TICKS).toBe(600);
-    const expected: { tick: number; wave: number }[] = [];
-    let start = 1;
-    for (const [wave, size] of [[1, 6], [2, 7], [3, 8], [4, 9]] as const) {
-      for (let i = 0; i < size; i++) expected.push({ tick: start + i * SPAWN_INTERVAL_TICKS, wave });
-      start += (size - 1) * SPAWN_INTERVAL_TICKS + WAVE_BREAK_TICKS;
+    expect(spawnTicks.slice(0, 4).map((ticks) => ticks.length)).toEqual([6, 7, 8, 9]);
+    for (const [wave, ticks] of spawnTicks.slice(0, 4).entries()) {
+      const start = ticks[0] ?? 0;
+      expect(ticks).toEqual(ticks.map((_, i) => start + i * SPAWN_INTERVAL_TICKS));
+      const clear = clears[wave];
+      if (clear === undefined) throw new Error(`wave ${wave + 1} never cleared`);
+      // The field clears on the last leak, well past the wave's last spawn, and the next wave starts a full break later.
+      expect(clear.lastLeak).toBe(clear.tick);
+      expect(clear.tick).toBeGreaterThan((ticks.at(-1) ?? 0) + SPAWN_INTERVAL_TICKS);
+      expect(spawnTicks[wave + 1]?.[0]).toBe(clear.tick + WAVE_BREAK_TICKS);
     }
-    expect(spawns.map(({ tick, wave }) => ({ tick, wave }))).toEqual(expected);
-    expect(waves).toEqual([
-      { type: 'waveStarted', wave: 1, size: 6, tick: 1 },
-      { type: 'waveStarted', wave: 2, size: 7, tick: 1051 },
-      { type: 'waveStarted', wave: 3, size: 8, tick: 2191 },
-      { type: 'waveStarted', wave: 4, size: 9, tick: 3421 },
-    ]);
+  });
+
+  it('starts the next wave WAVE_BREAK_TICKS after the tick the last enemy dies', () => {
+    const world = towerless();
+    toLastSpawn(world);
+    stepN(world, 200);
+    const alive = enemyCount(world);
+    expect(alive).toBeGreaterThan(0);
+    for (const [entity, , health] of [...world.query(Enemy, Health)]) world.add(entity, Health, { ...health, current: 0 });
+    step(world);
+    const deathTick = selectClock(world).tick;
+    expect(selectEvents(world).filter(({ type }) => type === 'enemyKilled')).toHaveLength(alive);
+    expect(enemyCount(world)).toBe(0);
+    expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'break', breakSecondsLeft: WAVE_BREAK_TICKS / TICK_RATE, enemiesLeft: 0 });
+
+    stepN(world, WAVE_BREAK_TICKS - 1);
+    expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'break', breakSecondsLeft: 1 / TICK_RATE });
+    step(world);
+    expect(selectEvents(world)).toContainEqual({ type: 'waveStarted', wave: 2, size: 7, tick: deathTick + WAVE_BREAK_TICKS });
+  });
+
+  it('stays spawning from the last spawn until the field is clear, counting enemies left on the field and still to spawn', () => {
+    const world = towerless();
+    stepN(world, 1 + 2 * SPAWN_INTERVAL_TICKS);
+    // Three spawned, three to come.
+    expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: false, enemiesLeft: 6 });
+
+    toLastSpawn(world);
+    expect(selectHud(world)).toMatchObject({ tick: 451, wave: 1, wavePhase: 'spawning', breakSecondsLeft: 0, canCallWave: true, enemiesLeft: 6 });
+
+    // Each leak takes one off, and the phase holds until the last.
+    const left = [selectHud(world).enemiesLeft];
+    while (selectHud(world).wavePhase === 'spawning') {
+      step(world);
+      const hud = selectHud(world);
+      if (left.at(-1) !== hud.enemiesLeft) left.push(hud.enemiesLeft);
+      if (hud.wavePhase === 'spawning') expect(hud).toMatchObject({ breakSecondsLeft: 0, canCallWave: true });
+    }
+    expect(left).toEqual([6, 5, 4, 3, 2, 1, 0]);
+    expect(selectHud(world)).toMatchObject({ wave: 1, wavePhase: 'break', breakSecondsLeft: WAVE_BREAK_TICKS / TICK_RATE, enemiesLeft: 0 });
+    stepN(world, 60);
+    expect(selectHud(world)).toMatchObject({ wavePhase: 'break', breakSecondsLeft: 9, enemiesLeft: 0, canCallWave: true });
+  });
+
+  it('starts the next wave on the next tick when callWave comes after the last spawn, with enemies still on the field', () => {
+    const world = towerless();
+    toLastSpawn(world);
+    stepN(world, 100);
+    expect(selectHud(world)).toMatchObject({ tick: 551, wavePhase: 'spawning', canCallWave: true, enemiesLeft: 6 });
+    enqueueCommand(world, { type: 'callWave' });
+    step(world);
+    expect(selectEvents(world)).toContainEqual({ type: 'waveStarted', wave: 2, size: 7, tick: 552 });
+    // The new wave spawns among the last wave's enemies, and counts them as left.
+    expect(selectHud(world)).toMatchObject({ wave: 2, wavePhase: 'spawning', canCallWave: false, enemiesLeft: 6 + 7 });
   });
 
   it('starts wave 1 with the game, its first enemy on the first gameplay tick', () => {
@@ -146,7 +224,7 @@ describe('Spawn waves', () => {
     expect(enemyCount(world)).toBe(1);
   });
 
-  it('counts a break down in game seconds, one tick per gameplay step at any speed, and holds it while paused', () => {
+  it('breaks at once when the field is clear at the last spawn, and counts the break down in game seconds at any speed, holding it while paused', () => {
     for (const speed of [1, 4]) {
       const world = towerless();
       enqueueCommand(world, { type: 'setSpeed', speed });
@@ -312,7 +390,7 @@ describe('Spawn over lanes (#336, #450)', () => {
     // The wave keeps its size: 11 enemies over both lanes, not 11 a lane.
     expect(spawnsOver(world, 10 * SPAWN_INTERVAL_TICKS).map(({ lane }) => lane)).toEqual([0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
     expect(spawner.spawned).toBe(11);
-    expect(selectHud(world)).toMatchObject({ wave: 6, wavePhase: 'break', lanesLive: 2, nextLaneWave: null });
+    expect(selectHud(world)).toMatchObject({ wave: 6, canCallWave: true, lanesLive: 2, nextLaneWave: null });
   });
 
   it('emits no laneOpened for a wave that opens no lane, nor for wave 1', () => {
@@ -371,7 +449,8 @@ describe('Spawn over lanes (#336, #450)', () => {
       return rest;
     }
     const withAll = play(FIRST_MAP);
-    expect(withAll).toMatchObject({ wave: 6, tick: 6_151 });
+    // Each break waits for the last enemy to die or leak (#568), so untouched play reaches wave 6 much later than 6,151.
+    expect(withAll).toMatchObject({ wave: 6, tick: 12_770 });
     // Wave 6's first spawn is the game's 41st: lane 0 on both maps.
     expect(play({ ...FIRST_MAP, lanes: FIRST_MAP.lanes.slice(0, 1) })).toEqual(withAll);
   });

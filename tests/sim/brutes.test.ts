@@ -4,11 +4,9 @@ import {
   BRUTE_BAG_SIZE,
   BRUTES_PER_BAG,
   ENEMY_TYPES,
-  TICK_RATE,
   TOWER_DAMAGE,
   type EnemyType,
 } from '../../src/sim/config.ts';
-import { pathLength } from '../../src/sim/utils/path.ts';
 import {
   createWorld,
   enqueueCommand,
@@ -23,8 +21,8 @@ import {
   type GameEvent,
   type World,
 } from '../../src/sim/index.ts';
-import { field, startLane } from './startMap.ts';
-import { firstSpawns, rampedHealth } from './waveSchedule.ts';
+import { field } from './startMap.ts';
+import { clearAfter, firstSpawns, rampedHealth } from './waveSchedule.ts';
 
 // Brute scenarios from #183 (epic #180), seed 1. Every number comes from the enemy-type table and config, so tuning
 // the brute keeps these passing; what they pin down is how the sim uses the table.
@@ -121,8 +119,10 @@ describe('brutes (#182, #183)', () => {
     type Spawned = { n: number; tick: number; assetId: string; health: unknown; tilesPerSecond: unknown; meterFill: unknown };
     const spawned: Spawned[] = [];
     const seen = new Set<Entity>();
+    const alive: number[] = [];
     while (spawned.length < count) {
       step(world);
+      alive.push([...world.query(Enemy)].length);
       const { tick } = selectHud(world);
       for (const [entity, , { assetId }] of world.query(Enemy, Renderable)) {
         if (seen.has(entity)) continue;
@@ -139,7 +139,7 @@ describe('brutes (#182, #183)', () => {
     }
 
     // Each enemy on its wave's schedule (#274), with the stats of the row its model comes from and its wave's health.
-    const schedule = firstSpawns(count);
+    const schedule = firstSpawns(count, clearAfter(alive), alive.length);
     expect(spawned).toEqual(
       spawned.map(({ n, assetId }) => {
         const type = typeOf(assetId);
@@ -213,9 +213,9 @@ describe('brutes (#182, #183)', () => {
     let fill = selectVolcano(world).fill;
     let erupted: Extract<GameEvent, { type: 'volcanoErupted' }>[] = [];
     const leaked: { assetId: string; cost: number }[] = [];
-    // Long enough for 4 bags' worth to spawn, in waves, and the last to walk the whole lane, with a few ticks for float drift.
-    const ticks = (firstSpawns(4 * size).at(-1)?.tick ?? 0) + Math.ceil((pathLength(startLane(world).waypoints) * TICK_RATE) / BRUTE.tilesPerSecond) + 10;
-    for (let i = 0; i < ticks; i++) {
+    // Until 4 bags' worth have spawned, in waves, and leaked.
+    for (let i = 0; leaked.length < 4 * size; i++) {
+      if (i > 36_000) throw new Error(`only ${leaked.length} leaks`);
       step(world);
       const leaks = eventsOf(world, 'enemyLeaked');
       expect(leaks.length).toBeLessThanOrEqual(1);

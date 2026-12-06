@@ -19,7 +19,7 @@ import { BRUTE_BAG_SIZE, BRUTES_PER_BAG, ENEMY_SPEED, ENEMY_TYPES, TICK_RATE, TO
 import { pathLength } from '../../src/sim/utils/path.ts';
 import { field, startLane } from './startMap.ts';
 import { LONG_TEST_TIMEOUT_MS } from '../support/timeouts.ts';
-import { firstSpawns, spawnedBy, spawnSchedule } from './waveSchedule.ts';
+import { clearAfter, firstSpawns, spawnedBy, spawnSchedule, type ScheduledSpawn } from './waveSchedule.ts';
 
 // MVP acceptance criteria from #12, seed 1 and default config.
 // Defaults from #5 and #7: a grunt's leak adds 1 to the volcano's meter (#438); since #258 each bag of
@@ -58,8 +58,10 @@ function leakCostOf(assetId: string): number {
   return type.meterFill;
 }
 
-/** Every spawn of ten uncalled minutes. */
-const SCHEDULE = spawnSchedule(TEN_MINUTES);
+/** Every spawn of ten uncalled minutes, with breaks from when the field was seen clear. */
+function scheduleOf({ ticks }: TenMinutes): ScheduledSpawn[] {
+  return spawnSchedule(TEN_MINUTES, clearAfter(ticks.map(({ alive }) => alive)));
+}
 
 function eventsOf<T extends GameEvent['type']>(world: World, type: T): Extract<GameEvent, { type: T }>[] {
   return selectEvents(world).filter((event): event is Extract<GameEvent, { type: T }> => event.type === type);
@@ -138,19 +140,20 @@ describe('MVP loop (#12)', () => {
   // Seed 1's first bag puts its brute 3rd (#258), so its first enemy is a grunt; another seed's could be a brute.
   it('spawns an enemy (a grunt first, on seed 1) on tick 1 and then the rest of each wave 90 ticks apart, with a break between waves', () => {
     // 20 spawns reach into wave 3, so they cross two breaks.
-    const expected = firstSpawns(20);
-    const lastTick = expected.at(-1)?.tick ?? 0;
     const world = newGame();
     const seen = new Set<Entity>();
     const spawns: { tick: number; assetId: string }[] = [];
-    for (let i = 0; i < lastTick + 1; i++) {
+    const alive: number[] = [];
+    while (spawns.length < 20) {
       step(world);
+      alive.push(enemies(world).length);
       for (const [enemy, , { assetId }] of world.query(Enemy, Renderable)) {
         if (seen.has(enemy)) continue;
         seen.add(enemy);
         spawns.push({ tick: selectHud(world).tick, assetId });
       }
     }
+    const expected = firstSpawns(20, clearAfter(alive), alive.length);
     expect(new Set(expected.map(({ wave }) => wave))).toEqual(new Set([1, 2, 3]));
     expect(spawns.map(({ tick }) => tick)).toEqual(expected.map(({ tick }) => tick));
     expect(spawns[0]?.assetId).toBe(ENEMY_TYPES.grunt.assetId);
@@ -218,6 +221,7 @@ describe('MVP loop (#12)', () => {
     let fillAdded = 0;
     let usedUp = 0;
     let eruptionEvents = 0;
+    const schedule = scheduleOf(tenMinutes);
     for (const t of tenMinutes.ticks) {
       const { tick, kills, leaks, fill, threshold, eruptions, alive, killed, leaked, leakedCost } = t;
       killEvents += killed;
@@ -225,7 +229,7 @@ describe('MVP loop (#12)', () => {
       fillAdded += leakedCost;
       usedUp += t.eruptedThresholds;
       eruptionEvents += t.erupted;
-      const spawned = spawnedBy(SCHEDULE, tick);
+      const spawned = spawnedBy(schedule, tick);
       if (!(kills + leaks <= spawned)) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks > ${spawned} spawned`);
       if (kills + leaks + alive !== spawned) faults.push(`tick ${tick}: ${kills} kills + ${leaks} leaks + ${alive} alive ≠ ${spawned} spawned`);
       // What the leaks added is what the eruptions used up plus what the meter holds, and the meter never sits at its threshold.
@@ -241,7 +245,7 @@ describe('MVP loop (#12)', () => {
     expect(leaks).toBeGreaterThan(0);
     // Brutes are in the mix, and some of them leak, so the costs above are not all grunts'. Every full bag holds
     // BRUTES_PER_BAG; a part-spawned last bag may hold any number up to that.
-    const spawned = SCHEDULE.length;
+    const spawned = schedule.length;
     expect(tenMinutes.spawnedBrutes).toBeGreaterThanOrEqual(Math.floor(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
     expect(tenMinutes.spawnedBrutes).toBeLessThanOrEqual(Math.ceil(spawned / BRUTE_BAG_SIZE) * BRUTES_PER_BAG);
     expect(tenMinutes.leakedBrutes).toBeGreaterThan(0);
@@ -252,7 +256,7 @@ describe('MVP loop (#12)', () => {
   it('kills some enemies and lets some, but not all, leak over 10 minutes on seed 1', () => {
     // Sanity check only: no balance work yet (#176). Leak-rate bounds come back when balance work starts.
     expect(tenMinutes.hud.tick).toBe(TEN_MINUTES);
-    const spawned = SCHEDULE.length;
+    const spawned = scheduleOf(tenMinutes).length;
     const { kills, leaks } = tenMinutes.hud;
     expect(kills).toBeGreaterThan(0);
     expect(leaks).toBeGreaterThan(0);

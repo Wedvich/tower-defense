@@ -207,8 +207,9 @@ test('placing a tower draws a tower dot at its tile; a restart redraws the terra
   expect(errors).toEqual([]);
 });
 
-// `__game.step()`'s events reach the next frame (#558), so the ticks stepped to just short of the eruption ping the lanes
-// they opened; those pings run out while the game is still paused. The page clock drives the frames, paused so time
+// `__game.step()`'s events reach the next frame (#558), so the ticks stepped to just short of the eruption would ping
+// any lane they opened; since the break waits for a clear field (#568) seed 1 erupts before wave 6 opens one, so they
+// ping nothing. The page clock drives the frames, paused so time
 // moves only when the test runs it. Leaks no longer ping (#451): the eruption's own leak, in the same frame, adds
 // nothing to the count.
 test.describe('at device scale 2', () => {
@@ -245,9 +246,8 @@ test.describe('at device scale 2', () => {
       if (game.hud().volcano.eruptions !== 0) throw new Error('erupted before the framed ticks');
       return game.hud().lanesLive;
     }, eruptionTick - FRAMED_TICKS_BEFORE_ERUPTION - 1);
+    expect(lanesBefore).toBe(1);
     await page.clock.runFor(FRAME_MS);
-    await expect(minimap).toHaveAttribute('data-pings-lane', /^[1-9]/);
-    await page.clock.runFor(PING_SECONDS * 1000 + 2 * FRAME_MS);
     await expect(minimap).toHaveAttribute('data-pings', '0');
     await page.evaluate(() => window.__game?.resume());
 
