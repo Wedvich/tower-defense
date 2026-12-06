@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from 'three';
-import { inFog, selectMap, type WorldReader } from '../sim/index.ts';
+import { selectRegions, type WorldReader } from '../sim/index.ts';
 import { toScene } from './coords.ts';
 
 /**
@@ -33,16 +33,10 @@ export class RegionHighlight {
     this.parent = parent;
   }
 
-  /** The mesh while shown, for tests; undefined while hidden. */
-  get shown(): Mesh | undefined {
-    return this.mesh?.parent === this.parent ? this.mesh : undefined;
-  }
-
   /** Outlines `region`, an index into `selectMap().regions`, while it's locked; null hides it. */
   update(world: WorldReader, region: number | null): void {
-    const bounds = region === null ? undefined : selectMap(world).regions[region];
-    // A point inside the region is in the fog exactly while the region is locked.
-    if (bounds === undefined || !inFog(world, { x: bounds.x + bounds.size / 2, y: bounds.y + bounds.size / 2 })) {
+    const bounds = region === null ? undefined : selectRegions(world)[region];
+    if (bounds === undefined || bounds.unlocked) {
       this.hide();
       return;
     }
@@ -61,19 +55,13 @@ export class RegionHighlight {
   hide(): void {
     this.mesh?.removeFromParent();
   }
-
-  dispose(): void {
-    this.hide();
-    this.mesh?.geometry.dispose();
-    this.material.dispose();
-  }
 }
 
 /**
  * A flat square frame `width` tiles wide just inside the square at `(x, y)` of side `size`: four quads, wound
  * counter-clockwise seen from above. Inside, so all of it lies over the region's own fog.
  */
-export function frameGeometry(x: number, y: number, size: number, width: number): BufferGeometry {
+function frameGeometry(x: number, y: number, size: number, width: number): BufferGeometry {
   const x1 = x + size;
   const y1 = y + size;
   const positions: number[] = [];

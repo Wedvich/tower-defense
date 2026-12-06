@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { enqueueCommand, type Command } from './commands.ts';
-import { Deposit, Enemy, Extractor, Health, Position, Selectable, Tower, TowerStats } from './components.ts';
+import { Deposit, Enemy, Extractor, Health, Selectable, Tower, TowerStats } from './components.ts';
 import { ENEMY_TYPES, MINE_INTERVAL_TICKS, MINE_YIELD, TICK_RATE, TOWER_DAMAGE, TOWER_FIRE_INTERVAL_TICKS, TOWER_RANGE } from './config.ts';
 import type { Entity, World } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import { selectClock, selectEvents, selectSelection } from './selectors.ts';
 import { setupGame } from './setup.ts';
-import { addEnemy, addTower, FIELD, MAP_DEPOSITS, START_DEPOSITS, START_LANE, START_TOWER_TILE } from './systems/testing.ts';
+import { addEnemy, addTower, FIELD, MAP_DEPOSITS, START_DEPOSITS, START_LANE, START_TOWER_TILE, startDeposit } from './systems/testing.ts';
 import { createWorld, step } from './world.ts';
 
 /** Three tiles short of the start lane's exit: in the start region, out of the fog (#455). */
@@ -22,15 +22,6 @@ function only(world: World, def: typeof Extractor): Entity {
   const [[entity] = [], ...more] = [...world.query(def)];
   if (entity === undefined || more.length > 0) throw new Error(`expected one ${def.name}`);
   return entity;
-}
-
-/** The start region's deposit, the one a new game can mine: every other region's starts locked. */
-function startDeposit(world: World): Entity {
-  const [{ tile } = { tile: { x: -1, y: -1 } }] = START_DEPOSITS;
-  for (const [entity, , position] of world.query(Deposit, Position)) {
-    if (Math.floor(position.x) === tile.x && Math.floor(position.y) === tile.y) return entity;
-  }
-  throw new Error('no deposit in the start region');
 }
 
 function buildMine(world: World): Entity {

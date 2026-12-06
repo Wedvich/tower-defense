@@ -1,5 +1,5 @@
 /** Test helpers for system tests. Not part of the game; only imported by *.test.ts files. */
-import { Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
+import { Deposit, Facing, Pitch, Position, Projectile, Tower, TowerStats, type PitchData, type TowerData } from '../components.ts';
 import { ENEMY_TYPES, REGION_SIZE, START_TOWER_TILE as REGION_TOWER_TILE, type Point } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { buildMap } from '../map/build.ts';
@@ -9,7 +9,7 @@ import { regionCore } from '../map/query.ts';
 import type { PathGeometry } from '../utils/path.ts';
 import { GameMap, Regions, type PendingHit } from '../singletons.ts';
 import { addEnemyComponents } from '../utils/enemy.ts';
-import { startRegions } from '../utils/regions.ts';
+import { inFog, startRegions } from '../utils/regions.ts';
 import { createWorld, step } from '../world.ts';
 
 const START_MAP = buildMap(FIRST_MAP);
@@ -90,6 +90,18 @@ export const MAP_DEPOSITS = START_MAP.deposits;
 
 /** The deposits in the start region, the only ones a new game can mine, in creation order. */
 export const START_DEPOSITS = MAP_DEPOSITS.filter(({ region }) => region === START_MAP.start);
+
+/**
+ * A set-up game's one gold deposit out of the fog: the start region's, as every other region starts locked (#571).
+ * Throws unless exactly one qualifies, so a map change that clears or adds one fails here, not as a puzzling mismatch.
+ */
+export function startDeposit(world: World): Entity {
+  const [deposit, ...rest] = [...world.query(Deposit, Position)]
+    .filter(([, deposit, position]) => deposit.resource === 'gold' && !inFog(world, position))
+    .map(([entity]) => entity);
+  if (deposit === undefined || rest.length > 0) throw new Error(`expected one gold deposit out of the fog, found ${rest.length + (deposit === undefined ? 0 : 1)}`);
+  return deposit;
+}
 
 /** A hit source that is no entity, for hits whose credit a test doesn't care about. Entity ids start at 1. */
 export const NO_SOURCE: Entity = -1;
