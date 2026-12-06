@@ -9,15 +9,19 @@ import {
   type Point,
   type SelectionView,
   type TowerStatsView,
+  type UpgradeView,
 } from '../sim/index.ts';
 import { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';
 
 const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false, tier: 'basic', level: 1, upgrades: [] };
+const toTier2: UpgradeView = { to: 'basic.2', level: 2, cost: 60, damage: 10, shotsPerSecond: TICK_RATE / 51, range: 5.5, check: { ok: true } };
+const upgradable: TowerStatsView = { ...basic, upgrades: [toTier2] };
+const tier2: TowerStatsView = { ...basic, damage: 10, range: 5.5, tier: 'basic.2', level: 2, upgrades: [] };
 const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, tilesPerSecond: 1.5 };
 const brute: EnemyView = { type: 'brute', health: 40, maxHealth: 40, tilesPerSecond: 1.5 };
 
-function towerSelection(stats: TowerStatsView = basic): SelectionView {
-  return { entity: 1, x: 0.5, y: 0.5, range: stats.range, stats, enemy: null, deposit: null, mine: null };
+function towerSelection(stats: TowerStatsView = basic, entity = 1): SelectionView {
+  return { entity, x: 0.5, y: 0.5, range: stats.range, stats, enemy: null, deposit: null, mine: null };
 }
 
 function enemySelection(enemy: EnemyView = grunt): SelectionView {
@@ -321,6 +325,248 @@ describe('createSelectionPanel', () => {
     mutations = watchMutations();
     show(mineSelection({ ...goldMine }));
     expect(mutations()).toEqual([]);
+  });
+
+  describe('the tier tag', () => {
+    it('names tier 1 and tier 2 beside the starter tag, and goes off a tower', () => {
+      show(towerSelection({ ...basic, starter: true }));
+      expect(byTestId(root, 'tower-tier').hidden).toBe(false);
+      expect(text('tower-tier')).toBe('Tier 1');
+      expect(text('tower-starter')).toBe('Starter tower');
+
+      show(towerSelection(tier2));
+      expect(text('tower-tier')).toBe('Tier 2');
+
+      show(enemySelection());
+      expect(byTestId(root, 'tower-tier').parentElement?.hidden).toBe(true);
+    });
+  });
+
+  describe('the upgrade button', () => {
+    const short: TowerStatsView = { ...basic, upgrades: [{ ...toTier2, check: { ok: false, reason: 'gold' } }] };
+
+    function upgradeButtons(): HTMLButtonElement[] {
+      return [...root.querySelectorAll<HTMLButtonElement>('button[data-testid="tower-upgrade"]')].filter(
+        (button) => button.parentElement?.hidden === false,
+      );
+    }
+
+    function button(): HTMLButtonElement {
+      const found = upgradeButtons();
+      const [only] = found;
+      if (only === undefined || found.length > 1) throw new Error(`Expected one visible upgrade button, found ${found.length}`);
+      return only;
+    }
+
+    function cost(): HTMLElement {
+      return byTestId(button(), 'tower-upgrade-cost');
+    }
+
+    it('offers tier 2 under the fog note at tier 1, with its cost behind the gold coin', () => {
+      show(towerSelection(upgradable));
+
+      expect(button().disabled).toBe(false);
+      expect(button().textContent).toBe('Upgrade to tier 2 · 60');
+      expect(cost().querySelector('img')?.getAttribute('alt')).toBe('gold');
+      expect(cost().hasAttribute('data-short')).toBe(false);
+      const order = byTestId(root, 'tower-fog-note').compareDocumentPosition(button());
+      expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('has no button at tier 2, or off a tower', () => {
+      show(towerSelection(tier2));
+      expect(upgradeButtons()).toEqual([]);
+
+      show(towerSelection(upgradable));
+      show(enemySelection());
+      expect(upgradeButtons()).toEqual([]);
+    });
+
+    it('is disabled with its cost in the danger colour while gold is short, and enables the frame gold reaches it', () => {
+      show(towerSelection(short));
+      expect(button().disabled).toBe(true);
+      expect(cost().hasAttribute('data-short')).toBe(true);
+      expect(button().textContent).toBe('Upgrade to tier 2 · 60');
+
+      show(towerSelection(upgradable));
+      expect(button().disabled).toBe(false);
+      expect(cost().hasAttribute('data-short')).toBe(false);
+    });
+
+    it('says "Locked" instead of the cost while the upgrade is locked', () => {
+      show(towerSelection({ ...basic, upgrades: [{ ...toTier2, check: { ok: false, reason: 'locked' } }] }));
+
+      expect(button().disabled).toBe(true);
+      expect(cost().hidden).toBe(true);
+      expect([...button().querySelectorAll('span:not([hidden])')].map((span) => span.textContent)).toEqual(['Locked']);
+    });
+
+    it('sends upgradeTower for the shown tower on click, and nothing while disabled', () => {
+      show(towerSelection(upgradable, 7));
+      button().click();
+      expect(sent).toEqual([{ type: 'upgradeTower', entity: 7, to: 'basic.2' }]);
+
+      show(towerSelection(short, 7));
+      button().click();
+      expect(sent).toHaveLength(1);
+    });
+
+    it('keeps its click and its Enter and Space from reaching listeners outside the panel', () => {
+      show(towerSelection(upgradable));
+      const seen: string[] = [];
+      const record = (event: Event): void => {
+        seen.push(event instanceof KeyboardEvent ? `${event.type}:${event.key}` : event.type);
+      };
+      window.addEventListener('click', record);
+      window.addEventListener('keydown', record);
+      try {
+        button().click();
+        for (const key of ['Enter', ' ', 'Escape']) {
+          button().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        }
+      } finally {
+        window.removeEventListener('click', record);
+        window.removeEventListener('keydown', record);
+      }
+
+      expect(seen).toEqual(['keydown:Escape']);
+    });
+
+    it('sends nothing once the tower is no longer shown', () => {
+      show(towerSelection(upgradable));
+      const pressed = button();
+      show(null);
+      pressed.click();
+
+      expect(sent).toEqual([]);
+    });
+
+    describe('the preview', () => {
+      const hover = (target: HTMLElement): boolean => target.dispatchEvent(new PointerEvent('pointerenter'));
+      const unhover = (target: HTMLElement): boolean => target.dispatchEvent(new PointerEvent('pointerleave'));
+
+      /** The visible arrows, as each row's test id and its rise or fall. */
+      function arrows(): Record<string, string | undefined> {
+        const changes: Record<string, string | undefined> = {};
+        for (const span of root.querySelectorAll<HTMLElement>('.selection-panel-change:not([hidden])')) {
+          changes[span.parentElement?.getAttribute('data-testid') ?? ''] = span.dataset['change'];
+        }
+        return changes;
+      }
+
+      it('shows old → new on each changed stat while hovered, as a rise, with no arrow on fire rate', () => {
+        show(towerSelection(upgradable));
+        hover(button());
+        show(towerSelection(upgradable));
+
+        expect(text('tower-damage')).toBe('5 → 10');
+        expect(text('tower-range')).toBe('4.5 → 5.5');
+        expect(text('tower-fire-rate')).toBe('1.2/s');
+        expect(text('tower-kills')).toBe('0');
+        expect(arrows()).toEqual({ 'tower-damage': 'rise', 'tower-range': 'rise' });
+
+        unhover(button());
+        show(towerSelection(upgradable));
+        expect(text('tower-damage')).toBe('5');
+        expect(text('tower-range')).toBe('4.5');
+        expect(arrows()).toEqual({});
+      });
+
+      it('marks a stat the upgrade would lower as a fall', () => {
+        const slower: TowerStatsView = { ...basic, upgrades: [{ ...toTier2, shotsPerSecond: 0.6 }] };
+        show(towerSelection(slower));
+        hover(button());
+        show(towerSelection(slower));
+
+        expect(text('tower-fire-rate')).toBe('1.2/s → 0.6/s');
+        expect(arrows()['tower-fire-rate']).toBe('fall');
+      });
+
+      it('previews on a disabled button too, so a player short of gold sees what it gives', () => {
+        show(towerSelection(short, 3));
+        hover(button());
+        show(towerSelection(short, 3));
+
+        expect(text('tower-damage')).toBe('5 → 10');
+        expect(panel.rangePreview).toEqual({ entity: 3, range: 5.5 });
+      });
+
+      it('sets rangePreview from the upgrade on hover or focus, and clears it on leave or blur', () => {
+        show(towerSelection(upgradable, 3));
+        expect(panel.rangePreview).toBeNull();
+
+        hover(button());
+        expect(panel.rangePreview).toEqual({ entity: 3, range: 5.5 });
+        unhover(button());
+        expect(panel.rangePreview).toBeNull();
+
+        button().focus();
+        expect(panel.rangePreview).toEqual({ entity: 3, range: 5.5 });
+        show(towerSelection(upgradable, 3));
+        expect(text('tower-damage')).toBe('5 → 10');
+        button().blur();
+        expect(panel.rangePreview).toBeNull();
+      });
+
+      it('keeps the same rangePreview object across frames while nothing changes', () => {
+        show(towerSelection(upgradable, 3));
+        hover(button());
+        const first = panel.rangePreview;
+        show(towerSelection(upgradable, 3));
+        show(towerSelection({ ...upgradable, kills: 2 }, 3));
+
+        expect(panel.rangePreview).toBe(first);
+      });
+
+      it('clears when the upgrade is bought and the button goes', () => {
+        show(towerSelection(upgradable, 3));
+        hover(button());
+        button().click();
+        show(towerSelection(tier2, 3));
+
+        expect(panel.rangePreview).toBeNull();
+        expect(text('tower-damage')).toBe('10');
+        expect(text('tower-range')).toBe('5.5');
+        expect(arrows()).toEqual({});
+      });
+
+      it('clears when the panel hides or shows something else', () => {
+        for (const next of [null, enemySelection(), mineSelection()]) {
+          show(towerSelection(upgradable, 3));
+          hover(button());
+          show(next);
+          expect(panel.rangePreview).toBeNull();
+        }
+      });
+
+      it('clears when the selection switches to another tower, until hovered again there', () => {
+        show(towerSelection(upgradable, 3));
+        const hovered = button();
+        hover(hovered);
+        show(towerSelection(upgradable, 4));
+
+        expect(panel.rangePreview).toBeNull();
+        expect(text('tower-damage')).toBe('5');
+
+        // The button is reused for the new tower: entering it again previews that tower.
+        unhover(hovered);
+        hover(button());
+        expect(panel.rangePreview).toEqual({ entity: 4, range: 5.5 });
+      });
+
+      it('ignores a leave from a button other than the previewed one', () => {
+        // Two upgrades from one tier, as a specialisation will offer; 'basic' stands in for the second row.
+        const two: TowerStatsView = { ...basic, upgrades: [toTier2, { ...toTier2, to: 'basic', range: 7 }] };
+        show(towerSelection(two, 3));
+        const [first, second] = upgradeButtons();
+        if (first === undefined || second === undefined) throw new Error('Expected two upgrade buttons');
+
+        hover(first);
+        hover(second);
+        unhover(first);
+        expect(panel.rangePreview).toEqual({ entity: 3, range: 7 });
+      });
+    });
   });
 
   describe('the Build button', () => {

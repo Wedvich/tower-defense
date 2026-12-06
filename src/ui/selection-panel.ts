@@ -3,11 +3,14 @@ import type {
   DepositView,
   EnemyTypeName,
   EnemyView,
+  Entity,
   MineView,
   Point,
   ResourceType,
   SelectionView,
   TowerStatsView,
+  TowerTierId,
+  UpgradeView,
 } from '../sim/index.ts';
 import { BUILD_COST_RESOURCE, createCost } from './cost.ts';
 
@@ -21,7 +24,16 @@ export interface MineBuild {
   canPlace(tile: Point): boolean;
 }
 
+/** The range an upgrade would give the tower `entity`, while its button is hovered or focused. */
+export interface RangePreview {
+  readonly entity: Entity;
+  /** In tiles: the button's `UpgradeView.range`. */
+  readonly range: number;
+}
+
 export interface SelectionPanelView {
+  /** Null unless an upgrade button is hovered or focused; render draws it as a second ring (`Overlay.rangePreview`). */
+  readonly rangePreview: RangePreview | null;
   /** Call once per frame with `selectSelection(world)`; touches the DOM only when something changed. */
   update(selection: SelectionView | null, mine: MineBuild): void;
 }
@@ -37,18 +49,51 @@ const RESOURCE_NAMES = {
   gold: 'Gold',
 } as const satisfies { readonly [K in ResourceType]: string };
 
-interface Row<T> {
+/** A new tier is one new entry; the type check makes it required. */
+const TIER_NAMES = {
+  basic: 'Tier 1',
+  'basic.2': 'Tier 2',
+} as const satisfies { readonly [K in TowerTierId]: string };
+
+/** What a stat row would read after a change, and whether that's a rise or a fall. */
+interface Change {
+  readonly text: string;
+  readonly rise: boolean;
+}
+
+interface Row<T, P = never> {
   readonly key: string;
   readonly label: string;
   readonly format: (view: T) => string;
+  /** The row's value after `next`, or null when `next` leaves it as it reads now. */
+  readonly change?: (view: T, next: P) => Change | null;
 }
 
-const TOWER_ROWS: readonly Row<TowerStatsView>[] = [
+/** A tower stat that an upgrade can change: read the same way from the tower and from the upgrade. */
+function towerStat(
+  key: string,
+  label: string,
+  of: (stats: TowerStatsView | UpgradeView) => number,
+  show: (value: number) => string,
+): Row<TowerStatsView, UpgradeView> {
+  return {
+    key,
+    label,
+    format: (s) => show(of(s)),
+    change: (s, next) => {
+      const text = show(of(next));
+      // Compared as shown, so a change too small to read draws no arrow.
+      return text === show(of(s)) ? null : { text, rise: of(next) > of(s) };
+    },
+  };
+}
+
+const TOWER_ROWS: readonly Row<TowerStatsView, UpgradeView>[] = [
   { key: 'kills', label: 'Kills', format: (s) => String(Math.floor(s.kills)) },
   { key: 'damage-dealt', label: 'Damage dealt', format: (s) => String(Math.floor(s.damageDealt)) },
-  { key: 'damage', label: 'Damage', format: (s) => String(s.damage) },
-  { key: 'fire-rate', label: 'Fire rate', format: (s) => `${s.shotsPerSecond.toFixed(1)}/s` },
-  { key: 'range', label: 'Range', format: (s) => s.range.toFixed(1) },
+  towerStat('damage', 'Damage', (s) => s.damage, String),
+  towerStat('fire-rate', 'Fire rate', (s) => s.shotsPerSecond, (v) => `${v.toFixed(1)}/s`),
+  towerStat('range', 'Range', (s) => s.range, (v) => v.toFixed(1)),
 ];
 
 const ENEMY_ROWS: readonly Row<EnemyView>[] = [
@@ -71,32 +116,53 @@ function depositHint(deposit: DepositView): string {
   return deposit.mined ? `A ${resource} mine stands here` : `Build a ${resource} mine here`;
 }
 
-interface Section<T> {
+interface Section<T, P> {
   readonly list: HTMLDListElement;
-  update(view: T | null): void;
+  /** `next` previews a change: each row it changes reads `old → new`. */
+  update(view: T | null, next?: P | null): void;
 }
 
-function createSection<T>(prefix: string, rows: readonly Row<T>[]): Section<T> {
+function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[]): Section<T, P> {
   const list = document.createElement('dl');
   list.className = 'selection-panel-stats';
   list.hidden = true;
-  const values = rows.map(({ key, label, format }) => {
+  const values = rows.map(({ key, label, format, change }) => {
     const term = document.createElement('dt');
     term.textContent = label;
     const value = document.createElement('dd');
     value.setAttribute('data-testid', `${prefix}-${key}`);
+    const current = document.createTextNode('');
+    value.append(current);
+    // Emptied, not only hidden, while nothing is previewed, so the row's text is just its value.
+    const arrow = change === undefined ? null : document.createElement('span');
+    if (arrow !== null) {
+      arrow.className = 'selection-panel-change';
+      arrow.hidden = true;
+      value.append(arrow);
+    }
     list.append(term, value);
-    return { value, format };
+    return { current, arrow, format, change };
   });
   return {
     list,
-    update(view) {
+    update(view, next = null) {
       const hidden = view === null;
       if (list.hidden !== hidden) list.hidden = hidden;
       if (view === null) return;
-      for (const { value, format } of values) {
+      for (const { current, arrow, format, change } of values) {
         const text = format(view);
-        if (value.textContent !== text) value.textContent = text;
+        if (current.data !== text) current.data = text;
+        if (arrow === null || change === undefined) continue;
+        const after = next === null ? null : change(view, next);
+        const arrowText = after === null ? '' : ` → ${after.text}`;
+        if (arrow.textContent !== arrowText) arrow.textContent = arrowText;
+        const arrowHidden = after === null;
+        if (arrow.hidden !== arrowHidden) arrow.hidden = arrowHidden;
+        const direction = after === null ? undefined : after.rise ? 'rise' : 'fall';
+        if (arrow.dataset['change'] !== direction) {
+          if (direction === undefined) delete arrow.dataset['change'];
+          else arrow.dataset['change'] = direction;
+        }
       }
     },
   };
@@ -120,12 +186,17 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
   title.className = 'selection-panel-title';
   title.setAttribute('data-testid', 'selection-panel-title');
 
-  // Tag, not a new title, so the heading stays "Tower" for every tower (playtest #592: the pre-placed tower looked unexplained).
-  const starter = document.createElement('p');
-  starter.className = 'selection-panel-tag';
+  // Tags, not a new title, so the heading stays "Tower" for every tower (playtest #592: the pre-placed tower looked unexplained).
+  const tags = document.createElement('p');
+  tags.className = 'selection-panel-tags';
+  tags.hidden = true;
+  const starter = document.createElement('span');
   starter.setAttribute('data-testid', 'tower-starter');
   starter.textContent = 'Starter tower';
   starter.hidden = true;
+  const tier = document.createElement('span');
+  tier.setAttribute('data-testid', 'tower-tier');
+  tags.append(starter, tier);
 
   const tower = createSection('tower', TOWER_ROWS);
 
@@ -135,6 +206,8 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
   fogNote.setAttribute('data-testid', 'tower-fog-note');
   fogNote.textContent = "Doesn't shoot into the fog";
   fogNote.hidden = true;
+  // Under the fog note, so the stats don't move when a button comes or goes.
+  const upgrades = createUpgradeButtons(send);
   const enemy = createSection('enemy', ENEMY_ROWS);
   const mine = createSection('mine', MINE_ROWS);
 
@@ -145,10 +218,13 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
 
   const build = createBuildButton(send);
 
-  panel.append(title, starter, tower.list, fogNote, enemy.list, mine.list, hint, build.button);
+  panel.append(title, tags, tower.list, fogNote, upgrades.element, enemy.list, mine.list, hint, build.button);
   root.append(panel);
 
   return {
+    get rangePreview() {
+      return upgrades.rangePreview;
+    },
     update(selection, mineBuild) {
       // First match wins, tower first; today no entity is two of these.
       const stats = selection?.stats ?? null;
@@ -161,9 +237,15 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
       const hidden = heading === null;
       if (panel.hidden !== hidden) panel.hidden = hidden;
       if (heading !== null && title.textContent !== heading) title.textContent = heading;
-      tower.update(stats);
+      // Before the rows, which read the upgrade it previews.
+      upgrades.update(stats === null || selection === null ? null : selection.entity, stats?.upgrades ?? []);
+      tower.update(stats, upgrades.previewed);
+      const tagsHidden = stats === null;
+      if (tags.hidden !== tagsHidden) tags.hidden = tagsHidden;
       const starterHidden = stats?.starter !== true;
       if (starter.hidden !== starterHidden) starter.hidden = starterHidden;
+      const tierText = stats === null ? '' : TIER_NAMES[stats.tier];
+      if (tier.textContent !== tierText) tier.textContent = tierText;
       const fogHidden = stats === null;
       if (fogNote.hidden !== fogHidden) fogNote.hidden = fogHidden;
       enemy.update(enemyView);
@@ -176,6 +258,156 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
       if (depositView === null) return;
       const hintText = depositHint(depositView);
       if (hint.textContent !== hintText) hint.textContent = hintText;
+    },
+  };
+}
+
+interface UpgradeButtons {
+  readonly element: HTMLElement;
+  /** The upgrade whose button is hovered or focused, as the latest `update` reported it; null when none is. */
+  readonly previewed: UpgradeView | null;
+  readonly rangePreview: RangePreview | null;
+  /** `entity` is the shown tower, or null when no tower is shown; one button per entry of `upgrades`. */
+  update(entity: Entity | null, upgrades: readonly UpgradeView[]): void;
+}
+
+/**
+ * `Upgrade to tier 2 · <coin> 60`, one per upgrade the sim offers (#612): sends `upgradeTower`, which the sim checks again.
+ * Disabled whenever the sim's own `check` refuses, so it enables the frame gold reaches the cost.
+ * Hovering or focusing one previews it: the stat rows read `old → new`, and `rangePreview` holds its range for render.
+ */
+function createUpgradeButtons(send: (command: Command) => void): UpgradeButtons {
+  const element = document.createElement('div');
+  element.className = 'selection-panel-upgrades';
+  element.hidden = true;
+
+  let entity: Entity | null = null;
+  let views: readonly UpgradeView[] = [];
+  let buttons: readonly UpgradeButton[] = [];
+  let hovered: TowerTierId | null = null;
+  let previewed: UpgradeView | null = null;
+  let rangePreview: RangePreview | null = null;
+
+  // Called on every update and on pointer and focus events between frames, so render sees a hover the frame it happens.
+  function refresh(): void {
+    previewed = hovered === null ? null : (views.find((view) => view.to === hovered) ?? null);
+    if (previewed === null) hovered = null;
+    if (entity === null || previewed === null) {
+      rangePreview = null;
+      return;
+    }
+    // Kept while unchanged, so a reader comparing frames sees the same object.
+    if (rangePreview?.entity !== entity || rangePreview.range !== previewed.range) {
+      rangePreview = { entity, range: previewed.range };
+    }
+  }
+
+  const events: UpgradeButtonEvents = {
+    preview(to) {
+      hovered = to;
+      refresh();
+    },
+    unpreview(to) {
+      if (hovered !== to) return;
+      hovered = null;
+      refresh();
+    },
+    press(to) {
+      if (entity === null) return;
+      send({ type: 'upgradeTower', entity, to });
+    },
+  };
+
+  return {
+    element,
+    get previewed() {
+      return previewed;
+    },
+    get rangePreview() {
+      return rangePreview;
+    },
+    update(next, upgrades) {
+      // A preview belongs to the tower it was hovered on.
+      if (next !== entity) hovered = null;
+      entity = next;
+      views = next === null ? [] : upgrades;
+      if (buttons.length !== views.length || buttons.some((button, i) => button.to !== views[i]?.to)) {
+        // New buttons: none of them is hovered or focused yet, even one for the same upgrade.
+        hovered = null;
+        for (const button of buttons) button.button.remove();
+        buttons = views.map((view) => createUpgradeButton(view.to, events));
+        element.append(...buttons.map((button) => button.button));
+      }
+      for (const [i, button] of buttons.entries()) {
+        const view = views[i];
+        if (view !== undefined) button.update(view);
+      }
+      const hidden = views.length === 0;
+      if (element.hidden !== hidden) element.hidden = hidden;
+      refresh();
+    },
+  };
+}
+
+interface UpgradeButtonEvents {
+  preview(to: TowerTierId): void;
+  unpreview(to: TowerTierId): void;
+  press(to: TowerTierId): void;
+}
+
+interface UpgradeButton {
+  readonly to: TowerTierId;
+  readonly button: HTMLButtonElement;
+  update(view: UpgradeView): void;
+}
+
+function createUpgradeButton(to: TowerTierId, events: UpgradeButtonEvents): UpgradeButton {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'selection-panel-build';
+  button.setAttribute('data-testid', 'tower-upgrade');
+  button.dataset['to'] = to;
+  const cost = createCost('gold');
+  cost.element.setAttribute('data-testid', 'tower-upgrade-cost');
+  const locked = document.createElement('span');
+  locked.hidden = true;
+  button.append(`Upgrade to ${TIER_NAMES[to].toLowerCase()} · `, cost.element, locked);
+
+  button.addEventListener('click', (event) => {
+    // As the Build button: no listener outside the panel may read this as a map click.
+    event.stopPropagation();
+    if (button.disabled) return;
+    events.press(to);
+  });
+  // Enter and Space press the button; window listeners (pan keys, hotkeys) must not also act on them.
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+  });
+  // Hover works on a disabled button too, so a player short of gold still sees what the upgrade gives.
+  button.addEventListener('pointerenter', () => events.preview(to));
+  button.addEventListener('pointerleave', () => events.unpreview(to));
+  button.addEventListener('focus', () => events.preview(to));
+  button.addEventListener('blur', () => events.unpreview(to));
+
+  return {
+    to,
+    button,
+    update(view) {
+      cost.set(view.cost);
+      const reason = view.check.ok ? null : view.check.reason;
+      const isLocked = reason === 'locked';
+      if (cost.element.hidden !== isLocked) cost.element.hidden = isLocked;
+      if (locked.hidden === isLocked) locked.hidden = !isLocked;
+      // Empty, not only hidden, while unlocked, so the button's text is its label and cost.
+      const lockedText = isLocked ? 'Locked' : '';
+      if (locked.textContent !== lockedText) locked.textContent = lockedText;
+      const short = reason === 'gold';
+      if ((cost.element.dataset['short'] === 'true') !== short) {
+        if (short) cost.element.dataset['short'] = 'true';
+        else delete cost.element.dataset['short'];
+      }
+      const disabled = reason !== null;
+      if (button.disabled !== disabled) button.disabled = disabled;
     },
   };
 }
