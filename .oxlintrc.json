@@ -62,7 +62,7 @@
     "typescript/no-unnecessary-type-arguments": "error",
     "typescript/no-unnecessary-type-parameters": "error",
     "typescript/no-unsafe-type-assertion": "error",
-    // `dataset['state']`-style access to index signatures is the house style; dotted access to declared properties is still enforced.
+    // Index-signature keys may use brackets or dots (`dataset` is read both ways); declared properties must use dots.
     "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
     "typescript/prefer-find": "error",
     "typescript/prefer-string-starts-ends-with": "error",
