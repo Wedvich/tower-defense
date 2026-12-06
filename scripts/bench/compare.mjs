@@ -82,9 +82,7 @@ const scenario = (result) => result.config.scenario ?? 'stress';
  * machine (10% in a loaded run), so every paired row read "one mode: rerun". Its plain medians moved by at most 3.9%,
  * so they are judged against the 10% sim floor, which also covers a rare slow block (one of 32 read 13% above its side).
  */
-const SCENARIO_MODAL_SIM = {
-  bigmap: new Set(),
-};
+const SCENARIO_MODAL_SIM = new Map([['bigmap', new Set()]]);
 
 /** Blocks within this of a side's fastest (slowest) block are in its fast (slow) mode. The modes are 11–17% apart. */
 const MODE_BAND = 0.08;
@@ -222,7 +220,7 @@ export function fewRunsWarning(config, { paired }) {
 export function formatComparison(before, after, { paired }) {
   const rows = [];
   // A scenario mismatch is warned about below; the after side's scenario decides.
-  const modalSim = SCENARIO_MODAL_SIM[scenario(after)] ?? MODAL_SIM;
+  const modalSim = SCENARIO_MODAL_SIM.get(scenario(after)) ?? MODAL_SIM;
   let failing = 0;
   let unpaired = 0;
   for (const engine of Object.keys(after.engines)) {

@@ -239,7 +239,7 @@ a time, gave these largest changes (Firefox sim: plain medians; see below):
 
 | engine | sim | p50 | p99 sim + input + HUD | alloc |
 |---|---|---|---|---|
-| Chromium | 1.6% (7%) | 3.2% (6%); 7.9% loaded | 3.7% (6%) | 0.3% (2%) |
+| Chromium | 1.6% (7%) | 3.2% (6%); 7.9% loaded | 3.5% (6%); 3.7% loaded | 0.3% (2%) |
 | Firefox | 3.9% (10%) | 2.7% (9%) | 2.4% (15%); 6.5% loaded | – |
 | WebKit | 1.7% (6%) | 3.2% (9%) | 4.4% (17%) | – |
 

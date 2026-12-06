@@ -309,6 +309,12 @@ describe('bigmap', () => {
     expect(thresholds('bigmap')).toEqual(thresholds('stress'));
     expect(thresholds('bigmap')).toContainEqual(['firefox', 'frame ×4 p99 sim+input+camera+minimap+hud ms', '±15.0%']);
   });
+
+  it("judges an unknown scenario like stress, even one named after an object's inherited key", () => {
+    for (const scenario of ['toString', 'constructor', '__proto__']) {
+      expect(verdict(judge(scenario, 1).text, 'firefox', 'sim ms/tick')).toBe('one mode: rerun');
+    }
+  });
 });
 
 describe('camera views', () => {
