@@ -14,7 +14,7 @@ import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } f
 import { BASIC_TOWER } from './utils/tower.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
-import { awaitingClear, breakEndTick, canCallWave, enemiesOnField } from './utils/wave.ts';
+import { awaitingClear, breakEndTick, callWaveReward, canCallWave, enemiesOnField } from './utils/wave.ts';
 
 export interface Clock {
   readonly tick: number;
@@ -74,6 +74,8 @@ export interface WaveView {
   readonly breakSecondsLeft: number;
   /** Whether a `callWave` now would bring the next wave forward. */
   readonly canCallWave: boolean;
+  /** Gold a `callWave` now would pay; 0 when `canCallWave` is false. */
+  readonly callReward: number;
   /** Enemies on the field plus those the current wave still has to spawn; 0 in a break. */
   readonly enemiesLeft: number;
   /** Lanes spawning enemies this wave (wave 1's before the first spawn). */
@@ -102,6 +104,7 @@ function selectWave(world: WorldReader): WaveView {
     wavePhase: next === null ? 'spawning' : 'break',
     breakSecondsLeft: next === null ? 0 : (next - tick) / TICK_RATE,
     canCallWave: canCallWave(spawner, tick),
+    callReward: callWaveReward(spawner, tick),
     enemiesLeft: onField + spawner.leftInWave,
     lanesLive,
     nextLaneWave: lanesLive < lanes ? laneOpenWave(lanesLive) : null,

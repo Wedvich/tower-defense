@@ -4,6 +4,7 @@ import { Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, Previo
 import {
   BRUTE_BAG_SIZE,
   BRUTES_PER_BAG,
+  CALL_WAVE_TICKS_PER_GOLD,
   ENEMY_HEALTH,
   ENEMY_SPEED,
   ENEMY_TYPES,
@@ -505,5 +506,91 @@ describe('spawnType', () => {
   it('gives different sequences for different seeds', () => {
     const sequences = new Set(SEEDS.map((seed) => types(seed, 64).join()));
     expect(sequences.size).toBe(SEEDS.length);
+  });
+});
+
+describe('callWave reward (#570)', () => {
+  /** Sends `callWave` `times` times and steps once; returns the HUD's gold before and after, and the step's `waveCalled` events. */
+  function call(world: World, times = 1): { before: number; after: number; events: GameEvent[] } {
+    const before = selectHud(world).gold;
+    for (let i = 0; i < times; i++) enqueueCommand(world, { type: 'callWave' });
+    step(world);
+    const events = selectEvents(world).filter(({ type }) => type === 'waveCalled');
+    return { before, after: selectHud(world).gold, events };
+  }
+
+  it('pays the whole break, 10 gold, when called before the field is clear', () => {
+    expect(CALL_WAVE_TICKS_PER_GOLD).toBe(TICK_RATE);
+    const world = towerless();
+    toLastSpawn(world);
+    stepN(world, 100);
+    expect(selectHud(world)).toMatchObject({ tick: 551, wavePhase: 'spawning', canCallWave: true, callReward: 10 });
+    const { before, after, events } = call(world);
+    expect(after - before).toBe(10);
+    expect(events).toEqual([{ type: 'waveCalled', wave: 2, gold: 10, tick: 551 }]);
+  });
+
+  it('pays the whole break on the step the field clears, before Spawn stores the break’s end, then what the break has left', () => {
+    const world = towerless();
+    toBreak(world);
+    expect(selectHud(world)).toMatchObject({ wavePhase: 'break', breakSecondsLeft: 10, callReward: 10 });
+    step(world);
+    // 599 ticks left: 9.98 s.
+    expect(selectHud(world)).toMatchObject({ wavePhase: 'break', callReward: 9 });
+
+    const fresh = towerless();
+    toBreak(fresh);
+    const { before, after, events } = call(fresh);
+    expect(after - before).toBe(10);
+    expect(events).toEqual([{ type: 'waveCalled', wave: 2, gold: 10, tick: 451 }]);
+  });
+
+  it('pays 1 gold per whole second of break left, down to 0, and still emits waveCalled for 0', () => {
+    for (const [secondsLeft, gold] of [
+      [3.9, 3],
+      [1.9, 1],
+      [0.9, 0],
+    ] as const) {
+      const world = towerless();
+      toBreak(world);
+      const breakEnd = selectClock(world).tick + WAVE_BREAK_TICKS;
+      stepN(world, breakEnd - Math.round(secondsLeft * TICK_RATE) - selectClock(world).tick);
+      const { tick } = selectClock(world);
+      expect(selectHud(world)).toMatchObject({ wavePhase: 'break', breakSecondsLeft: secondsLeft, canCallWave: true, callReward: gold });
+      const { before, after, events } = call(world);
+      expect(after - before).toBe(gold);
+      expect(events).toEqual([{ type: 'waveCalled', wave: 2, gold, tick }]);
+    }
+  });
+
+  it('pays nothing and emits nothing for an ignored callWave: while spawning, or a second one in the same break', () => {
+    const world = towerless();
+    stepN(world, 100);
+    expect(selectHud(world)).toMatchObject({ wavePhase: 'spawning', canCallWave: false, callReward: 0 });
+    const spawning = call(world);
+    expect(spawning.after).toBe(spawning.before);
+    expect(spawning.events).toEqual([]);
+
+    toBreak(world);
+    stepN(world, 60);
+    const twice = call(world, 2);
+    expect(twice.after - twice.before).toBe(9);
+    expect(twice.events).toHaveLength(1);
+
+    // Paused, the tick holds, so a call on a later step falls in the same break.
+    toBreak(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    step(world);
+    expect(call(world).events).toHaveLength(1);
+    const again = call(world);
+    expect(again.after).toBe(again.before);
+    expect(again.events).toEqual([]);
+    expect(selectHud(world)).toMatchObject({ canCallWave: false, callReward: 0 });
+  });
+
+  it('never calls before the game starts', () => {
+    const world = createWorld({ seed: 1 });
+    expect(call(world).events).toEqual([]);
+    expect(selectHud(world).callReward).toBe(0);
   });
 });

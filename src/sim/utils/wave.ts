@@ -1,7 +1,8 @@
-import { WAVE_BREAK_TICKS, WAVE_FIRST_SIZE, WAVE_HEALTH_STEP, WAVE_SIZE_STEP } from '../config.ts';
+import { CALL_WAVE_TICKS_PER_GOLD, WAVE_BREAK_TICKS, WAVE_FIRST_SIZE, WAVE_HEALTH_STEP, WAVE_SIZE_STEP } from '../config.ts';
 import { Enemy } from '../components.ts';
-import type { WorldReader } from '../ecs/world.ts';
-import type { SpawnerData } from '../singletons.ts';
+import type { World, WorldReader } from '../ecs/world.ts';
+import { Build, Spawner, Time, type SpawnerData } from '../singletons.ts';
+import { emitEvent } from './events.ts';
 
 /** Enemies in wave `wave`, counting from 1. */
 export function waveSize(wave: number): number {
@@ -48,7 +49,32 @@ export function canCallWave(spawner: Readonly<SpawnerData>, tick: number): boole
   return inBreak(spawner) && spawner.nextSpawnTick !== null && spawner.nextSpawnTick > tick + 1;
 }
 
-/** Starts the next wave on the next tick if `canCallWave`; otherwise does nothing. */
-export function callWave(spawner: SpawnerData, tick: number): void {
-  if (canCallWave(spawner, tick)) spawner.nextSpawnTick = tick + 1;
+/**
+ * Ticks of break a `callWave` at `tick` would skip: the whole `WAVE_BREAK_TICKS` while the field is still clearing, or
+ * on the step it cleared, before `Spawn` stores the break's end; in the break, the ticks it has left, as `selectWave`'s
+ * `breakSecondsLeft` counts them. 0 when `canCallWave` is false.
+ */
+export function breakTicksSkipped(spawner: Readonly<SpawnerData>, tick: number): number {
+  if (!canCallWave(spawner, tick)) return 0;
+  if (spawner.nextSpawnTick === null) return WAVE_BREAK_TICKS;
+  return spawner.nextSpawnTick - tick;
+}
+
+/** Gold a `callWave` at `tick` would pay: 1 per `CALL_WAVE_TICKS_PER_GOLD` ticks skipped, rounded down. */
+export function callWaveReward(spawner: Readonly<SpawnerData>, tick: number): number {
+  return Math.floor(breakTicksSkipped(spawner, tick) / CALL_WAVE_TICKS_PER_GOLD);
+}
+
+/**
+ * If `canCallWave`, starts the next wave on the next tick, pays `callWaveReward` into gold and emits `waveCalled`;
+ * otherwise does nothing.
+ */
+export function callWave(world: World): void {
+  const spawner = world.singleton(Spawner);
+  const { tick } = world.singleton(Time);
+  if (!canCallWave(spawner, tick)) return;
+  const gold = callWaveReward(spawner, tick);
+  spawner.nextSpawnTick = tick + 1;
+  world.singleton(Build).gold += gold;
+  emitEvent(world, { type: 'waveCalled', wave: spawner.wave + 1, gold, tick });
 }
