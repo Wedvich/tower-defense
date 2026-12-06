@@ -6,14 +6,22 @@ import {
   WAVE_SIZE_STEP,
 } from '../../src/sim/config.ts';
 
-// The wave schedule from #274, written out from config rather than from the sim's own `utils/wave.ts`, so scenarios
-// don't check the sim's helpers against themselves.
+// The wave schedule from #274 and #568, written out from config rather than from the sim's own `utils/wave.ts`, so
+// scenarios don't check the sim's helpers against themselves.
 
 /** One spawn of an uncalled game: its number counting from 1, its tick and its wave. */
 export interface ScheduledSpawn {
   readonly n: number;
   readonly tick: number;
   readonly wave: number;
+}
+
+/** Whether the field held no enemy at the end of `tick`, as a scenario saw it. */
+export type FieldClear = (tick: number) => boolean;
+
+/** A `FieldClear` from the enemies a scenario saw after each tick: `alive[i]` after tick `i + 1`. */
+export function clearAfter(alive: readonly number[]): FieldClear {
+  return (tick) => alive[tick - 1] === 0;
 }
 
 /** Enemies in wave `wave`, counting from 1. */
@@ -28,24 +36,31 @@ export function rampedHealth(base: number, wave: number): number {
 
 /**
  * Every spawn up to and including `lastTick` of a game where nobody calls a wave: wave 1 from tick 1, spawns
- * `SPAWN_INTERVAL_TICKS` apart within a wave, and `WAVE_BREAK_TICKS` from a wave's last spawn to the next wave's first.
+ * `SPAWN_INTERVAL_TICKS` apart within a wave, and `WAVE_BREAK_TICKS` from the first tick after a wave's last spawn that
+ * ends with the field clear to the next wave's first.
  */
-export function spawnSchedule(lastTick: number): ScheduledSpawn[] {
+export function spawnSchedule(lastTick: number, fieldClear: FieldClear): ScheduledSpawn[] {
   const spawns: ScheduledSpawn[] = [];
-  let tick = 1;
-  for (let wave = 1; tick <= lastTick; wave++) {
-    for (let i = 0; i < waveSizeOf(wave) && tick <= lastTick; i++) {
+  let start = 1;
+  for (let wave = 1; start <= lastTick; wave++) {
+    const size = waveSizeOf(wave);
+    for (let i = 0; i < size; i++) {
+      const tick = start + i * SPAWN_INTERVAL_TICKS;
+      if (tick > lastTick) return spawns;
       spawns.push({ n: spawns.length + 1, tick, wave });
-      tick += i < waveSizeOf(wave) - 1 ? SPAWN_INTERVAL_TICKS : WAVE_BREAK_TICKS;
     }
+    let clear = start + (size - 1) * SPAWN_INTERVAL_TICKS + 1;
+    while (clear <= lastTick && !fieldClear(clear)) clear += 1;
+    start = clear + WAVE_BREAK_TICKS;
   }
   return spawns;
 }
 
-/** The first `count` spawns of an uncalled game. */
-export function firstSpawns(count: number): ScheduledSpawn[] {
-  // Every spawn is at most a break after the one before, so this window always holds `count` of them.
-  return spawnSchedule(1 + count * WAVE_BREAK_TICKS).slice(0, count);
+/** The first `count` spawns of an uncalled game, which must all fall by `lastTick`. */
+export function firstSpawns(count: number, fieldClear: FieldClear, lastTick: number): ScheduledSpawn[] {
+  const spawns = spawnSchedule(lastTick, fieldClear).slice(0, count);
+  if (spawns.length < count) throw new Error(`only ${spawns.length} of ${count} spawns by tick ${lastTick}`);
+  return spawns;
 }
 
 /** How many of `spawns` happened by the end of `tick`. */

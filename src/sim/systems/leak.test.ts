@@ -101,7 +101,7 @@ describe('Leak', () => {
     const costs = new Map<Entity, number>();
     const lanes = new Map<Entity, number>();
     const leakedBy = new Map<string, number>();
-    for (let i = 0; i < 10_000; i++) {
+    for (let i = 0; i < 20_000; i++) {
       for (const [entity, cost] of world.query(LeakCost)) costs.set(entity, cost.fill);
       for (const [entity, progress] of world.query(PathProgress)) lanes.set(entity, progress.lane);
       step(world);

@@ -53,10 +53,14 @@ async function frameUntil(page: Page, target: Target): Promise<void> {
     game.pause();
     game.step(at - framed - 1);
     if (reached()) throw new Error('reached the target before the framed ticks');
-    game.resume();
     return at;
   }, { target, framed: FRAMED_TICKS });
   expect(tick).toBeGreaterThan(FRAMED_TICKS);
+  // The stepped ticks' events reach the next frame (#558): since #568 seed 1's first eruption comes before wave 6, so
+  // let its ring run out, still paused, before the framed ticks.
+  await page.clock.runFor(PING_SECONDS * 1000 + 2 * FRAME_MS);
+  await expect(minimapOf(page)).toHaveAttribute('data-pings', '0');
+  await page.evaluate(() => window.__game?.resume());
 
   const reached = (): Promise<boolean> =>
     page.evaluate(({ wave = 0, leaks = 0 }) => {

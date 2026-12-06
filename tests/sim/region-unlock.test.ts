@@ -23,7 +23,7 @@ import {
 // Unlocking a region and the fog in a whole game (#460, design #439 §8), seed 1, `FIRST_MAP`. The west lane (lane 0)
 // spawns in the west region and walks out of the fog into the start region past the starting tower, which reaches
 // into the fog from tick 824. Unlocking the west region at `UNLOCK_TICK` lets the tower shoot there, which changes
-// the game's kills and leaks. Numbers pinned at 8070ebf.
+// the game's kills and leaks. Numbers pinned at 8070ebf, re-pinned for the break after a clear field (#568).
 const SEED = 1;
 // `FIRST_MAP`'s 3×3 regions, row-major, with the start in the centre.
 const NORTH = 1;
@@ -31,8 +31,8 @@ const WEST = 3;
 const START = 4;
 /** The tick the unlock is queued on, with an enemy of wave 1 in the tower's range and in the fog. */
 const UNLOCK_TICK = 840;
-/** Past wave 6, whose lane 1 goes live at tick 6151, so the live lanes change once during the game. */
-const END_TICK = 6_600;
+/** Past wave 6, whose lane 1 goes live at tick 12770 untouched, so the live lanes change once during the game. */
+const END_TICK = 13_500;
 /** Enough for the first unlock, not the second: 100 gold, then 200. */
 const GOLD = STARTING_GOLD + UNLOCK_GOLD_PER_REGION;
 
@@ -40,9 +40,10 @@ interface Game {
   readonly kills: number;
   readonly leaks: number;
   readonly world: string;
-  /** Live lanes after each step, from tick 1 to `END_TICK`. */
-  readonly lanesLive: readonly number[];
-  readonly laneOpened: readonly GameEvent[];
+  /** Live lanes in each wave, from wave 1 to the one `END_TICK` falls in. */
+  readonly lanesLive: readonly { readonly wave: number; readonly lanesLive: number }[];
+  /** Each `laneOpened`, with the wave it opened in in place of its tick: when waves start depends on kills (#568). */
+  readonly laneOpened: readonly { readonly lane: number; readonly wave: number }[];
   /** Ticks after which a tower's target stood in the fog. */
   readonly fogTargets: readonly number[];
   /** Ticks after which an enemy in the fog stood in a tower's range: what makes `fogTargets` mean something. */
@@ -85,8 +86,8 @@ function play(unlock: boolean): Game {
   world.singleton(Build).gold = GOLD;
   const west = selectMap(world).regions[WEST];
   if (west === undefined) throw new Error('map has no west region');
-  const lanesLive: number[] = [];
-  const laneOpened: GameEvent[] = [];
+  const lanesLive: { wave: number; lanesLive: number }[] = [];
+  const laneOpened: { lane: number; wave: number }[] = [];
   const fogTargets: number[] = [];
   const fogInRange: number[] = [];
   const westTargets: number[] = [];
@@ -100,8 +101,9 @@ function play(unlock: boolean): Game {
     step(world);
     const { tick } = selectHud(world);
     if (atUnlock) result = { before, after: stateOf(world), events: [...selectEvents(world)] };
-    lanesLive.push(selectHud(world).lanesLive);
-    laneOpened.push(...selectEvents(world).filter(({ type }) => type === 'laneOpened'));
+    const hud = selectHud(world);
+    if (lanesLive.at(-1)?.wave !== hud.wave) lanesLive.push({ wave: hud.wave, lanesLive: hud.lanesLive });
+    for (const event of selectEvents(world)) if (event.type === 'laneOpened') laneOpened.push({ lane: event.lane, wave: hud.wave });
     for (const [, tower, from] of world.query(Tower, Position)) {
       for (const [, , at] of world.query(Enemy, Position)) {
         if (inFog(world, at) && Math.hypot(at.x - from.x, at.y - from.y) <= tower.range) fogInRange.push(tick);
@@ -122,8 +124,8 @@ describe('unlocking the west region at a fixed tick, seed 1', () => {
   const locked = play(false);
 
   it('gives pinned kills and leaks, the same on a replay, and different from a game that never unlocks', () => {
-    expect({ kills: unlocked.kills, leaks: unlocked.leaks }).toEqual({ kills: 17, leaks: 19 });
-    expect({ kills: locked.kills, leaks: locked.leaks }).toEqual({ kills: 16, leaks: 20 });
+    expect({ kills: unlocked.kills, leaks: unlocked.leaks }).toEqual({ kills: 17, leaks: 23 });
+    expect({ kills: locked.kills, leaks: locked.leaks }).toEqual({ kills: 16, leaks: 24 });
     expect(play(true)).toEqual(unlocked);
   });
 
@@ -160,6 +162,7 @@ describe('unlocking the west region at a fixed tick, seed 1', () => {
     expect(unlocked.lanesLive).toEqual(locked.lanesLive);
     expect(unlocked.laneOpened).toEqual(locked.laneOpened);
     // The lane schedule did open a lane during the game, so the comparison covers a change.
-    expect(new Set(unlocked.lanesLive)).toEqual(new Set([1, 2]));
+    expect(new Set(unlocked.lanesLive.map(({ lanesLive }) => lanesLive))).toEqual(new Set([1, 2]));
+    expect(unlocked.laneOpened).toEqual([{ lane: 1, wave: 6 }]);
   });
 });
