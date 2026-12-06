@@ -726,6 +726,67 @@ describe('WorldView fog', () => {
   });
 });
 
+describe('WorldView region highlight', () => {
+  const highlights = (scene: Scene): Mesh[] =>
+    scene.children.filter((child): child is Mesh => child instanceof Mesh && child.name === 'regionHighlight');
+  /** The ground square the one highlight covers, in sim tiles. */
+  const outlined = (scene: Scene): { x: number; y: number; size: number } => {
+    const [mesh, ...rest] = highlights(scene);
+    expect(rest).toEqual([]);
+    mesh?.geometry.computeBoundingBox();
+    const box = mesh?.geometry.boundingBox ?? never();
+    expect(box.max.z - box.min.z).toBe(box.max.x - box.min.x);
+    return { x: box.min.x, y: box.min.z, size: box.max.x - box.min.x };
+  };
+  const offering = (region: number | null): RenderFrame => ({ ...frame(), overlay: { ...NO_OVERLAY, region } });
+  const bounds = (world: World, index: number): { x: number; y: number; size: number } => {
+    const { x, y, size } = selectMap(world).regions[index] ?? never();
+    return { x, y, size };
+  };
+
+  it('outlines the region the panel offers, follows the panel to another and is gone when it closes', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects());
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const [first, second] = selectRegions(world).flatMap((region, index) => (region.unlocked ? [] : [index]));
+    if (first === undefined || second === undefined) throw new Error('need two locked regions');
+
+    view.update(world, frame());
+    expect(highlights(scene)).toEqual([]);
+
+    view.update(world, offering(first));
+    expect(outlined(scene)).toEqual(bounds(world, first));
+
+    view.update(world, offering(second));
+    expect(outlined(scene)).toEqual(bounds(world, second));
+
+    view.update(world, offering(null));
+    expect(highlights(scene)).toEqual([]);
+    view.update(world, frame());
+    expect(highlights(scene)).toEqual([]);
+  });
+
+  it('is gone once the offered region unlocks, even while the panel still names it, and never on unlocked ground', () => {
+    const scene = new Scene();
+    const view = new WorldView(scene, recordingEffects());
+    const world = createWorld({ seed: 1 });
+    setupGame(world);
+    const region = selectRegions(world).findIndex((candidate) => candidate.unlockable);
+    view.update(world, offering(region));
+    expect(highlights(scene)).toHaveLength(1);
+
+    // main.ts draws before the panel reads the unlock and closes, so render still gets the region for that frame.
+    const { region: unlocked, events } = unlockARegion(world);
+    expect(unlocked).toBe(region);
+    view.update(world, { ...offering(region), events });
+    expect(highlights(scene)).toEqual([]);
+
+    view.update(world, offering(selectMap(world).start));
+    expect(highlights(scene)).toEqual([]);
+  });
+});
+
 function never(): never {
   throw new Error('missing test fixture');
 }
