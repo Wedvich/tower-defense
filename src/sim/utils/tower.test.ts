@@ -67,7 +67,7 @@ describe('tierStats', () => {
 
 describe('TOWER_TIERS', () => {
   it('builds towers from the basic row, so building and upgrading read one table', () => {
-    expect(BUILDS.tower).toBe(BASIC_TOWER);
+    expect(BUILDS.tower.basic).toBe(BASIC_TOWER);
     expect(BASIC_TOWER).toEqual({ assetId: 'tower.basic', range: TOWER_RANGE, cost: TOWER_COST });
   });
 

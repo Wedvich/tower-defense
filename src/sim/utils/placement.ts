@@ -1,23 +1,26 @@
 import { Landing, Position, Tower } from '../components.ts';
-import { TOWER_LANDING_TICKS, type Point } from '../config.ts';
+import { TOWER_LANDING_TICKS, TOWER_TIERS, type Point, type TowerTypeName } from '../config.ts';
 import type { Entity, World, WorldReader } from '../ecs/world.ts';
 import { isBuildable, isCraterTile, isLaneTile, tileIndex } from '../map/query.ts';
 import { Build, GameMap, Time } from '../singletons.ts';
 import { inFog } from './regions.ts';
 import { addMineComponents, depositAt, GOLD_MINE, hasExtractor } from './mine.ts';
-import { addTowerComponents, BASIC_TOWER, isPending } from './tower.ts';
+import { addTowerComponents, isPending, isTowerTypeUnlocked, TOWER_BUILDS, type TowerBuild } from './tower.ts';
 
 /** What the player can build. */
 export type BuildKind = 'tower' | 'mine';
 
-/** What building each kind makes: its model, its cost, and its range (0 for none). */
-export const BUILDS = { tower: BASIC_TOWER, mine: GOLD_MINE } as const satisfies {
-  readonly [K in BuildKind]: { readonly assetId: string; readonly cost: number; readonly range: number };
-};
+/** What building each kind makes, a tower per type: its model, its cost, and its range (0 for none). */
+export const BUILDS = { tower: TOWER_BUILDS, mine: GOLD_MINE } as const;
+
+/** What building `kind` makes; for a tower, that of type `tower`. A mine ignores `tower`. */
+export function buildOf(kind: BuildKind, tower: TowerTypeName = 'basic'): TowerBuild {
+  return kind === 'tower' ? BUILDS.tower[tower] : BUILDS.mine;
+}
 
 export type PlacementCheck =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'offMap' | 'locked' | 'terrain' | 'crater' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'gold' };
+  | { readonly ok: false; readonly reason: 'offMap' | 'locked' | 'terrain' | 'crater' | 'path' | 'deposit' | 'noDeposit' | 'occupied' | 'notUnlocked' | 'gold' };
 
 /** The integer tile a ground point stands on. */
 export function tileOf(point: Point): Point {
@@ -39,14 +42,16 @@ function includesTile(tiles: readonly Point[], tile: Point): boolean {
 /**
  * Whether `kind` may be built on integer `tile`: the one placement rule. `ApplyCommands` enforces it and the UI
  * previews it through `selectPlacement`. Either kind needs an unlocked region (`locked`), buildable terrain (`terrain`: not forest or mountain) off the
- * crater's footprint and ring (`crater`). A tower needs a free tile: not a lane, not a deposit, not another tower. A
- * mine needs a gold deposit without a mine. `placedThisStep` holds tiles claimed earlier in this step, whose buildings
- * haven't spawned yet; they count as occupied.
+ * crater's footprint and ring (`crater`). A tower needs a free tile: not a lane, not a deposit, not another tower; then
+ * its type (`tower`, basic when absent) unlocked (`notUnlocked`). A mine needs a gold deposit without a mine and ignores
+ * `tower`. Either then needs its own cost in gold. `placedThisStep` holds tiles claimed earlier in this step, whose
+ * buildings haven't spawned yet; they count as occupied.
  */
 export function checkPlacement(
   world: WorldReader,
   tile: Point,
   kind: BuildKind = 'tower',
+  tower: TowerTypeName = 'basic',
   placedThisStep: readonly Point[] = [],
 ): PlacementCheck {
   const map = world.singleton(GameMap);
@@ -58,27 +63,28 @@ export function checkPlacement(
     if (isLaneTile(map, tile)) return { ok: false, reason: 'path' };
     if (depositAt(world, tile) !== undefined) return { ok: false, reason: 'deposit' };
     if (hasTower(world, tile) || includesTile(placedThisStep, tile)) return { ok: false, reason: 'occupied' };
+    if (!isTowerTypeUnlocked(world, tower)) return { ok: false, reason: 'notUnlocked' };
   } else {
     if (depositAt(world, tile)?.resource !== GOLD_MINE.resource) return { ok: false, reason: 'noDeposit' };
     if (hasExtractor(world, tile) || includesTile(placedThisStep, tile)) return { ok: false, reason: 'occupied' };
   }
-  if (world.singleton(Build).gold < BUILDS[kind].cost) return { ok: false, reason: 'gold' };
+  if (world.singleton(Build).gold < buildOf(kind, tower).cost) return { ok: false, reason: 'gold' };
   return { ok: true };
 }
 
 /**
- * Builds a tower on `tile` if `checkPlacement` allows it, and records the tile in `placedThisStep`. The gold goes at
+ * Builds a tower of `type` on `tile`, at the type's base tier, if `checkPlacement` allows it, and records the tile in `placedThisStep`. The gold goes at
  * once and the spawn is deferred, so a second `placeTower` in the same step sees the new gold, and through
  * `placedThisStep` the claimed tile. The tower spawns pending, with `Landing` and without `Selectable`, which it gets
  * when it lands.
  */
-export function placeTower(world: World, tile: Point, placedThisStep: Point[]): PlacementCheck {
-  const check = checkPlacement(world, tile, 'tower', placedThisStep);
+export function placeTower(world: World, tile: Point, placedThisStep: Point[], type: TowerTypeName = 'basic'): PlacementCheck {
+  const check = checkPlacement(world, tile, 'tower', type, placedThisStep);
   if (!check.ok) return check;
-  world.singleton(Build).gold -= BASIC_TOWER.cost;
+  world.singleton(Build).gold -= BUILDS.tower[type].cost;
   placedThisStep.push({ x: tile.x, y: tile.y });
   world.deferred.spawn((_, add) => {
-    addTowerComponents(add, { x: tile.x, y: tile.y });
+    addTowerComponents(add, { x: tile.x, y: tile.y }, type);
     add(Landing, { elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
   });
   return check;
@@ -89,7 +95,7 @@ export function placeTower(world: World, tile: Point, placedThisStep: Point[]): 
  * stands at the end of this step, and first pays one interval after this step's `Time.tick`.
  */
 export function placeMine(world: World, tile: Point, placedThisStep: Point[]): PlacementCheck {
-  const check = checkPlacement(world, tile, 'mine', placedThisStep);
+  const check = checkPlacement(world, tile, 'mine', 'basic', placedThisStep);
   if (!check.ok) return check;
   world.singleton(Build).gold -= GOLD_MINE.cost;
   placedThisStep.push({ x: tile.x, y: tile.y });
@@ -99,13 +105,14 @@ export function placeMine(world: World, tile: Point, placedThisStep: Point[]): P
 }
 
 /**
- * Removes a pending tower and refunds its full cost; returns whether it did. Leaves anything else alone: a tower whose
+ * Removes a pending tower and refunds its own tier's full cost; returns whether it did. Leaves anything else alone: a tower whose
  * landing has started, a landed or starting tower, an entity that isn't a tower. The destroy is deferred, so the
  * caller must not cancel the same entity twice in one step.
  */
 export function cancelTower(world: World, entity: Entity): boolean {
-  if (!isPending(world, entity)) return false;
-  world.singleton(Build).gold += BASIC_TOWER.cost;
+  const tower = world.get(entity, Tower);
+  if (tower === undefined || !isPending(world, entity)) return false;
+  world.singleton(Build).gold += TOWER_TIERS[tower.tier].cost;
   world.deferred.destroy(entity);
   return true;
 }

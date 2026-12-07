@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enqueueCommand } from '../commands.ts';
+import { enqueueCommand, type Command } from '../commands.ts';
 import { Deposit, Extractor, Facing, Landing, Position, PreviousFacing, Renderable, Selectable, Tower } from '../components.ts';
 import {
   MINE_COST,
@@ -8,6 +8,7 @@ import {
   STARTING_GOLD,
   TOWER_COST,
   TOWER_LANDING_TICKS,
+  TOWER_TIERS,
   type Point,
 } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
@@ -15,10 +16,11 @@ import type { GameEvent } from '../events.ts';
 import { selectBuild, selectClock, selectEvents, selectHud, selectMap, selectPlacement } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
 import { TERRAIN_KINDS } from '../map/terrain.ts';
-import { Build, GameMap, Regions, Spawner } from '../singletons.ts';
+import { Build, GameMap, Regions, Spawner, Unlocks } from '../singletons.ts';
 import { field, fieldWorld, MAP_DEPOSITS, START_DEPOSITS, START_TOWER_TILE } from '../systems/testing.ts';
 import { serialize, step } from '../world.ts';
 import { checkPlacement } from './placement.ts';
+import { tierStats } from './tower.ts';
 
 /** Off the path, one tile south of its top leg, and outside the starting tower's tile. */
 const FREE_TILE: Point = field(5, 3);
@@ -157,7 +159,7 @@ describe('checkPlacement', () => {
       expect(checkPlacement(world, tile, 'mine')).toEqual({ ok: false, reason: 'noDeposit' });
     }
     expect(checkPlacement(world, { x: -1, y: 0 }, 'mine')).toEqual({ ok: false, reason: 'offMap' });
-    expect(checkPlacement(world, DEPOSIT_TILE, 'mine', [DEPOSIT_TILE])).toEqual({ ok: false, reason: 'occupied' });
+    expect(checkPlacement(world, DEPOSIT_TILE, 'mine', 'basic', [DEPOSIT_TILE])).toEqual({ ok: false, reason: 'occupied' });
 
     placeMineAt(world, DEPOSIT_TILE);
     expect(checkPlacement(world, DEPOSIT_TILE, 'mine')).toEqual({ ok: false, reason: 'occupied' });
@@ -387,6 +389,7 @@ describe('selectBuild', () => {
       assetId: world.get(starting, Renderable)?.assetId,
       range: world.get(starting, Tower)?.range,
       cost: TOWER_COST,
+      unlocked: true,
       pending: null,
     });
     expect(selectBuild(world, 'tower')).toEqual(selectBuild(world));
@@ -444,3 +447,92 @@ describe('setupGame', () => {
     expect(selectMap(world).lanes.flatMap((lane) => lane.tiles)).not.toContainEqual(DEPOSIT_TILE);
   });
 });
+
+describe('placeTower with a tower type', () => {
+  function placedTowers(world: World, starting: readonly Entity[]): Entity[] {
+    return towers(world).filter((entity) => !starting.includes(entity));
+  }
+
+  function withoutAcid(world: World): World {
+    const unlocks = world.singleton(Unlocks);
+    unlocks.granted = unlocks.granted.filter((id) => id !== 'tower.acid');
+    return world;
+  }
+
+  it('builds an acid tower at its base tier for its cost, pending like any tower', () => {
+    const world = newGame();
+    const starting = towers(world);
+    expect(selectBuild(world, 'tower', 'acid')).toMatchObject({
+      assetId: TOWER_TIERS.acid.assetId,
+      cost: 50,
+      range: tierStats('acid').range,
+      unlocked: true,
+    });
+
+    enqueueCommand(world, { type: 'placeTower', ...FREE_TILE, tower: 'acid' });
+    step(world);
+
+    const [acid] = placedTowers(world, starting);
+    if (acid === undefined) throw new Error('no acid tower placed');
+    expect(selectHud(world).gold).toBe(STARTING_GOLD - 50);
+    expect(world.get(acid, Tower)).toMatchObject({ tier: 'acid', ...tierStats('acid') });
+    expect(world.get(acid, Renderable)?.assetId).toBe(TOWER_TIERS.acid.assetId);
+    expect(world.get(acid, Landing)).toEqual({ elapsedTicks: 0, durationTicks: TOWER_LANDING_TICKS });
+  });
+
+  it('builds a basic tower when the command names no type', () => {
+    const world = newGame();
+    const starting = towers(world);
+    place(world, FREE_TILE);
+    const [basic] = placedTowers(world, starting);
+    if (basic === undefined) throw new Error('no tower placed');
+    expect(world.get(basic, Tower)).toMatchObject({ tier: 'basic', ...tierStats('basic') });
+    expect(selectBuild(world)).toEqual(selectBuild(world, 'tower', 'basic'));
+  });
+
+  it('refunds the acid tower’s cost when its pending build is cancelled', () => {
+    const world = newGame();
+    world.singleton(Build).gold = 70;
+    const starting = towers(world);
+    enqueueCommand(world, { type: 'togglePause' });
+    enqueueCommand(world, { type: 'placeTower', ...FREE_TILE, tower: 'acid' });
+    step(world);
+    const [acid] = placedTowers(world, starting);
+    if (acid === undefined) throw new Error('no acid tower placed');
+    expect(selectHud(world).gold).toBe(70 - TOWER_TIERS.acid.cost);
+
+    enqueueCommand(world, { type: 'cancelTower', entity: acid });
+    step(world);
+
+    expect(world.exists(acid)).toBe(false);
+    expect(selectHud(world).gold).toBe(70);
+  });
+
+  it('refuses an acid tower as notUnlocked in a world without tower.acid, after the tile and before gold', () => {
+    const world = withoutAcid(newGame());
+    expect(selectBuild(world, 'tower', 'acid').unlocked).toBe(false);
+    expect(selectPlacement(world, FREE_TILE, 'tower', 'acid')).toEqual({ ok: false, reason: 'notUnlocked' });
+    expect(selectPlacement(world, LANE_TILE, 'tower', 'acid')).toEqual({ ok: false, reason: 'path' });
+
+    enqueueCommand(world, { type: 'placeTower', ...FREE_TILE, tower: 'acid' });
+    step(world);
+    expect(towers(world)).toHaveLength(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
+
+    world.singleton(Build).gold = 0;
+    expect(selectPlacement(world, FREE_TILE, 'tower', 'acid')).toEqual({ ok: false, reason: 'notUnlocked' });
+    expect(selectPlacement(world, FREE_TILE, 'tower', 'basic')).toEqual({ ok: false, reason: 'gold' });
+    expect(selectBuild(world, 'tower', 'basic').unlocked).toBe(true);
+    expect(selectBuild(world, 'mine').unlocked).toBe(true);
+  });
+
+  it('ignores a placeTower naming no real tower type, as a replay or the debug hook could send', () => {
+    const world = newGame();
+    const command: Command = JSON.parse(JSON.stringify({ type: 'placeTower', ...FREE_TILE, tower: 'nonesuch' }));
+    enqueueCommand(world, command);
+    step(world);
+    expect(towers(world)).toHaveLength(1);
+    expect(selectHud(world).gold).toBe(STARTING_GOLD);
+  });
+});
+

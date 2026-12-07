@@ -1,5 +1,15 @@
 import { Facing, Landing, Pitch, Position, PreviousFacing, PreviousPitch, Renderable, Tower, TowerStats, type TowerData } from '../components.ts';
-import { TOWER_PITCH_RATE, TOWER_TIERS, TOWER_TURN_RATE, type Point, type TowerTier, type TowerTierId } from '../config.ts';
+import {
+  TOWER_PITCH_RATE,
+  TOWER_TIERS,
+  TOWER_TURN_RATE,
+  TOWER_TYPES,
+  type Point,
+  type TowerTier,
+  type TowerTierId,
+  type TowerType,
+  type TowerTypeName,
+} from '../config.ts';
 import type { AddComponent, Entity, World, WorldReader } from '../ecs/world.ts';
 import { Build, Time } from '../singletons.ts';
 import { emitEvent } from './events.ts';
@@ -20,19 +30,48 @@ export function tierStats(tier: TowerTierId): TierStats {
   return { range, damage, onHit, fireIntervalTicks, targeting, projectileAssetId };
 }
 
-/** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */
-export const BASIC_TOWER = {
-  assetId: TOWER_TIERS.basic.assetId,
-  range: tierStats('basic').range,
-  cost: TOWER_TIERS.basic.cost,
-} as const;
+/** What building a tower of one type makes: its base tier's model, range and cost. */
+export interface TowerBuild {
+  readonly assetId: string;
+  readonly range: number;
+  readonly cost: number;
+}
+
+function towerBuild(type: TowerTypeName): TowerBuild {
+  const tier = TOWER_TYPES[type].base;
+  return { assetId: TOWER_TIERS[tier].assetId, range: tierStats(tier).range, cost: TOWER_TIERS[tier].cost };
+}
 
 /**
- * Adds a tier-1 basic tower's components, standing at the centre of integer `tile`. The starting tower and placed
- * towers both use it, so the two can't drift. `Selectable` is left to the caller.
+ * What building each tower type makes, from its `base` tier, so building a tower and its tier-1 row can't drift apart.
+ * `selectBuild` reads it too, so the ghost and range preview match the real tower.
  */
-export function addTowerComponents(add: AddComponent, tile: Point): void {
-  const tier = 'basic';
+export const TOWER_BUILDS = {
+  basic: towerBuild('basic'),
+  acid: towerBuild('acid'),
+} as const satisfies { readonly [T in TowerTypeName]: TowerBuild };
+
+/** The starter tower's build; `GoldView`'s `towerCost` stays its cost. */
+export const BASIC_TOWER = TOWER_BUILDS.basic;
+
+/**
+ * Whether tower type `type` may be built: its own `requires` is granted, or it has none. The type's row decides, not
+ * its base tier's, whose `requires` is the upgrade's. False for a name that isn't a type, which a replayed or debug
+ * command can send.
+ */
+export function isTowerTypeUnlocked(world: WorldReader, type: TowerTypeName): boolean {
+  const row: TowerType | undefined = TOWER_TYPES[type];
+  if (row === undefined) return false;
+  return row.requires === null || hasUnlock(world, row.requires);
+}
+
+/**
+ * Adds a tier-1 tower's components for `type` (basic when absent), at its `base` tier, standing at the centre of
+ * integer `tile`. The starting tower and placed towers both use it, so the two can't drift. `Selectable` is left to the
+ * caller.
+ */
+export function addTowerComponents(add: AddComponent, tile: Point, type: TowerTypeName = 'basic'): void {
+  const tier = TOWER_TYPES[type].base;
   add(Tower, {
     tier,
     ...tierStats(tier),
