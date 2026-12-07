@@ -118,6 +118,7 @@ export function setLook(object: Object3D, look: Look): void {
  * `setLook` and `setSpawnFade` keep the base they find, so any call order gives the same result. Idempotent and free
  * when the row is unchanged. Never mutates shared palette materials: tinted copies are cached per (material, row) and
  * shared by every object with that row. Never call it on a health bar: the bar's own colours carry its meaning.
+ * Rows are compared by identity: pass `STATUS_TINT`'s own rows, never copies or rows built per frame.
  */
 export function setStatusTint(object: Object3D, tint: StatusTint | null): void {
   const next = tint !== null && tint.amount > 0 ? tint : undefined;

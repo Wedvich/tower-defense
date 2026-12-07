@@ -9,7 +9,8 @@
  * The renderer doesn't dispose that one either; GC reclaims it.
  *
  * Enemies and the health bar also have instanced parts (`instanced`), on the
- * same geometries as their models, with materials that dither by `INSTANCE_FADE`.
+ * same geometries as their models, with materials that dither by `INSTANCE_FADE`
+ * and whose enemy parts tint by `INSTANCE_TINT`.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createAcidTower, createAcidTowerTier2 } from './acid.ts';
@@ -34,6 +35,7 @@ export { STATUS_TINT, setLook, setStatusTint, type Look, type StatusTint } from 
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
 export { TERRAIN_LOOK } from './terrain.ts';
+export { INSTANCE_TINT, writeInstanceTint } from './tint.ts';
 export { CRATER_LAVA_HEIGHT, CRATER_RIM_HEIGHT, setVolcanoFill } from './volcano.ts';
 
 export type ModelFactory = () => Object3D;

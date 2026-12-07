@@ -413,12 +413,12 @@ describe('setStatusTint', () => {
     return colourMaterial(brute).emissive.getHex() !== 0;
   }
 
-  it('holds a sickly green for every status kind', () => {
-    const hsl = new Color(corroded.color).getHSL({ h: 0, s: 0, l: 0 });
+  it.each(Object.entries(STATUS_TINT))('holds a sickly green for %s', (_, tint) => {
+    const hsl = new Color(tint.color).getHSL({ h: 0, s: 0, l: 0 });
     expect(hsl.h * 360).toBeGreaterThan(60);
     expect(hsl.h * 360).toBeLessThan(110);
-    expect(corroded.amount).toBeGreaterThan(0);
-    expect(corroded.amount).toBeLessThanOrEqual(1);
+    expect(tint.amount).toBeGreaterThan(0);
+    expect(tint.amount).toBeLessThanOrEqual(1);
   });
 
   it('mixes each part towards the tint by its amount, and null or amount 0 puts the own materials back', () => {
