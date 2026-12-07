@@ -28,6 +28,8 @@ export const PALETTE = {
   // The acid itself, unlit like `energy`: the glass head and the nozzle tip glow the colour of the shot.
   acidGlow: 0xc6ff3a,
   energy: 0x7ff3ff,
+  // Armour break (#652): a cold near-white glint, the steel catching the light as the plates come off.
+  armourGlint: 0xdde8f4,
   // Near-white cyan: the upgrade flash reads as the core's energy at full power, not as fire or a hit.
   upgradeFlash: 0xe8fdff,
   // Range circle and tile outline: near-white with a cool cast, so it reads on both grass and dirt.
@@ -101,6 +103,14 @@ export const MATERIALS = {
   // Unlit so bolts and the tower's core stay bright in shadow; ties projectile to its tower.
   energy: new MeshBasicMaterial({ color: PALETTE.energy }),
   upgradeFlash: new MeshBasicMaterial({ color: PALETTE.upgradeFlash }),
+  // The acid shot (#652): unlit like `energy`, in the acid tower's glow, so the drop ties to its tower.
+  acid: new MeshBasicMaterial({ color: PALETTE.acidGlow }),
+  // Armour plates (#652): the towers' steel, as the armour numbers are (damageText.ts), lit so they flicker as they tumble.
+  armourPlate: new MeshStandardMaterial({ color: PALETTE.towerSteel, flatShading: true, ...FINISHES.metal }),
+  // Slag shed with the plates: dark iron, so the break reads as metal, never as the enemy coming apart.
+  slag: flat(PALETTE.towerDark),
+  // The glint when armour gives out: near-white steel, cooler than the hit's white and nothing like the death's orange.
+  armourGlint: new MeshBasicMaterial({ color: PALETTE.armourGlint }),
   // Unlit: indicators (health bar backing, build-site marker) read the same in sun and shadow.
   unlitParts: new MeshBasicMaterial({ vertexColors: true }),
   // Instanced enemies and their bars (#370): the same looks, dithering by the per-instance spawn fade (dither.ts).

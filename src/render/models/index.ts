@@ -14,6 +14,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { createAcidTower, createAcidTowerTier2 } from './acid.ts';
 import { createBolt } from './bolt.ts';
+import { createDroplet } from './droplet.ts';
 import { BRUTE_PARTS, createBrute } from './brute.ts';
 import { createDeposit } from './deposit.ts';
 import { GRUNT_PARTS, createGrunt } from './grunt.ts';
@@ -46,6 +47,7 @@ const registry = new Map<string, ModelFactory>([
   ['indicator.tile', createTileIndicator],
   ['marker.buildSite', createBuildSiteMarker],
   ['mine.gold', createMine],
+  ['projectile.acid', createDroplet],
   ['projectile.bolt', createBolt],
   ['tower.acid', createAcidTower],
   ['tower.acid.2', createAcidTowerTier2],

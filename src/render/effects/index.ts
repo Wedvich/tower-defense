@@ -5,7 +5,7 @@
  *   (health damage in white, armour damage in steel, never a "0") above the health bar of the event's `assetId`, read from the model's `healthBarAnchor` once per id. `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
- *   `towerFired` → `effect.muzzle` (muzzle.ts), `towerUpgraded` → `effect.upgrade` (upgrade.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
+ *   `towerFired` → `effect.muzzle` (muzzle.ts), `towerUpgraded` → `effect.upgrade` (upgrade.ts), `armourBroken` → `effect.armourBreak` (armourBreak.ts) at the enemy, whether a hit or corrosion emptied the armour, `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
  *   `volcanoErupted` → `effect.eruption` (eruption.ts).
  * - Every other effect starts as old as its event: `handle` starts it at once, and the frame's `update` runs it on to
  *   the frame's game time less its event's tick, instead of by the frame's seconds. An event at or past its effect's
@@ -22,6 +22,7 @@ import type { Scene } from 'three';
 import { DT, type GameEvent, type Point } from '../../sim/index.ts';
 import { HOP_TICKS } from '../hop.ts';
 import { createModel, hasModel } from '../models/index.ts';
+import { ARMOUR_BREAK_SECONDS, createArmourBreak } from './armourBreak.ts';
 import { createDamageText, DAMAGE_TEXT_SECONDS, showsDamage, type DamageText } from './damageText.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
@@ -72,6 +73,8 @@ const MISS_CAP = 24;
 const TOWER_LAND_CAP = 8;
 // Upgrades are bought one click at a time, like landings.
 const UPGRADE_CAP = 8;
+// One per armoured enemy per life, and only brutes carry armour: a handful at once even in a dense wave at ×4.
+const ARMOUR_BREAK_CAP = 12;
 // A puff lasts 12 ticks against a 51-tick fire interval, so about one per four towers plays at once; 16 covers 64.
 const MUZZLE_CAP = 16;
 // Eruptions are a whole threshold of leaks apart (20 or more), so two overlap only under a flood of leaks.
@@ -126,11 +129,12 @@ export function createEffects(scene: Scene): Effects {
   const misses: Pool<Miss> = { build: createMiss, cap: MISS_CAP, free: [], active: [], fresh: [] };
   const landings: Pool = { build: createTowerLand, cap: TOWER_LAND_CAP, free: [], active: [], fresh: [] };
   const upgrades: Pool = { build: createUpgrade, cap: UPGRADE_CAP, free: [], active: [], fresh: [] };
+  const breaks: Pool = { build: createArmourBreak, cap: ARMOUR_BREAK_CAP, free: [], active: [], fresh: [] };
   const muzzles: Pool<Muzzle> = { build: createMuzzle, cap: MUZZLE_CAP, free: [], active: [], fresh: [] };
   const eruptions: Pool = { build: createEruption, cap: ERUPTION_CAP, free: [], active: [], fresh: [] };
   const splashes: Pool = { build: createSplash, cap: SPLASH_CAP, free: [], active: [], fresh: [] };
   // update and clear only move effects between a pool's own lists, so they see every pool as plain effects.
-  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, upgrades, muzzles, eruptions, splashes];
+  const pools: readonly Pool[] = [hits, deaths, texts, golds, misses, landings, upgrades, breaks, muzzles, eruptions, splashes];
   const delayed: Delayed[] = [];
   // Queued by this frame's `handle`: not counted down until the next frame's `update` (see afterHop).
   const incoming: Delayed[] = [];
@@ -228,6 +232,8 @@ export function createEffects(scene: Scene): Effects {
           begin(landings, event.x, event.y, event.entity * 31 + event.tick, age, TOWER_LAND_SECONDS);
         } else if (event.type === 'towerUpgraded') {
           begin(upgrades, event.x, event.y, event.entity * 31 + event.tick, age, UPGRADE_SECONDS);
+        } else if (event.type === 'armourBroken') {
+          begin(breaks, event.x, event.y, event.entity * 31 + event.tick, age, ARMOUR_BREAK_SECONDS);
         } else if (event.type === 'towerFired') {
           const seed = event.entity * 31 + event.tick;
           begin(muzzles, event.x, event.y, seed, age, MUZZLE_SECONDS)?.aim(event.angle, event.pitch);
