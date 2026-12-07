@@ -2,7 +2,7 @@
  * Effects triggered by sim events (docs/architecture/assets.md). Owner: artist.
  *
  * - `enemyHit` → `effect.hit` (hit.ts) at the contact point and its `height`, and `effect.damageText` (damageText.ts)
- *   above the health bar of the event's `assetId`, read from the model's `healthBarAnchor` once per id. `enemyKilled` → `effect.death`
+ *   (health damage in white, armour damage in steel, never a "0") above the health bar of the event's `assetId`, read from the model's `healthBarAnchor` once per id. `enemyKilled` → `effect.death`
  *   (death.ts) and, with a bounty, `effect.goldText` (goldText.ts), `resourceProduced` with gold → `effect.goldText` above
  *   the mine, `projectileMissed` → `effect.miss` (miss.ts), `towerLanded` → `effect.towerLand` (towerLand.ts),
  *   `towerFired` → `effect.muzzle` (muzzle.ts), `towerUpgraded` → `effect.upgrade` (upgrade.ts), `enemyLeaked` → `effect.splash` (splash.ts) at the crater's centre, and
@@ -22,7 +22,7 @@ import type { Scene } from 'three';
 import { DT, type GameEvent, type Point } from '../../sim/index.ts';
 import { HOP_TICKS } from '../hop.ts';
 import { createModel, hasModel } from '../models/index.ts';
-import { createDamageText, DAMAGE_TEXT_SECONDS, type DamageText } from './damageText.ts';
+import { createDamageText, DAMAGE_TEXT_SECONDS, showsDamage, type DamageText } from './damageText.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createEruption } from './eruption.ts';
@@ -208,8 +208,9 @@ export function createEffects(scene: Scene): Effects {
         if (event.type === 'enemyHit') {
           const seed = event.entity * 31 + event.tick;
           begin(hits, event.x, event.y, seed, age, HIT_SECONDS)?.lift(event.height);
+          if (!showsDamage(event.damage) && !showsDamage(event.armourDamage)) continue;
           const text = begin(texts, event.x, event.y, seed, age, DAMAGE_TEXT_SECONDS);
-          text?.show(event.damage);
+          text?.show(event.damage, event.armourDamage);
           text?.overBar(barAnchor(event.assetId));
         } else if (event.type === 'enemyKilled') {
           const seed = event.entity * 31 + event.tick;

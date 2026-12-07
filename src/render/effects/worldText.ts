@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three';
 import { PALETTE } from '../models/palette.ts';
-import { TD_DIGITS, UNITS_PER_EM, type DigitOutline } from './tdDigits.ts';
+import { TD_DIGITS, TD_POINT, UNITS_PER_EM, type DigitOutline } from './tdDigits.ts';
 
 /**
  * World text (#240, `coin-first-mid` from #225): "TD Digits" (Lilita One's digits) with a dark outline, drawn from one
@@ -18,7 +18,10 @@ export const COIN_SIZE = 1;
 export const COIN_GAP = 0.14 + 2 * OUTLINE;
 /** Largest value a label shows; more is clamped. */
 export const MAX_VALUE = 9999;
-const MAX_DIGITS = 4;
+/** Glyphs one number takes at most: four whole digits, the point and the tenth. */
+const MAX_NUMBER_GLYPHS = 6;
+/** Space between the two numbers of a pair, against the cap height: their outlines keep a clear sliver between them. */
+export const PAIR_GAP = 0.5;
 /** Drawn over everything (no depth test), so it reads over towers, grunts and both terrains. */
 export const TEXT_RENDER_ORDER = 10;
 
@@ -40,7 +43,7 @@ const COIN_RADIUS_PX = (CAP_PX * COIN_SIZE) / 2;
 const FILL_TOP = '#ffffff';
 const FILL_BOTTOM = '#d4d4d4';
 
-export type GlyphId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 'coin';
+export type GlyphId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 'point' | 'coin';
 export type Layer = 'outline' | 'fill';
 
 /** Texture coordinates of one atlas cell (v up, as Three.js samples a flipped canvas). */
@@ -110,6 +113,7 @@ function pack(): { readonly glyphs: readonly AtlasGlyph[]; readonly width: numbe
     const digit = TD_DIGITS[id];
     if (digit !== undefined) boxes.push(digitBox(id, digit));
   }
+  boxes.push(digitBox('point', TD_POINT));
   boxes.push(COIN_BOX);
   const margin = STROKE_PX + PAD_PX;
   const placed: { box: Box; w: number; h: number; outlineAt: [number, number]; fillAt: [number, number] }[] = [];
@@ -159,7 +163,10 @@ function pack(): { readonly glyphs: readonly AtlasGlyph[]; readonly width: numbe
   return { glyphs, width, height };
 }
 
-/** Every glyph's cells and quad geometry, and the atlas size in pixels. Digit `d` is `ATLAS.glyphs[d]`, the coin last. */
+/**
+ * Every glyph's cells and quad geometry, and the atlas size in pixels. Digit `d` is `ATLAS.glyphs[d]`, then the point
+ * (`POINT_INDEX`), the coin last.
+ */
 export const ATLAS = pack();
 
 function glyph(id: number): AtlasGlyph {
@@ -168,6 +175,7 @@ function glyph(id: number): AtlasGlyph {
   return found;
 }
 
+const POINT_INDEX = 10;
 const COIN = glyph(ATLAS.glyphs.length - 1);
 
 function hex(color: number): string {
@@ -266,6 +274,7 @@ export function atlasTexture(): CanvasTexture | null {
     const digit = TD_DIGITS[id];
     if (digit !== undefined) drawDigit(context, glyph(id), digit);
   }
+  drawDigit(context, glyph(POINT_INDEX), TD_POINT);
   drawCoin(context);
   texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
@@ -273,8 +282,10 @@ export function atlasTexture(): CanvasTexture | null {
   return texture;
 }
 
-/** Most quads a label draws: an outline and a fill for each digit and the coin. */
-const MAX_QUADS = 2 * (MAX_DIGITS + 1);
+/** Most glyphs a label lays out: two numbers. */
+const MAX_GLYPHS = 2 * MAX_NUMBER_GLYPHS;
+/** Most quads a label draws: an outline and a fill for each glyph and the coin. */
+const MAX_QUADS = 2 * (MAX_GLYPHS + 1);
 
 /** Two triangles per quad over its four corners; the same for every label. */
 const INDEX = (() => {
@@ -289,11 +300,25 @@ const INDEX = (() => {
 const WHITE = new Color(0xffffff);
 const LAYERS: readonly Layer[] = ['outline', 'fill'];
 
+/**
+ * `value` in tenths, as a label shows it: rounded to one decimal and clamped to 0..MAX_VALUE. A label shows the whole
+ * part, then the point and the tenth only when the tenth isn't 0.
+ */
+export function shownTenths(value: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(MAX_VALUE * 10, Math.max(0, Math.round(value * 10)));
+}
+
 export interface TextLabel {
   /** One mesh, one draw call. Centred on its origin in the billboard's plane (x right, y up). */
   readonly mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
-  /** Lays out `value`, rounded and clamped to 0..MAX_VALUE, with the coin first if the label has one. Allocates nothing. */
-  show(value: number): void;
+  /**
+   * Lays out `value` as `shownTenths` says, its digits tinted `fill` (the label's own when absent), with the coin first
+   * if the label has one. Allocates nothing.
+   */
+  show(value: number, fill?: number): void;
+  /** Lays out two numbers side by side, `PAIR_GAP` apart, each with its own tint; as `show` otherwise. Allocates nothing. */
+  showPair(first: number, firstFill: number, second: number, secondFill?: number): void;
 }
 
 /**
@@ -324,9 +349,29 @@ export function createTextLabel(fill: number, coin: boolean): TextLabel {
   mesh.renderOrder = TEXT_RENDER_ORDER;
   // Bounds change with every value, and a label is always on screen where it plays.
   mesh.frustumCulled = false;
-  const tint = new Color(fill);
-  /** Digits most significant first; reused. */
-  const digits = new Uint8Array(MAX_DIGITS);
+  /** The laid-out glyphs left to right, as atlas indices, and the tint each takes (0 or 1); reused. */
+  const glyphs = new Uint8Array(MAX_GLYPHS);
+  const tints = new Uint8Array(MAX_GLYPHS);
+  const tint = [new Color(), new Color()] as const;
+  let count = 0;
+  /** Index of the second number's first glyph, or -1 for a single number. */
+  let secondAt = -1;
+
+  /** Appends `value`'s glyphs, as `shownTenths` says, tinted `which`. */
+  function append(value: number, which: 0 | 1): void {
+    const start = count;
+    const shown = shownTenths(value);
+    const whole = Math.floor(shown / 10);
+    const tenth = shown % 10;
+    let digits = 1;
+    while (whole >= 10 ** digits) digits++;
+    for (let i = 0; i < digits; i++) glyphs[count++] = Math.floor(whole / 10 ** (digits - 1 - i)) % 10;
+    if (tenth > 0) {
+      glyphs[count++] = POINT_INDEX;
+      glyphs[count++] = tenth;
+    }
+    tints.fill(which, start, count);
+  }
 
   let quads = 0;
   function quad(entry: AtlasGlyph, layer: Layer, penX: number, baseline: number, rgb: Color): void {
@@ -365,36 +410,47 @@ export function createTextLabel(fill: number, coin: boolean): TextLabel {
     quads++;
   }
 
+  function layout(): void {
+    const gap = CAP_HEIGHT * PAIR_GAP;
+    let textWidth = secondAt < 0 ? 0 : gap;
+    for (let i = 0; i < count; i++) textWidth += glyph(glyphs[i] ?? 0).advance;
+    const coinSpan = coin ? CAP_HEIGHT * (COIN_SIZE + COIN_GAP) : 0;
+    const left = -(textWidth + coinSpan) / 2;
+    const baseline = -CAP_HEIGHT / 2;
+    quads = 0;
+    for (const layer of LAYERS) {
+      if (coin) quad(COIN, layer, left, baseline, WHITE);
+      let x = left + coinSpan;
+      for (let i = 0; i < count; i++) {
+        if (i === secondAt) x += gap;
+        const entry = glyph(glyphs[i] ?? 0);
+        quad(entry, layer, x, baseline, layer === 'fill' ? tint[tints[i] === 1 ? 1 : 0] : WHITE);
+        x += entry.advance;
+      }
+    }
+    geometry.setDrawRange(0, quads * 6);
+    position.needsUpdate = true;
+    uv.needsUpdate = true;
+    color.needsUpdate = true;
+  }
+
   return {
     mesh,
-    show(value) {
-      let rest = Math.min(MAX_VALUE, Math.max(0, Math.round(Number.isNaN(value) ? 0 : value)));
-      let count = 1;
-      while (count < MAX_DIGITS && rest >= 10 ** count) count++;
-      let textWidth = 0;
-      for (let i = count - 1; i >= 0; i--) {
-        const digit = rest % 10;
-        digits[i] = digit;
-        textWidth += glyph(digit).advance;
-        rest = Math.floor(rest / 10);
-      }
-      const coinSpan = coin ? CAP_HEIGHT * (COIN_SIZE + COIN_GAP) : 0;
-      const left = -(textWidth + coinSpan) / 2;
-      const baseline = -CAP_HEIGHT / 2;
-      quads = 0;
-      for (const layer of LAYERS) {
-        if (coin) quad(COIN, layer, left, baseline, WHITE);
-        let x = left + coinSpan;
-        for (let i = 0; i < count; i++) {
-          const entry = glyph(digits[i] ?? 0);
-          quad(entry, layer, x, baseline, layer === 'fill' ? tint : WHITE);
-          x += entry.advance;
-        }
-      }
-      geometry.setDrawRange(0, quads * 6);
-      position.needsUpdate = true;
-      uv.needsUpdate = true;
-      color.needsUpdate = true;
+    show(value, valueFill = fill) {
+      tint[0].setHex(valueFill);
+      count = 0;
+      secondAt = -1;
+      append(value, 0);
+      layout();
+    },
+    showPair(first, firstFill, second, secondFill = fill) {
+      tint[0].setHex(firstFill);
+      tint[1].setHex(secondFill);
+      count = 0;
+      append(first, 0);
+      secondAt = count;
+      append(second, 1);
+      layout();
     },
   };
 }

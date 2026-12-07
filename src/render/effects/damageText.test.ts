@@ -2,19 +2,21 @@ import { Mesh, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
 import { createModel } from '../models/index.ts';
+import { PALETTE } from '../models/palette.ts';
 import {
   createDamageText,
   DAMAGE_TEXT_ABOVE_BAR,
+  DAMAGE_TEXT_ARMOUR_COLOR,
   DAMAGE_TEXT_COLOR,
   DAMAGE_TEXT_HEIGHT,
   DAMAGE_TEXT_SECONDS,
 } from './damageText.ts';
 import { createEffects } from './index.ts';
 import { startEffects, UNTIMED } from './testing.ts';
-import { labelMesh, labelText } from './readLabel.ts';
+import { labelMesh, labelText, readLabel } from './readLabel.ts';
 import { TEXT_RENDER_ORDER } from './worldText.ts';
 
-const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt'): GameEvent => ({
+const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt', armourDamage = 0): GameEvent => ({
   type: 'enemyHit',
   entity,
   x: 4,
@@ -22,7 +24,7 @@ const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt'):
   height: 0.6,
   assetId,
   damage,
-  armourDamage: 0,
+  armourDamage,
   tick,
 });
 
@@ -41,8 +43,24 @@ function startHeight(assetId: string): number {
   return text.position.y;
 }
 
-/** The digits a damage text shows, left to right. */
-const shown = (text: Object3D): number[] => Array.from(labelText(text), Number);
+/** What a damage text shows, left to right. */
+const shown = labelText;
+
+/** Each shown glyph's fill tint, left to right. */
+function tints(text: Object3D): number[] {
+  return readLabel(labelMesh(text).geometry)
+    .filter((quad) => quad.layer === 'fill')
+    .map((quad) => quad.tint);
+}
+
+/** The one damage text a hit on a brute with `health` and `armour` damage starts, or undefined. */
+function bruteText(health: number, armour: number): Object3D | undefined {
+  const scene = new Scene();
+  createEffects(scene).handle([hit(1, 10, health, 'enemy.brute', armour)], UNTIMED);
+  const found = texts(scene);
+  expect(found.length).toBeLessThanOrEqual(1);
+  return found[0];
+}
 
 function texts(scene: Scene): Object3D[] {
   return scene.children.filter((child) => child.name === 'effect.damageText');
@@ -62,7 +80,8 @@ describe('effect.damageText', () => {
     const [text, ...rest] = texts(scene);
     if (text === undefined) throw new Error('expected a damage text');
     expect(rest).toHaveLength(0);
-    expect(shown(text)).toEqual([5]);
+    expect(shown(text)).toBe('5');
+    expect(tints(text)).toEqual([DAMAGE_TEXT_COLOR]);
     expect(text.position.x).toBe(4);
     expect(text.position.z).toBe(7);
   });
@@ -121,15 +140,64 @@ describe('effect.damageText', () => {
     expect(meshes).toBe(1);
   });
 
-  it('shows multi-digit damage, rounded and clamped', () => {
+  it('shows multi-digit damage with one decimal when it is not whole, clamped', () => {
     const text = createDamageText();
     text.start(0, 0, 1);
     text.show(127.4);
-    expect(shown(text.object)).toEqual([1, 2, 7]);
-    text.show(-3);
-    expect(shown(text.object)).toEqual([0]);
+    expect(shown(text.object)).toBe('127.4');
+    text.show(5);
+    expect(shown(text.object)).toBe('5');
+    text.show(2.5);
+    expect(shown(text.object)).toBe('2.5');
     text.show(123456);
-    expect(shown(text.object)).toEqual([9, 9, 9, 9]);
+    expect(shown(text.object)).toBe('9999');
+  });
+
+  it('shows armour damage alone, in steel, when a hit removed no health: no "0"', () => {
+    const text = bruteText(0, 2.5);
+    if (text === undefined) throw new Error('expected a damage text');
+    expect(shown(text)).toBe('2.5');
+    expect(tints(text)).toEqual([DAMAGE_TEXT_ARMOUR_COLOR, DAMAGE_TEXT_ARMOUR_COLOR, DAMAGE_TEXT_ARMOUR_COLOR]);
+    expect(DAMAGE_TEXT_ARMOUR_COLOR).toBe(PALETTE.towerSteel);
+    expect(DAMAGE_TEXT_ARMOUR_COLOR).not.toBe(DAMAGE_TEXT_COLOR);
+  });
+
+  it('shows the armour then the health of a hit that carries through into health, each in its colour', () => {
+    const text = bruteText(1.5, 1);
+    if (text === undefined) throw new Error('expected a damage text');
+    expect(shown(text)).toBe('11.5');
+    expect(tints(text)).toEqual([DAMAGE_TEXT_ARMOUR_COLOR, DAMAGE_TEXT_COLOR, DAMAGE_TEXT_COLOR, DAMAGE_TEXT_COLOR]);
+    // Still one mesh: a carry hit costs one draw call, like any other.
+    let meshes = 0;
+    text.traverse((child) => {
+      if (child instanceof Mesh) meshes++;
+    });
+    expect(meshes).toBe(1);
+  });
+
+  it('shows health alone once the armour is gone', () => {
+    const text = bruteText(5, 0);
+    expect(text === undefined ? '' : shown(text)).toBe('5');
+    expect(text === undefined ? [] : tints(text)).toEqual([DAMAGE_TEXT_COLOR]);
+  });
+
+  it('starts no number for a hit that shows 0 on both, but still plays the hit', () => {
+    for (const [health, armour] of [
+      [0, 0],
+      [0.04, 0],
+      [0, 0.04],
+    ] as const) {
+      const scene = new Scene();
+      createEffects(scene).handle([hit(1, 10, health, 'enemy.brute', armour)], UNTIMED);
+      expect(texts(scene), `${String(health)} health, ${String(armour)} armour`).toHaveLength(0);
+      expect(scene.children.some((child) => child.name === 'effect.hit')).toBe(true);
+    }
+  });
+
+  it('hides a part that rounds to 0 and shows the other alone', () => {
+    expect(shown(bruteText(0.04, 3) ?? createDamageText().object)).toBe('3');
+    expect(shown(bruteText(3, 0.04) ?? createDamageText().object)).toBe('3');
+    expect(tints(bruteText(3, 0.04) ?? createDamageText().object)).toEqual([DAMAGE_TEXT_COLOR]);
   });
 
   it('rises, then ends after its lifetime in game seconds', () => {
