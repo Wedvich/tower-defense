@@ -49,11 +49,10 @@ const RESOURCE_NAMES = {
   gold: 'Gold',
 } as const satisfies { readonly [K in ResourceType]: string };
 
-/** A new tier is one new entry; the type check makes it required. */
-const TIER_NAMES = {
-  basic: 'Tier 1',
-  'basic.2': 'Tier 2',
-} as const satisfies { readonly [K in TowerTierId]: string };
+/** From the level, not the tier id, so a new tower type's tiers need no entry here (#658). */
+function tierName(level: number): string {
+  return `Tier ${level}`;
+}
 
 /** What a stat row would read after a change, and whether that's a rise or a fall. */
 interface Change {
@@ -244,7 +243,7 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
       if (tags.hidden !== tagsHidden) tags.hidden = tagsHidden;
       const starterHidden = stats?.starter !== true;
       if (starter.hidden !== starterHidden) starter.hidden = starterHidden;
-      const tierText = stats === null ? '' : TIER_NAMES[stats.tier];
+      const tierText = stats === null ? '' : tierName(stats.level);
       if (tier.textContent !== tierText) tier.textContent = tierText;
       const fogHidden = stats === null;
       if (fogNote.hidden !== fogHidden) fogNote.hidden = fogHidden;
@@ -343,7 +342,7 @@ function createUpgradeButtons(send: (command: Command) => void): UpgradeButtons 
         // New buttons: none of them is hovered or focused yet, even one for the same upgrade.
         hovered = null;
         for (const button of buttons) button.button.remove();
-        buttons = views.map((view) => createUpgradeButton(view.to, events));
+        buttons = views.map((view) => createUpgradeButton(view, events));
         element.append(...buttons.map((button) => button.button));
       }
       for (const [i, button] of buttons.entries()) {
@@ -371,7 +370,7 @@ interface UpgradeButton {
   update(view: UpgradeView): void;
 }
 
-function createUpgradeButton(to: TowerTierId, events: UpgradeButtonEvents): UpgradeButton {
+function createUpgradeButton({ to, level }: UpgradeView, events: UpgradeButtonEvents): UpgradeButton {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'selection-panel-build';
@@ -381,7 +380,7 @@ function createUpgradeButton(to: TowerTierId, events: UpgradeButtonEvents): Upgr
   cost.element.setAttribute('data-testid', 'tower-upgrade-cost');
   const locked = document.createElement('span');
   locked.hidden = true;
-  button.append(`Upgrade to ${TIER_NAMES[to].toLowerCase()} · `, cost.element, locked);
+  button.append(`Upgrade to ${tierName(level).toLowerCase()} · `, cost.element, locked);
 
   button.addEventListener('click', (event) => {
     // As the Build button: no listener outside the panel may read this as a map click.

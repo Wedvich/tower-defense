@@ -28,9 +28,10 @@ export const ENGINE_HASH_TICKS = 7_200;
  *   and show in the PR that undoing that change in the serialized world (stripping the new field, or renaming it
  *   back) gives the old hash. If it doesn't, play changed too, and one of the two cases above applies. Precedent:
  *   #554 added `assetId` to `enemyHit` (`975ff9da` → `a37486aa`); #609 added `tier` to `Tower` (`11e52ea1` → `4045daa5`);
- *   #611 added the `Unlocks` singleton (`4045daa5` → `708713a5`).
+ *   #611 added the `Unlocks` singleton (`4045daa5` → `708713a5`); #645 gave brutes armour, which changed the brutes'
+ *   serialized numbers and towers' `damageDealt` but not play (`708713a5` → `d0d8dfd6`).
  */
-export const EXPECTED_BIGMAP_HASH = '708713a5';
+export const EXPECTED_BIGMAP_HASH = 'd0d8dfd6';
 
 /** FNV-1a, 32 bits, over UTF-16 code units: integer math only, so it is the same in every engine. */
 export function fnv1a(text: string): string {

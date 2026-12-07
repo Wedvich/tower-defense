@@ -6,6 +6,7 @@ import {
   type GameEvent,
   type Hud,
   type Point,
+  type TowerTypeName,
   type VolcanoView,
 } from '../sim/index.ts';
 import { createBuildMenu, type BuildControls } from './build-menu.ts';
@@ -46,8 +47,8 @@ export interface HudOptions {
   readonly send: (command: Command) => void;
   /** Starts a fresh game. Not a command: restart replaces the world instead of changing it. */
   readonly restart: () => void;
-  /** Enters placement mode for `kind`. Without it the HUD has no build menu. */
-  readonly build?: (kind: BuildKind) => void;
+  /** Enters placement mode for `kind`, and for a tower, its type (`tower`, default basic). Without it the HUD has no build menu. */
+  readonly build?: (kind: BuildKind, tower?: TowerTypeName) => void;
   /**
    * Real milliseconds for the FPS/UPS readout and the new-lane line's lifetime; Time is game time from `Hud.tick`.
    * Defaults to `performance.now`.

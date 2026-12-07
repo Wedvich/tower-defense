@@ -47,6 +47,13 @@ export const Enemy = defineComponent<EnemyData>('Enemy');
 export type HealthData = { current: number; max: number };
 export const Health = defineComponent<HealthData>('Health');
 
+/**
+ * Armour left, used before health (see `docs/architecture/sim.md`, "Armour"). Only enemies that spawn with armour have
+ * it; only `applyDamage` writes a hit into it.
+ */
+export type ArmourData = { current: number; max: number };
+export const Armour = defineComponent<ArmourData>('Armour');
+
 /** Heading in radians: 0 faces +x, increasing clockwise seen from above (towards +y). */
 export type FacingData = { angle: number };
 export const Facing = defineComponent<FacingData>('Facing');
@@ -96,8 +103,8 @@ export type TowerData = {
 export const Tower = defineComponent<TowerData>('Tower');
 
 /**
- * What a tower has done, for the player to read; nothing reads it back into combat. `damageDealt` is health actually
- * removed (overkill excluded); `kills` counts enemies its hit took from above zero health to zero or below.
+ * What a tower has done, for the player to read; nothing reads it back into combat. `damageDealt` is armour and health
+ * actually removed (overkill excluded); `kills` counts enemies its hit took from above zero health to zero or below.
  */
 export type TowerStatsData = { kills: number; damageDealt: number };
 export const TowerStats = defineComponent<TowerStatsData>('TowerStats');

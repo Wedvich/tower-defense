@@ -9,9 +9,10 @@ describe('waveSize', () => {
 });
 
 describe('waveHealth', () => {
-  it('adds 10% of base health a wave, rounded to whole health', () => {
+  it('adds 10% of base health (or armour) a wave, rounded to whole health', () => {
     expect([1, 2, 6, 7, 11].map((wave) => waveHealth(ENEMY_TYPES.grunt.health, wave))).toEqual([10, 11, 15, 16, 20]);
-    expect([1, 2, 3, 8].map((wave) => waveHealth(ENEMY_TYPES.brute.health, wave))).toEqual([40, 44, 48, 68]);
+    expect([1, 2, 3, 8].map((wave) => waveHealth(ENEMY_TYPES.brute.health, wave))).toEqual([20, 22, 24, 34]);
+    expect([1, 2, 3, 8].map((wave) => waveHealth(ENEMY_TYPES.brute.armour, wave))).toEqual([10, 11, 12, 17]);
     // 7 × 1.15 = 8.05 → 8; 5 × 1.1 = 5.5 → 6.
     expect(waveHealth(7, 2.5)).toBe(8);
     expect(waveHealth(5, 2)).toBe(6);

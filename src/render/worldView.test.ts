@@ -661,7 +661,7 @@ describe('WorldView fog', () => {
     // The gold text lives longest of the event-started effects; a miss's life grows as its bolt slows.
     expect(Math.max(GOLD_TEXT_SECONDS, missSeconds(8)) / DT).toBeLessThan(now - old);
     const stale: GameEvent[] = [
-      { type: 'enemyHit', entity: 1, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: old },
+      { type: 'enemyHit', entity: 1, ...at, height: 0.5, assetId: 'enemy.grunt', damage: 3, armourDamage: 0, tick: old },
       { type: 'enemyKilled', entity: 1, ...at, bounty: 5, tick: old },
       { type: 'resourceProduced', entity: 5, resource: 'gold', amount: 3, ...at, tick: old },
       { type: 'projectileMissed', entity: 6, ...at, heading: 0, speed: 8, tick: old },
@@ -670,7 +670,7 @@ describe('WorldView fog', () => {
     ];
     const recent: GameEvent[] = [
       { type: 'enemyKilled', entity: 2, ...at, bounty: 5, tick: now - 3 },
-      { type: 'enemyHit', entity: 2, ...at, height: 0.5, assetId: '', damage: 3, tick: now - 2 },
+      { type: 'enemyHit', entity: 2, ...at, height: 0.5, assetId: '', damage: 3, armourDamage: 0, tick: now - 2 },
     ];
 
     view.update(world, frame([...stale, ...recent]));
@@ -698,8 +698,8 @@ describe('WorldView fog', () => {
     const inSight = { x: home.x + 1, y: home.y + 1 };
     const locked = { x: home.x - 1, y: home.y + 1 };
     const events: GameEvent[] = [
-      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
-      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, assetId: 'enemy.grunt', damage: 3, tick: 1 },
+      { type: 'enemyHit', entity: 1, ...locked, height: 0.5, assetId: 'enemy.grunt', damage: 3, armourDamage: 0, tick: 1 },
+      { type: 'enemyHit', entity: 2, ...inSight, height: 0.5, assetId: 'enemy.grunt', damage: 3, armourDamage: 0, tick: 1 },
       { type: 'enemyKilled', entity: 1, ...locked, bounty: 5, tick: 1 },
       { type: 'projectileMissed', entity: 4, ...locked, heading: 0, speed: 8, tick: 1 },
       { type: 'waveStarted', wave: 1, size: 3, tick: 1 },

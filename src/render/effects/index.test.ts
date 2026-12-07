@@ -21,6 +21,7 @@ const hit = (id: number, x = 2, y = 3, height = 0.6): GameEvent => ({
   height,
   assetId: 'enemy.grunt',
   damage: 1,
+  armourDamage: 0,
   tick: 10,
 });
 const killed = (id: number, x = 2, y = 3, bounty = 2): GameEvent => ({ type: 'enemyKilled', entity: id, x, y, bounty, tick: 10 });
@@ -168,7 +169,7 @@ interface Case {
 const CASES: readonly Case[] = [
   {
     name: 'effect.hit',
-    event: { type: 'enemyHit', entity: 7, x: 3, y: 4, height: 0.5, assetId: '', damage: 12, tick: TICK },
+    event: { type: 'enemyHit', entity: 7, x: 3, y: 4, height: 0.5, assetId: '', damage: 12, armourDamage: 0, tick: TICK },
     life: HIT_SECONDS,
     reference: () => {
       const effect = createHit();
@@ -179,7 +180,7 @@ const CASES: readonly Case[] = [
   },
   {
     name: 'effect.damageText',
-    event: { type: 'enemyHit', entity: 7, x: 3, y: 4, height: 0.5, assetId: '', damage: 12, tick: TICK },
+    event: { type: 'enemyHit', entity: 7, x: 3, y: 4, height: 0.5, assetId: '', damage: 12, armourDamage: 0, tick: TICK },
     life: DAMAGE_TEXT_SECONDS,
     reference: () => {
       const effect = createDamageText();

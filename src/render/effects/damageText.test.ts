@@ -22,6 +22,7 @@ const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt'):
   height: 0.6,
   assetId,
   damage,
+  armourDamage: 0,
   tick,
 });
 
