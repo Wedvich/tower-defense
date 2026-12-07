@@ -227,7 +227,7 @@ describe('ProjectileMovement', () => {
       const { tick, events, all } = landingStep(world, first);
       expect(world.exists(second)).toBe(false);
       expect(world.exists(enemy)).toBe(false);
-      const hit = { type: 'enemyHit', entity: enemy, x: expect.any(Number), y: expect.any(Number), height: expect.any(Number), assetId: 'enemy.grunt', damage: 10, tick };
+      const hit = { type: 'enemyHit', entity: enemy, x: expect.any(Number), y: expect.any(Number), height: expect.any(Number), assetId: 'enemy.grunt', damage: 10, armourDamage: 0, tick };
       expect(events.filter(({ type }) => type !== 'projectileMissed')).toEqual([
         hit,
         hit,
@@ -365,7 +365,7 @@ describe('ProjectileMovement', () => {
       // 4 tiles a tick: steps end at x = 4 and 8, both clear of the body.
       const projectile = addBolt(world, { x: 0, y: 5 }, { x: 10, y: 5 }, 4 * TICK_RATE, target);
       const { events } = untilGone(world, projectile);
-      expect(events).toEqual([{ type: 'enemyHit', entity: target, x: expect.closeTo(4.83, 12), y: 5, height: expect.any(Number), assetId: '', damage: 3, tick: 2 }]);
+      expect(events).toEqual([{ type: 'enemyHit', entity: target, x: expect.closeTo(4.83, 12), y: 5, height: expect.any(Number), assetId: '', damage: 3, armourDamage: 0, tick: 2 }]);
       expect(world.get(target, Health)?.current).toBe(7);
     });
 

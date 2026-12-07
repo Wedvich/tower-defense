@@ -220,6 +220,7 @@ describe("the selected tower's upgrades", () => {
         level: 2,
         cost: UPGRADE_COST,
         damage: stats.damage,
+        armourDamage: 5,
         shotsPerSecond: TICK_RATE / stats.fireIntervalTicks,
         range: stats.range,
         check: { ok: true },

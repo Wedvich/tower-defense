@@ -65,13 +65,15 @@ export const LANE_OPEN_EVERY_WAVES = 5;
 export type EnemyTypeName = 'grunt' | 'brute';
 
 /**
- * One enemy type's stats: the health it spawns with, its walking speed in tiles per second, what its leak adds to the volcano's meter,
+ * One enemy type's stats: the health and armour it spawns with, its walking speed in tiles per second, what its leak adds to the volcano's meter,
  * the gold its kill pays, the model it is drawn as, and its body's radius in tiles seen from above, where bolts hit it. `Spawn` copies them onto the entity, so systems read components, never this table.
  */
 export type EnemyType = {
   /** Its key in `ENEMY_TYPES`; `addEnemyComponents` records it on the entity, since a row can be a modified copy. */
   readonly name: EnemyTypeName;
   readonly health: number;
+  /** Armour it spawns with, used before health (see `docs/architecture/sim.md`, "Armour"); 0 for none. */
+  readonly armour: number;
   readonly tilesPerSecond: number;
   readonly meterFill: number;
   readonly bounty: number;
@@ -86,6 +88,7 @@ export type EnemyType = {
 const GRUNT = {
   name: 'grunt',
   health: 10,
+  armour: 0,
   tilesPerSecond: 1.5,
   meterFill: 1,
   bounty: 1,
@@ -97,10 +100,14 @@ const GRUNT = {
 /** Every enemy type by name. A new type is a new row; a new per-type stat is a new field on `EnemyType`. */
 export const ENEMY_TYPES = {
   grunt: GRUNT,
-  /** Big, round and purple (#180): 4× the grunt's health at the grunt's pace; a leak adds 2 to the meter, a kill pays 4 gold. */
+  /**
+   * Big, round and purple (#180) at the grunt's pace; a leak adds 2 to the meter, a kill pays 4 gold. Its 10 armour and
+   * 20 health (#645) take as many basic bolts as the 40 health it had before: a 5 bolt takes 2.5 off armour.
+   */
   brute: {
     name: 'brute',
-    health: 40,
+    health: 20,
+    armour: 10,
     tilesPerSecond: GRUNT.tilesPerSecond,
     meterFill: 2,
     bounty: 4,
@@ -118,6 +125,15 @@ export const ENEMY_TYPES = {
 export const BRUTE_BAG_SIZE = 8;
 /** Brutes in each bag of `BRUTE_BAG_SIZE` spawns; at most the bag size. */
 export const BRUTES_PER_BAG = 1;
+
+/**
+ * Armour's block (#640): while an enemy has armour left, an ordinary hit loses `min(ARMOUR_BLOCK, damage ×
+ * ARMOUR_BLOCK_MAX_SHARE)` and the rest comes off the armour. So a basic bolt (5) takes 2.5 and a tier-2 bolt (10) 5:
+ * armour counts double against both, and less against heavier hits.
+ */
+export const ARMOUR_BLOCK = 5;
+/** The most of a hit armour blocks, as a share of it (see `ARMOUR_BLOCK`). */
+export const ARMOUR_BLOCK_MAX_SHARE = 0.5;
 
 /** Health a new grunt starts with. */
 export const ENEMY_HEALTH = ENEMY_TYPES.grunt.health;

@@ -40,7 +40,7 @@ export function spawnType(seed: number, n: number): EnemyTypeName {
 
 /**
  * Spawns an enemy at the start of a live lane, the live lanes in turn (`spawnLane`), whenever `Spawner.nextSpawnTick` comes due, with its type's stats and its
- * wave's health. A spawn due in a break starts the next wave first and emits `waveStarted`. After a wave's last spawn
+ * wave's health and armour. A spawn due in a break starts the next wave first and emits `waveStarted`. After a wave's last spawn
  * nothing is due until the field is clear: then the break starts, and the next wave is due `WAVE_BREAK_TICKS` after the
  * tick the last enemy died or leaked. A wave that starts with more live lanes than the last emits `laneOpened` for each
  * new one, before its first spawn.
@@ -67,7 +67,7 @@ export const Spawn = defineSystem('Spawn', (world) => {
   // Counted across waves, so the brute bag and the lane turn carry on from one wave into the next.
   spawner.spawned += 1;
   const row = ENEMY_TYPES[spawnType(world.singleton(Rng).seed, spawner.spawned)];
-  const type = { ...row, health: waveHealth(row.health, spawner.wave) };
+  const type = { ...row, health: waveHealth(row.health, spawner.wave), armour: waveHealth(row.armour, spawner.wave) };
   const lane = spawnLane(world, spawner.spawned);
   world.deferred.spawn((_entity, add) => addEnemyComponents(add, world, lane, type, 0));
 });

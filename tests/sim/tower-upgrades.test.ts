@@ -115,7 +115,7 @@ describe('tower upgrades (#615)', () => {
     expect(before).toMatchObject({ ...TIER_1, starter: false, shotsPerSecond: 60 / FIRE_INTERVAL_TICKS });
     // The offer the panel shows is what the tower gets.
     expect(before.upgrades).toEqual([
-      { to: TIER_2.tier, level: 2, cost: TIER_2_COST, damage: 10, range: 5.5, shotsPerSecond: 60 / FIRE_INTERVAL_TICKS, check: { ok: true } },
+      { to: TIER_2.tier, level: 2, cost: TIER_2_COST, damage: 10, armourDamage: 5, range: 5.5, shotsPerSecond: 60 / FIRE_INTERVAL_TICKS, check: { ok: true } },
     ]);
     const { nextFireTick } = world.get(tower, Tower) ?? { nextFireTick: -1 };
 
