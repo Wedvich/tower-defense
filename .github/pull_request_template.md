@@ -16,6 +16,10 @@ Closes #
 
 <!-- Each test file in another role's lane that this PR changed, and why (see "Tests in other lanes" in `docs/WORKFLOW.md`). Delete if none. -->
 
+## Meaning changes
+
+<!-- Each rule whose meaning changes, or None (see "Rule docs" in `docs/WORKFLOW.md`). Delete if no rule doc (`CLAUDE.md`, `docs/WORKFLOW.md`, `docs/ARCHITECTURE.md`, `docs/architecture/`) changed. -->
+
 ## Checklist
 
 - [ ] `pnpm check` passes
