@@ -1,7 +1,7 @@
 import { Mesh, MeshBasicMaterial, ShaderLib, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DitherBasicMaterial, DitherDepthMaterial, DitherPartsMaterial } from './dither.ts';
-import { INSTANCE_FADE, createModel, instanced } from './index.ts';
+import { INSTANCE_FADE, INSTANCE_TINT, createModel, instanced } from './index.ts';
 import type { ShaderSource } from './merge.ts';
 
 const ENEMIES = ['enemy.grunt', 'enemy.brute'] as const;
@@ -108,6 +108,26 @@ describe('dither materials', () => {
   it('keeps the parts material\'s own vertex-colour patch', () => {
     const shader = compiled(new DitherPartsMaterial(), 'standard');
     expect(shader.fragmentShader).toContain('uniform float colorMix;');
+  });
+
+  it('tints the enemy body by INSTANCE_TINT after the vertex-colour mix, before lighting', () => {
+    const shader = compiled(new DitherPartsMaterial(), 'standard');
+
+    expect(shader.vertexShader).toContain(`attribute vec4 ${INSTANCE_TINT};`);
+    expect(shader.vertexShader).toContain(`vInstanceTint = ${INSTANCE_TINT};`);
+    expect(shader.fragmentShader).toContain('varying vec4 vInstanceTint;');
+    // tint.test.ts checks the colours this line draws against setStatusTint's.
+    expect(shader.fragmentShader).toContain(
+      'diffuseColor.rgb = mix( vColor.rgb, diffuse, colorMix );\n'
+        + '\tdiffuseColor.rgb = mix( diffuseColor.rgb, vInstanceTint.yzw, vInstanceTint.x );\n'
+        + '\t#include <alphamap_fragment>',
+    );
+  });
+
+  it.each([cases[1], cases[2]])('%s has no tint', (_, material, lib) => {
+    const shader = compiled(material, lib);
+    expect(shader.vertexShader).not.toContain(INSTANCE_TINT);
+    expect(shader.fragmentShader).not.toContain('vInstanceTint');
   });
 
   it('gives each dither material a program cache key apart from its undithered base', () => {
