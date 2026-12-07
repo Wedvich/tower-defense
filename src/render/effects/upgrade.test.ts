@@ -1,6 +1,7 @@
-import { Mesh, type BufferGeometry, type Vector3, type Object3D } from 'three';
+import { Box3, Mesh, type BufferGeometry, type Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MATERIALS } from '../models/palette.ts';
+import { createTowerTier2 } from '../models/tower.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
 import { createUpgrade, UPGRADE_FLASH_HEIGHT, UPGRADE_RING_TOP, UPGRADE_SECONDS } from './upgrade.ts';
@@ -51,12 +52,13 @@ function started(): Effect {
 }
 
 describe('effect.upgrade', () => {
-  it('plays at the tower and is over in under a second of game time', () => {
+  // About 1 s (#634): seen at ×4, where it lasts ~0.25 s of real time, but over before the next shot or two.
+  it('plays at the tower for about a second of game time: still going at 0.9 s, over by 1 s', () => {
     const effect = started();
     expect(effect.object.position.toArray()).toEqual([2, 0, 3]);
 
-    expect(UPGRADE_SECONDS).toBeLessThan(1);
-    expect(effect.update(UPGRADE_SECONDS - FRAME)).toBe(true);
+    expect(effect.update(0.9)).toBe(true);
+    expect(effect.update(0.1 - FRAME / 2)).toBe(true);
     expect(effect.update(FRAME)).toBe(false);
   });
 
@@ -93,6 +95,20 @@ describe('effect.upgrade', () => {
     const lastRing = part(last.object, 'ring');
     expect(lastRing.position.y).toBeCloseTo(UPGRADE_RING_TOP, 1);
     expect(lastRing.scale.x).toBeLessThan(0.05);
+  });
+
+  it("rises clear of tower.basic.2's top while still open, so it frames the whole upgraded tower", () => {
+    const top = new Box3().setFromObject(createTowerTier2()).max.y;
+    expect(UPGRADE_RING_TOP).toBeGreaterThan(top + 0.2);
+
+    const effect = started();
+    const ring = part(effect.object, 'ring');
+    let cleared = false;
+    for (let age = 0; age < UPGRADE_SECONDS - FRAME; age += FRAME) {
+      effect.update(FRAME);
+      if (ring.position.y > top && ring.scale.x > 0.2) cleared = true;
+    }
+    expect(cleared).toBe(true);
   });
 
   it('sends the motes up, never down: nothing falls like debris', () => {
