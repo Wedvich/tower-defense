@@ -536,6 +536,7 @@ body {
 .selection-panel-stats[hidden],
 .selection-panel-tags[hidden],
 .selection-panel-upgrades[hidden],
+.selection-panel-max-tier[hidden],
 .selection-panel-build[hidden],
 .selection-panel-build [hidden] {
   display: none;
@@ -576,6 +577,12 @@ body {
   margin: 6px 0 0;
   font-size: var(--ui-label-size);
   font-style: italic;
+  color: var(--ui-fg-muted);
+}
+
+/* In the upgrade button's place at the top tier, in the hint's quiet colour: reads as finished, not as disabled. */
+.selection-panel-max-tier {
+  margin: 8px 0 0;
   color: var(--ui-fg-muted);
 }
 

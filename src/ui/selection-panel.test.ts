@@ -373,6 +373,11 @@ describe('createSelectionPanel', () => {
       expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
+    function maxTierShown(): boolean {
+      const line = byTestId(root, 'tower-max-tier');
+      return !line.hidden && line.parentElement?.hidden === false && line.parentElement.parentElement?.hidden === false;
+    }
+
     it('has no button at tier 2, or off a tower', () => {
       show(towerSelection(tier2));
       expect(upgradeButtons()).toEqual([]);
@@ -380,6 +385,69 @@ describe('createSelectionPanel', () => {
       show(towerSelection(upgradable));
       show(enemySelection());
       expect(upgradeButtons()).toEqual([]);
+    });
+
+    describe('at the top tier', () => {
+      it('says "Max tier" where the button was, as plain text inside the upgrades area', () => {
+        show(towerSelection(tier2));
+
+        expect(maxTierShown()).toBe(true);
+        const line = byTestId(root, 'tower-max-tier');
+        expect(line.textContent).toBe('Max tier');
+        expect(line.tagName).toBe('P');
+        expect(line.hasAttribute('tabindex')).toBe(false);
+        expect(line.parentElement?.className).toBe('selection-panel-upgrades');
+        const order = byTestId(root, 'tower-fog-note').compareDocumentPosition(line);
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+
+      it('sends nothing and previews nothing when the line is clicked or hovered', () => {
+        show(towerSelection(tier2));
+        const line = byTestId(root, 'tower-max-tier');
+        line.dispatchEvent(new PointerEvent('pointerenter'));
+        line.click();
+        show(towerSelection(tier2));
+
+        expect(sent).toEqual([]);
+        expect(panel.rangePreview).toBeNull();
+      });
+
+      it('shows no line at tier 1, whatever the gold or lock state', () => {
+        for (const check of [{ ok: true }, { ok: false, reason: 'gold' }, { ok: false, reason: 'locked' }] as const) {
+          show(towerSelection({ ...basic, upgrades: [{ ...toTier2, check }] }));
+          expect(button().textContent).toContain('Upgrade to tier 2');
+          expect(maxTierShown()).toBe(false);
+        }
+      });
+
+      it('swaps the line and the button as the selection moves between a tier-2 and a tier-1 tower', () => {
+        show(towerSelection(tier2, 1));
+        expect(maxTierShown()).toBe(true);
+        expect(upgradeButtons()).toEqual([]);
+
+        show(towerSelection(upgradable, 2));
+        expect(maxTierShown()).toBe(false);
+        expect(button().dataset['to']).toBe('basic.2');
+
+        show(towerSelection(tier2, 1));
+        expect(maxTierShown()).toBe(true);
+        expect(upgradeButtons()).toEqual([]);
+      });
+
+      it('goes when the tower it was shown for upgrades in place', () => {
+        show(towerSelection(upgradable, 3));
+        show(towerSelection(tier2, 3));
+        expect(maxTierShown()).toBe(true);
+        expect(upgradeButtons()).toEqual([]);
+      });
+
+      it('is not shown for an enemy, a mine, a deposit or nothing', () => {
+        show(towerSelection(tier2));
+        for (const selection of [enemySelection(), mineSelection(), depositSelection({ resource: 'gold', mined: false }), null]) {
+          show(selection);
+          expect(maxTierShown()).toBe(false);
+        }
+      });
     });
 
     it('is disabled with its cost in the danger colour while gold is short, and enables the frame gold reaches it', () => {
