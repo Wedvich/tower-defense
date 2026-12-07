@@ -17,6 +17,9 @@ const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, armourDamag
 const toTier2: UpgradeView = { to: 'basic.2', level: 2, cost: 60, damage: 10, armourDamage: 5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 5.5, check: { ok: true } };
 const upgradable: TowerStatsView = { ...basic, upgrades: [toTier2] };
 const tier2: TowerStatsView = { ...basic, damage: 10, armourDamage: 5, range: 5.5, tier: 'basic.2', level: 2, upgrades: [] };
+const corrosion = { status: 'corroded', ticks: 4 * TICK_RATE, strength: 16 } as const;
+const acid: TowerStatsView = { ...basic, damage: 2, armourDamage: 2, onHit: corrosion, shotsPerSecond: 1, type: 'acid', targeting: 'uncorrodedArmourFirst', tier: 'acid' };
+const toAcid2: UpgradeView = { to: 'acid.2', level: 2, cost: 60, damage: 3, armourDamage: 3, onHit: corrosion, shotsPerSecond: 1, range: 5.5, check: { ok: true } };
 const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, armour: 0, maxArmour: 0, corrodedSeconds: null, tilesPerSecond: 1.5 };
 const brute: EnemyView = { type: 'brute', health: 20, maxHealth: 20, armour: 10, maxArmour: 10, corrodedSeconds: null, tilesPerSecond: 1.5 };
 
@@ -70,7 +73,7 @@ describe('createSelectionPanel', () => {
 
   /** Labels of the rows a reader sees: those in a visible list. */
   function visibleLabels(): (string | null)[] {
-    return [...root.querySelectorAll<HTMLElement>('dl:not([hidden]) dt')].map((dt) => dt.textContent);
+    return [...root.querySelectorAll<HTMLElement>('dl:not([hidden]) dt:not([hidden])')].map((dt) => dt.textContent);
   }
 
   function watchMutations(): () => MutationRecord[] {
@@ -93,8 +96,8 @@ describe('createSelectionPanel', () => {
       show(towerSelection({ ...basic, kills: 3, damageDealt: 42 }));
 
       expect(byTestId(root, 'selection-panel').hidden).toBe(false);
-      expect(text('selection-panel-title')).toBe('Tower');
-      expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+      expect(text('selection-panel-title')).toBe('Basic tower');
+      expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Vs armour', 'Fire rate', 'Range']);
       expect(text('tower-kills')).toBe('3');
       expect(text('tower-damage-dealt')).toBe('42');
       expect(text('tower-damage')).toBe('5');
@@ -113,7 +116,7 @@ describe('createSelectionPanel', () => {
     it('tags the starter tower and says it doesn’t shoot into the fog either', () => {
       show(towerSelection({ ...basic, starter: true }));
 
-      expect(text('selection-panel-title')).toBe('Tower');
+      expect(text('selection-panel-title')).toBe('Basic tower');
       expect(byTestId(root, 'tower-starter').hidden).toBe(false);
       expect(text('tower-starter')).toBe('Starter tower');
       expect(byTestId(root, 'tower-fog-note').hidden).toBe(false);
@@ -143,6 +146,115 @@ describe('createSelectionPanel', () => {
 
       expect(text('tower-kills')).toBe('1');
       expect(text('tower-damage-dealt')).toBe('20');
+    });
+  });
+
+  describe('a tower against armour', () => {
+    it('says what a basic tower takes off armour, whole values without a decimal', () => {
+      show(towerSelection());
+      expect(text('tower-vs-armour')).toBe('2.5');
+
+      show(towerSelection(tier2));
+      expect(text('tower-vs-armour')).toBe('5');
+    });
+
+    it('gives no corrosion row or targeting line to a basic tower', () => {
+      show(towerSelection());
+
+      expect(visibleLabels()).not.toContain('Corrodes');
+      expect(byTestId(root, 'tower-targeting-note').hidden).toBe(true);
+    });
+
+    it('names an acid tower and shows its corrosion and targeting rule', () => {
+      show(towerSelection(acid));
+
+      expect(text('selection-panel-title')).toBe('Acid tower');
+      expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Vs armour', 'Fire rate', 'Range', 'Corrodes']);
+      expect(text('tower-vs-armour')).toBe('2');
+      expect(text('tower-on-hit-corroded')).toBe('4 s · 16/s');
+      expect(byTestId(root, 'tower-targeting-note').hidden).toBe(false);
+      expect(text('tower-targeting-note')).toBe('Targets uncorroded armour first');
+    });
+
+    it('drops the acid rows and the heading when the selection moves to a basic tower', () => {
+      show(towerSelection(acid));
+      show(towerSelection());
+
+      expect(text('selection-panel-title')).toBe('Basic tower');
+      expect(visibleLabels()).not.toContain('Corrodes');
+      expect(byTestId(root, 'tower-targeting-note').hidden).toBe(true);
+    });
+
+    it('previews the acid upgrade: vs armour rises, corrosion unchanged reads no arrow', () => {
+      show(towerSelection({ ...acid, upgrades: [toAcid2] }));
+      byTestId(root, 'tower-upgrade').dispatchEvent(new PointerEvent('pointerenter'));
+      show(towerSelection({ ...acid, upgrades: [toAcid2] }));
+
+      expect(text('tower-damage')).toBe('2 → 3');
+      expect(text('tower-vs-armour')).toBe('2 → 3');
+      expect(text('tower-on-hit-corroded')).toBe('4 s · 16/s');
+    });
+
+    it('previews a change in corrosion as old → new, a rise when it lasts or wears more', () => {
+      const stronger: UpgradeView = { ...toAcid2, onHit: { ...corrosion, ticks: 5 * TICK_RATE, strength: 20 } };
+      const weaker: UpgradeView = { ...toAcid2, onHit: { ...corrosion, strength: 12.5 } };
+      show(towerSelection({ ...acid, upgrades: [stronger] }));
+      byTestId(root, 'tower-upgrade').dispatchEvent(new PointerEvent('pointerenter'));
+      show(towerSelection({ ...acid, upgrades: [stronger] }));
+
+      expect(text('tower-on-hit-corroded')).toBe('4 s · 16/s → 5 s · 20/s');
+      expect(root.querySelector('[data-testid="tower-on-hit-corroded"] .selection-panel-change')?.getAttribute('data-change')).toBe('rise');
+
+      show(towerSelection({ ...acid, upgrades: [weaker] }));
+      byTestId(root, 'tower-upgrade').dispatchEvent(new PointerEvent('pointerenter'));
+      show(towerSelection({ ...acid, upgrades: [weaker] }));
+
+      expect(text('tower-on-hit-corroded')).toBe('4 s · 16/s → 4 s · 12.5/s');
+      expect(root.querySelector('[data-testid="tower-on-hit-corroded"] .selection-panel-change')?.getAttribute('data-change')).toBe('fall');
+    });
+  });
+
+  describe('an enemy’s armour', () => {
+    it('shows an armoured enemy’s armour under health, with what it does', () => {
+      show(enemySelection({ ...brute, armour: 23, maxArmour: 29 }));
+
+      expect(visibleLabels()).toEqual(['Health', 'Armour', 'Speed']);
+      expect(text('enemy-armour')).toBe('23 / 29');
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(false);
+      expect(text('enemy-armour-note')).toBe('Blocks 5 of each hit, at most half. Acid corrodes it.');
+      expect(byTestId(root, 'enemy-corroded-note').hidden).toBe(true);
+    });
+
+    it('rounds fractional armour up, so armour still blocking never reads 0', () => {
+      show(enemySelection({ ...brute, armour: 0.2 }));
+
+      expect(text('enemy-armour')).toBe('1 / 10');
+    });
+
+    it('shows corrosion with one decimal while it lasts, and drops it when it ends', () => {
+      show(enemySelection({ ...brute, armour: 6, corrodedSeconds: 3.2 }));
+
+      expect(visibleLabels()).toEqual(['Health', 'Armour', 'Corroded', 'Speed']);
+      expect(text('enemy-corroded')).toBe('3.2 s');
+      expect(byTestId(root, 'enemy-corroded-note').hidden).toBe(false);
+      expect(text('enemy-corroded-note')).toBe("Armour wears away and doesn't block.");
+
+      show(enemySelection({ ...brute, armour: 6, corrodedSeconds: 3 }));
+      expect(text('enemy-corroded')).toBe('3.0 s');
+
+      show(enemySelection({ ...brute, armour: 0, corrodedSeconds: null }));
+      expect(visibleLabels()).toEqual(['Health', 'Armour', 'Speed']);
+      expect(text('enemy-armour')).toBe('0 / 10');
+      expect(byTestId(root, 'enemy-corroded-note').hidden).toBe(true);
+    });
+
+    it('shows no armour rows or lines on an enemy without armour', () => {
+      show(enemySelection(brute));
+      show(enemySelection());
+
+      expect(visibleLabels()).toEqual(['Health', 'Speed']);
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(true);
+      expect(byTestId(root, 'enemy-corroded-note').hidden).toBe(true);
     });
   });
 
@@ -261,16 +373,16 @@ describe('createSelectionPanel', () => {
     expect(visibleLabels()).toEqual([]);
 
     show(towerSelection());
-    expect(text('selection-panel-title')).toBe('Tower');
-    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+    expect(text('selection-panel-title')).toBe('Basic tower');
+    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Vs armour', 'Fire rate', 'Range']);
     expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
   });
 
   it('lets a tower win over a deposit or mine on the same entity', () => {
     show({ ...towerSelection(), deposit: { resource: 'gold', mined: true }, mine: goldMine });
 
-    expect(text('selection-panel-title')).toBe('Tower');
-    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+    expect(text('selection-panel-title')).toBe('Basic tower');
+    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Vs armour', 'Fire rate', 'Range']);
     expect(byTestId(root, 'deposit-hint').hidden).toBe(true);
   });
 
@@ -278,13 +390,13 @@ describe('createSelectionPanel', () => {
     show(enemySelection());
     show(towerSelection());
 
-    expect(text('selection-panel-title')).toBe('Tower');
-    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Fire rate', 'Range']);
+    expect(text('selection-panel-title')).toBe('Basic tower');
+    expect(visibleLabels()).toEqual(['Kills', 'Damage dealt', 'Damage', 'Vs armour', 'Fire rate', 'Range']);
 
     show(enemySelection(brute));
 
     expect(text('selection-panel-title')).toBe('Brute');
-    expect(visibleLabels()).toEqual(['Health', 'Speed']);
+    expect(visibleLabels()).toEqual(['Health', 'Armour', 'Speed']);
   });
 
   it('hides on deselect and shows the next selection fresh', () => {
@@ -528,10 +640,11 @@ describe('createSelectionPanel', () => {
         show(towerSelection(upgradable));
 
         expect(text('tower-damage')).toBe('5 → 10');
+        expect(text('tower-vs-armour')).toBe('2.5 → 5');
         expect(text('tower-range')).toBe('4.5 → 5.5');
         expect(text('tower-fire-rate')).toBe('1.2/s');
         expect(text('tower-kills')).toBe('0');
-        expect(arrows()).toEqual({ 'tower-damage': 'rise', 'tower-range': 'rise' });
+        expect(arrows()).toEqual({ 'tower-damage': 'rise', 'tower-vs-armour': 'rise', 'tower-range': 'rise' });
 
         unhover(button());
         show(towerSelection(upgradable));

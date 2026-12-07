@@ -580,6 +580,23 @@ body {
   color: var(--ui-fg-muted);
 }
 
+/*
+ * A row's explanation, right under it across both columns, in the note look; left-aligned and plain against the
+ * stats' `dd` rule. Capped so its sentence widens the panel to about the tower panel's width and wraps there in
+ * balanced lines, rather than stretching it across the map.
+ */
+.selection-panel-stats .selection-panel-row-note {
+  grid-column: 1 / -1;
+  max-width: 24em;
+  margin: -2px 0 2px;
+  text-align: left;
+  font-weight: normal;
+  text-wrap: balance;
+  font-size: var(--ui-label-size);
+  font-style: italic;
+  color: var(--ui-fg-muted);
+}
+
 /* In the upgrade button's place at the top tier, in the hint's quiet colour: reads as finished, not as disabled. */
 .selection-panel-max-tier {
   margin: 8px 0 0;

@@ -1,16 +1,21 @@
-import type {
-  Command,
-  DepositView,
-  EnemyTypeName,
-  EnemyView,
-  Entity,
-  MineView,
-  Point,
-  ResourceType,
-  SelectionView,
-  TowerStatsView,
-  TowerTierId,
-  UpgradeView,
+import {
+  TICK_RATE,
+  type Command,
+  type DepositView,
+  type EnemyTypeName,
+  type EnemyView,
+  type Entity,
+  type HitStatus,
+  type MineView,
+  type Point,
+  type ResourceType,
+  type SelectionView,
+  type StatusKind,
+  type TargetRule,
+  type TowerStatsView,
+  type TowerTierId,
+  type TowerTypeName,
+  type UpgradeView,
 } from '../sim/index.ts';
 import { BUILD_COST_RESOURCE, createCost } from './cost.ts';
 
@@ -44,6 +49,23 @@ const ENEMY_NAMES = {
   brute: 'Brute',
 } as const satisfies { readonly [K in EnemyTypeName]: string };
 
+/** A new tower type is one new entry; the heading reads `<name> tower`. */
+const TOWER_TYPE_NAMES = {
+  basic: 'Basic',
+  acid: 'Acid',
+} as const satisfies { readonly [K in TowerTypeName]: string };
+
+/** The line under the stats saying how the tower picks its target; null for the plain furthest-along rule. */
+const TARGETING_LINES = {
+  furthest: null,
+  uncorrodedArmourFirst: 'Targets uncorroded armour first',
+} as const satisfies { readonly [K in TargetRule]: string | null };
+
+/** The row label for a tower whose hits apply the status. A new status kind is one new entry. */
+const ON_HIT_LABELS = {
+  corroded: 'Corrodes',
+} as const satisfies { readonly [K in StatusKind]: string };
+
 /** A new resource is one new entry; the type check makes it required. */
 const RESOURCE_NAMES = {
   gold: 'Gold',
@@ -66,6 +88,10 @@ interface Row<T, P = never> {
   readonly format: (view: T) => string;
   /** The row's value after `next`, or null when `next` leaves it as it reads now. */
   readonly change?: (view: T, next: P) => Change | null;
+  /** False hides the row, its note included; absent: always shown. */
+  readonly shown?: (view: T) => boolean;
+  /** A line under the row, across both columns, explaining it. */
+  readonly note?: string;
 }
 
 /** A tower stat that an upgrade can change: read the same way from the tower and from the upgrade. */
@@ -87,17 +113,68 @@ function towerStat(
   };
 }
 
+/** Number() drops a trailing ".0", so a whole value reads without decimals and any other with one. */
+function oneDecimalIfNeeded(value: number): string {
+  return String(Number(value.toFixed(1)));
+}
+
+/** `4 s · 16/s`: how long one hit's status lasts and its strength a second; empty for none. */
+function formatOnHit(onHit: HitStatus | null): string {
+  if (onHit === null) return '';
+  return `${oneDecimalIfNeeded(onHit.ticks / TICK_RATE)} s · ${oneDecimalIfNeeded(onHit.strength)}/s`;
+}
+
+/** Shown only on a tower whose hits apply `kind`; previewed when an upgrade changes its time or strength. */
+function onHitRow(kind: StatusKind): Row<TowerStatsView, UpgradeView> {
+  // Duration × strength: what one hit's status does in all, so a longer or stronger one reads as a rise.
+  const total = (onHit: HitStatus | null): number =>
+    onHit === null || onHit.status !== kind ? 0 : onHit.ticks * onHit.strength;
+  return {
+    key: `on-hit-${kind}`,
+    label: ON_HIT_LABELS[kind],
+    format: (s) => formatOnHit(s.onHit),
+    shown: (s) => s.onHit?.status === kind,
+    change: (s, next) => {
+      // A hidden row previews nothing; an upgrade that adds a status shows it once built.
+      if (s.onHit?.status !== kind) return null;
+      const nextOnHit = next.onHit?.status === kind ? next.onHit : null;
+      const text = nextOnHit === null ? 'none' : formatOnHit(nextOnHit);
+      return text === formatOnHit(s.onHit) ? null : { text, rise: total(nextOnHit) > total(s.onHit) };
+    },
+  };
+}
+
+const STATUS_KINDS = Object.keys(ON_HIT_LABELS).filter((key): key is StatusKind => key in ON_HIT_LABELS);
+
 const TOWER_ROWS: readonly Row<TowerStatsView, UpgradeView>[] = [
   { key: 'kills', label: 'Kills', format: (s) => String(Math.floor(s.kills)) },
   { key: 'damage-dealt', label: 'Damage dealt', format: (s) => String(Math.floor(s.damageDealt)) },
   towerStat('damage', 'Damage', (s) => s.damage, String),
+  towerStat('vs-armour', 'Vs armour', (s) => s.armourDamage, oneDecimalIfNeeded),
   towerStat('fire-rate', 'Fire rate', (s) => s.shotsPerSecond, (v) => `${v.toFixed(1)}/s`),
   towerStat('range', 'Range', (s) => s.range, (v) => v.toFixed(1)),
+  ...STATUS_KINDS.map(onHitRow),
 ];
 
 const ENEMY_ROWS: readonly Row<EnemyView>[] = [
   // Ceil, so a living enemy with fractional health never reads 0.
   { key: 'health', label: 'Health', format: (e) => `${Math.ceil(e.health)} / ${e.maxHealth}` },
+  {
+    key: 'armour',
+    label: 'Armour',
+    // Ceil as health, so armour still blocking never reads 0.
+    format: (e) => `${Math.ceil(e.armour)} / ${e.maxArmour}`,
+    shown: (e) => e.maxArmour > 0,
+    // The block's numbers are ARMOUR_BLOCK and ARMOUR_BLOCK_MAX_SHARE in the sim's config; no view carries them.
+    note: 'Blocks 5 of each hit, at most half. Acid corrodes it.',
+  },
+  {
+    key: 'corroded',
+    label: 'Corroded',
+    format: (e) => (e.corrodedSeconds === null ? '' : `${e.corrodedSeconds.toFixed(1)} s`),
+    shown: (e) => e.corrodedSeconds !== null,
+    note: "Armour wears away and doesn't block.",
+  },
   { key: 'speed', label: 'Speed', format: (e) => e.tilesPerSecond.toFixed(1) },
 ];
 
@@ -125,7 +202,7 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
   const list = document.createElement('dl');
   list.className = 'selection-panel-stats';
   list.hidden = true;
-  const values = rows.map(({ key, label, format, change }) => {
+  const values = rows.map(({ key, label, format, change, shown, note }) => {
     const term = document.createElement('dt');
     term.textContent = label;
     const value = document.createElement('dd');
@@ -140,7 +217,14 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
       value.append(arrow);
     }
     list.append(term, value);
-    return { current, arrow, format, change };
+    const noteElement = note === undefined ? null : document.createElement('dd');
+    if (noteElement !== null) {
+      noteElement.className = 'selection-panel-row-note';
+      noteElement.setAttribute('data-testid', `${prefix}-${key}-note`);
+      noteElement.textContent = note ?? '';
+      list.append(noteElement);
+    }
+    return { elements: [term, value, ...(noteElement === null ? [] : [noteElement])], current, arrow, format, change, shown };
   });
   return {
     list,
@@ -148,7 +232,9 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
       const hidden = view === null;
       if (list.hidden !== hidden) list.hidden = hidden;
       if (view === null) return;
-      for (const { current, arrow, format, change } of values) {
+      for (const { elements, current, arrow, format, change, shown } of values) {
+        const rowHidden = shown !== undefined && !shown(view);
+        for (const element of elements) if (element.hidden !== rowHidden) element.hidden = rowHidden;
         const text = format(view);
         if (current.data !== text) current.data = text;
         if (arrow === null || change === undefined) continue;
@@ -185,7 +271,7 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
   title.className = 'selection-panel-title';
   title.setAttribute('data-testid', 'selection-panel-title');
 
-  // Tags, not a new title, so the heading stays "Tower" for every tower (playtest #592: the pre-placed tower looked unexplained).
+  // Tags, not a new title, so the heading names only the tower's type (playtest #592: the pre-placed tower looked unexplained).
   const tags = document.createElement('p');
   tags.className = 'selection-panel-tags';
   tags.hidden = true;
@@ -205,6 +291,11 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
   fogNote.setAttribute('data-testid', 'tower-fog-note');
   fogNote.textContent = "Doesn't shoot into the fog";
   fogNote.hidden = true;
+  // Under the fog note: both say how the tower picks its targets.
+  const targetingNote = document.createElement('p');
+  targetingNote.className = 'selection-panel-note';
+  targetingNote.setAttribute('data-testid', 'tower-targeting-note');
+  targetingNote.hidden = true;
   // Under the fog note, so the stats don't move when a button comes or goes.
   const upgrades = createUpgradeButtons(send);
   const enemy = createSection('enemy', ENEMY_ROWS);
@@ -217,7 +308,7 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
 
   const build = createBuildButton(send);
 
-  panel.append(title, tags, tower.list, fogNote, upgrades.element, enemy.list, mine.list, hint, build.button);
+  panel.append(title, tags, tower.list, fogNote, targetingNote, upgrades.element, enemy.list, mine.list, hint, build.button);
   root.append(panel);
 
   return {
@@ -247,6 +338,10 @@ export function createSelectionPanel(root: HTMLElement, send: (command: Command)
       if (tier.textContent !== tierText) tier.textContent = tierText;
       const fogHidden = stats === null;
       if (fogNote.hidden !== fogHidden) fogNote.hidden = fogHidden;
+      const targetingText = stats === null ? null : TARGETING_LINES[stats.targeting];
+      const targetingHidden = targetingText === null;
+      if (targetingNote.hidden !== targetingHidden) targetingNote.hidden = targetingHidden;
+      if (targetingText !== null && targetingNote.textContent !== targetingText) targetingNote.textContent = targetingText;
       enemy.update(enemyView);
       mine.update(mineView);
 
@@ -489,7 +584,7 @@ function headingFor(
   mine: MineView | null,
   deposit: DepositView | null,
 ): string | null {
-  if (stats !== null) return 'Tower';
+  if (stats !== null) return `${TOWER_TYPE_NAMES[stats.type]} tower`;
   if (enemy !== null) return ENEMY_NAMES[enemy.type];
   if (mine !== null) return `${RESOURCE_NAMES[mine.resource]} Mine`;
   if (deposit !== null) return `${RESOURCE_NAMES[deposit.resource]} Deposit`;
