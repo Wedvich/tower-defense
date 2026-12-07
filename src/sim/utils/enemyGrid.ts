@@ -1,9 +1,13 @@
-import { Enemy, PathProgress, Position, type PositionData } from '../components.ts';
-import type { Entity, World } from '../ecs/world.ts';
-import { GameMap } from '../singletons.ts';
+import { Armour, Enemy, PathProgress, Position, StatusEffects, type PositionData } from '../components.ts';
+import type { Entity, World, WorldReader } from '../ecs/world.ts';
+import { GameMap, Time } from '../singletons.ts';
 import { isDead } from './damage.ts';
 import { hypot } from './detMath.ts';
 import { inFog } from './regions.ts';
+import { isActive } from './status.ts';
+
+/** Which enemies `furthestInRange` may pick: `any`, or only those with `uncorrodedArmour` (`hasUncorrodedArmour`). */
+export type TargetFilter = 'any' | 'uncorrodedArmour';
 
 /**
  * Side of a grid cell, in tiles. About a tower's range (`TOWER_RANGE` 4.5): a range-4.5 query then reads 3×3 cells,
@@ -61,11 +65,18 @@ export function buildEnemyGrid(world: World): EnemyGrid {
 }
 
 /**
- * The candidate within `range` of `from` (`hypot`, inclusive) furthest along its lane; ties go to the lowest entity id.
- * Dead enemies and enemies in the fog don't count. Null with none. Reads only the cells the range's bounding square
- * touches. `world` must be the one `grid` was built from, this tick.
+ * The candidate within `range` of `from` (`hypot`, inclusive) furthest along its lane that passes `filter`; ties go to
+ * the lowest entity id. Dead enemies and enemies in the fog don't count. Null with none. Reads only the cells the
+ * range's bounding square touches, and tests the filter last, only on a candidate that would otherwise win.
+ * `world` must be the one `grid` was built from, this tick.
  */
-export function furthestInRange(world: World, grid: EnemyGrid, from: PositionData, range: number): Entity | null {
+export function furthestInRange(
+  world: World,
+  grid: EnemyGrid,
+  from: PositionData,
+  range: number,
+  filter: TargetFilter,
+): Entity | null {
   const { columns, rows, head, next, entity, position, distance } = grid;
   const minColumn = cellColumn(from.x - range - QUERY_PAD, columns);
   const maxColumn = cellColumn(from.x + range + QUERY_PAD, columns);
@@ -81,12 +92,21 @@ export function furthestInRange(world: World, grid: EnemyGrid, from: PositionDat
         if (along < bestDistance || (along === bestDistance && (best === null || candidate > best))) continue;
         const at = position[i];
         if (at === undefined || hypot(at.x - from.x, at.y - from.y) > range || isDead(world, candidate) || inFog(world, at)) continue;
+        if (filter === 'uncorrodedArmour' && !hasUncorrodedArmour(world, candidate)) continue;
         best = candidate;
         bestDistance = along;
       }
     }
   }
   return best;
+}
+
+/** Whether an enemy has armour left and isn't corroded: what an `uncorrodedArmourFirst` tower looks for. */
+export function hasUncorrodedArmour(world: WorldReader, entity: Entity): boolean {
+  const armour = world.get(entity, Armour);
+  if (armour === undefined || armour.current <= 0) return false;
+  const effects = world.get(entity, StatusEffects);
+  return effects === undefined || !isActive(effects.corroded, world.singleton(Time).tick);
 }
 
 function cellColumn(x: number, columns: number): number {

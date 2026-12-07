@@ -81,6 +81,8 @@ function addTower(world: World, { at, range, damage, fireIntervalTicks }: Layout
     damage,
     onHit: null,
     fireIntervalTicks,
+    targeting: 'furthest',
+    projectileAssetId: 'projectile.bolt',
     turnRadiansPerSecond: TOWER_TURN_RATE,
     nextFireTick: 0,
     target: null,

@@ -50,7 +50,7 @@ function kill(world: World, enemy: Entity): void {
 }
 
 function pick(world: World, from: PositionData, range: number): Entity | null {
-  return furthestInRange(world, buildEnemyGrid(world), from, range);
+  return furthestInRange(world, buildEnemyGrid(world), from, range, 'any');
 }
 
 describe('furthestInRange', () => {
@@ -121,7 +121,7 @@ describe('furthestInRange', () => {
     for (let q = 0; q < 2000; q++) {
       const from = { x: Math.round(next() * map.width * 2) / 2, y: Math.round(next() * map.height * 2) / 2 };
       const range = [0, 1, 2, C, 4.5, 7.25, 2 * C, 30][q % 8] ?? 1;
-      expect(furthestInRange(world, grid, from, range)).toBe(fullScan(world, from, range));
+      expect(furthestInRange(world, grid, from, range, 'any')).toBe(fullScan(world, from, range));
     }
   });
 });

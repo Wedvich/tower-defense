@@ -52,7 +52,7 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
       add(PreviousPosition, { x, y });
       add(Facing, { angle: heading });
       add(PreviousFacing, { angle: heading });
-      add(Renderable, { assetId: 'projectile.bolt' });
+      add(Renderable, { assetId: tower.projectileAssetId });
     });
   }
 });

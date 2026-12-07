@@ -141,6 +141,8 @@ export function addTower(world: World, x: number, y: number, stats: Partial<Towe
     damage: 4,
     onHit: null,
     fireIntervalTicks: 30,
+    targeting: 'furthest',
+    projectileAssetId: 'projectile.bolt',
     nextFireTick: 0,
     target: null,
     aim: null,

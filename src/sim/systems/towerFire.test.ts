@@ -77,6 +77,18 @@ describe('TowerFire', () => {
   });
 });
 
+describe('TowerFire projectile model', () => {
+  it("draws the projectile as the tower's projectileAssetId", () => {
+    const world = fieldWorld();
+    addTower(world, SOUTH.x, SOUTH.y, { range: 3, projectileAssetId: 'projectile.acid' });
+    addEnemy(world, 5, 0);
+    step(world);
+    const [projectile] = projectiles(world);
+    if (projectile === undefined) throw new Error('no projectile');
+    expect(world.get(projectile, Renderable)).toEqual({ assetId: 'projectile.acid' });
+  });
+});
+
 describe('TowerFire towerFired', () => {
   it('emits one towerFired per projectile, on its fire tick, with the tower, its position and the launch yaw and pitch', () => {
     const world = fieldWorld();

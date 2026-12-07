@@ -13,7 +13,7 @@ import {
 } from '../sim/index.ts';
 import { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';
 
-const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, armourDamage: 2.5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false, tier: 'basic', level: 1, upgrades: [] };
+const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, armourDamage: 2.5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false, type: 'basic', targeting: 'furthest', tier: 'basic', level: 1, upgrades: [] };
 const toTier2: UpgradeView = { to: 'basic.2', level: 2, cost: 60, damage: 10, armourDamage: 5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 5.5, check: { ok: true } };
 const upgradable: TowerStatsView = { ...basic, upgrades: [toTier2] };
 const tier2: TowerStatsView = { ...basic, damage: 10, armourDamage: 5, range: 5.5, tier: 'basic.2', level: 2, upgrades: [] };

@@ -238,21 +238,32 @@ export function fallTicks(height: number): number {
 export const TOWER_LANDING_TICKS = fallTicks(TOWER_DROP_HEIGHT);
 
 /** A class the tech tree buffs as a whole (#226). A new tower type names its class; a new class is a new member. */
-export type TowerClass = 'ballistic';
+export type TowerClass = 'ballistic' | 'alchemy';
 /** Every tower type's key. `TOWER_TYPES` must have exactly these keys, each row naming its own. */
-export type TowerTypeName = 'basic';
+export type TowerTypeName = 'basic' | 'acid';
 /** Every tower tier's key. `TOWER_TIERS` must have exactly these keys, each row naming its own. */
-export type TowerTierId = 'basic' | 'basic.2';
+export type TowerTierId = 'basic' | 'basic.2' | 'acid' | 'acid.2';
 /** Something the player has been granted that a tier can require. What grants it is the tech tree's business. */
-export type UnlockId = 'upgrade.tier2';
+export type UnlockId = 'upgrade.tier2' | 'tower.acid';
 /**
  * What a new world has unlocked: every `UnlockId` for now, so every tier can be bought (#607). The tech tree will start
  * with fewer and grant the rest; nothing in the upgrade code changes when it does.
  */
-export const STARTING_UNLOCKS = ['upgrade.tier2'] as const satisfies readonly UnlockId[];
+export const STARTING_UNLOCKS = ['upgrade.tier2', 'tower.acid'] as const satisfies readonly UnlockId[];
 
-/** A kind of tower: its class, and `base`, the tier building it makes. */
-export type TowerType = { readonly name: TowerTypeName; readonly towerClass: TowerClass; readonly base: TowerTierId };
+/**
+ * How a tower picks its target (`Targeting`): `furthest` along its lane, or `uncorrodedArmourFirst`, the enemy with
+ * armour left and not corroded furthest along, else its current target, else the one furthest along.
+ */
+export type TargetRule = 'furthest' | 'uncorrodedArmourFirst';
+
+/** A kind of tower: its class, `base`, the tier building it makes, and the unlock building it needs (null: none). */
+export type TowerType = {
+  readonly name: TowerTypeName;
+  readonly towerClass: TowerClass;
+  readonly base: TowerTierId;
+  readonly requires: UnlockId | null;
+};
 
 /**
  * One tier of a tower type. A tier's upgrades are every row whose `from` is that tier, so a choice between upgrades
@@ -276,19 +287,34 @@ export type TowerTier = {
   /** Reach in tiles, centre to centre. */
   readonly range: number;
   readonly assetId: string;
+  /** What its shots are drawn as. */
+  readonly projectileAssetId: string;
+  /** How it picks a target; on the tier, not the type, so a later specialisation can change it. */
+  readonly targeting: TargetRule;
   /** Null: always available. */
   readonly requires: UnlockId | null;
 };
 
 /** Every tower type by name. A new type is a new row with its own tier rows. */
 export const TOWER_TYPES = {
-  basic: { name: 'basic', towerClass: 'ballistic', base: 'basic' },
+  basic: { name: 'basic', towerClass: 'ballistic', base: 'basic', requires: null },
+  acid: { name: 'acid', towerClass: 'alchemy', base: 'acid', requires: 'tower.acid' },
 } as const satisfies { readonly [K in TowerTypeName]: TowerType & { readonly name: K } };
+
+/**
+ * An acid hit's corrosion (#640, Revision 3): 4 s, wearing 16 armour a second. Any 1–6 s measured the same on the lane,
+ * since the tower re-hits every second while a brute is in range; 4 s carries it on to towers further down. Below 12 a
+ * second the wear doesn't read as the answer to armour; at 16 a third tower beside two basics halves brute health leaked.
+ */
+const ACID_CORROSION: HitStatus = { status: 'corroded', ticks: 4 * TICK_RATE, strength: 16 };
 
 /**
  * Every tower tier by id (#607). Tier 1 reads the `TOWER_*` constants above, which keep its balance history. Tier 2
  * doubles damage a second and adds reach for 60 gold, 110 in the tower: gold for gold it leaks less than another
  * tier-1 tower against brutes, and its range pays off once the region in front of it is unlocked (#607's revision, §2).
+ * The acid tower (#640, Revision 3) does little damage and corrodes armour so the basic towers beside it hit in full:
+ * built second it lets grunts through, built third or fourth it halves brute health leaked. Its tier 2 adds 1 damage
+ * and the same reach; range alone was too small an upgrade for 60 gold.
  */
 export const TOWER_TIERS = {
   basic: {
@@ -302,6 +328,8 @@ export const TOWER_TIERS = {
     fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
     range: TOWER_RANGE,
     assetId: 'tower.basic',
+    projectileAssetId: 'projectile.bolt',
+    targeting: 'furthest',
     requires: null,
   },
   'basic.2': {
@@ -315,6 +343,38 @@ export const TOWER_TIERS = {
     fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
     range: 5.5,
     assetId: 'tower.basic.2',
+    projectileAssetId: 'projectile.bolt',
+    targeting: 'furthest',
+    requires: 'upgrade.tier2',
+  },
+  acid: {
+    id: 'acid',
+    type: 'acid',
+    level: 1,
+    from: null,
+    cost: TOWER_COST,
+    damage: 2,
+    onHit: ACID_CORROSION,
+    fireIntervalTicks: TICK_RATE,
+    range: TOWER_RANGE,
+    assetId: 'tower.acid',
+    projectileAssetId: 'projectile.acid',
+    targeting: 'uncorrodedArmourFirst',
+    requires: null,
+  },
+  'acid.2': {
+    id: 'acid.2',
+    type: 'acid',
+    level: 2,
+    from: 'acid',
+    cost: 60,
+    damage: 3,
+    onHit: ACID_CORROSION,
+    fireIntervalTicks: TICK_RATE,
+    range: 5.5,
+    assetId: 'tower.acid.2',
+    projectileAssetId: 'projectile.acid',
+    targeting: 'uncorrodedArmourFirst',
     requires: 'upgrade.tier2',
   },
 } as const satisfies { readonly [K in TowerTierId]: TowerTier & { readonly id: K } };

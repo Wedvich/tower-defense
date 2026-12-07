@@ -74,6 +74,8 @@ describe('selection', () => {
         shotsPerSecond: expect.closeTo(1.18, 2),
         range: 4.5,
         starter: true,
+        type: 'basic',
+        targeting: 'furthest',
         tier: 'basic',
         level: 1,
         // 50 starting gold is short of tier 2's 60.
