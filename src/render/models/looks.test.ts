@@ -12,11 +12,12 @@ import {
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createModel, setLook, type Look } from './index.ts';
+import { StrokeMaterial } from './indicators.ts';
 import { OUTLINE_FLOOR } from './looks.ts';
 import { PartsMaterial } from './merge.ts';
-import { MATERIALS } from './palette.ts';
+import { MATERIALS, PALETTE } from './palette.ts';
 
-const LOOKS: readonly Look[] = ['none', 'hover', 'selected', 'ghost', 'blocked'];
+const LOOKS: readonly Look[] = ['none', 'hover', 'selected', 'ghost', 'blocked', 'upgrade'];
 
 /** The model's own parts, not outline hulls. */
 function parts(object: Object3D): Mesh[] {
@@ -325,12 +326,56 @@ describe('setLook', () => {
 
       setLook(indicator, look);
       if (look === 'ghost' || look === 'blocked') expect(only(indicator.material).transparent).toBe(true);
-      if (look === 'hover') expect(colorOf(only(indicator.material)).getHex()).not.toBe(color);
+      if (look === 'hover' || look === 'upgrade') expect(colorOf(only(indicator.material)).getHex()).not.toBe(color);
       setLook(indicator, 'none');
 
       expect(indicator.material).toBe(material);
       expect(material.color.getHex()).toBe(color);
       expect(indicator.children).toHaveLength(0);
+    });
+  });
+
+  describe('upgrade', () => {
+    function strokeOf(object: Object3D): StrokeMaterial {
+      const [mesh, ...rest] = parts(object);
+      expect(rest).toHaveLength(0);
+      const material = mesh === undefined ? undefined : only(mesh.material);
+      if (!(material instanceof StrokeMaterial)) throw new Error('expected one StrokeMaterial mesh');
+      return material;
+    }
+
+    it('draws indicator.range in the upgrade gold, dashed, as strong as the plain ring and still one draw call', () => {
+      const plainRing = createModel('indicator.range');
+      const preview = createModel('indicator.range');
+      const plain = strokeOf(plainRing);
+
+      setLook(preview, 'upgrade');
+      const gold = strokeOf(preview);
+
+      expect(gold).not.toBe(plain);
+      expect(gold.color.getHex()).toBe(PALETTE.lookUpgrade);
+      expect(gold.dashed).toBe(true);
+      expect(gold.opacity).toBe(plain.opacity);
+      expect(gold.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+      expect(plain.dashed).toBe(false);
+      expect(plain.color.getHex()).toBe(PALETTE.groundIndicator);
+      expect(hullsOf(preview)).toHaveLength(0);
+    });
+
+    it('keeps its dashes on a copy, and restores the solid shared ring on none', () => {
+      const ring = createModel('indicator.range');
+      const plain = strokeOf(ring);
+
+      setLook(ring, 'upgrade');
+      const gold = strokeOf(ring);
+      const copy = gold.clone();
+      expect(copy).toBeInstanceOf(StrokeMaterial);
+      expect(copy.dashed).toBe(true);
+
+      setLook(ring, 'none');
+      expect(strokeOf(ring)).toBe(plain);
+      setLook(ring, 'upgrade');
+      expect(strokeOf(ring)).toBe(gold);
     });
   });
 });

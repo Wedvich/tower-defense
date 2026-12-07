@@ -36,6 +36,8 @@ export const PALETTE = {
   lookSelected: 0xffd54a,
   lookGhost: 0xd8f4ff,
   lookBlocked: 0xff3b30,
+  // Upgrade (#633): the UI's `--ui-accent`, so the previewed range ring reads as the upgrade panel's and never as the plain one.
+  lookUpgrade: 0xf2a623,
   // Gold (#204): the kill bounty text and the HUD counter (#209) share it. Damage numbers stay white so yellow means gold.
   gold: 0xffc83d,
   goldDark: 0xb87a10,
