@@ -1,7 +1,8 @@
-import { Box3, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
+import { Box3, Mesh, MeshBasicMaterial, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModel, isInstanced, setLook } from './index.ts';
 import { FinishPartsMaterial } from './merge.ts';
+import { PALETTE } from './palette.ts';
 import { MUZZLE_HEIGHT } from '../../sim/index.ts';
 
 describe('createModel', () => {
@@ -139,6 +140,49 @@ describe('registered models', () => {
     expect(centre.y).toBeCloseTo(MUZZLE_HEIGHT, 5);
   });
 
+  it('builds projectile.acid as a droplet along +x at the muzzle height: round end first, chunkier than the bolt', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const droplet = createModel('projectile.acid');
+    const box = new Box3().setFromObject(droplet);
+    const size = box.getSize(new Vector3());
+    const centre = box.getCenter(new Vector3());
+    const bolt = new Box3().setFromObject(createModel('projectile.bolt')).getSize(new Vector3());
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(isPlaceholder(droplet)).toBe(false);
+    expect(size.x).toBeLessThan(bolt.x);
+    expect(size.x).toBeGreaterThan(1.3 * size.y);
+    expect(size.y).toBeGreaterThan(1.3 * bolt.y);
+    // Round across the flight line: a six-sided lathe, so its two widths differ by the hexagon's corners.
+    expect(size.z / size.y).toBeGreaterThan(0.8);
+    expect(size.z / size.y).toBeLessThan(1.25);
+    expect(centre.x).toBeCloseTo(0, 5);
+    expect(centre.z).toBeCloseTo(0, 5);
+    expect(centre.y).toBeCloseTo(MUZZLE_HEIGHT, 5);
+    expect(meshes(droplet).every((mesh) => !mesh.castShadow)).toBe(true);
+
+    // Thickest ahead of the centre: the leading half holds the wide end, the trailing half the point.
+    if (!(droplet instanceof Mesh)) throw new Error('projectile.acid is not a single mesh');
+    const position = droplet.geometry.getAttribute('position');
+    let widestX = 0;
+    let widest = 0;
+    for (let i = 0; i < position.count; i++) {
+      const radius = Math.hypot(position.getY(i) - MUZZLE_HEIGHT, position.getZ(i));
+      if (radius > widest) [widest, widestX] = [radius, position.getX(i)];
+    }
+    expect(widestX).toBeGreaterThan(0);
+  });
+
+  it("colours projectile.acid with tower.acid's glow and projectile.bolt with tower.basic's energy, so each shot matches its tower", () => {
+    const colourOf = (id: string): number => {
+      const model = createModel(id);
+      if (!(model instanceof Mesh) || !(model.material instanceof MeshBasicMaterial)) throw new Error(`${id}: not unlit`);
+      return model.material.color.getHex();
+    };
+    expect(colourOf('projectile.acid')).toBe(PALETTE.acidGlow);
+    expect(colourOf('projectile.bolt')).toBe(PALETTE.energy);
+  });
+
   it('fires from the barrel: the muzzle height lies inside the tower head', () => {
     const tower = createModel('tower.basic');
     const head = tower.getObjectByName('head');
@@ -156,6 +200,7 @@ describe('registered models', () => {
       'tower.acid',
       'tower.acid.2',
       'projectile.bolt',
+      'projectile.acid',
       'deposit.gold',
       'mine.gold',
     ]) {
@@ -179,6 +224,7 @@ describe('registered models', () => {
     ['indicator.healthbar', 2],
     ['deposit.gold', 1],
     ['mine.gold', 1],
+    ['projectile.acid', 1],
   ] as const)('builds %s from %d mesh(es)', (id, count) => {
     expect(meshes(createModel(id))).toHaveLength(count);
   });

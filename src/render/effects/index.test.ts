@@ -1,6 +1,7 @@
 import { Mesh, Object3D, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DT, type GameEvent } from '../../sim/index.ts';
+import { ARMOUR_BREAK_SECONDS, createArmourBreak } from './armourBreak.ts';
 import { createDamageText, DAMAGE_TEXT_SECONDS } from './damageText.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
@@ -239,6 +240,16 @@ const CASES: readonly Case[] = [
     life: UPGRADE_SECONDS,
     reference: () => {
       const effect = createUpgrade();
+      effect.start(3, 4, SEED);
+      return effect;
+    },
+  },
+  {
+    name: 'effect.armourBreak',
+    event: { type: 'armourBroken', entity: 7, x: 3, y: 4, tick: TICK },
+    life: ARMOUR_BREAK_SECONDS,
+    reference: () => {
+      const effect = createArmourBreak();
       effect.start(3, 4, SEED);
       return effect;
     },
