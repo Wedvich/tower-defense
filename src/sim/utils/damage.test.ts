@@ -205,7 +205,7 @@ describe('armour (#645)', () => {
     expect(world.get(enemy, Armour)?.current).toBe(10);
     expect(world.get(enemy, Health)?.current).toBe(20);
     expect(landed(world)).toEqual({ hits: [[5, 0], [25, 0]], broken: [] });
-    expect([5, 10, 30].map((damage) => splitHit(damage, 100))).toEqual([
+    expect([5, 10, 30].map((damage) => splitHit(damage, 100, false))).toEqual([
       { armour: 2.5, health: 0 },
       { armour: 5, health: 0 },
       { armour: 25, health: 0 },
@@ -262,7 +262,7 @@ describe('armour (#645)', () => {
     expect(world.has(enemy, Armour)).toBe(false);
     expect(world.get(enemy, Health)?.current).toBe(ENEMY_HEALTH - 5);
     expect(landed(world)).toEqual({ hits: [[0, 5]], broken: [] });
-    expect(splitHit(5, 0)).toEqual({ armour: 0, health: 5 });
+    expect(splitHit(5, 0, false)).toEqual({ armour: 0, health: 5 });
   });
 
   it('kills an armoured enemy only through health, and credits the kill to the hit that crossed zero', () => {

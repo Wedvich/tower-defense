@@ -51,6 +51,7 @@ describe('boltHeight', () => {
     source: 1,
     target: 2,
     damage: 1,
+    onHit: null,
     tilesPerSecond: 8,
     launchX: TOWER.x,
     launchY: TOWER.y,

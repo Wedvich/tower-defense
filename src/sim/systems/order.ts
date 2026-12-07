@@ -15,6 +15,7 @@ import { PathMovement } from './pathMovement.ts';
 import { ProjectileMovement } from './projectileMovement.ts';
 import { SnapshotFacings, SnapshotPitches, SnapshotPositions } from './snapshotPositions.ts';
 import { Spawn } from './spawn.ts';
+import { StatusEffects } from './statusEffects.ts';
 import { Targeting } from './targeting.ts';
 import { TowerFire } from './towerFire.ts';
 
@@ -38,6 +39,7 @@ export const GAMEPLAY_SYSTEMS: readonly SystemDef[] = [
   TowerFire, // after targeting, so a tower fires at the target it just chose
   ProjectileMovement, // after enemies moved, so a landing shot checks where its target is this tick; records hits
   ApplyDamage, // right after hits are recorded, so damage lands in the tick the projectile arrives
+  StatusEffects, // after ApplyDamage, so this tick's hits land first; before Death, so a status that hurts kills this tick
   Death, // after damage, so an enemy dies in the tick its health runs out
   Leak, // last: only enemies that survived this tick's damage and reached the end leak
 ];

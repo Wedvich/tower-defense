@@ -38,6 +38,7 @@ export const TowerFire = defineSystem('TowerFire', (world) => {
         source,
         target,
         damage: tower.damage,
+        onHit: tower.onHit,
         tilesPerSecond: PROJECTILE_SPEED,
         launchX: x,
         launchY: y,

@@ -25,7 +25,8 @@ export type GameEvent =
    * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`). `assetId`: the
    * target's `Renderable`, read while it is still in the world, so the killing hit carries it too; `''` for a target
    * without one. `damage`: the health it removed; `armourDamage`: the armour it removed, 0 on an enemy without armour
-   * (see `docs/architecture/sim.md`, "Armour").
+   * (see `docs/architecture/sim.md`, "Armour"). `corroded`: true when the hit started or refreshed corrosion (see
+   * "Status effects").
    */
   | {
       type: 'enemyHit';
@@ -36,6 +37,7 @@ export type GameEvent =
       assetId: string;
       damage: number;
       armourDamage: number;
+      corroded: boolean;
       tick: number;
     }
   /** A hit emptied the enemy's armour; fires once per enemy. `x, y`: the enemy's Position. */

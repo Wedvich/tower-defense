@@ -13,12 +13,12 @@ import {
 } from '../sim/index.ts';
 import { createSelectionPanel, type MineBuild, type SelectionPanelView } from './selection-panel.ts';
 
-const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, armourDamage: 2.5, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false, tier: 'basic', level: 1, upgrades: [] };
-const toTier2: UpgradeView = { to: 'basic.2', level: 2, cost: 60, damage: 10, armourDamage: 5, shotsPerSecond: TICK_RATE / 51, range: 5.5, check: { ok: true } };
+const basic: TowerStatsView = { kills: 0, damageDealt: 0, damage: 5, armourDamage: 2.5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 4.5, starter: false, tier: 'basic', level: 1, upgrades: [] };
+const toTier2: UpgradeView = { to: 'basic.2', level: 2, cost: 60, damage: 10, armourDamage: 5, onHit: null, shotsPerSecond: TICK_RATE / 51, range: 5.5, check: { ok: true } };
 const upgradable: TowerStatsView = { ...basic, upgrades: [toTier2] };
 const tier2: TowerStatsView = { ...basic, damage: 10, armourDamage: 5, range: 5.5, tier: 'basic.2', level: 2, upgrades: [] };
-const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, armour: 0, maxArmour: 0, tilesPerSecond: 1.5 };
-const brute: EnemyView = { type: 'brute', health: 20, maxHealth: 20, armour: 10, maxArmour: 10, tilesPerSecond: 1.5 };
+const grunt: EnemyView = { type: 'grunt', health: 10, maxHealth: 10, armour: 0, maxArmour: 0, corrodedSeconds: null, tilesPerSecond: 1.5 };
+const brute: EnemyView = { type: 'brute', health: 20, maxHealth: 20, armour: 10, maxArmour: 10, corrodedSeconds: null, tilesPerSecond: 1.5 };
 
 function towerSelection(stats: TowerStatsView = basic, entity = 1): SelectionView {
   return { entity, x: 0.5, y: 0.5, range: stats.range, stats, enemy: null, deposit: null, mine: null };

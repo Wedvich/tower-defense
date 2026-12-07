@@ -1,4 +1,5 @@
 import type { Command } from './commands.ts';
+import type { HitStatus } from './components.ts';
 import { defineSingleton, type Entity } from './ecs/world.ts';
 import { STARTING_GOLD, STARTING_UNLOCKS, type GameSpeed, type UnlockId } from './config.ts';
 import type { GameEvent } from './events.ts';
@@ -49,9 +50,9 @@ export const Spawner = defineSingleton<SpawnerData>('Spawner', () => ({ nextSpaw
 
 /**
  * A hit `ProjectileMovement` recorded. `source` is the tower credited with it (`Projectile.source`); it may be gone.
- * `x, y`: where the bolt first touched the target's body; `height`: the bolt's height there.
+ * `damage` and `onHit` are the projectile's. `x, y`: where the bolt first touched the target's body; `height`: the bolt's height there.
  */
-export type PendingHit = { source: Entity; target: Entity; damage: number; x: number; y: number; height: number };
+export type PendingHit = { source: Entity; target: Entity; damage: number; onHit: HitStatus | null; x: number; y: number; height: number };
 
 /** Hits `ProjectileMovement` recorded this tick; `ApplyDamage` applies and clears them. */
 export type PendingHitsData = { list: PendingHit[] };

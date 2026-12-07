@@ -25,6 +25,7 @@ const hit = (entity: number, tick: number, damage = 5, assetId = 'enemy.grunt', 
   assetId,
   damage,
   armourDamage,
+  corroded: false,
   tick,
 });
 

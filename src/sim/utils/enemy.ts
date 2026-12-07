@@ -1,7 +1,8 @@
-import { Armour, Body, Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed } from '../components.ts';
+import { Armour, Body, Bounty, Enemy, Facing, Health, LeakCost, PathProgress, Position, PreviousFacing, PreviousPosition, Renderable, Selectable, Speed, StatusEffects } from '../components.ts';
 import type { EnemyType } from '../config.ts';
 import type { AddComponent, WorldReader } from '../ecs/world.ts';
 import { laneSample } from './lane.ts';
+import { inactiveStatus } from './status.ts';
 
 /**
  * Adds an enemy of `type` standing `distance` tiles along lane `lane` of `world`'s map. `Spawn`, the test helpers and the perf bench all build
@@ -16,6 +17,7 @@ export function addEnemyComponents(add: AddComponent, world: WorldReader, lane: 
   add(PreviousFacing, { angle });
   add(Health, { current: type.health, max: type.health });
   if (type.armour > 0) add(Armour, { current: type.armour, max: type.armour });
+  add(StatusEffects, { corroded: inactiveStatus() });
   add(PathProgress, { lane, distance });
   add(Speed, { tilesPerSecond: type.tilesPerSecond });
   add(LeakCost, { fill: type.meterFill });

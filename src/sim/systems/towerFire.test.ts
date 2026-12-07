@@ -64,6 +64,7 @@ describe('TowerFire', () => {
       source: tower,
       target: enemy,
       damage: 7,
+      onHit: null,
       tilesPerSecond: PROJECTILE_SPEED,
       landX: TOP.x,
       landY: TOP.y,

@@ -211,6 +211,7 @@ describe('selection', () => {
       damageDealt: 0,
       damage: TOWER_DAMAGE,
       armourDamage: 2.5,
+      onHit: null,
       shotsPerSecond: TICK_RATE / TOWER_FIRE_INTERVAL_TICKS,
       range: TOWER_RANGE,
       starter: true,
@@ -222,6 +223,7 @@ describe('selection', () => {
           level: 2,
           ...upgradeNumbers('basic.2'),
           armourDamage: 5,
+          onHit: null,
           check: { ok: false, reason: 'gold' },
         },
       ],
@@ -238,6 +240,7 @@ describe('selection', () => {
       damage: 7,
       // A 7 hit's block is half of it, under the 5 cap.
       armourDamage: 3.5,
+      onHit: null,
       shotsPerSecond: 3,
       range: 3,
       starter: false,

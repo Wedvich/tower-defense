@@ -1,5 +1,5 @@
 import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TowerTier, type TowerTierId } from './config.ts';
-import { Armour, Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, Tower, TowerStats, type TowerData } from './components.ts';
+import { Armour, Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, StatusEffects, Tower, TowerStats, type HitStatus, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import type { GameMapData, MapRegion } from './map/build.ts';
@@ -12,7 +12,8 @@ import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER, checkUpgrade, tierStats, type UpgradeCheck } from './utils/tower.ts';
-import { armourTake } from './utils/damage.ts';
+import { hitArmourDamage } from './utils/damage.ts';
+import { isActive } from './utils/status.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { awaitingClear, breakEndTick, callWaveReward, canCallWave, enemiesOnField } from './utils/wave.ts';
@@ -319,6 +320,8 @@ export interface EnemyView {
   /** Armour left and its most; both 0 for an enemy without armour. */
   readonly armour: number;
   readonly maxArmour: number;
+  /** Corrosion left in seconds; null when not corroded (see `docs/architecture/sim.md`, "Status effects"). */
+  readonly corrodedSeconds: number | null;
   readonly tilesPerSecond: number;
 }
 
@@ -328,8 +331,13 @@ export interface TowerStatsView {
   readonly damageDealt: number;
   /** Per hit. */
   readonly damage: number;
-  /** What one hit takes off an enemy's armour while it has enough left (see `docs/architecture/sim.md`, "Armour"). */
+  /**
+   * What one hit takes off an uncorroded enemy's armour while it has enough left (see `docs/architecture/sim.md`,
+   * "Armour"): the full damage when `onHit` corrodes.
+   */
   readonly armourDamage: number;
+  /** The status its hits apply; null for none. */
+  readonly onHit: HitStatus | null;
   readonly shotsPerSecond: number;
   /** In tiles. */
   readonly range: number;
@@ -351,8 +359,10 @@ export interface UpgradeView {
   readonly cost: number;
   /** Per hit. */
   readonly damage: number;
-  /** What one hit would take off an enemy's armour while it has enough left, as `TowerStatsView.armourDamage`. */
+  /** What one hit would take off an uncorroded enemy's armour while it has enough left, as `TowerStatsView.armourDamage`. */
   readonly armourDamage: number;
+  /** The status its hits would apply, as `TowerStatsView.onHit`. */
+  readonly onHit: HitStatus | null;
   readonly shotsPerSecond: number;
   /** In tiles. */
   readonly range: number;
@@ -403,8 +413,17 @@ function enemyView(world: WorldReader, entity: Entity): EnemyView | null {
     maxHealth: health?.max ?? 0,
     armour: armour?.current ?? 0,
     maxArmour: armour?.max ?? 0,
+    corrodedSeconds: corrodedSeconds(world, entity),
     tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond ?? 0,
   };
+}
+
+/** Corrosion left on `entity` in seconds, or null when it has none active. */
+function corrodedSeconds(world: WorldReader, entity: Entity): number | null {
+  const slot = world.get(entity, StatusEffects)?.corroded;
+  const { tick } = world.singleton(Time);
+  if (slot === undefined || !isActive(slot, tick)) return null;
+  return (slot.untilTick - tick) / TICK_RATE;
 }
 
 /** A tower without `TowerStats` (never one the game builds) reads as having done nothing yet. */
@@ -414,7 +433,8 @@ function towerStats(world: WorldReader, entity: Entity, tower: TowerData): Tower
     kills,
     damageDealt,
     damage: tower.damage,
-    armourDamage: armourTake(tower.damage),
+    armourDamage: hitArmourDamage(tower.damage, tower.onHit),
+    onHit: tower.onHit,
     shotsPerSecond: TICK_RATE / tower.fireIntervalTicks,
     range: tower.range,
     starter: world.has(entity, Starter),
@@ -435,7 +455,8 @@ function upgradeViews(world: WorldReader, entity: Entity, from: TowerTierId): Up
         level: row.level,
         cost: row.cost,
         damage: stats.damage,
-        armourDamage: armourTake(stats.damage),
+        armourDamage: hitArmourDamage(stats.damage, stats.onHit),
+        onHit: stats.onHit,
         shotsPerSecond: TICK_RATE / stats.fireIntervalTicks,
         range: stats.range,
         check: checkUpgrade(world, entity, row.id),
