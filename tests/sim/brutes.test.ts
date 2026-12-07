@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Enemy, Health, LeakCost } from '../../src/sim/components.ts';
+import { Armour, Enemy, Health, LeakCost } from '../../src/sim/components.ts';
 import {
   BRUTE_BAG_SIZE,
+  ARMOUR_BLOCK,
+  ARMOUR_BLOCK_MAX_SHARE,
   BRUTES_PER_BAG,
   ENEMY_TYPES,
   TOWER_DAMAGE,
@@ -101,22 +103,34 @@ function eventsOf<T extends GameEvent['type']>(world: World, type: T): Extract<G
   return selectEvents(world).filter((event): event is Extract<GameEvent, { type: T }> => event.type === type);
 }
 
+/**
+ * Basic bolts a wave-1 brute takes: a bolt's block is half of it (under the `ARMOUR_BLOCK` cap), so each takes 2.5 off
+ * the armour until it's gone, then 5 off health. Both divide evenly, so no bolt carries from armour into health.
+ */
+function bruteBolts(): { armour: number; health: number } {
+  const armourPerBolt = TOWER_DAMAGE - Math.min(ARMOUR_BLOCK, TOWER_DAMAGE * ARMOUR_BLOCK_MAX_SHARE);
+  expect(armourPerBolt).toBe(2.5);
+  expect(BRUTE.armour % armourPerBolt).toBe(0);
+  expect(BRUTE.health % TOWER_DAMAGE).toBe(0);
+  return { armour: BRUTE.armour / armourPerBolt, health: BRUTE.health / TOWER_DAMAGE };
+}
+
 describe('brutes (#182, #183)', () => {
   it('makes the brute tougher and costlier to leak than a grunt, at the grunt’s pace', () => {
     // Guards the table itself: a brute with the grunt's health or leak cost would let every check below pass vacuously.
     expect(BRUTE.assetId).toBe('enemy.brute');
-    expect(BRUTE.health).toBeGreaterThan(GRUNT.health);
+    expect(BRUTE.armour + BRUTE.health).toBeGreaterThan(GRUNT.armour + GRUNT.health);
     expect(BRUTE.meterFill).toBeGreaterThan(GRUNT.meterFill);
     expect(BRUTE.tilesPerSecond).toBe(GRUNT.tilesPerSecond);
     // Several bolts, so "dies on exactly the right bolt" means something.
-    expect(Math.ceil(BRUTE.health / TOWER_DAMAGE)).toBeGreaterThan(Math.ceil(GRUNT.health / TOWER_DAMAGE));
+    expect(bruteBolts().armour + bruteBolts().health).toBeGreaterThan(Math.ceil(GRUNT.health / TOWER_DAMAGE));
   });
 
   it('spawns BRUTES_PER_BAG brutes in each bag of BRUTE_BAG_SIZE enemies, at seeded places, each with its row’s stats', () => {
     const size = bagSize();
     const count = 6 * size;
     const world = newGameWithoutTower();
-    type Spawned = { n: number; tick: number; assetId: string; health: unknown; tilesPerSecond: unknown; meterFill: unknown };
+    type Spawned = { n: number; tick: number; assetId: string; health: unknown; armour: unknown; tilesPerSecond: unknown; meterFill: unknown };
     const spawned: Spawned[] = [];
     const seen = new Set<Entity>();
     const alive: number[] = [];
@@ -132,24 +146,28 @@ describe('brutes (#182, #183)', () => {
           tick,
           assetId,
           health: world.get(entity, Health),
+          armour: world.get(entity, Armour),
           tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond,
           meterFill: world.get(entity, LeakCost)?.fill,
         });
       }
     }
 
-    // Each enemy on its wave's schedule (#274), with the stats of the row its model comes from and its wave's health.
+    // Each enemy on its wave's schedule (#274), with the stats of the row its model comes from and its wave's health and
+    // armour, ramped alike (#645); a row without armour gives no `Armour`.
     const schedule = firstSpawns(count, clearAfter(alive), alive.length);
     expect(spawned).toEqual(
       spawned.map(({ n, assetId }) => {
         const type = typeOf(assetId);
         const { tick, wave } = schedule[n - 1] ?? { tick: -1, wave: -1 };
         const health = rampedHealth(type.health, wave);
+        const armour = rampedHealth(type.armour, wave);
         return {
           n,
           tick,
           assetId: type.assetId,
           health: { current: health, max: health },
+          armour: type.armour > 0 ? { current: armour, max: armour } : undefined,
           tilesPerSecond: type.tilesPerSecond,
           meterFill: type.meterFill,
         };
@@ -172,11 +190,12 @@ describe('brutes (#182, #183)', () => {
     expect(brutesPerBag(order, bagSize())).toEqual(brutesPerBag(first, bagSize()));
   });
 
-  it('kills the first brute on exactly the bolt that takes its health to 0, and not one bolt sooner', () => {
+  it('kills the first brute on exactly the bolt that takes its health to 0, and not one bolt sooner: 8, as before its armour (#645)', () => {
     const world = newGame();
     enqueueCommand(world, { type: 'placeTower', ...field(world, SECOND_TOWER) });
     let brute: Entity | undefined;
-    const hits: { tick: number; damage: number; healthAfter: number | undefined }[] = [];
+    const hits: { tick: number; damage: number; armourDamage: number; armourAfter: number | undefined; healthAfter: number | undefined }[] = [];
+    const broken: number[] = [];
     let killed: Extract<GameEvent, { type: 'enemyKilled' }> | undefined;
     for (let i = 0; i < 36_000 && killed === undefined; i++) {
       step(world);
@@ -184,25 +203,50 @@ describe('brutes (#182, #183)', () => {
       if (brute === undefined) continue;
       const target = brute;
       for (const hit of eventsOf(world, 'enemyHit').filter((event) => event.entity === target)) {
-        hits.push({ tick: hit.tick, damage: hit.damage, healthAfter: world.get(target, Health)?.current });
+        hits.push({
+          tick: hit.tick,
+          damage: hit.damage,
+          armourDamage: hit.armourDamage,
+          armourAfter: world.get(target, Armour)?.current,
+          healthAfter: world.get(target, Health)?.current,
+        });
       }
+      // Each break, as the number of bolts landed by then.
+      const breaks = eventsOf(world, 'armourBroken').filter((event) => event.entity === target).length;
+      broken.push(...Array.from({ length: breaks }, () => hits.length));
       killed = eventsOf(world, 'enemyKilled').find((event) => event.entity === target);
       expect(eventsOf(world, 'enemyLeaked').map(({ entity }) => entity)).not.toContain(target);
     }
     if (brute === undefined || killed === undefined) throw new Error('the first brute was never killed');
 
-    // The first brute spawns in wave 1, which has no health ramp (#274), so its row's health is its health.
-    const bolts = Math.ceil(BRUTE.health / TOWER_DAMAGE);
-    expect(hits).toHaveLength(bolts);
-    // Alive with exactly the health left after each bolt but the last; gone on the tick of the last.
-    expect(hits.slice(0, -1)).toEqual(
-      Array.from({ length: bolts - 1 }, (_, i) => ({
+    // The first brute spawns in wave 1, which has no health ramp (#274), so its row's armour and health are its own.
+    const bolts = bruteBolts();
+    // Exactly the 8 bolts its 40 health took before it had armour: as tough as it was against tower.basic.
+    expect(bolts.armour + bolts.health).toBe(8);
+    expect(hits).toHaveLength(bolts.armour + bolts.health);
+    const armourPerBolt = BRUTE.armour / bolts.armour;
+    // The armour bolts take no health, and the last of them breaks it, once.
+    expect(hits.slice(0, bolts.armour)).toEqual(
+      Array.from({ length: bolts.armour }, (_, i) => ({
+        tick: expect.any(Number),
+        damage: 0,
+        armourDamage: armourPerBolt,
+        armourAfter: BRUTE.armour - (i + 1) * armourPerBolt,
+        healthAfter: BRUTE.health,
+      })),
+    );
+    expect(broken).toEqual([bolts.armour]);
+    // Then alive with exactly the health left after each bolt but the last; gone on the tick of the last.
+    expect(hits.slice(bolts.armour, -1)).toEqual(
+      Array.from({ length: bolts.health - 1 }, (_, i) => ({
         tick: expect.any(Number),
         damage: TOWER_DAMAGE,
+        armourDamage: 0,
+        armourAfter: 0,
         healthAfter: BRUTE.health - (i + 1) * TOWER_DAMAGE,
       })),
     );
-    expect(hits.at(-1)).toEqual({ tick: killed.tick, damage: TOWER_DAMAGE, healthAfter: undefined });
+    expect(hits.at(-1)).toEqual({ tick: killed.tick, damage: TOWER_DAMAGE, armourDamage: 0, armourAfter: undefined, healthAfter: undefined });
     expect(world.exists(brute)).toBe(false);
   });
 

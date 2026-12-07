@@ -24,8 +24,8 @@ const GRASS = field({ x: 14.5, y: 11.5 });
 /**
  * Seed 1 on the lanes to the crater (#448): at tick 880 the first enemy, a grunt, walks the west lane along its row 13,
  * at (20.5, 33.5), half a tile into the start region and so out of the fog (#455), not yet hit, the next grunt over two
- * tiles behind it. Wave 1's and 2's brutes are gone by then, so the brute here is wave 3's first spawn (tick 4823, 48
- * health from the wave ramp; tick 2191 before the break waited for a clear field, #568), which leaks: 879 ticks after
+ * tiles behind it. Wave 1's and 2's brutes are gone by then, so the brute here is wave 3's first spawn (tick 4823, 24
+ * health and 12 armour from the wave ramp; tick 2191 before the break waited for a clear field, #568), which leaks: 879 ticks after
  * its spawn, at tick 5702, it stands where the grunt stood at 880, not yet hit, the grunt behind it over two tiles away.
  */
 const GRUNT_TICK = 880;
@@ -217,11 +217,11 @@ test('clicking a brute shows it in the panel, and the panel hides the step it le
   const errors = collectErrors(page);
   await open(page, BRUTE_TICK);
   const brute = await firstEnemyOfType(page, 'brute');
-  expect(brute.health).toBe(48);
+  expect(brute.health).toBe(24);
 
-  await test.step('clicking the brute selects it and shows Brute, 48 / 48 and 1.5', async () => {
+  await test.step('clicking the brute selects it and shows Brute, 24 / 24 and 1.5', async () => {
     await clickEnemy(page, brute);
-    await Promise.all(expectEnemyPanel(page, 'Brute', '48 / 48'));
+    await Promise.all(expectEnemyPanel(page, 'Brute', '24 / 24'));
     await page.screenshot({ path: 'test-results/enemy-selection-brute.png' });
   });
 

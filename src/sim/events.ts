@@ -24,9 +24,22 @@ export type GameEvent =
    * A bolt hit the enemy. `x, y`: where the bolt first touched its body (`Body`), on the body's edge seen from above,
    * not its centre; `height`: the bolt's height there, on the arc render draws it on (`arcHeight`). `assetId`: the
    * target's `Renderable`, read while it is still in the world, so the killing hit carries it too; `''` for a target
-   * without one.
+   * without one. `damage`: the health it removed; `armourDamage`: the armour it removed, 0 on an enemy without armour
+   * (see `docs/architecture/sim.md`, "Armour").
    */
-  | { type: 'enemyHit'; entity: Entity; x: number; y: number; height: number; assetId: string; damage: number; tick: number }
+  | {
+      type: 'enemyHit';
+      entity: Entity;
+      x: number;
+      y: number;
+      height: number;
+      assetId: string;
+      damage: number;
+      armourDamage: number;
+      tick: number;
+    }
+  /** A hit emptied the enemy's armour; fires once per enemy. `x, y`: the enemy's Position. */
+  | { type: 'armourBroken'; entity: Entity; x: number; y: number; tick: number }
   /** `x, y`: where the enemy died; it is gone by the time consumers see this. `bounty`: the gold the kill paid, 0 for none. */
   | { type: 'enemyKilled'; entity: Entity; x: number; y: number; bounty: number; tick: number }
   /**

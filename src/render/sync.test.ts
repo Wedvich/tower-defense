@@ -742,7 +742,9 @@ describe('EntitySync health bars', () => {
           // The fill drops on the frame the hit lands (when the hit effect fires).
           const health = world.get(event.entity, Health);
           if (health === undefined) throw new Error('hit enemy has no Health');
-          expect(health.current).toBeLessThan(health.max);
+          // A hit on armour takes no health (#645), and the bar shows health alone until it gains an armour segment.
+          if (event.damage > 0) expect(health.current).toBeLessThan(health.max);
+          else expect(event.armourDamage).toBeGreaterThan(0);
           expect(fillWidth(barOf(sync, event.entity))).toBeCloseTo((health.current / health.max) * HEALTH_BAR_WIDTH, 12);
           hits++;
         }

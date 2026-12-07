@@ -1,5 +1,5 @@
 import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TowerTier, type TowerTierId } from './config.ts';
-import { Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, Tower, TowerStats, type TowerData } from './components.ts';
+import { Armour, Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, Tower, TowerStats, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
 import type { GameMapData, MapRegion } from './map/build.ts';
@@ -12,6 +12,7 @@ import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
 import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
 import { BASIC_TOWER, checkUpgrade, tierStats, type UpgradeCheck } from './utils/tower.ts';
+import { armourTake } from './utils/damage.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
 import { craterCentre, eruptionThreshold } from './utils/volcano.ts';
 import { awaitingClear, breakEndTick, callWaveReward, canCallWave, enemiesOnField } from './utils/wave.ts';
@@ -315,15 +316,20 @@ export interface EnemyView {
   readonly type: EnemyTypeName;
   readonly health: number;
   readonly maxHealth: number;
+  /** Armour left and its most; both 0 for an enemy without armour. */
+  readonly armour: number;
+  readonly maxArmour: number;
   readonly tilesPerSecond: number;
 }
 
 export interface TowerStatsView {
   readonly kills: number;
-  /** Health actually removed, overkill excluded. */
+  /** Armour and health actually removed, overkill excluded. */
   readonly damageDealt: number;
   /** Per hit. */
   readonly damage: number;
+  /** What one hit takes off an enemy's armour while it has enough left (see `docs/architecture/sim.md`, "Armour"). */
+  readonly armourDamage: number;
   readonly shotsPerSecond: number;
   /** In tiles. */
   readonly range: number;
@@ -345,6 +351,8 @@ export interface UpgradeView {
   readonly cost: number;
   /** Per hit. */
   readonly damage: number;
+  /** What one hit would take off an enemy's armour while it has enough left, as `TowerStatsView.armourDamage`. */
+  readonly armourDamage: number;
   readonly shotsPerSecond: number;
   /** In tiles. */
   readonly range: number;
@@ -383,15 +391,18 @@ function mineView(world: WorldReader, entity: Entity): MineView | null {
   return { resource: extractor.resource, amount: extractor.amount, secondsPerPayout: extractor.intervalTicks / TICK_RATE };
 }
 
-/** An enemy without `Health` or `Speed` (never one the game builds) reads as 0. */
+/** An enemy without `Health` or `Speed` (never one the game builds) reads as 0, as does one without `Armour`'s armour. */
 function enemyView(world: WorldReader, entity: Entity): EnemyView | null {
   const enemy = world.get(entity, Enemy);
   if (enemy === undefined) return null;
   const health = world.get(entity, Health);
+  const armour = world.get(entity, Armour);
   return {
     type: enemy.type,
     health: health?.current ?? 0,
     maxHealth: health?.max ?? 0,
+    armour: armour?.current ?? 0,
+    maxArmour: armour?.max ?? 0,
     tilesPerSecond: world.get(entity, Speed)?.tilesPerSecond ?? 0,
   };
 }
@@ -403,6 +414,7 @@ function towerStats(world: WorldReader, entity: Entity, tower: TowerData): Tower
     kills,
     damageDealt,
     damage: tower.damage,
+    armourDamage: armourTake(tower.damage),
     shotsPerSecond: TICK_RATE / tower.fireIntervalTicks,
     range: tower.range,
     starter: world.has(entity, Starter),
@@ -423,6 +435,7 @@ function upgradeViews(world: WorldReader, entity: Entity, from: TowerTierId): Up
         level: row.level,
         cost: row.cost,
         damage: stats.damage,
+        armourDamage: armourTake(stats.damage),
         shotsPerSecond: TICK_RATE / stats.fireIntervalTicks,
         range: stats.range,
         check: checkUpgrade(world, entity, row.id),

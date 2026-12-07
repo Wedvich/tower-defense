@@ -29,7 +29,7 @@ export function waveSizeOf(wave: number): number {
   return WAVE_FIRST_SIZE + (wave - 1) * WAVE_SIZE_STEP;
 }
 
-/** Health an enemy with `base` health spawns with in wave `wave`. */
+/** Health (or armour) an enemy with `base` of it spawns with in wave `wave`. */
 export function rampedHealth(base: number, wave: number): number {
   return Math.round(base * (1 + WAVE_HEALTH_STEP * (wave - 1)));
 }
