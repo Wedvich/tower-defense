@@ -6,6 +6,7 @@ import {
   type Command,
   type Entity,
   type Point,
+  type TowerTypeName,
   type WorldReader,
 } from '../sim/index.ts';
 import type { CameraInput, PanKey } from './camera.ts';
@@ -43,9 +44,9 @@ export interface InputController {
   update(world: WorldReader): InputView;
   /**
    * Enters placement mode for `kind`: deselects, drops hover, and shows a ghost tile under the cursor until a place or a
-   * cancel. While already placing, switches to `kind`.
+   * cancel. While already placing, switches to `kind`. `tower` is the tower type, default basic; ignored until #649.
    */
-  startPlacement(kind: BuildKind): void;
+  startPlacement(kind: BuildKind, tower?: TowerTypeName): void;
   /** The kind being placed, or null when not placing. */
   readonly placing: BuildKind | null;
   dispose(): void;

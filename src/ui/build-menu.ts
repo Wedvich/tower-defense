@@ -1,4 +1,4 @@
-import type { BuildKind } from '../sim/index.ts';
+import type { BuildKind, BuildView, TowerTypeName } from '../sim/index.ts';
 import { BUILD_COST_RESOURCE, createCost } from './cost.ts';
 
 /** One item per kind, in this order. `hud-build` stays the tower's test id, as before there was a choice. */
@@ -13,6 +13,8 @@ export interface BuildControls {
   readonly placing: BuildKind | null;
   /** `selectBuild(world, kind).cost` for each kind, in gold. */
   readonly costs: { readonly [K in BuildKind]: number };
+  /** Each tower type's build view. Nothing reads it yet: #649 gives each type its build item. */
+  readonly towers?: { readonly [T in TowerTypeName]: BuildView };
 }
 
 export interface BuildMenu {
@@ -25,7 +27,7 @@ export interface BuildMenu {
  * One `Build ▾` trigger with a dropdown of kinds (#254): two full-size buttons no longer fit the top bar's line at 1024px.
  * Own flex item in the bar, so on a narrow window it wraps to the second line instead of pushing Restart off the edge.
  */
-export function createBuildMenu(build: (kind: BuildKind) => void): BuildMenu {
+export function createBuildMenu(build: (kind: BuildKind, tower?: TowerTypeName) => void): BuildMenu {
   const element = document.createElement('div');
   element.className = 'hud hud-builds';
 
