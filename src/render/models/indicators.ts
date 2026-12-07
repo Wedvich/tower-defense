@@ -233,6 +233,7 @@ if (vColor.a > 0.5) {
  * class and copied fields but not instance functions.
  */
 export class StrokeMaterial extends MeshBasicMaterial {
+  /** Set before first render: three reads it only when it builds the program. */
   dashed = false;
 
   override copy(source: this): this {
