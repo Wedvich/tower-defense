@@ -6,6 +6,8 @@ import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from '../../sim/ind
 import { createTower, createTowerTier2 } from './tower.ts';
 
 const DEG = Math.PI / 180;
+/** Just above both tiers' housing (head pivot 0.8 + housing top 0.28), in tower space. */
+const TOP_OF_HOUSING = 1.1;
 
 const TIERS = [
   ['tower.basic', createTower],
@@ -104,14 +106,37 @@ describe('tower.basic.2 against tower.basic', () => {
     expect(geometry(two.barrel)).toBe(geometry(one.barrel));
   });
 
-  it('is taller above the head, about 1.65–1.8 tiles, and the extra height turns with the aim', () => {
+  it('is taller above the head, about 1.75–1.9 tiles, and the extra height turns with the aim', () => {
     const tier2 = createTowerTier2();
     const height = new Box3().setFromObject(tier2).max.y;
-    expect(height).toBeGreaterThan(1.65);
-    expect(height).toBeLessThan(1.8);
+    expect(height).toBeGreaterThan(1.75);
+    expect(height).toBeLessThan(1.9);
     expect(height).toBeGreaterThan(new Box3().setFromObject(createTower()).max.y + 0.3);
-    // The top of the model is the head's: the mast and core are in the head mesh, not the base.
+    // The top of the model is the head's: the crown and core are in the head mesh, not the base.
     expect(headBox(tier2).max.y).toBeCloseTo(height, 9);
+  });
+
+  // Zoomed out, tier 1's top is a lone diamond; tier 2's crown must read as a broad, forked top whichever way it aims.
+  it.each([0, 30, 90])('has a top above the housing about as wide as the column, aimed %d°', (degrees) => {
+    const aboveHousing = (tower: Object3D): Vector3 => {
+      const { head } = partsOf(tower);
+      head.rotation.y = degrees * DEG;
+      tower.updateMatrixWorld(true);
+      const box = new Box3();
+      const vertex = new Vector3();
+      if (!(head instanceof Mesh)) throw new Error(`${tower.name}'s head is not a mesh`);
+      const position = head.geometry.getAttribute('position');
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(head.matrixWorld);
+        if (vertex.y > TOP_OF_HOUSING) box.expandByPoint(vertex);
+      }
+      return box.getSize(new Vector3());
+    };
+    const [one, two] = [aboveHousing(createTower()), aboveHousing(createTowerTier2())];
+    expect(two.x).toBeGreaterThan(0.5);
+    expect(two.z).toBeGreaterThan(0.5);
+    expect(two.x).toBeGreaterThan(2 * one.x);
+    expect(two.z).toBeGreaterThan(2 * one.z);
   });
 
   it('is heavier below the head: a broader base', () => {

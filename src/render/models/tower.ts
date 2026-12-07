@@ -44,25 +44,51 @@ const leftFin = new Matrix4().makeTranslation(0, 0, -0.12);
 const rightFin = new Matrix4().makeTranslation(0, 0, 0.12);
 
 // Tier 2 (#610): the same plinth-column-head stack, heavier below the head and taller above it. The head's pivot and
-// the barrel stay where tier 1 has them, since they are the sim's shot geometry; the height is a mast on the housing.
+// the barrel stay where tier 1 has them, since they are the sim's shot geometry; the height is a crown on the housing.
 const plinthFootGeometry = new CylinderGeometry(0.45, 0.48, 0.1, 8).translate(0, 0.05, 0);
 const plinthStepGeometry = new CylinderGeometry(0.37, 0.41, 0.12, 8).translate(0, 0.16, 0);
 const thickCollarGeometry = new CylinderGeometry(0.29, 0.29, 0.07, 8).translate(0, 0.765, 0);
 const collarBandGeometry = new CylinderGeometry(0.27, 0.27, 0.04, 8).translate(0, 0.71, 0);
 const housingBandGeometry = new BoxGeometry(0.43, 0.05, 0.39).translate(-0.04, MUZZLE_Y - 0.02, 0);
-const MAST_HEIGHT = 0.24;
-const mastGeometry = new CylinderGeometry(0.06, 0.075, MAST_HEIGHT, 6).translate(-0.04, HOUSING_TOP + MAST_HEIGHT / 2, 0);
-const CRADLE_BOTTOM = HOUSING_TOP + MAST_HEIGHT - 0.02;
-const CRADLE_HEIGHT = 0.08;
-const cradleGeometry = new CylinderGeometry(0.13, 0.05, CRADLE_HEIGHT, 6).translate(
-  -0.04,
-  CRADLE_BOTTOM + CRADLE_HEIGHT / 2,
+// The crown (#632): zoomed out, tier 1's top is one small diamond and a thin mast vanishes, so tier 2 gets a top as wide
+// as its column: a chunky pedestal, a brass ring and four dark prongs splaying out round a raised core. Dark, so they
+// stand out from grass and road without colour. Pods on the housing's flanks widen the head as well.
+const CROWN_X = -0.04;
+const PEDESTAL_HEIGHT = 0.2;
+const pedestalGeometry = new CylinderGeometry(0.11, 0.14, PEDESTAL_HEIGHT, 6).translate(
+  CROWN_X,
+  HOUSING_TOP + PEDESTAL_HEIGHT / 2,
   0,
 );
-// Sits in the cradle with its lower tip hidden, as tier 1's sits on the housing.
-const bigCoreGeometry = new OctahedronGeometry(0.14)
-  .scale(1, 1.6, 1)
-  .translate(-0.04, CRADLE_BOTTOM + CRADLE_HEIGHT + 0.14, 0);
+const RING_BOTTOM = HOUSING_TOP + PEDESTAL_HEIGHT - 0.01;
+const RING_HEIGHT = 0.08;
+const crownRingGeometry = new CylinderGeometry(0.25, 0.17, RING_HEIGHT, 8).translate(
+  CROWN_X,
+  RING_BOTTOM + RING_HEIGHT / 2,
+  0,
+);
+const PRONG_LENGTH = 0.52;
+const PRONG_LEAN = 0.45;
+const PRONG_RADIUS = 0.19;
+// Base on the origin, pointing up; `prongAt` leans it out and stands it on the ring.
+const prongGeometry = new ConeGeometry(0.085, PRONG_LENGTH, 4).translate(0, PRONG_LENGTH / 2, 0);
+// Off the barrel's line, at the diagonals, so no prong hides it or meets it when pitched.
+const PRONG_ANGLES = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4] as const;
+function prongAt(angle: number): Matrix4 {
+  const place = new Matrix4().makeTranslation(
+    CROWN_X + PRONG_RADIUS * Math.cos(angle),
+    RING_BOTTOM + RING_HEIGHT - 0.02,
+    -PRONG_RADIUS * Math.sin(angle),
+  );
+  return place.multiply(new Matrix4().makeRotationY(angle)).multiply(new Matrix4().makeRotationZ(-PRONG_LEAN));
+}
+// Raised clear of the ring, so the prongs frame it and its tip is the model's top.
+const bigCoreGeometry = new OctahedronGeometry(0.16)
+  .scale(1, 1.7, 1)
+  .translate(CROWN_X, RING_BOTTOM + RING_HEIGHT + 0.2, 0);
+const podGeometry = new CylinderGeometry(0.085, 0.085, 0.3, 6).rotateZ(Math.PI / 2).translate(-0.06, MUZZLE_Y + 0.02, 0);
+const leftPod = new Matrix4().makeTranslation(0, 0, -0.27);
+const rightPod = new Matrix4().makeTranslation(0, 0, 0.27);
 
 /** A brass band hugging the tapered column at height `y`, with the column's six sides so it wraps flush. */
 function columnBand(y: number): BufferGeometry {
@@ -105,8 +131,16 @@ const tier2 = {
     { geometry: housingBandGeometry, color: PALETTE.towerBrass, finish: FINISHES.metal },
     { geometry: finGeometry, color: PALETTE.towerDark, finish: FINISHES.metal, matrix: leftFin },
     { geometry: finGeometry, color: PALETTE.towerDark, finish: FINISHES.metal, matrix: rightFin },
-    { geometry: mastGeometry, color: PALETTE.towerDark, finish: FINISHES.metal },
-    { geometry: cradleGeometry, color: PALETTE.towerBrass, finish: FINISHES.metal },
+    { geometry: podGeometry, color: PALETTE.towerDark, finish: FINISHES.metal, matrix: leftPod },
+    { geometry: podGeometry, color: PALETTE.towerDark, finish: FINISHES.metal, matrix: rightPod },
+    { geometry: pedestalGeometry, color: PALETTE.towerDark, finish: FINISHES.metal },
+    { geometry: crownRingGeometry, color: PALETTE.towerBrass, finish: FINISHES.metal },
+    ...PRONG_ANGLES.map((angle) => ({
+      geometry: prongGeometry,
+      color: PALETTE.towerDark,
+      finish: FINISHES.metal,
+      matrix: prongAt(angle),
+    })),
     { geometry: bigCoreGeometry, color: PALETTE.energy, finish: FINISHES.unlit },
   ]),
 };
@@ -134,9 +168,11 @@ export function createTower(): Group {
 }
 
 /**
- * `tower.basic.2`: `tower.basic` upgraded; ~0.96 tiles wide, ~1.75 tall. A two-step plinth, brass bands on the column,
- * a thicker collar with a brass rim, and a brass band round the housing. A mast rises from the housing and lifts a
- * larger core in a brass cradle, so the extra height turns with the aim. Same named parts, same three draw calls.
+ * `tower.basic.2`: `tower.basic` upgraded; ~0.97 tiles wide, ~1.82 tall. A two-step plinth, brass bands on the column,
+ * a thicker collar with a brass rim, a brass band round the housing and pods on its flanks. A crown rises from the
+ * housing: a pedestal, a brass ring and four dark prongs splaying out round a larger, raised core. Zoomed out it reads
+ * as a broad forked top against tier 1's lone diamond, even in greyscale (#632). The crown is part of `head`, so it
+ * turns with the aim. Same named parts, same three draw calls.
  *
  * The `head` pivot and `barrel` are `tower.basic`'s exactly: the barrel is the sim's shot geometry, so every tier
  * fires from the same muzzle.
