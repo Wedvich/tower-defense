@@ -157,7 +157,7 @@ function mountGame(scenario: Scenario): Game {
   const camera = createCameraController({ world: () => holder.world, groundAt, viewport, home: defaultView(world) });
   const input = createInput(renderer.canvas, { send, pick: (x, y) => renderer.pick(x, y), camera });
   const uiRoot = mountPoint('#ui');
-  const hud = createHud(uiRoot, { send, restart: () => {}, build: (kind) => input.startPlacement(kind) });
+  const hud = createHud(uiRoot, { send, restart: () => {}, build: (kind, tower) => input.startPlacement(kind, tower) });
   const selectionPanel = createSelectionPanel(uiRoot, send);
   const minimap = mountMinimap(uiRoot, { groundAt, viewport, lookAt: (point) => camera.lookAt(point) });
   const canPlaceMine = (tile: Point): boolean => selectPlacement(holder.world, tile, 'mine').ok;
@@ -274,6 +274,7 @@ function runFrame(
   hud.update(hudView, {
     placing: input.placing,
     costs: { tower: selectBuild(world, 'tower').cost, mine: mineCost },
+    towers: { basic: selectBuild(world, 'tower', 'basic'), acid: selectBuild(world, 'tower', 'acid') },
   });
   selectionPanel.update(selectSelection(world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });
   const t6 = now();
