@@ -67,7 +67,8 @@ export function createGoldText(): GoldText {
       update(0);
     },
     show(gold) {
-      text.show(gold);
+      // Gold is whole coins: no decimal, unlike damage.
+      text.show(Math.round(gold));
     },
     lift(elevation) {
       object.position.y = elevation;

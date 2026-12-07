@@ -1,8 +1,9 @@
 import { Group } from 'three';
 import { CAMERA_ROTATION } from '../camera.ts';
 import { toScene } from '../coords.ts';
+import { PALETTE } from '../models/palette.ts';
 import { sequence, type Effect } from './effect.ts';
-import { createTextLabel } from './worldText.ts';
+import { createTextLabel, shownTenths } from './worldText.ts';
 
 export const DAMAGE_TEXT_SECONDS = 0.8;
 /**
@@ -25,10 +26,21 @@ const PUNCH_SECONDS = 0.12;
 
 // White, so yellow is free to mean gold (#204).
 export const DAMAGE_TEXT_COLOR = 0xffffff;
+/** Armour damage (#659): the towers' steel, so it reads as metal coming off, apart from health's white. */
+export const DAMAGE_TEXT_ARMOUR_COLOR = PALETTE.towerSteel;
+
+/** Whether a hit's health or armour damage shows a number: only above 0 once rounded to one decimal, so never a "0". */
+export function showsDamage(amount: number): boolean {
+  return shownTenths(amount) > 0;
+}
 
 export interface DamageText extends Effect {
-  /** Shows `damage`, rounded and clamped to 0..9999. Allocates nothing. */
-  show(damage: number): void;
+  /**
+   * Shows a hit's `armour` damage in steel and its `health` damage in white, each only when `showsDamage`, the armour
+   * first when both do: the order the hit spent them. One decimal when it isn't whole, clamped to 9999. Allocates
+   * nothing.
+   */
+  show(health: number, armour?: number): void;
   /**
    * Moves the label above a health bar anchored `anchor` tiles up; undefined (no anchor) keeps `DAMAGE_TEXT_HEIGHT`.
    * Set after `start`, before the next frame. Allocates nothing.
@@ -37,8 +49,8 @@ export interface DamageText extends Effect {
 }
 
 /**
- * `effect.damageText`: the damage of one hit as a white outlined number (worldText.ts) that pops, rises and fades above
- * the enemy. Faces the camera; stays where the hit landed. Named parts: `label` (the billboard group), `text` (its one
+ * `effect.damageText`: the damage of one hit as outlined numbers (worldText.ts), white for health and steel for armour,
+ * that pop, rise and fade above the enemy. Faces the camera; stays where the hit landed. Named parts: `label` (the billboard group), `text` (its one
  * mesh).
  */
 export function createDamageText(): DamageText {
@@ -80,8 +92,11 @@ export function createDamageText(): DamageText {
       offsetY = random() * SPREAD_Y;
       update(0);
     },
-    show(damage) {
-      text.show(damage);
+    show(health, armour = 0) {
+      const showsArmour = showsDamage(armour);
+      if (!showsArmour) text.show(health);
+      else if (showsDamage(health)) text.showPair(armour, DAMAGE_TEXT_ARMOUR_COLOR, health);
+      else text.show(armour, DAMAGE_TEXT_ARMOUR_COLOR);
     },
     overBar(anchor) {
       object.position.y = anchor === undefined ? DAMAGE_TEXT_HEIGHT : anchor + DAMAGE_TEXT_ABOVE_BAR;

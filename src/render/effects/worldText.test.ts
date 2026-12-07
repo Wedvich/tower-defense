@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { readLabel, type DrawnQuad } from './readLabel.ts';
-import { ATLAS, atlasTexture, CAP_HEIGHT, COIN_GAP, COIN_SIZE, createTextLabel, OUTLINE, type GlyphId } from './worldText.ts';
+import { glyphText, readLabel, type DrawnQuad } from './readLabel.ts';
+import {
+  ATLAS,
+  atlasTexture,
+  CAP_HEIGHT,
+  COIN_GAP,
+  COIN_SIZE,
+  createTextLabel,
+  OUTLINE,
+  PAIR_GAP,
+  type GlyphId,
+} from './worldText.ts';
 
 function glyph(id: GlyphId): (typeof ATLAS.glyphs)[number] {
   const found = ATLAS.glyphs.find((entry) => entry.id === id);
@@ -15,7 +25,7 @@ function shown(value: number, coin: boolean): DrawnQuad[] {
 }
 
 const fills = (quads: readonly DrawnQuad[]): DrawnQuad[] => quads.filter((quad) => quad.layer === 'fill');
-const text = (quads: readonly DrawnQuad[]): string => fills(quads).map((quad) => (quad.glyph === 'coin' ? '●' : String(quad.glyph))).join('');
+const text = (quads: readonly DrawnQuad[]): string => fills(quads).map((quad) => glyphText(quad.glyph)).join('');
 
 /** Left and right edge of the advance boxes, coin included. */
 function span(quads: readonly DrawnQuad[]): [number, number] {
@@ -33,12 +43,60 @@ describe('world text label', () => {
     expect(quads.slice(0, 5).map((quad) => quad.glyph)).toEqual(fills(quads).map((quad) => quad.glyph));
   });
 
-  it('shows multi-digit values most significant first, rounded and clamped to 0..9999', () => {
-    expect(text(shown(127.4, false))).toBe('127');
+  it('shows multi-digit values most significant first, rounded to one decimal and clamped to 0..9999', () => {
+    expect(text(shown(127.4, false))).toBe('127.4');
+    expect(text(shown(2.5, false))).toBe('2.5');
+    expect(text(shown(0.25, false))).toBe('0.3');
     expect(text(shown(-3, false))).toBe('0');
     expect(text(shown(Number.NaN, false))).toBe('0');
     expect(text(shown(123456, false))).toBe('9999');
+    expect(text(shown(9998.94, false))).toBe('9998.9');
+    expect(text(shown(9999.94, false))).toBe('9999');
     expect(text(shown(10, true))).toBe('●10');
+  });
+
+  it('leaves out the point when the tenth is 0', () => {
+    expect(text(shown(5, false))).toBe('5');
+    expect(text(shown(4.96, false))).toBe('5');
+    expect(text(shown(3.04, false))).toBe('3');
+    expect(text(shown(20, false))).toBe('20');
+  });
+
+  it('sets the point on the baseline, advancing by its own width', () => {
+    const [two, point, five] = fills(shown(2.5, false));
+    if (two === undefined || point === undefined || five === undefined) throw new Error('expected 2.5');
+    expect(point.glyph).toBe('point');
+    expect(point.pen - two.pen).toBeCloseTo(glyph(2).advance, 6);
+    expect(five.pen - point.pen).toBeCloseTo(glyph('point').advance, 6);
+    // Narrower than any digit, and sitting low: its quad tops out well under the cap.
+    expect(glyph('point').advance).toBeLessThan(glyph(1).advance);
+    expect(point.y1).toBeLessThan(two.y1 - CAP_HEIGHT / 2);
+  });
+
+  it('shows a pair side by side, PAIR_GAP apart, each number in its own tint, centred as one', () => {
+    const label = createTextLabel(0xffffff, false);
+    label.showPair(2.5, 0xa9bcd6, 12);
+    const quads = readLabel(label.mesh.geometry);
+    expect(text(quads)).toBe('2.512');
+    const row = fills(quads);
+    expect(row.map((quad) => quad.tint)).toEqual([0xa9bcd6, 0xa9bcd6, 0xa9bcd6, 0xffffff, 0xffffff]);
+    expect(quads.filter((quad) => quad.layer === 'outline').every((quad) => quad.tint === 0xffffff)).toBe(true);
+    const [, , five, one] = row;
+    expect((one?.pen ?? 0) - ((five?.pen ?? 0) + glyph(5).advance)).toBeCloseTo(CAP_HEIGHT * PAIR_GAP, 6);
+    const [left, right] = span(quads);
+    expect(left + right).toBeCloseTo(0, 6);
+  });
+
+  it('fits the longest pair, and a single number after a pair drops the gap', () => {
+    const label = createTextLabel(0xffffff, false);
+    label.showPair(9998.9, 0xa9bcd6, 9998.9);
+    expect(text(readLabel(label.mesh.geometry))).toBe('9998.99998.9');
+    label.show(42);
+    const quads = readLabel(label.mesh.geometry);
+    expect(text(quads)).toBe('42');
+    expect(fills(quads).every((quad) => quad.tint === 0xffffff)).toBe(true);
+    const [left, right] = span(quads);
+    expect(right - left).toBeCloseTo(glyph(4).advance + glyph(2).advance, 6);
   });
 
   it('advances each digit by its own width', () => {
@@ -113,7 +171,8 @@ describe('world text label', () => {
 describe('world text atlas', () => {
   it('packs every glyph cell inside the atlas without overlaps', () => {
     const rects = ATLAS.glyphs.flatMap((entry) => [entry.outline, entry.fill]);
-    expect(rects).toHaveLength(22);
+    // Outline and fill for each digit, the point and the coin.
+    expect(rects).toHaveLength(24);
     for (const [i, a] of rects.entries()) {
       expect(a.u0).toBeGreaterThanOrEqual(0);
       expect(a.u1).toBeLessThanOrEqual(1);
