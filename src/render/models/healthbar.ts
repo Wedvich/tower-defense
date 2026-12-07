@@ -11,7 +11,7 @@ import {
   type Object3D,
 } from 'three';
 import { mergeParts } from './merge.ts';
-import { MATERIALS, PALETTE } from './palette.ts';
+import { ARMOUR_CORRODED, ARMOUR_STEEL, MATERIALS, PALETTE } from './palette.ts';
 import type { InstancedPart } from './props.ts';
 
 /** Width of the fill at full health, in tiles: about a grunt's width. */
@@ -30,6 +30,8 @@ const MID_FRACTION = 0.5;
 const high = new Color(PALETTE.healthHigh);
 const mid = new Color(PALETTE.healthMid);
 const low = new Color(PALETTE.healthLow);
+const steel = new Color(ARMOUR_STEEL);
+const corrodedSteel = new Color(ARMOUR_CORRODED);
 
 // Built once; every bar shares these. Frame then track, one mesh: triangles draw in that order, so the track also wins any depth tie.
 const backingGeometry = mergeParts([
@@ -44,11 +46,16 @@ const backingGeometry = mergeParts([
 ]);
 // The fill spans x in [0, 1] so scaling x shrinks it toward its left edge.
 const fillGeometry = new PlaneGeometry(1, HEALTH_BAR_HEIGHT).translate(0.5, 0, 0);
+// The armour segment spans the whole track, between the frame and the track, so it hides behind the track until
+// `armourBarFill` scales it and brings it forward: unplaced instances leave the bar as it was before armour.
+const ARMOUR_DEPTH = LAYER_GAP / 2;
+const armourGeometry = new PlaneGeometry(HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT).translate(0, 0, ARMOUR_DEPTH);
 
 /**
- * `instanced('indicator.healthbar')`: `backing` and `fill` on the model's own geometries, unlit, casting no shadow and
- * facing +z. Place the fill with `healthBarFill`, which also gives its `instanceColor`. Both dither by `INSTANCE_FADE`,
- * so an enemy's bar fades in with it, as the model's does under `setSpawnFade`.
+ * `instanced('indicator.healthbar')`: `backing`, `fill` and `armour` on the model's own geometries, unlit, casting no
+ * shadow and facing +z. Place the fill with `healthBarFill` and the armour with `armourBarFill`, which also give their
+ * `instanceColor`s. All dither by `INSTANCE_FADE`, so an enemy's bar fades in with it, as the model's does under
+ * `setSpawnFade`.
  */
 export const HEALTH_BAR_PARTS: readonly InstancedPart[] = [
   {
@@ -59,11 +66,14 @@ export const HEALTH_BAR_PARTS: readonly InstancedPart[] = [
     receiveShadow: false,
   },
   { name: 'fill', geometry: fillGeometry, material: MATERIALS.instancedHealthFill, castShadow: false, receiveShadow: false },
+  { name: 'armour', geometry: armourGeometry, material: MATERIALS.instancedHealthFill, castShadow: false, receiveShadow: false },
 ];
 // Left edge of the track, in front of it; the fill sits here in both the model and the instanced bar.
 const fillPosition = new Vector3(-HEALTH_BAR_WIDTH / 2, 0, 2 * LAYER_GAP);
 const noRotation = new Quaternion();
 const fillScale = new Vector3();
+const armourPosition = new Vector3();
+const armourScale = new Vector3();
 
 interface Fill {
   readonly mesh: Mesh;
@@ -71,16 +81,18 @@ interface Fill {
   readonly material: MeshBasicMaterial;
 }
 
-// Each bar's fill, so setHealthBarFraction needs no scene search per call. Weak: dropped bars are collected.
+// Each bar's fill and armour, so the setters need no scene search per call. Weak: dropped bars are collected.
 const fills = new WeakMap<Object3D, Fill>();
+const armours = new WeakMap<Object3D, Fill>();
 
 /**
- * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, 2 draw calls: the
- * frame and track merged into one vertex-coloured mesh, and the fill.
- * Unlit and casts no shadow. Starts full; drive it with `setHealthBarFraction`.
+ * `indicator.healthbar`: flat bar in the XY plane facing +z, origin at its centre; ~0.62 × 0.16 tiles, up to 3 draw
+ * calls: the frame and track merged into one vertex-coloured mesh, the fill, and the armour segment when shown.
+ * Unlit and casts no shadow. Starts full with no armour; drive it with `setHealthBarFraction` and `setHealthBarArmour`.
  *
  * Named parts:
  * - `fill`: the coloured bar. Owns its material (one per bar), so it can be recoloured without touching other bars.
+ * - `armour`: the steel segment after the fill. Owns its material like `fill`; hidden while there's no armour.
  */
 export function createHealthBar(): Group {
   const bar = new Group();
@@ -94,9 +106,15 @@ export function createHealthBar(): Group {
   // Layers are only LAYER_GAP apart; draw order settles them if depth ever ties.
   fill.renderOrder = 1;
 
-  bar.add(backing, fill);
+  const armourMaterial = new MeshBasicMaterial();
+  const armour = new Mesh(armourGeometry, armourMaterial);
+  armour.name = 'armour';
+
+  bar.add(backing, fill, armour);
   fills.set(bar, { mesh: fill, material });
+  armours.set(bar, { mesh: armour, material: armourMaterial });
   setHealthBarFraction(bar, 1);
+  setHealthBarArmour(bar, 1, 0, false);
   return bar;
 }
 
@@ -107,11 +125,31 @@ function rampColor(fraction: number, target: Color): Color {
   return target.lerpColors(low, mid, (fraction - LOW_FRACTION) / (MID_FRACTION - LOW_FRACTION));
 }
 
-/** Width of the fill at `fraction` of full health, and its colour into `color`. Clamps to [0, 1]; NaN counts as 0. */
+/** Clamps to [0, 1]; NaN counts as 0. */
+function unit(value: number): number {
+  return Number.isNaN(value) ? 0 : MathUtils.clamp(value, 0, 1);
+}
+
+/** Width of the fill at `fraction` of full health, and its colour into `color`. */
 function fillLayout(fraction: number, color: Color): number {
-  const clamped = Number.isNaN(fraction) ? 0 : MathUtils.clamp(fraction, 0, 1);
+  const clamped = unit(fraction);
   rampColor(clamped, color);
   return clamped * HEALTH_BAR_WIDTH;
+}
+
+/**
+ * The armour segment's placement relative to the bar's origin into `position` and `scale`, and its colour into
+ * `color`. `start` is health's share of the full width and `fraction` armour's, both clamped to [0, 1]; the segment is
+ * cut at the bar's right edge. Returns its width in tiles.
+ */
+function armourLayout(start: number, fraction: number, corroded: boolean, position: Vector3, scale: Vector3, color: Color): number {
+  const left = unit(start);
+  const share = Math.min(unit(fraction), 1 - left);
+  color.copy(corroded ? corrodedSteel : steel);
+  // The geometry spans the track, centred, behind it; this scales it to the share and brings it level with the fill.
+  position.set((left + share / 2 - 0.5) * HEALTH_BAR_WIDTH, 0, fillPosition.z - ARMOUR_DEPTH);
+  scale.set(share, 1, 1);
+  return share * HEALTH_BAR_WIDTH;
 }
 
 /**
@@ -137,4 +175,34 @@ export function setHealthBarFraction(bar: Object3D, fraction: number): void {
 export function healthBarFill(fraction: number, out: { readonly matrix: Matrix4; readonly color: Color }): void {
   const width = fillLayout(fraction, out.color);
   out.matrix.compose(fillPosition, noRotation, fillScale.set(width, 1, 1));
+}
+
+/**
+ * Shows armour on a bar from `createHealthBar`: a segment right after the health fill, `start` (health's share of the
+ * bar's full width, max health + max armour) from the left edge and `fraction` (armour's share) wide. Steel grey, or
+ * acid green while `corroded`. Hidden at 0, so a bar without armour is as before. Shares are clamped to [0, 1]; NaN
+ * counts as 0. Pass the same shares as `setHealthBarFraction`'s, so the segment starts where the fill ends.
+ */
+export function setHealthBarArmour(bar: Object3D, start: number, fraction: number, corroded: boolean): void {
+  const armour = armours.get(bar);
+  if (armour === undefined) {
+    throw new Error(`'${bar.name}' is not an indicator.healthbar: it has no armour`);
+  }
+  const width = armourLayout(start, fraction, corroded, armour.mesh.position, armour.mesh.scale, armour.material.color);
+  armour.mesh.visible = width > 0;
+}
+
+/**
+ * The instanced counterpart of `setHealthBarArmour`, for the `armour` part of `instanced('indicator.healthbar')`:
+ * writes the armour instance's matrix relative to the bar's origin and its colour, with the same layout and clamping.
+ * At 0 the instance has zero width. Allocates nothing.
+ */
+export function armourBarFill(
+  start: number,
+  fraction: number,
+  corroded: boolean,
+  out: { readonly matrix: Matrix4; readonly color: Color },
+): void {
+  armourLayout(start, fraction, corroded, armourPosition, armourScale, out.color);
+  out.matrix.compose(armourPosition, noRotation, armourScale);
 }
