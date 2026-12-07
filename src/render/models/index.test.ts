@@ -89,6 +89,8 @@ describe('registered models', () => {
   it.each([
     ['tower.basic', 1, 1.5],
     ['tower.basic.2', 1.5, 1.9],
+    ['tower.acid', 1.2, 1.4],
+    ['tower.acid.2', 1.6, 1.9],
   ] as const)('builds %s within a 1×1 footprint, %d–%d tiles tall, standing on the origin and casting shadows', (id, min, max) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tower = createModel(id);
@@ -147,7 +149,16 @@ describe('registered models', () => {
   });
 
   it('shares geometry and materials between instances', () => {
-    for (const id of ['enemy.grunt', 'tower.basic', 'tower.basic.2', 'projectile.bolt', 'deposit.gold', 'mine.gold']) {
+    for (const id of [
+      'enemy.grunt',
+      'tower.basic',
+      'tower.basic.2',
+      'tower.acid',
+      'tower.acid.2',
+      'projectile.bolt',
+      'deposit.gold',
+      'mine.gold',
+    ]) {
       const [a, b] = [meshes(createModel(id)), meshes(createModel(id))];
       expect(a).toHaveLength(b.length);
       for (let i = 0; i < a.length; i++) {
@@ -163,6 +174,8 @@ describe('registered models', () => {
     ['enemy.brute', 1],
     ['tower.basic', 3],
     ['tower.basic.2', 3],
+    ['tower.acid', 3],
+    ['tower.acid.2', 3],
     ['indicator.healthbar', 2],
     ['deposit.gold', 1],
     ['mine.gold', 1],

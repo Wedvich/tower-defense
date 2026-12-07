@@ -3,6 +3,7 @@ import { FinishPartsMaterial } from './merge.ts';
 import { MATERIALS } from './palette.ts';
 import { describe, expect, it } from 'vitest';
 import { BARREL_LENGTH, BARREL_PIVOT_OFFSET, MUZZLE_HEIGHT } from '../../sim/index.ts';
+import { createAcidTower, createAcidTowerTier2 } from './acid.ts';
 import { createTower, createTowerTier2 } from './tower.ts';
 
 const DEG = Math.PI / 180;
@@ -12,6 +13,8 @@ const TOP_OF_HOUSING = 1.1;
 const TIERS = [
   ['tower.basic', createTower],
   ['tower.basic.2', createTowerTier2],
+  ['tower.acid', createAcidTower],
+  ['tower.acid.2', createAcidTowerTier2],
 ] as const satisfies readonly (readonly [string, () => Group])[];
 
 function partsOf(tower: Object3D): { head: Object3D; barrel: Object3D } {

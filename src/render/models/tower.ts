@@ -5,13 +5,14 @@ import { FINISHES, MATERIALS, PALETTE } from './palette.ts';
 
 // The barrel's shape is the sim's shot geometry (sim/config.ts): the sim fires along it, so the model draws the same numbers.
 
-/** Pivot of the `head` group; head parts are placed relative to it. */
-const HEAD_BASE = 0.8;
-const MUZZLE_Y = MUZZLE_HEIGHT - HEAD_BASE;
+/** Pivot of the `head` group, shared by every tower model; head parts are placed relative to it. */
+export const HEAD_BASE = 0.8;
+/** `MUZZLE_HEIGHT` in head space: where the barrel pivots. */
+export const MUZZLE_Y = MUZZLE_HEIGHT - HEAD_BASE;
 
 // Barrel parts are built in pivot space. The barrel runs 0.12 back into the housing, with its taper continued, so its
 // back end stays hidden when pitched; at pitch 0 the visible part is unchanged.
-const BARREL_TUCK = 0.12;
+export const BARREL_TUCK = 0.12;
 const MUZZLE_RING_LENGTH = 0.06;
 const BARREL_TUBE_END = BARREL_LENGTH - MUZZLE_RING_LENGTH / 2;
 const BARREL_TUBE_LENGTH = BARREL_TUBE_END + BARREL_TUCK;
@@ -164,7 +165,7 @@ function part(geometry: BufferGeometry): Mesh {
  *   pivots at `BARREL_PIVOT_OFFSET` forward on the head's axis, at `MUZZLE_HEIGHT`. Clear of the housing from −10° to +30°.
  */
 export function createTower(): Group {
-  return assemble('tower.basic', tier1);
+  return assembleTower('tower.basic', { ...tier1, barrel: barrelGeometry });
 }
 
 /**
@@ -178,10 +179,21 @@ export function createTower(): Group {
  * fires from the same muzzle.
  */
 export function createTowerTier2(): Group {
-  return assemble('tower.basic.2', tier2);
+  return assembleTower('tower.basic.2', { ...tier2, barrel: barrelGeometry });
 }
 
-function assemble(name: string, geometries: { readonly base: BufferGeometry; readonly head: BufferGeometry }): Group {
+/** One merged geometry per moving part. `barrel` is built in pivot space, its tip at `BARREL_LENGTH` on +x. */
+export interface TowerGeometries {
+  readonly base: BufferGeometry;
+  readonly head: BufferGeometry;
+  readonly barrel: BufferGeometry;
+}
+
+/**
+ * Stands `geometries` up as a tower: `base`, `head` at `HEAD_BASE` and `barrel` at its pivot. Every tower model goes
+ * through here, so none can move the shot geometry.
+ */
+export function assembleTower(name: string, geometries: TowerGeometries): Group {
   const tower = new Group();
   tower.name = name;
   const base = part(geometries.base);
@@ -190,7 +202,7 @@ function assemble(name: string, geometries: { readonly base: BufferGeometry; rea
   const head = part(geometries.head);
   head.name = 'head';
   head.position.y = HEAD_BASE;
-  const barrel = part(barrelGeometry);
+  const barrel = part(geometries.barrel);
   barrel.name = 'barrel';
   barrel.position.set(BARREL_PIVOT_OFFSET, MUZZLE_Y, 0);
 

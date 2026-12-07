@@ -21,6 +21,12 @@ export const PALETTE = {
   towerDark: 0x2c3442,
   // Tier-2 trim (#610): duller and browner than `gold`, so an upgraded tower never reads as a gold deposit or bounty.
   towerBrass: 0xb8914a,
+  // Acid tower (#651): a sickly yellow-green vat, lighter than grass so it stands off the ground in greyscale too, and
+  // copper, redder than `towerBrass`, so neither tier reads as a basic tower.
+  acidVat: 0xa4bd3e,
+  copper: 0xc0703c,
+  // The acid itself, unlit like `energy`: the glass head and the nozzle tip glow the colour of the shot.
+  acidGlow: 0xc6ff3a,
   energy: 0x7ff3ff,
   // Near-white cyan: the upgrade flash reads as the core's energy at full power, not as fire or a hit.
   upgradeFlash: 0xe8fdff,
