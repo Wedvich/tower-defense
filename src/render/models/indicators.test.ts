@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIsoCamera } from '../camera.ts';
 import { HEALTH_BAR_FRAME } from './healthbar.ts';
 import { createModel } from './index.ts';
-import { INDICATOR_STROKE, strokeOffset, strokeVertexShader } from './indicators.ts';
+import {
+  DASH_DUTY,
+  DASH_PERIOD,
+  INDICATOR_STROKE,
+  dashFragmentShader,
+  strokeOffset,
+  strokeVertexShader,
+} from './indicators.ts';
 import { setLook } from './looks.ts';
 
 const IDS = ['indicator.range', 'indicator.tile'] as const;
@@ -210,6 +217,19 @@ describe('stroke shader', () => {
     expect(shader).toContain('strokeWorld.xz += strokeOffset(position.xz, edgeIn, edgeOut);');
     expect(shader).toContain(`* ${HEALTH_BAR_FRAME.toFixed(6)};`);
     expect(shader.indexOf('#include <begin_vertex>')).toBeLessThan(shader.indexOf('vec4 strokeWorld'));
+    expect(shader).not.toContain('vDash');
+  });
+
+  it('dashes only the stroke, by a whole number of world-sized dashes per turn, when dashed', () => {
+    const vertex = strokeVertexShader(ShaderLib.basic.vertexShader, true);
+    expect(vertex).toContain('vDashLocal = position.xz;');
+    expect(vertex).toContain('vDashScale = length(modelMatrix[0].xyz);');
+
+    const fragment = dashFragmentShader(ShaderLib.basic.fragmentShader);
+    expect(fragment).toContain('varying vec2 vDashLocal;');
+    expect(fragment.indexOf('#include <color_fragment>')).toBeLessThan(fragment.indexOf('if (vColor.a > 0.5)'));
+    expect(fragment).toContain(`floor(PI2 * vDashScale / ${DASH_PERIOD.toFixed(6)} + 0.5)`);
+    expect(fragment).toContain(`> ${DASH_DUTY.toFixed(6)}) discard;`);
   });
 });
 

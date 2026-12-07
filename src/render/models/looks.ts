@@ -13,10 +13,11 @@ import {
   type Object3D,
 } from 'three';
 import { markFadeOverlay, withoutSpawnFade } from './fade.ts';
+import { StrokeMaterial } from './indicators.ts';
 import { PartsMaterial } from './merge.ts';
 import { PALETTE } from './palette.ts';
 
-export type Look = 'none' | 'hover' | 'selected' | 'ghost' | 'blocked';
+export type Look = 'none' | 'hover' | 'selected' | 'ghost' | 'blocked' | 'upgrade';
 
 /** Outline width in CSS pixels, at any zoom. */
 const OUTLINE_WIDTH = 3;
@@ -54,6 +55,7 @@ const hulls = new WeakMap<Mesh, Mesh>();
 const white = new Color(0xffffff);
 const ghostTint = new Color(PALETTE.lookGhost);
 const blockedTint = new Color(PALETTE.lookBlocked);
+const upgradeTint = new Color(PALETTE.lookUpgrade);
 
 /**
  * Applies a look to any object from `createModel` (models and indicators):
@@ -62,6 +64,8 @@ const blockedTint = new Color(PALETTE.lookBlocked);
  *   child, so the outline turns and pitches with `head` and `barrel`. Flat indicators have no back faces from above,
  *   so they get no visible outline.
  * - `ghost`: translucent, no depth write, no shadows. `blocked`: the same, tinted red.
+ * - `upgrade`: the range ring an upgrade would give (#633): `lookUpgrade` gold at full strength, its stroke dashed, so
+ *   it never reads as the solid pale ring beside it. Meant for `indicator.range`; anything else only turns gold.
  * - `none`: the original materials and shadow flags, with no hull children left behind.
  *
  * Idempotent and free when the look is unchanged, so render can call it every frame. Never mutates shared palette
@@ -139,6 +143,7 @@ function variantOf(source: Material, look: VariantLook): Material {
   const variant = source.clone();
   variant.name = `${source.name}#${look}`;
   if (look === 'hover') lift(variant);
+  else if (look === 'upgrade') gild(variant);
   else translucent(variant, look === 'blocked' ? blockedTint : ghostTint, look === 'blocked' ? BLOCKED_TINT : GHOST_TINT);
   byLook.set(look, variant);
   return variant;
@@ -161,6 +166,16 @@ function lift(material: Material): void {
     return;
   }
   emissive.copy(color).multiplyScalar(HOVER_LIFT);
+}
+
+function gild(material: Material): void {
+  if (material instanceof StrokeMaterial) material.dashed = true;
+  if (material instanceof PartsMaterial) {
+    material.color.copy(upgradeTint);
+    material.colorMix = 1;
+    return;
+  }
+  colorOf(material)?.copy(upgradeTint);
 }
 
 function translucent(material: Material, tint: Color, amount: number): void {

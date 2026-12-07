@@ -171,8 +171,21 @@ vec2 strokeOffset(vec2 position, vec2 edgeIn, vec2 edgeOut) {
 }
 `;
 
-/** Adds the stroke inset to a three.js mesh vertex shader: the inset ring moves by `strokeOffset` in world space. */
-export function strokeVertexShader(vertexShader: string): string {
+/**
+ * Dash period along a dashed stroke, in tiles of arc (#633). World units, so a bigger ring gets more dashes rather than
+ * longer ones; the shader rounds to a whole number per turn so no dash is cut short at the seam.
+ */
+export const DASH_PERIOD = 0.7;
+/** Share of each period that is drawn; the rest is a gap through to the ground. */
+export const DASH_DUTY = 0.6;
+
+/**
+ * Adds the stroke inset to a three.js mesh vertex shader: the inset ring moves by `strokeOffset` in world space. With
+ * `dashed`, also passes `dashFragmentShader` the object-space position and the object's ground scale.
+ */
+export function strokeVertexShader(vertexShader: string, dashed = false): string {
+  const dashVaryings = dashed ? 'varying vec2 vDashLocal;\nvarying float vDashScale;\n' : '';
+  const dashWrites = dashed ? '\nvDashLocal = position.xz;\nvDashScale = length(modelMatrix[0].xyz);' : '';
   return vertexShader
     .replace(
       '#include <common>',
@@ -180,25 +193,63 @@ export function strokeVertexShader(vertexShader: string): string {
 attribute float strokeInset;
 attribute vec2 edgeIn;
 attribute vec2 edgeOut;
-${STROKE_VERTEX}`,
+${dashVaryings}${STROKE_VERTEX}`,
     )
     .replace(
       '#include <project_vertex>',
       `vec4 strokeWorld = modelMatrix * vec4(transformed, 1.0);
 if (strokeInset > 0.5) strokeWorld.xz += strokeOffset(position.xz, edgeIn, edgeOut);
 vec4 mvPosition = viewMatrix * strokeWorld;
-gl_Position = projectionMatrix * mvPosition;`,
+gl_Position = projectionMatrix * mvPosition;${dashWrites}`,
     );
 }
 
 /**
- * The indicator material plus the screen-space stroke. A subclass, not an `onBeforeCompile` assigned to an instance,
- * because `setLook` clones materials for ghost and blocked looks and `clone()` keeps the class but not instance
- * functions.
+ * Cuts the stroke of a three.js basic fragment shader into dashes around the object's centre, leaving the fill whole.
+ * Stroke and fill differ in vertex alpha (`strokedProfile`) and the step between them is a zero-width quad, so
+ * `vColor.a` tells them apart with no blend.
  */
-class StrokeMaterial extends MeshBasicMaterial {
+export function dashFragmentShader(fragmentShader: string): string {
+  return fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec2 vDashLocal;
+varying float vDashScale;`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+if (vColor.a > 0.5) {
+  float dashes = max(1.0, floor(PI2 * vDashScale / ${DASH_PERIOD.toFixed(6)} + 0.5));
+  if (fract(atan(vDashLocal.y, vDashLocal.x) / PI2 * dashes) > ${DASH_DUTY.toFixed(6)}) discard;
+}`,
+    );
+}
+
+/**
+ * The indicator material plus the screen-space stroke, cut into dashes when `dashed`. A subclass, not an
+ * `onBeforeCompile` assigned to an instance, because `setLook` clones materials for its looks and `clone()` keeps the
+ * class and copied fields but not instance functions.
+ */
+export class StrokeMaterial extends MeshBasicMaterial {
+  /** Set before first render: three reads it only when it builds the program. */
+  dashed = false;
+
+  override copy(source: this): this {
+    super.copy(source);
+    this.dashed = source.dashed;
+    return this;
+  }
+
   override onBeforeCompile(shader: WebGLProgramParametersWithUniforms): void {
-    shader.vertexShader = strokeVertexShader(shader.vertexShader);
+    shader.vertexShader = strokeVertexShader(shader.vertexShader, this.dashed);
+    if (this.dashed) shader.fragmentShader = dashFragmentShader(shader.fragmentShader);
+  }
+
+  // three.js keys programs on `onBeforeCompile`'s source by default, which is the same for dashed and solid.
+  override customProgramCacheKey(): string {
+    return this.dashed ? 'stroke.dashed' : 'stroke';
   }
 }
 
