@@ -9,8 +9,8 @@ import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower, field, fieldWorld, NO_SOURCE, pendingHit, stepN } from './testing.ts';
 
 /**
- * A test-only tier whose hits corrode, like the acid tiers to come (#647): 2 damage, corroding for 240 ticks at 30
- * armour a second, which wears an exact 0.5 a tick.
+ * A test-only tier whose hits corrode like the acid tiers' (#647), but at 30 armour a second, which wears an exact 0.5
+ * a tick: 2 damage, corroding for 240 ticks.
  */
 const CORRODING = {
   ...TOWER_TIERS.basic,

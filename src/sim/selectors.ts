@@ -1,4 +1,4 @@
-import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TowerTier, type TowerTierId } from './config.ts';
+import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TargetRule, type TowerTier, type TowerTierId, type TowerTypeName } from './config.ts';
 import { Armour, Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, StatusEffects, Tower, TowerStats, type HitStatus, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
@@ -343,6 +343,10 @@ export interface TowerStatsView {
   readonly range: number;
   /** True for the tower the game starts with, false for every tower the player builds. */
   readonly starter: boolean;
+  /** Its tower type: its tier's `type`. */
+  readonly type: TowerTypeName;
+  /** How it picks a target. */
+  readonly targeting: TargetRule;
   /** Its row in `TOWER_TIERS`. */
   readonly tier: TowerTierId;
   /** That row's level: 1 for a tower as built. */
@@ -438,6 +442,8 @@ function towerStats(world: WorldReader, entity: Entity, tower: TowerData): Tower
     shotsPerSecond: TICK_RATE / tower.fireIntervalTicks,
     range: tower.range,
     starter: world.has(entity, Starter),
+    type: TOWER_TIERS[tower.tier].type,
+    targeting: tower.targeting,
     tier: tower.tier,
     level: TOWER_TIERS[tower.tier].level,
     upgrades: upgradeViews(world, entity, tower.tier),

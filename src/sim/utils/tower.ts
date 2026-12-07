@@ -6,15 +6,18 @@ import { emitEvent } from './events.ts';
 import { hasUnlock } from './unlocks.ts';
 
 /** The numbers a tier gives a tower, with the status its hits apply. */
-export type TierStats = Readonly<Pick<TowerData, 'damage' | 'onHit' | 'fireIntervalTicks' | 'range'>>;
+export type TierStats = Readonly<
+  Pick<TowerData, 'damage' | 'onHit' | 'fireIntervalTicks' | 'range' | 'targeting' | 'projectileAssetId'>
+>;
 
 /**
- * A tier's damage, hit status, fire interval and range: the one place a tower's numbers come from. The tech tree's
- * class buffs go here (#607), `onHit`'s `ticks` and `strength` included, so every caller sees them.
+ * A tier's damage, hit status, fire interval, range, target rule and projectile: the one place a tower's stats come
+ * from. The tech tree's class buffs go here (#607), `onHit`'s `ticks` and `strength` included, so every caller sees
+ * them; `targeting` and `projectileAssetId` aren't numbers and are copied as they are.
  */
 export function tierStats(tier: TowerTierId): TierStats {
-  const { damage, onHit, fireIntervalTicks, range } = TOWER_TIERS[tier];
-  return { range, damage, onHit, fireIntervalTicks };
+  const { damage, onHit, fireIntervalTicks, range, targeting, projectileAssetId } = TOWER_TIERS[tier];
+  return { range, damage, onHit, fireIntervalTicks, targeting, projectileAssetId };
 }
 
 /** What building a tower makes. `selectBuild` reads it too, so the ghost and range preview match the real tower. */

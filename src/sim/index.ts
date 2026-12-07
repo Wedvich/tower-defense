@@ -28,6 +28,7 @@ export {
   type GameSpeed,
   type Point,
   type ResourceType,
+  type TargetRule,
   type TowerTierId,
   type TowerTypeName,
 } from './config.ts';
