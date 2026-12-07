@@ -35,8 +35,13 @@ export interface InputOptions {
 /** UI view state render draws on top of the world. `main.ts` passes it to render as `Overlay`. */
 export interface InputView {
   readonly hovered: Entity | null;
-  /** `kind` is what is being placed, so `main.ts` can hand the overlay that kind's build view. */
-  readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind: BuildKind } | null;
+  /** `kind` is what is being placed, and for a tower `tower` its type, so the overlay can draw that build view. */
+  readonly ghost: {
+    readonly tile: Point;
+    readonly valid: boolean;
+    readonly kind: BuildKind;
+    readonly tower?: TowerTypeName;
+  } | null;
 }
 
 export interface InputController {
@@ -44,7 +49,7 @@ export interface InputController {
   update(world: WorldReader): InputView;
   /**
    * Enters placement mode for `kind`: deselects, drops hover, and shows a ghost tile under the cursor until a place or a
-   * cancel. While already placing, switches to `kind`. `tower` is the tower type, default basic; ignored until #649.
+   * cancel. While already placing, switches to `kind`. `tower` is the tower type, default basic; a mine ignores it.
    */
   startPlacement(kind: BuildKind, tower?: TowerTypeName): void;
   /** The kind being placed, or null when not placing. */
@@ -66,6 +71,8 @@ export function createInput(canvas: HTMLElement, { send, pick, camera, showRegio
   let world: WorldReader | null = null;
   let view = IDLE;
   let placing: BuildKind | null = null;
+  /** Meaningful only while `placing` is a tower. */
+  let placingTower: TowerTypeName = 'basic';
   /** Tile of a sent `placeTower` or `placeMine` the sim hasn't applied yet. */
   let placed: Point | null = null;
   let dragging = false;
@@ -155,8 +162,8 @@ export function createInput(canvas: HTMLElement, { send, pick, camera, showRegio
       }
       // One building per placement: a second click before the first applies would only be rejected by the sim.
       if (placed !== null || tile === null || world === null) return;
-      if (!selectPlacement(world, tile, placing).ok) return;
-      send({ type: PLACE_COMMAND[placing], x: tile.x, y: tile.y });
+      if (!selectPlacement(world, tile, placing, placingTower).ok) return;
+      send(PLACE_COMMAND[placing](tile, placingTower));
       placed = tile;
     },
     { signal },
@@ -236,6 +243,7 @@ export function createInput(canvas: HTMLElement, { send, pick, camera, showRegio
         current !== null &&
         ghost.valid === current.valid &&
         ghost.kind === current.kind &&
+        ghost.tower === current.tower &&
         ghost.tile.x === current.tile.x &&
         ghost.tile.y === current.tile.y);
     return same && view.hovered === null ? view : show({ hovered: null, ghost });
@@ -245,17 +253,21 @@ export function createInput(canvas: HTMLElement, { send, pick, camera, showRegio
     if (placed !== null) {
       // Holding the ghost until the sim spends the build avoids a blink on frames that run no step.
       // The placed tile turning occupied is our building spawning. Not gold: a bounty in the same step can hide the spend.
-      const check = selectPlacement(current, placed, kind);
+      const check = selectPlacement(current, placed, kind, placingTower);
       if (!check.ok && check.reason === 'occupied') {
         stopPlacement();
         return updateHover();
       }
-      if (check.ok) return showGhost({ tile: placed, valid: true, kind });
+      if (check.ok) return showGhost(ghostOf(placed, true, kind));
       // The tile went bad before the command applied, so the sim will reject it: let the player pick again.
       placed = null;
     }
     const tile = pointer === null ? null : pick(pointer.clientX, pointer.clientY).tile;
-    return showGhost(tile === null ? null : { tile, valid: selectPlacement(current, tile, kind).ok, kind });
+    return showGhost(tile === null ? null : ghostOf(tile, selectPlacement(current, tile, kind, placingTower).ok, kind));
+  }
+
+  function ghostOf(tile: Point, valid: boolean, kind: BuildKind): NonNullable<InputView['ghost']> {
+    return kind === 'tower' ? { tile, valid, kind, tower: placingTower } : { tile, valid, kind };
   }
 
   function updateHover(): InputView {
@@ -274,11 +286,12 @@ export function createInput(canvas: HTMLElement, { send, pick, camera, showRegio
       }
       return placing === null ? updateHover() : updatePlacement(next, placing);
     },
-    startPlacement(kind) {
+    startPlacement(kind, tower = 'basic') {
       // Deselecting first keeps the selected tower's range circle and the ghost's from showing together.
       send({ type: 'select', entity: null });
       showRegion(null);
       placing = kind;
+      placingTower = tower;
       placed = null;
       show(IDLE);
     },
@@ -315,7 +328,10 @@ const PAN_KEYS: Partial<Record<string, PanKey>> = {
 /** Wheel delta to pixels, by `WheelEvent.deltaMode`: pixels, lines, pages. */
 const WHEEL_MODE_PIXELS: Partial<Record<number, number>> = { 0: 1, 1: 40, 2: 800 };
 
-const PLACE_COMMAND = { tower: 'placeTower', mine: 'placeMine' } as const satisfies Record<BuildKind, Command['type']>;
+const PLACE_COMMAND = {
+  tower: ({ x, y }, tower) => ({ type: 'placeTower', x, y, tower }),
+  mine: ({ x, y }) => ({ type: 'placeMine', x, y }),
+} as const satisfies Record<BuildKind, (tile: Point, tower: TowerTypeName) => Command>;
 
 function cursorFor({ hovered, ghost }: InputView): string {
   if (ghost !== null) return ghost.valid ? 'crosshair' : 'not-allowed';

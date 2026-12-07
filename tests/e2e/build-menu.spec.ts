@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { MINE_COST, STARTING_GOLD, TOWER_COST } from '../../src/sim/config.ts';
-import { buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
+import { MINE_COST, STARTING_GOLD, TOWER_COST, TOWER_TIERS } from '../../src/sim/config.ts';
+import { acidItem, buildMenuItems, buildTrigger, expectPlacing, mineItem, openBuildMenu, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { nextFrames, showTile } from './tiles.ts';
 import { collectErrors } from './errors.ts';
 
-// The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower and Gold mine.
+// The Build menu (#254 as amended, checked by #257), seed 1: one `Build ▾` trigger with a dropdown of Tower, Acid tower
+// (#649) and Gold mine.
+
+const ACID_COST = TOWER_TIERS.acid.cost;
+const ACID_NOTE = 'Corrodes armour. Other towers hit it in full.';
 
 interface Box {
   readonly x: number;
@@ -61,7 +65,11 @@ test('the trigger is a menu button that opens and closes the dropdown', async ({
   await expect(buildMenuItems(page)).toBeVisible();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('menu', { name: 'Build' })).toBeVisible();
-  await expect(page.getByRole('menuitem')).toHaveText([`Tower · ${TOWER_COST}`, `Gold mine · ${MINE_COST}`]);
+  // innerText, so the acid tower's second line reads as its own line.
+  await expect(page.getByRole('menuitem')).toHaveText(
+    [`Tower · ${TOWER_COST}`, `Acid tower · ${ACID_COST} ${ACID_NOTE}`, `Gold mine · ${MINE_COST}`],
+    { useInnerText: true },
+  );
   await expect(towerItem(page)).toBeFocused();
 
   // A second click on the trigger closes it again.
@@ -132,9 +140,18 @@ test('picking an item closes the menu and starts placement of that kind; picking
   await nextFrames(page);
   await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'crosshair');
 
+  // The acid tower is a tower too: the trigger holds 'tower', and only its item is marked.
+  await pickBuild(page, 'tower', 'acid');
+  await expect(acidItem(page)).toHaveClass(/hud-build-item-placing/);
+  await expect(towerItem(page)).not.toHaveClass(/hud-build-item-placing/);
+  await page.mouse.move(grass.clientX, grass.clientY);
+  await nextFrames(page);
+  await expect(page.locator('#game canvas')).toHaveCSS('cursor', 'crosshair');
+
   await pickBuild(page, 'mine');
   await expect(mineItem(page)).toHaveClass(/hud-build-item-placing/);
   await expect(towerItem(page)).not.toHaveClass(/hud-build-item-placing/);
+  await expect(acidItem(page)).not.toHaveClass(/hud-build-item-placing/);
   // A mine is only valid on the deposit.
   await page.mouse.move(grass.clientX, grass.clientY);
   await nextFrames(page);
@@ -149,9 +166,10 @@ test('picking an item closes the menu and starts placement of that kind; picking
 test('an item is disabled while gold is below its cost, and keyboard focus skips it', async ({ page }) => {
   await openPaused(page);
   await expect(towerItem(page)).toBeEnabled();
+  await expect(acidItem(page)).toBeEnabled();
   await expect(mineItem(page)).toBeEnabled();
 
-  // A tower spends all the starting gold: both items are out of reach, the trigger still opens.
+  // A tower spends all the starting gold: every item is out of reach, the trigger still opens.
   await pickBuild(page, 'tower');
   const grass = await showTile(page, GRASS);
   await page.mouse.click(grass.clientX, grass.clientY);
@@ -160,6 +178,7 @@ test('an item is disabled while gold is below its cost, and keyboard focus skips
   await expect(buildTrigger(page)).toBeEnabled();
   await openBuildMenu(page);
   await expect(towerItem(page)).toBeDisabled();
+  await expect(acidItem(page)).toBeDisabled();
   await expect(mineItem(page)).toBeDisabled();
   await parkMouse(page);
   await page.screenshot({ path: 'test-results/build-menu-unaffordable.png' });
@@ -178,8 +197,10 @@ test('an item is disabled while gold is below its cost, and keyboard focus skips
   const { gold } = await buildState(page);
   expect(gold).toBeGreaterThanOrEqual(MINE_COST);
   expect(gold).toBeLessThan(TOWER_COST);
+  expect(gold).toBeLessThan(ACID_COST);
   await expect(mineItem(page)).toBeEnabled();
   await expect(towerItem(page)).toBeDisabled();
+  await expect(acidItem(page)).toBeDisabled();
   await buildTrigger(page).focus();
   await page.keyboard.press('ArrowDown');
   await expect(mineItem(page)).toBeFocused();
@@ -212,14 +233,18 @@ test('the keyboard opens the menu, arrows move and wrap, Enter picks, Tab leaves
   await trigger.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
+  await expect(acidItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(mineItem(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(towerItem(page), 'ArrowDown wraps to the first item').toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(mineItem(page), 'ArrowUp wraps to the last item').toBeFocused();
   await page.keyboard.press('ArrowUp');
+  await expect(acidItem(page)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
   await expect(towerItem(page)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expectClosed(page);
   await expectPlacing(page, 'mine');

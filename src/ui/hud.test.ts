@@ -11,10 +11,12 @@ import {
   step,
   TICK_RATE,
   type BuildKind,
+  type BuildView,
   type Command,
   type GameEvent,
   type Hud,
   type Point,
+  type TowerTypeName,
 } from '../sim/index.ts';
 import goldIcon from '../../assets/icons/resource-gold.svg?url';
 import { createHud, sideOf, type BuildControls, type HudView } from './hud.ts';
@@ -224,7 +226,7 @@ describe('createHud', () => {
       'hud-restart',
     ]);
     // Own bar item, so on a narrow window it wraps to the second line instead of pushing Restart off the edge.
-    expect(testIds(builds)).toEqual(['hud-build-menu', 'hud-build', 'hud-build-mine']);
+    expect(testIds(builds)).toEqual(['hud-build-menu', 'hud-build', 'hud-build-acid', 'hud-build-mine']);
     // Also its own item, after Build: below 1024px it wraps to the readout line.
     expect(waves).toBe(byTestId(root, 'hud-waves'));
     expect(testIds(waves)).toEqual(['hud-wave', 'hud-wave-status', 'hud-next-wave']);
@@ -493,8 +495,20 @@ describe('Wave readout', () => {
 
 describe('Build menu', () => {
   let root: HTMLElement;
-  const build = vi.fn<(kind: BuildKind) => void>();
-  const idle: BuildControls = { placing: null, costs: { tower: 50, mine: 25 } };
+  const build = vi.fn<(kind: BuildKind, tower?: TowerTypeName) => void>();
+  const fresh = createWorld({ seed: 1 });
+  setupGame(fresh);
+  /** A tower type's build view with `cost`; acid is dearer than basic here, so tests can tell their affordability apart. */
+  const towerView = (tower: TowerTypeName, cost: number, unlocked = true): BuildView => ({
+    ...selectBuild(fresh, 'tower', tower),
+    cost,
+    unlocked,
+  });
+  const idle: BuildControls = {
+    placing: null,
+    costs: { tower: 50, mine: 25 },
+    towers: { basic: towerView('basic', 50), acid: towerView('acid', 60) },
+  };
 
   beforeEach(() => {
     document.body.replaceChildren();
@@ -514,6 +528,7 @@ describe('Build menu', () => {
     readonly trigger: HTMLButtonElement;
     readonly menu: HTMLElement;
     readonly tower: HTMLButtonElement;
+    readonly acid: HTMLButtonElement;
     readonly mine: HTMLButtonElement;
   }
 
@@ -523,9 +538,11 @@ describe('Build menu', () => {
     const tower = button('hud-build');
     const menu = tower.parentElement;
     if (!menu) throw new Error('item without menu');
-    return { view, trigger: button('hud-build-menu'), menu, tower, mine: button('hud-build-mine') };
+    return { view, trigger: button('hud-build-menu'), menu, tower, acid: button('hud-build-acid'), mine: button('hud-build-mine') };
   }
 
+  const itemName = (item: HTMLElement): string | null | undefined => item.querySelector('.hud-build-item-name')?.textContent;
+  const itemNote = (item: HTMLElement): string | null | undefined => item.querySelector('.hud-build-item-note')?.textContent;
   const key = (target: HTMLElement, name: string): boolean =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   const isOpen = ({ trigger, menu }: Mounted): boolean => {
@@ -533,13 +550,14 @@ describe('Build menu', () => {
     return !menu.hidden;
   };
 
-  it('is one menu button over a closed menu of a tower and a gold mine, each with its cost from selectBuild', () => {
+  it('is one menu button over a closed menu of the tower types and a gold mine, each with its cost from selectBuild', () => {
     const world = createWorld({ seed: 1 });
     setupGame(world);
     const costs = { tower: selectBuild(world, 'tower').cost, mine: selectBuild(world, 'mine').cost };
+    const towers = { basic: selectBuild(world, 'tower', 'basic'), acid: selectBuild(world, 'tower', 'acid') };
     const mounted = mount();
-    const { view, trigger, menu, tower, mine } = mounted;
-    view.update(selectHud(world), { placing: null, costs });
+    const { view, trigger, menu, tower, acid, mine } = mounted;
+    view.update(selectHud(world), { placing: null, costs, towers });
 
     expect(trigger.textContent).toBe('Build ▾');
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
@@ -548,19 +566,45 @@ describe('Build menu', () => {
     expect(isOpen(mounted)).toBe(false);
     expect(menu.getAttribute('role')).toBe('menu');
     expect(mine.parentElement).toBe(menu);
-    for (const item of [tower, mine]) expect(item.getAttribute('role')).toBe('menuitem');
-    expect(tower.textContent).toBe(`Tower · ${costs.tower}`);
+    expect([...menu.children]).toEqual([tower, acid, mine]);
+    for (const item of [tower, acid, mine]) expect(item.getAttribute('role')).toBe('menuitem');
+    expect(tower.textContent).toBe(`Tower · ${towers.basic.cost}`);
+    expect(itemName(acid)).toBe(`Acid tower · ${towers.acid.cost}`);
+    expect(itemNote(acid)).toBe('Corrodes armour. Other towers hit it in full.');
     expect(mine.textContent).toBe(`Gold mine · ${costs.mine}`);
 
-    view.update(base, { placing: null, costs: { tower: 75, mine: 30 } });
+    view.update(base, {
+      placing: null,
+      costs: { tower: 75, mine: 30 },
+      towers: { basic: towerView('basic', 75), acid: towerView('acid', 80) },
+    });
     expect(tower.textContent).toBe('Tower · 75');
+    expect(itemName(acid)).toBe('Acid tower · 80');
     expect(mine.textContent).toBe('Gold mine · 30');
   });
 
+  it('hides a tower type whose unlock is missing, and skips it from the keyboard', () => {
+    const mounted = mount();
+    const { view, trigger, tower, acid, mine } = mounted;
+    const locked: BuildControls = { ...idle, towers: { ...idle.towers, acid: towerView('acid', 60, false) } };
+    view.update({ ...base, gold: 100 }, locked);
+    expect(acid.hidden).toBe(true);
+    expect(acid.disabled).toBe(true);
+
+    key(trigger, 'ArrowDown');
+    expect(document.activeElement).toBe(tower);
+    key(tower, 'ArrowDown');
+    expect(document.activeElement).toBe(mine);
+
+    view.update({ ...base, gold: 100 }, idle);
+    expect([acid.hidden, acid.disabled]).toEqual([false, false]);
+  });
+
   it('shows each cost as the gold coin directly before its amount', () => {
-    const { tower, mine } = mount();
+    const { tower, acid, mine } = mount();
     for (const [item, cost] of [
-      [tower, idle.costs.tower],
+      [tower, idle.towers.basic.cost],
+      [acid, idle.towers.acid.cost],
       [mine, idle.costs.mine],
     ] as const) {
       const icons = item.querySelectorAll('img');
@@ -572,21 +616,33 @@ describe('Build menu', () => {
     }
   });
 
-  it('opens on click, starts placement of the picked kind and closes', () => {
+  it('opens on click, starts placement of the picked kind and tower type, and closes', () => {
     const mounted = mount();
-    const { trigger, tower, mine } = mounted;
+    const { view, trigger, tower, acid, mine } = mounted;
+    view.update({ ...base, gold: 100 }, idle);
 
     trigger.click();
     expect(isOpen(mounted)).toBe(true);
     expect(document.activeElement).toBe(tower);
     mine.click();
-    expect(build.mock.calls).toEqual([['mine']]);
+    expect(build.mock.calls).toEqual([['mine', undefined]]);
     expect(isOpen(mounted)).toBe(false);
+
+    for (const item of [acid, tower]) {
+      trigger.click();
+      item.click();
+      expect(isOpen(mounted)).toBe(false);
+    }
+    expect(build.mock.calls.slice(1)).toEqual([
+      ['tower', 'acid'],
+      ['tower', 'basic'],
+    ]);
+    build.mockClear();
 
     trigger.click();
     trigger.click();
     expect(isOpen(mounted)).toBe(false);
-    expect(build).toHaveBeenCalledOnce();
+    expect(build).not.toHaveBeenCalled();
   });
 
   it('opens from the keyboard on the first enabled item, moves with the arrows, and Escape returns focus without cancelling placement', () => {
@@ -620,7 +676,7 @@ describe('Build menu', () => {
     key(tower, 'ArrowUp');
     expect(document.activeElement).toBe(mine);
     mine.click();
-    expect(build.mock.calls).toEqual([['mine']]);
+    expect(build.mock.calls).toEqual([['mine', undefined]]);
   });
 
   it('closes on Tab and Shift+Tab without stopping focus from moving', () => {
@@ -683,7 +739,7 @@ describe('Build menu', () => {
   });
 
   it('marks the trigger and the item while a kind is being placed, and clears both after', () => {
-    const { view, trigger, tower, mine } = mount();
+    const { view, trigger, tower, acid, mine } = mount();
     expect(trigger.hasAttribute('data-placing')).toBe(false);
 
     view.update(base, { ...idle, placing: 'mine' });
@@ -694,27 +750,41 @@ describe('Build menu', () => {
 
     view.update(base, { ...idle, placing: 'tower' });
     expect(trigger.getAttribute('data-placing')).toBe('tower');
+    expect(tower.classList.contains('hud-build-item-placing')).toBe(true);
+
+    // Only the tower type picked shows as held.
+    view.update({ ...base, gold: 100 }, idle);
+    acid.click();
+    view.update({ ...base, gold: 100 }, { ...idle, placing: 'tower' });
+    expect([tower, acid, mine].map((item) => item.classList.contains('hud-build-item-placing'))).toEqual([false, true, false]);
 
     view.update(base, idle);
     expect(trigger.hasAttribute('data-placing')).toBe(false);
     expect(tower.classList.contains('hud-build-item-placing')).toBe(false);
+    expect(acid.classList.contains('hud-build-item-placing')).toBe(false);
   });
 
   it('disables each item while gold is below its own cost, never the trigger', () => {
-    const { view, trigger, tower, mine } = mount();
+    const { view, trigger, tower, acid, mine } = mount();
 
     view.update({ ...base, gold: 24 }, idle);
-    expect([trigger.disabled, tower.disabled, mine.disabled]).toEqual([false, true, true]);
+    expect([trigger.disabled, tower.disabled, acid.disabled, mine.disabled]).toEqual([false, true, true, true]);
 
     view.update({ ...base, gold: 25 }, idle);
-    expect([tower.disabled, mine.disabled]).toEqual([true, false]);
+    expect([tower.disabled, acid.disabled, mine.disabled]).toEqual([true, true, false]);
 
     view.update({ ...base, gold: 50 }, idle);
-    expect([tower.disabled, mine.disabled]).toEqual([false, false]);
+    expect([tower.disabled, acid.disabled, mine.disabled]).toEqual([false, true, false]);
+
+    view.update({ ...base, gold: 60 }, idle);
+    expect([tower.disabled, acid.disabled, mine.disabled]).toEqual([false, false, false]);
+    expect(acid.hidden).toBe(false);
   });
 
   it('touches the menu only when affordability or placing changes, not on every gold change', () => {
     const { view, trigger, menu } = mount();
+    // Past every item's cost, so the gold changes below change no affordability.
+    view.update({ ...base, gold: 85 }, idle);
     const observer = new MutationObserver(() => undefined);
     for (const element of [trigger, menu]) {
       observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -732,6 +802,7 @@ describe('Build menu', () => {
   it('starts with every item disabled until the first build state arrives', () => {
     createHud(root, { send: () => undefined, restart: () => undefined, build }).update(base);
     expect(button('hud-build').disabled).toBe(true);
+    expect(button('hud-build-acid').disabled).toBe(true);
     expect(button('hud-build-mine').disabled).toBe(true);
   });
 
