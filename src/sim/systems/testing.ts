@@ -109,9 +109,9 @@ export const NO_SOURCE: Entity = -1;
 /** A contact point for hits whose position a test doesn't care about. */
 export const ANY_CONTACT = { x: 0, y: 0, height: 0.6 } as const;
 
-/** A hit as `ProjectileMovement` records it, of `damage` on `target`, touching it at `at`. */
+/** A hit as `ProjectileMovement` records it, of `damage` with no status on `target`, touching it at `at`. */
 export function pendingHit(source: Entity, target: Entity, damage: number, at: Pick<PendingHit, 'x' | 'y' | 'height'> = ANY_CONTACT): PendingHit {
-  return { source, target, damage, ...at };
+  return { source, target, damage, onHit: null, ...at };
 }
 
 export function stepN(world: World, ticks: number): void {
@@ -139,6 +139,7 @@ export function addTower(world: World, x: number, y: number, stats: Partial<Towe
     tier: 'basic',
     range: 2,
     damage: 4,
+    onHit: null,
     fireIntervalTicks: 30,
     nextFireTick: 0,
     target: null,

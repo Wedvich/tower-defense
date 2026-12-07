@@ -54,6 +54,26 @@ export const Health = defineComponent<HealthData>('Health');
 export type ArmourData = { current: number; max: number };
 export const Armour = defineComponent<ArmourData>('Armour');
 
+/**
+ * A status that lasts until a tick: active while `Time.tick < untilTick` (`isActive`). `strength` means what its kind
+ * needs: for corrosion, the armour worn away a second.
+ */
+export type TimedEffect = { untilTick: number; strength: number };
+
+/**
+ * Every status an enemy can carry, a slot per kind (see `docs/architecture/sim.md`, "Status effects"). On every enemy
+ * from spawn; a status starting or ending writes its slot in place, never adds or removes a component. Only
+ * `applyStatus` starts or refreshes a slot.
+ */
+export type StatusEffectsData = { corroded: TimedEffect };
+export const StatusEffects = defineComponent<StatusEffectsData>('StatusEffects');
+
+/** A status kind: a slot of `StatusEffects`. */
+export type StatusKind = keyof StatusEffectsData;
+
+/** The status a tier's hits apply: `status` for `ticks` ticks at `strength` (see `TimedEffect`). */
+export type HitStatus = { readonly status: StatusKind; readonly ticks: number; readonly strength: number };
+
 /** Heading in radians: 0 faces +x, increasing clockwise seen from above (towards +y). */
 export type FacingData = { angle: number };
 export const Facing = defineComponent<FacingData>('Facing');
@@ -94,6 +114,7 @@ export type TowerData = {
   tier: TowerTierId;
   range: number;
   damage: number;
+  onHit: HitStatus | null;
   fireIntervalTicks: number;
   turnRadiansPerSecond: number;
   nextFireTick: number;
@@ -123,6 +144,7 @@ export type ProjectileData = {
   source: Entity;
   target: Entity;
   damage: number;
+  onHit: HitStatus | null;
   tilesPerSecond: number;
   launchX: number;
   launchY: number;

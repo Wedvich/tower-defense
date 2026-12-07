@@ -16,7 +16,7 @@ describe('ApplyDamage and Death', () => {
     hits.push(pendingHit(NO_SOURCE, enemy, 4, { x: 2.85, y: 2.45, height: 0.62 }));
     step(world);
     expect(world.get(enemy, Health)).toEqual({ current: 6, max: 10 });
-    expect(selectEvents(world)).toEqual([{ type: 'enemyHit', entity: enemy, x: 2.85, y: 2.45, height: 0.62, assetId: 'enemy.grunt', damage: 4, armourDamage: 0, tick: 1 }]);
+    expect(selectEvents(world)).toEqual([{ type: 'enemyHit', entity: enemy, x: 2.85, y: 2.45, height: 0.62, assetId: 'enemy.grunt', damage: 4, armourDamage: 0, corroded: false, tick: 1 }]);
     expect(selectHud(world).kills).toBe(0);
 
     hits.push(pendingHit(NO_SOURCE, enemy, 6));
@@ -24,7 +24,7 @@ describe('ApplyDamage and Death', () => {
     expect(world.exists(enemy)).toBe(false);
     expect(selectHud(world)).toMatchObject({ kills: 1, leaks: 0, gold: STARTING_GOLD + ENEMY_TYPES.grunt.bounty });
     expect(selectEvents(world)).toEqual([
-      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 6, armourDamage: 0, tick: 2 },
+      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 6, armourDamage: 0, corroded: false, tick: 2 },
       { type: 'enemyKilled', entity: enemy, ...field(3, 2.5), bounty: ENEMY_TYPES.grunt.bounty, tick: 2 },
     ]);
 
@@ -39,8 +39,8 @@ describe('ApplyDamage and Death', () => {
     step(world);
     expect(selectHud(world).kills).toBe(1);
     expect(selectEvents(world)).toEqual([
-      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 10, armourDamage: 0, tick: 1 },
-      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 10, armourDamage: 0, tick: 1 },
+      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 10, armourDamage: 0, corroded: false, tick: 1 },
+      { type: 'enemyHit', entity: enemy, ...ANY_CONTACT, assetId: 'enemy.grunt', damage: 10, armourDamage: 0, corroded: false, tick: 1 },
       { type: 'enemyKilled', entity: enemy, ...field(3, 2.5), bounty: ENEMY_TYPES.grunt.bounty, tick: 1 },
     ]);
     stepN(world, 10);

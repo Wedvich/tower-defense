@@ -79,6 +79,7 @@ function addTower(world: World, { at, range, damage, fireIntervalTicks }: Layout
     tier: 'basic',
     range,
     damage,
+    onHit: null,
     fireIntervalTicks,
     turnRadiansPerSecond: TOWER_TURN_RATE,
     nextFireTick: 0,

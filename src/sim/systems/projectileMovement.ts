@@ -24,8 +24,8 @@ export const ProjectileMovement = defineSystem('ProjectileMovement', (world) => 
       position.x = contact.x;
       position.y = contact.y;
       world.deferred.destroy(entity);
-      const { source, target, damage } = projectile;
-      hits.push({ source, target, damage, x: contact.x, y: contact.y, height: boltHeight(projectile, contact) });
+      const { source, target, damage, onHit } = projectile;
+      hits.push({ source, target, damage, onHit, x: contact.x, y: contact.y, height: boltHeight(projectile, contact) });
       continue;
     }
     position.x = to.x;

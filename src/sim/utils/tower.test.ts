@@ -24,11 +24,11 @@ import { addTowerComponents, BASIC_TOWER, checkUpgrade, tierStats } from './towe
 
 describe('tierStats', () => {
   it("gives tier 1 today's tower numbers, so building a tower plays as before", () => {
-    expect(tierStats('basic')).toEqual({ damage: TOWER_DAMAGE, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, range: TOWER_RANGE });
+    expect(tierStats('basic')).toEqual({ damage: TOWER_DAMAGE, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, onHit: null, range: TOWER_RANGE });
   });
 
   it('gives tier 2 double damage and more reach at the same fire interval (#607)', () => {
-    expect(tierStats('basic.2')).toEqual({ damage: 10, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, range: 5.5 });
+    expect(tierStats('basic.2')).toEqual({ damage: 10, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, onHit: null, range: 5.5 });
   });
 
   it('is what addTowerComponents writes onto a new tower, at tier 1 with its model', () => {
@@ -221,6 +221,7 @@ describe("the selected tower's upgrades", () => {
         cost: UPGRADE_COST,
         damage: stats.damage,
         armourDamage: 5,
+        onHit: null,
         shotsPerSecond: TICK_RATE / stats.fireIntervalTicks,
         range: stats.range,
         check: { ok: true },

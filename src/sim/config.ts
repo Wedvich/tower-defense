@@ -2,6 +2,7 @@
  * Tunable numbers for the simulation, in one place.
  * Units: tiles for distance, ticks for time (see docs/ARCHITECTURE.md, "The tick").
  */
+import type { HitStatus } from './components.ts';
 
 /** Simulation ticks per second. */
 export const TICK_RATE = 60;
@@ -268,6 +269,8 @@ export type TowerTier = {
   readonly cost: number;
   /** Health one projectile takes off its target. */
   readonly damage: number;
+  /** The status its hits apply (see `docs/architecture/sim.md`, "Status effects"); null for none. */
+  readonly onHit: HitStatus | null;
   /** Ticks between shots. */
   readonly fireIntervalTicks: number;
   /** Reach in tiles, centre to centre. */
@@ -295,6 +298,7 @@ export const TOWER_TIERS = {
     from: null,
     cost: TOWER_COST,
     damage: TOWER_DAMAGE,
+    onHit: null,
     fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
     range: TOWER_RANGE,
     assetId: 'tower.basic',
@@ -307,6 +311,7 @@ export const TOWER_TIERS = {
     from: 'basic',
     cost: 60,
     damage: 10,
+    onHit: null,
     fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
     range: 5.5,
     assetId: 'tower.basic.2',

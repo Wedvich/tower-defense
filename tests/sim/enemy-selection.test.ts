@@ -93,7 +93,7 @@ describe('enemy selection', () => {
       if (eventsOf(w, 'enemyKilled').some((event) => event.entity === enemy)) return true;
       const hits = eventsOf(w, 'enemyHit').filter((event) => event.entity === enemy);
       health -= hits.reduce((sum, { damage }) => sum + damage, 0);
-      expect(selectSelection(w)?.enemy).toEqual({ type: 'grunt', health, maxHealth: GRUNT.health, armour: 0, maxArmour: 0, tilesPerSecond: GRUNT.tilesPerSecond });
+      expect(selectSelection(w)?.enemy).toEqual({ type: 'grunt', health, maxHealth: GRUNT.health, armour: 0, maxArmour: 0, corrodedSeconds: null, tilesPerSecond: GRUNT.tilesPerSecond });
       if (hits.length > 0) healths.push(health);
       return false;
     });
@@ -132,6 +132,7 @@ describe('enemy selection', () => {
       maxHealth: BRUTE.health,
       armour: BRUTE.armour,
       maxArmour: BRUTE.armour,
+      corrodedSeconds: null,
       tilesPerSecond: BRUTE.tilesPerSecond,
     });
   });
