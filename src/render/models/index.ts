@@ -12,6 +12,7 @@
  * same geometries as their models, with materials that dither by `INSTANCE_FADE`.
  */
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { createAcidTower, createAcidTowerTier2 } from './acid.ts';
 import { createBolt } from './bolt.ts';
 import { BRUTE_PARTS, createBrute } from './brute.ts';
 import { createDeposit } from './deposit.ts';
@@ -46,6 +47,8 @@ const registry = new Map<string, ModelFactory>([
   ['marker.buildSite', createBuildSiteMarker],
   ['mine.gold', createMine],
   ['projectile.bolt', createBolt],
+  ['tower.acid', createAcidTower],
+  ['tower.acid.2', createAcidTowerTier2],
   ['tower.basic', createTower],
   ['tower.basic.2', createTowerTier2],
   ['volcano.crater', createVolcano],
