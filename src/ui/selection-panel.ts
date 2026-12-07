@@ -267,7 +267,7 @@ interface UpgradeButtons {
   /** The upgrade whose button is hovered or focused, as the latest `update` reported it; null when none is. */
   readonly previewed: UpgradeView | null;
   readonly rangePreview: RangePreview | null;
-  /** `entity` is the shown tower, or null when no tower is shown; one button per entry of `upgrades`. */
+  /** `entity` is the shown tower, or null when no tower is shown; one button per entry of `upgrades`, or `Max tier` when it's empty. */
   update(entity: Entity | null, upgrades: readonly UpgradeView[]): void;
 }
 
@@ -275,11 +275,19 @@ interface UpgradeButtons {
  * `Upgrade to tier 2 · <coin> 60`, one per upgrade the sim offers (#612): sends `upgradeTower`, which the sim checks again.
  * Disabled whenever the sim's own `check` refuses, so it enables the frame gold reaches the cost.
  * Hovering or focusing one previews it: the stat rows read `old → new`, and `rangePreview` holds its range for render.
+ * A tower with no upgrade left gets a `Max tier` line instead (#631).
  */
 function createUpgradeButtons(send: (command: Command) => void): UpgradeButtons {
   const element = document.createElement('div');
   element.className = 'selection-panel-upgrades';
   element.hidden = true;
+  // Plain text where the button was, so the top tier reads as finished, not as a button gone missing (playtest #625).
+  const maxTier = document.createElement('p');
+  maxTier.className = 'selection-panel-max-tier';
+  maxTier.setAttribute('data-testid', 'tower-max-tier');
+  maxTier.textContent = 'Max tier';
+  maxTier.hidden = true;
+  element.append(maxTier);
 
   let entity: Entity | null = null;
   let views: readonly UpgradeView[] = [];
@@ -342,7 +350,9 @@ function createUpgradeButtons(send: (command: Command) => void): UpgradeButtons 
         const view = views[i];
         if (view !== undefined) button.update(view);
       }
-      const hidden = views.length === 0;
+      const maxTierHidden = next === null || views.length > 0;
+      if (maxTier.hidden !== maxTierHidden) maxTier.hidden = maxTierHidden;
+      const hidden = next === null;
       if (element.hidden !== hidden) element.hidden = hidden;
       refresh();
     },
