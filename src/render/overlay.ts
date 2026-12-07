@@ -84,8 +84,8 @@ class Footprint {
 }
 
 /**
- * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower and a fainter
- * one at the range of an upgrade the panel previews, the placement ghost with its footprint, a pending tower's ghost
+ * Drawn over the entity objects: hover and selection looks, `indicator.range` around the selected tower and a second
+ * one with the `upgrade` look at the range of an upgrade the panel previews, the placement ghost with its footprint, a pending tower's ghost
  * look and footprint, and the outline of the region the unlock panel offers. Placing wins: while a ghost shows, no tower gets a hover or selection look. Reads the world and
  * the overlay; holds only scene objects.
  */
@@ -172,8 +172,8 @@ export class OverlayView {
     }
     if (this.previewRange === undefined) {
       this.previewRange = createModel('indicator.range');
-      // Fainter than today's ring, so the two read as now and after the upgrade.
-      setLook(this.previewRange, 'ghost');
+      // Gold and dashed, so it stands apart from today's ring as what the upgrade gives.
+      setLook(this.previewRange, 'upgrade');
     }
     this.placeRing(this.previewRange, centre, preview.range);
   }
