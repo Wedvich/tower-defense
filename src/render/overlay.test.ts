@@ -31,7 +31,7 @@ function fieldTile(x: number, y: number): Point {
 }
 
 /** The look `setLook` left on `object`, read back from what it changes: outline hulls and variant materials. */
-function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'ghost' | 'blocked' | 'other' {
+function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'ghost' | 'blocked' | 'upgrade' | 'other' {
   const meshes: Mesh[] = [];
   object.traverse((child) => {
     if (child instanceof Mesh) meshes.push(child);
@@ -39,7 +39,7 @@ function lookOf(object: Object3D): 'none' | 'hover' | 'selected' | 'ghost' | 'bl
   if (meshes.some((mesh) => mesh.name === 'look.outline')) return 'selected';
   const names = meshes.flatMap((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.name));
   if (names.every((name) => !name.includes('#'))) return 'none';
-  for (const look of ['hover', 'ghost', 'blocked'] as const) {
+  for (const look of ['hover', 'ghost', 'blocked', 'upgrade'] as const) {
     if (names.every((name) => name.endsWith(`#${look}`))) return look;
   }
   return 'other';
@@ -95,6 +95,14 @@ function fixture(): Fixture {
       step(world);
     },
   };
+}
+
+function meshCount(object: Object3D): number {
+  let count = 0;
+  object.traverse((child) => {
+    if (child instanceof Mesh) count += 1;
+  });
+  return count;
 }
 
 function rangeCircles(scene: Scene): Object3D[] {
@@ -161,7 +169,7 @@ describe('OverlayView', () => {
     expect(rangeCircles(scene)).toHaveLength(0);
   });
 
-  it("draws a fainter second ring at a previewed upgrade's range, only for the selected tower", () => {
+  it("draws a second ring with the upgrade look at a previewed upgrade's range, only for the selected tower", () => {
     const { scene, towers, draw, select } = fixture();
     const [a, b] = towers;
     select(a);
@@ -172,7 +180,9 @@ describe('OverlayView', () => {
       [4.5, 1, 4.5],
       [5.5, 1, 5.5],
     ]);
-    expect(circles.map(lookOf)).toEqual(['none', 'ghost']);
+    expect(circles.map(lookOf)).toEqual(['none', 'upgrade']);
+    // One draw call each: the look swaps materials, it adds no mesh.
+    expect(circles.map(meshCount)).toEqual([1, 1]);
     expect(circles.map(groundOf)).toEqual(Array(2).fill([CORE.x + 1.5, CORE.y + 10.5]));
     const [current, preview] = circles;
 

@@ -172,8 +172,8 @@ export class OverlayView {
     }
     if (this.previewRange === undefined) {
       this.previewRange = createModel('indicator.range');
-      // Fainter than today's ring, so the two read as now and after the upgrade.
-      setLook(this.previewRange, 'ghost');
+      // Gold and dashed, so it stands apart from today's ring as what the upgrade gives.
+      setLook(this.previewRange, 'upgrade');
     }
     this.placeRing(this.previewRange, centre, preview.range);
   }
