@@ -165,7 +165,7 @@ test('selecting a tower still shows the tower panel and its range ring', async (
 
   await click(page, TOWER);
   await expect(panel(page)).toBeVisible();
-  await expect(title(page)).toHaveText('Tower');
+  await expect(title(page)).toHaveText('Basic tower');
   await expect(page.getByTestId('tower-range')).toHaveText('4.5');
   await expect(hint(page)).toBeHidden();
   await expect(mineYield(page)).toBeHidden();
