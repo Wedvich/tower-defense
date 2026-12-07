@@ -27,6 +27,8 @@ export const PALETTE = {
   copper: 0xc0703c,
   // The acid itself, unlit like `energy`: the glass head and the nozzle tip glow the colour of the shot.
   acidGlow: 0xc6ff3a,
+  // Corroded enemies (#653): acid lime with no blue, yellower than grass, so a tinted enemy pops off the ground.
+  corrodedTint: 0xb8ff00,
   energy: 0x7ff3ff,
   // Armour break (#652): a cold near-white glint, the steel catching the light as the plates come off.
   armourGlint: 0xdde8f4,
@@ -86,6 +88,14 @@ export const FINISHES = {
   unlit: { roughness: 1, metalness: 0, unlit: true },
 } as const satisfies Record<string, Finish>;
 
+/**
+ * Armour's one steel (#653): the towers' steel, so armour reads as metal on the enemy and apart from the health ramp.
+ * The bar's armour segment, the armour damage numbers (damageText.ts) and `effect.armourBreak`'s plates all read it.
+ */
+export const ARMOUR_STEEL = PALETTE.towerSteel;
+/** Corroded armour (#653): the acid's own glow, so the bar segment ties to the tower that corroded it. */
+export const ARMOUR_CORRODED = PALETTE.acidGlow;
+
 function flat(color: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, flatShading: true, ...FINISHES.flat });
 }
@@ -105,8 +115,8 @@ export const MATERIALS = {
   upgradeFlash: new MeshBasicMaterial({ color: PALETTE.upgradeFlash }),
   // The acid shot (#652): unlit like `energy`, in the acid tower's glow, so the drop ties to its tower.
   acid: new MeshBasicMaterial({ color: PALETTE.acidGlow }),
-  // Armour plates (#652): the towers' steel, as the armour numbers are (damageText.ts), lit so they flicker as they tumble.
-  armourPlate: new MeshStandardMaterial({ color: PALETTE.towerSteel, flatShading: true, ...FINISHES.metal }),
+  // Armour plates (#652): the armour itself, so `ARMOUR_STEEL`; lit so they flicker as they tumble.
+  armourPlate: new MeshStandardMaterial({ color: ARMOUR_STEEL, flatShading: true, ...FINISHES.metal }),
   // Slag shed with the plates: dark iron, so the break reads as metal, never as the enemy coming apart.
   slag: flat(PALETTE.towerDark),
   // The glint when armour gives out: near-white steel, cooler than the hit's white and nothing like the death's orange.

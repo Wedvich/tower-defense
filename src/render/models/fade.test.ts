@@ -266,10 +266,10 @@ describe('setSpawnFade on indicator.healthbar', () => {
     return material.color;
   }
 
-  it('fades the frame and the fill, keeping the fill above the frame', () => {
+  it('fades the frame, the fill and the armour, keeping the fill above the frame', () => {
     const bar = createModel('indicator.healthbar');
     setSpawnFade(bar, 0.5);
-    expect(colors(bar)).toHaveLength(2);
+    expect(colors(bar)).toHaveLength(3);
     const fill = fillOf(bar);
     expect(colors(fill)[0]?.renderOrder).toBe(fill.renderOrder);
     for (const color of colors(bar)) expect(only(color.material).opacity).toBeCloseTo(0.5);

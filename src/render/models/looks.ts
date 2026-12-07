@@ -12,6 +12,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import type { StatusKind } from '../../sim/index.ts';
 import { markFadeOverlay, withoutSpawnFade } from './fade.ts';
 import { StrokeMaterial } from './indicators.ts';
 import { PartsMaterial } from './merge.ts';
@@ -57,6 +58,31 @@ const ghostTint = new Color(PALETTE.lookGhost);
 const blockedTint = new Color(PALETTE.lookBlocked);
 const upgradeTint = new Color(PALETTE.lookUpgrade);
 
+/** A status's tint on an enemy: each body part's colour mixes towards `color` by `amount`, in [0, 1] (0 = untinted). */
+export interface StatusTint {
+  readonly color: number;
+  readonly amount: number;
+}
+
+/**
+ * Each status's tint on an enemy, for `setStatusTint` and the instanced parts' `INSTANCE_TINT` alike. Key order is
+ * precedence: when two statuses are active, plumbing shows the first.
+ */
+export const STATUS_TINT = {
+  // Strong: the mix is in linear light, where a purple brute's blue survives a part-way mix and reads grey-olive on grass.
+  corroded: { color: PALETTE.corrodedTint, amount: 0.8 },
+} as const satisfies Record<StatusKind, StatusTint>;
+
+interface Tinted {
+  readonly tint: StatusTint;
+  readonly originals: readonly { readonly drawable: Drawable; readonly material: Material | Material[] }[];
+}
+
+const tinted = new WeakMap<Object3D, Tinted>();
+const tintedCopies = new WeakMap<Material, WeakMap<StatusTint, Material>>();
+const tintColor = new Color();
+const sourceColor = new Color();
+
 /**
  * Applies a look to any object from `createModel` (models and indicators):
  * - `hover`: an emissive lift on every part.
@@ -81,6 +107,69 @@ export function setLook(object: Object3D, look: Look): void {
     if (current !== undefined) restore(object, current);
     if (look !== 'none') applyLook(object, look);
   });
+}
+
+/**
+ * Tints an enemy drawn as its own object by its status (a `STATUS_TINT` row): each part's colour mixes towards
+ * `tint.color` by `tint.amount`, as `INSTANCE_TINT` does for an instance. Null, or an amount of 0, puts the model's own
+ * materials back.
+ *
+ * Sits under the looks and the spawn fade: it swaps the model's base materials with both taken off and put back on, and
+ * `setLook` and `setSpawnFade` keep the base they find, so any call order gives the same result. Idempotent and free
+ * when the row is unchanged. Never mutates shared palette materials: tinted copies are cached per (material, row) and
+ * shared by every object with that row. Never call it on a health bar: the bar's own colours carry its meaning.
+ */
+export function setStatusTint(object: Object3D, tint: StatusTint | null): void {
+  const next = tint !== null && tint.amount > 0 ? tint : undefined;
+  const current = tinted.get(object);
+  if (current?.tint === next) return;
+  withoutSpawnFade(object, () => {
+    const look = applied.get(object);
+    if (look !== undefined) restore(object, look);
+    if (current !== undefined) {
+      for (const { drawable, material } of current.originals) drawable.material = material;
+      tinted.delete(object);
+    }
+    if (next !== undefined) applyTint(object, next);
+    if (look !== undefined) applyLook(object, look.look);
+  });
+}
+
+function applyTint(object: Object3D, tint: StatusTint): void {
+  const originals = collect(object).map(({ drawable, material }) => ({ drawable, material }));
+  for (const { drawable, material } of originals) {
+    drawable.material = Array.isArray(material) ? material.map((each) => tintedOf(each, tint)) : tintedOf(material, tint);
+  }
+  tinted.set(object, { tint, originals });
+}
+
+function tintedOf(source: Material, tint: StatusTint): Material {
+  let byTint = tintedCopies.get(source);
+  if (byTint === undefined) {
+    byTint = new WeakMap();
+    tintedCopies.set(source, byTint);
+  }
+  const cached = byTint.get(tint);
+  if (cached !== undefined) return cached;
+
+  const copy = source.clone();
+  copy.name = `${source.name}#tint`;
+  mixTowards(copy, tintColor.set(tint.color), tint.amount);
+  byTint.set(tint, copy);
+  return copy;
+}
+
+/** Mixes the colour the material draws towards `target` by `amount`. Materials with no colour stay as they are. */
+function mixTowards(material: Material, target: Color, amount: number): void {
+  if (material instanceof PartsMaterial) {
+    // Draws mix(vertex, color, colorMix). Mixed again: mix(vertex, color', mix') with the same vertex weight.
+    const mix = 1 - (1 - material.colorMix) * (1 - amount);
+    sourceColor.copy(material.color).multiplyScalar(material.colorMix * (1 - amount));
+    material.color.copy(target).multiplyScalar(amount).add(sourceColor).multiplyScalar(1 / mix);
+    material.colorMix = mix;
+    return;
+  }
+  colorOf(material)?.lerp(target, amount);
 }
 
 function applyLook(object: Object3D, look: Exclude<Look, 'none'>): void {
@@ -165,7 +254,9 @@ function lift(material: Material): void {
     color.lerp(white, HOVER_UNLIT_LIFT);
     return;
   }
-  emissive.copy(color).multiplyScalar(HOVER_LIFT);
+  // A `PartsMaterial`'s shader already scales emissive by the colour it draws (tinted or not), so it lifts by white.
+  if (material instanceof PartsMaterial) emissive.setScalar(HOVER_LIFT);
+  else emissive.copy(color).multiplyScalar(HOVER_LIFT);
 }
 
 function gild(material: Material): void {

@@ -29,8 +29,8 @@ import { createVolcano } from './volcano.ts';
 
 export { INSTANCE_FADE, setSpawnFade } from './fade.ts';
 export { FOG_LOOK } from './fog.ts';
-export { healthBarFill } from './healthbar.ts';
-export { setLook, type Look } from './looks.ts';
+export { armourBarFill, healthBarFill } from './healthbar.ts';
+export { STATUS_TINT, setLook, setStatusTint, type Look, type StatusTint } from './looks.ts';
 export { MOUNTAIN_IDS } from './mountain.ts';
 export type { InstancedPart } from './props.ts';
 export { TERRAIN_LOOK } from './terrain.ts';

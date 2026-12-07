@@ -76,8 +76,8 @@ function fill(count: number, value: readonly number[]): Float32Array {
 
 /**
  * Standard material for `mergeParts` geometry: white base colour times the vertex colours. Emissive is tinted by the
- * vertex colour too, so the hover lift (`looks.ts`) makes each part glow in its own colour, as it did when parts had
- * their own materials. A subclass, not an instance `onBeforeCompile`, because `setLook` clones materials and `clone()`
+ * colour each part draws too (its vertex colour, mixed by `colorMix`), so the hover lift (`looks.ts`) makes each part
+ * glow in its own colour, as it did when parts had their own materials, and a status-tinted part glow in its tint. A subclass, not an instance `onBeforeCompile`, because `setLook` clones materials and `clone()`
  * keeps the class but not instance functions.
  *
  * `colorMix` lerps the vertex colours toward `color`, so a ghost look tints every part like it tinted each part's own
@@ -115,7 +115,7 @@ export class PartsMaterial extends MeshStandardMaterial {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= mix( vColor.rgb, vec3( 1.0 ), colorMix );',
+        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= mix( vColor.rgb, diffuse, colorMix );',
       );
   }
 }

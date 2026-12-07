@@ -10,8 +10,9 @@ import {
   type Material,
   type Object3D,
 } from 'three';
-import { describe, expect, it } from 'vitest';
-import { createModel, setLook, type Look } from './index.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { FADE_COLOR_NAME } from './fade.ts';
+import { STATUS_TINT, createModel, setLook, setSpawnFade, setStatusTint, type Look, type StatusTint } from './index.ts';
 import { StrokeMaterial } from './indicators.ts';
 import { OUTLINE_FLOOR } from './looks.ts';
 import { PartsMaterial } from './merge.ts';
@@ -377,5 +378,166 @@ describe('setLook', () => {
       setLook(ring, 'upgrade');
       expect(strokeOf(ring)).toBe(gold);
     });
+  });
+});
+
+describe('setStatusTint', () => {
+  const corroded = STATUS_TINT.corroded;
+
+  /** The material drawing the brute's colour: its own, or its spawn fade's colour child's while it fades. */
+  function colourMaterial(brute: Object3D): PartsMaterial {
+    const [body] = parts(brute).filter((mesh) => mesh.name !== FADE_COLOR_NAME);
+    const child = body?.children.find((each) => each.name === FADE_COLOR_NAME);
+    const material = only((child instanceof Mesh ? child : body)?.material ?? []);
+    if (!(material instanceof PartsMaterial)) throw new Error(`expected a PartsMaterial, got ${material.type}`);
+    return material;
+  }
+
+  function materials(brute: Object3D): unknown[] {
+    return parts(brute).map((mesh) => mesh.material);
+  }
+
+  /** Checks what the brute draws for its skin, before lighting, against the skin mixed towards `tint`. */
+  function expectTinted(brute: Object3D, tint: StatusTint | null): void {
+    const vertex = new Color(PALETTE.bruteSkin);
+    const material = colourMaterial(brute);
+    const expected = tint === null ? vertex : vertex.clone().lerp(new Color(tint.color), tint.amount);
+    expectSameColor(vertex.clone().lerp(material.color, material.colorMix), expected);
+  }
+
+  function outlined(brute: Object3D): boolean {
+    return hullsOf(brute).length > 0;
+  }
+
+  function lifted(brute: Object3D): boolean {
+    return colourMaterial(brute).emissive.getHex() !== 0;
+  }
+
+  it('holds a sickly green for every status kind', () => {
+    const hsl = new Color(corroded.color).getHSL({ h: 0, s: 0, l: 0 });
+    expect(hsl.h * 360).toBeGreaterThan(60);
+    expect(hsl.h * 360).toBeLessThan(110);
+    expect(corroded.amount).toBeGreaterThan(0);
+    expect(corroded.amount).toBeLessThanOrEqual(1);
+  });
+
+  it('mixes each part towards the tint by its amount, and null or amount 0 puts the own materials back', () => {
+    const brute = createModel('enemy.brute');
+    const before = snapshot(brute);
+    setStatusTint(brute, corroded);
+    expectTinted(brute, corroded);
+    expect(snapshot(brute)).not.toEqual(before);
+
+    setStatusTint(brute, null);
+    expect(snapshot(brute)).toEqual(before);
+    setStatusTint(brute, corroded);
+    setStatusTint(brute, { color: corroded.color, amount: 0 });
+    expect(snapshot(brute)).toEqual(before);
+  });
+
+  it.each(['hover', 'selected'] as const)('keeps the %s look in either order, and clearing either keeps the other', (look) => {
+    const has = look === 'hover' ? lifted : outlined;
+
+    const tintFirst = createModel('enemy.brute');
+    setStatusTint(tintFirst, corroded);
+    setLook(tintFirst, look);
+    const lookFirst = createModel('enemy.brute');
+    setLook(lookFirst, look);
+    setStatusTint(lookFirst, corroded);
+
+    for (const brute of [tintFirst, lookFirst]) {
+      expect(has(brute)).toBe(true);
+      expectTinted(brute, corroded);
+    }
+    expect(materials(tintFirst)).toEqual(materials(lookFirst));
+
+    setLook(tintFirst, 'none');
+    expect(has(tintFirst)).toBe(false);
+    expectTinted(tintFirst, corroded);
+    setStatusTint(lookFirst, null);
+    expect(has(lookFirst)).toBe(true);
+    expectTinted(lookFirst, null);
+  });
+
+  it('lifts a hovered tinted part in its tinted colour', () => {
+    const brute = createModel('enemy.brute');
+    setStatusTint(brute, corroded);
+    setLook(brute, 'hover');
+    // The shader scales emissive by the colour drawn, so a grey emissive lifts each part in its own tinted colour.
+    const { emissive } = colourMaterial(brute);
+    expect(emissive.r).toBeGreaterThan(0);
+    expect(emissive.g).toBeCloseTo(emissive.r, 6);
+    expect(emissive.b).toBeCloseTo(emissive.r, 6);
+  });
+
+  it('keeps the spawn fade in either order, and clearing either keeps the other', () => {
+    const tintFirst = createModel('enemy.brute');
+    setStatusTint(tintFirst, corroded);
+    setSpawnFade(tintFirst, 0.4);
+    const fadeFirst = createModel('enemy.brute');
+    setSpawnFade(fadeFirst, 0.4);
+    setStatusTint(fadeFirst, corroded);
+
+    for (const brute of [tintFirst, fadeFirst]) {
+      expect(colourMaterial(brute).opacity).toBeCloseTo(0.4);
+      expectTinted(brute, corroded);
+    }
+
+    setSpawnFade(tintFirst, 1);
+    expect(colourMaterial(tintFirst).opacity).toBe(1);
+    expectTinted(tintFirst, corroded);
+    setStatusTint(fadeFirst, null);
+    expect(colourMaterial(fadeFirst).opacity).toBeCloseTo(0.4);
+    expectTinted(fadeFirst, null);
+  });
+
+  it('keeps a look and a spawn fade together over it, and unwinds to the plain model', () => {
+    const brute = createModel('enemy.brute');
+    const plain = snapshot(brute);
+    setSpawnFade(brute, 0.5);
+    setLook(brute, 'selected');
+    setStatusTint(brute, corroded);
+    expect(outlined(brute)).toBe(true);
+    expect(colourMaterial(brute).opacity).toBeCloseTo(0.5);
+    expectTinted(brute, corroded);
+
+    setStatusTint(brute, null);
+    setLook(brute, 'none');
+    setSpawnFade(brute, 1);
+    expect(snapshot(brute)).toEqual(plain);
+  });
+
+  it('changes and creates nothing when called again with the same row', () => {
+    const brute = createModel('enemy.brute');
+    setSpawnFade(brute, 0.5);
+    setLook(brute, 'hover');
+    setStatusTint(brute, corroded);
+    const before = snapshot(brute);
+    const clone = vi.spyOn(PartsMaterial.prototype, 'clone');
+    setStatusTint(brute, corroded);
+    expect(clone).not.toHaveBeenCalled();
+    clone.mockRestore();
+    expect(snapshot(brute)).toEqual(before);
+    expect(colourMaterial(brute).opacity).toBeCloseTo(0.5);
+  });
+
+  it('never changes shared palette materials, and shares tinted copies across models with the same row', () => {
+    const before = paletteState();
+    const a = createModel('enemy.brute');
+    const b = createModel('enemy.brute');
+    setStatusTint(a, corroded);
+    setStatusTint(b, corroded);
+    setLook(a, 'hover');
+    setStatusTint(a, null);
+    expect(paletteState()).toEqual(before);
+
+    setStatusTint(a, corroded);
+    setLook(a, 'none');
+    expect(materials(a)).toEqual(materials(b));
+    expect(parts(a)[0]?.material).toBe(parts(b)[0]?.material);
+    const weaker: StatusTint = { color: corroded.color, amount: corroded.amount / 2 };
+    setStatusTint(b, weaker);
+    expect(parts(a)[0]?.material).not.toBe(parts(b)[0]?.material);
+    expectTinted(b, weaker);
   });
 });

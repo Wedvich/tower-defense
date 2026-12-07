@@ -2,7 +2,7 @@ import { Mesh, Scene, Vector3, type Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
 import { createModel } from '../models/index.ts';
-import { PALETTE } from '../models/palette.ts';
+import { ARMOUR_STEEL } from '../models/palette.ts';
 import {
   createDamageText,
   DAMAGE_TEXT_ABOVE_BAR,
@@ -159,7 +159,7 @@ describe('effect.damageText', () => {
     if (text === undefined) throw new Error('expected a damage text');
     expect(shown(text)).toBe('2.5');
     expect(tints(text)).toEqual([DAMAGE_TEXT_ARMOUR_COLOR, DAMAGE_TEXT_ARMOUR_COLOR, DAMAGE_TEXT_ARMOUR_COLOR]);
-    expect(DAMAGE_TEXT_ARMOUR_COLOR).toBe(PALETTE.towerSteel);
+    expect(DAMAGE_TEXT_ARMOUR_COLOR).toBe(ARMOUR_STEEL);
     expect(DAMAGE_TEXT_ARMOUR_COLOR).not.toBe(DAMAGE_TEXT_COLOR);
   });
 

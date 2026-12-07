@@ -1,8 +1,9 @@
 import { Box3, Color, Matrix4, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HEALTH_BAR_WIDTH, createHealthBar, setHealthBarFraction } from './healthbar.ts';
-import { createModel, healthBarFill } from './index.ts';
-import { PALETTE } from './palette.ts';
+import { DAMAGE_TEXT_ARMOUR_COLOR } from '../effects/damageText.ts';
+import { HEALTH_BAR_WIDTH, createHealthBar, setHealthBarArmour, setHealthBarFraction } from './healthbar.ts';
+import { armourBarFill, createModel, healthBarFill } from './index.ts';
+import { ARMOUR_CORRODED, ARMOUR_STEEL, MATERIALS, PALETTE } from './palette.ts';
 
 function meshes(model: Object3D): Mesh[] {
   const found: Mesh[] = [];
@@ -32,12 +33,22 @@ function hue(color: Color): number {
   return color.getHSL({ h: 0, s: 0, l: 0 }).h * 360;
 }
 
+/** The fill instance's corners in bar space: its geometry is the model fill's, placed by the written matrix. */
+function instancedBox(fraction: number): { box: Box3; color: Color } {
+  const out = { matrix: new Matrix4(), color: new Color() };
+  healthBarFill(fraction, out);
+  const { mesh } = fillOf(createHealthBar());
+  mesh.geometry.computeBoundingBox();
+  const box = (mesh.geometry.boundingBox ?? new Box3()).clone().applyMatrix4(out.matrix);
+  return { box, color: out.color };
+}
+
 describe('indicator.healthbar', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('is registered: a flat bar in the XY plane, centred on its origin, in 2 draw calls', () => {
+  it('is registered: a flat bar in the XY plane, centred on its origin, in 2 draw calls without armour', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bar = createModel('indicator.healthbar');
     const box = new Box3().setFromObject(bar);
@@ -45,8 +56,10 @@ describe('indicator.healthbar', () => {
     const centre = box.getCenter(new Vector3());
 
     expect(warn).not.toHaveBeenCalled();
-    expect(meshes(bar)).toHaveLength(2);
+    expect(meshes(bar)).toHaveLength(3);
+    expect(meshes(bar).filter((mesh) => mesh.visible)).toHaveLength(2);
     expect(meshes(bar).filter((mesh) => mesh.name === 'fill')).toHaveLength(1);
+    expect(meshes(bar).filter((mesh) => mesh.name === 'armour' && !mesh.visible)).toHaveLength(1);
     expect(meshes(bar).some((mesh) => mesh.castShadow)).toBe(false);
     expect(size.z).toBeLessThan(0.01);
     expect(size.x).toBeGreaterThan(3 * size.y);
@@ -136,16 +149,6 @@ describe('indicator.healthbar', () => {
 });
 
 describe('healthBarFill', () => {
-  /** The fill instance's corners in bar space: its geometry is the model fill's, placed by the written matrix. */
-  function instancedBox(fraction: number): { box: Box3; color: Color } {
-    const out = { matrix: new Matrix4(), color: new Color() };
-    healthBarFill(fraction, out);
-    const { mesh } = fillOf(createHealthBar());
-    mesh.geometry.computeBoundingBox();
-    const box = (mesh.geometry.boundingBox ?? new Box3()).clone().applyMatrix4(out.matrix);
-    return { box, color: out.color };
-  }
-
   it.each([0, 0.25, 0.5, 1, Number.NaN, -1, 2])('matches setHealthBarFraction at %s', (fraction) => {
     const bar = createHealthBar();
     setHealthBarFraction(bar, fraction);
@@ -172,6 +175,125 @@ describe('healthBarFill', () => {
     expect(box.min.z).toBeGreaterThan(0);
     expect(box.min.y).toBeCloseTo(modelFill.min.y, 9);
     expect(box.max.y).toBeCloseTo(modelFill.max.y, 9);
+  });
+});
+
+describe('armourBarFill', () => {
+  function armourOf(bar: Object3D): { mesh: Mesh; material: MeshBasicMaterial } {
+    const mesh = bar.getObjectByName('armour');
+    if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshBasicMaterial)) throw new Error('bar has no armour');
+    return { mesh, material: mesh.material };
+  }
+
+  /** The armour instance's box in bar space: the model armour's geometry, placed by the written matrix. */
+  function instancedArmour(start: number, fraction: number, corroded: boolean): { box: Box3; color: Color } {
+    const out = { matrix: new Matrix4(), color: new Color() };
+    armourBarFill(start, fraction, corroded, out);
+    const { mesh } = armourOf(createHealthBar());
+    mesh.geometry.computeBoundingBox();
+    return { box: (mesh.geometry.boundingBox ?? new Box3()).clone().applyMatrix4(out.matrix), color: out.color };
+  }
+
+  const left = -HEALTH_BAR_WIDTH / 2;
+
+  it.each([
+    { name: 'full armour', start: 2 / 3, fraction: 1 / 3 },
+    { name: 'half armour', start: 2 / 3, fraction: 1 / 6 },
+    { name: 'hurt, full armour', start: 0.25, fraction: 1 / 3 },
+  ])('starts where health ends and spans its share of the full width: $name', ({ start, fraction }) => {
+    const { box } = instancedArmour(start, fraction, false);
+    const health = instancedBox(start).box;
+    expect(box.min.x).toBeCloseTo(health.max.x, 6);
+    expect(box.min.x).toBeCloseTo(left + start * HEALTH_BAR_WIDTH, 6);
+    expect(box.max.x - box.min.x).toBeCloseTo(fraction * HEALTH_BAR_WIDTH, 6);
+  });
+
+  it('fills the bar to its right edge at full health and full armour, and is steel grey', () => {
+    const { box, color } = instancedArmour(2 / 3, 1 / 3, false);
+    expect(box.max.x).toBeCloseTo(-left, 6);
+    expect(color.getHex()).toBe(ARMOUR_STEEL);
+    expect(DAMAGE_TEXT_ARMOUR_COLOR).toBe(ARMOUR_STEEL);
+    expect(MATERIALS.armourPlate.color.getHex()).toBe(ARMOUR_STEEL);
+  });
+
+  it('turns acid green while corroded', () => {
+    const { color } = instancedArmour(2 / 3, 1 / 6, true);
+    expect(color.getHex()).toBe(ARMOUR_CORRODED);
+    expect(color.getHex()).not.toBe(PALETTE.healthHigh);
+    expect(hue(color)).toBeGreaterThan(60);
+    expect(hue(color)).toBeLessThan(110);
+  });
+
+  it.each([
+    { name: 'no armour', start: 1, fraction: 0 },
+    { name: 'NaN', start: 0.5, fraction: Number.NaN },
+    { name: 'negative', start: 0.5, fraction: -1 },
+  ])('has zero width with $name', ({ start, fraction }) => {
+    const { box } = instancedArmour(start, fraction, false);
+    expect(box.max.x - box.min.x).toBe(0);
+  });
+
+  it('is cut at the right edge and clamps its start to the bar', () => {
+    expect(instancedArmour(0.8, 0.5, false).box.max.x).toBeCloseTo(-left, 6);
+    const before = instancedArmour(-1, 0.5, false).box;
+    expect(before.min.x).toBeCloseTo(left, 6);
+    expect(before.max.x - before.min.x).toBeCloseTo(0.5 * HEALTH_BAR_WIDTH, 6);
+    expect(instancedArmour(Number.NaN, 0.25, false).box.min.x).toBeCloseTo(left, 6);
+  });
+
+  it("sits level with the fill, in front of the backing, at the fill's height", () => {
+    const bar = createHealthBar();
+    bar.updateMatrixWorld(true);
+    const modelFill = new Box3().setFromObject(fillOf(bar).mesh);
+    const { box } = instancedArmour(0.5, 0.5, false);
+    expect(box.min.z).toBeCloseTo(modelFill.min.z, 9);
+    expect(box.max.z).toBeCloseTo(modelFill.max.z, 9);
+    expect(box.min.y).toBeCloseTo(modelFill.min.y, 9);
+    expect(box.max.y).toBeCloseTo(modelFill.max.y, 9);
+  });
+
+  it('hides behind the track until placed, so an unplaced instance leaves the bar as before', () => {
+    const { mesh } = armourOf(createHealthBar());
+    mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox ?? new Box3();
+    expect(box.max.z).toBeGreaterThan(0);
+    expect(box.max.z).toBeLessThan(instancedBox(1).box.min.z / 2 + 1e-9);
+    expect(box.min.x).toBeGreaterThanOrEqual(left - 1e-6);
+    expect(box.max.x).toBeLessThanOrEqual(-left + 1e-6);
+  });
+
+  it.each([
+    { start: 2 / 3, fraction: 1 / 3, corroded: false },
+    { start: 0.4, fraction: 1 / 6, corroded: true },
+    { start: 1, fraction: 0, corroded: false },
+  ])('matches setHealthBarArmour on the model bar: %o', ({ start, fraction, corroded }) => {
+    const bar = createHealthBar();
+    setHealthBarArmour(bar, start, fraction, corroded);
+    const { mesh, material } = armourOf(bar);
+    const { box, color } = instancedArmour(start, fraction, corroded);
+    expect(mesh.visible).toBe(fraction > 0);
+    expect(material.color.getHex()).toBe(color.getHex());
+    if (!mesh.visible) return;
+    bar.updateMatrixWorld(true);
+    const drawn = new Box3().setFromObject(mesh);
+    expect(drawn.min.x).toBeCloseTo(box.min.x, 6);
+    expect(drawn.max.x).toBeCloseTo(box.max.x, 6);
+    expect(drawn.min.z).toBeCloseTo(box.min.z, 9);
+  });
+
+  it('owns its material per bar, so recolouring one bar leaves the others', () => {
+    const a = createHealthBar();
+    const b = createHealthBar();
+    setHealthBarArmour(a, 0.5, 0.5, true);
+    setHealthBarArmour(b, 0.5, 0.5, false);
+    expect(armourOf(a).material).not.toBe(armourOf(b).material);
+    expect(armourOf(a).material.color.getHex()).toBe(ARMOUR_CORRODED);
+    expect(armourOf(b).material.color.getHex()).toBe(ARMOUR_STEEL);
+  });
+
+  it('starts hidden and rejects an object that is not a health bar', () => {
+    expect(armourOf(createHealthBar()).mesh.visible).toBe(false);
+    expect(() => setHealthBarArmour(createModel('enemy.grunt'), 0.5, 0.5, false)).toThrow(/not an indicator.healthbar/);
   });
 });
 

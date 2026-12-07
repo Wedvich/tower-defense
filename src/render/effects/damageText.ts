@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { CAMERA_ROTATION } from '../camera.ts';
 import { toScene } from '../coords.ts';
-import { PALETTE } from '../models/palette.ts';
+import { ARMOUR_STEEL } from '../models/palette.ts';
 import { sequence, type Effect } from './effect.ts';
 import { createTextLabel, shownTenths } from './worldText.ts';
 
@@ -26,8 +26,8 @@ const PUNCH_SECONDS = 0.12;
 
 // White, so yellow is free to mean gold (#204).
 export const DAMAGE_TEXT_COLOR = 0xffffff;
-/** Armour damage (#659): the towers' steel, so it reads as metal coming off, apart from health's white. */
-export const DAMAGE_TEXT_ARMOUR_COLOR = PALETTE.towerSteel;
+/** Armour damage (#659): `ARMOUR_STEEL`, as the bar's armour segment, so it reads as armour coming off, apart from health's white. */
+export const DAMAGE_TEXT_ARMOUR_COLOR = ARMOUR_STEEL;
 
 /** Whether a hit's health or armour damage shows a number: only above 0 once rounded to one decimal, so never a "0". */
 export function showsDamage(amount: number): boolean {
