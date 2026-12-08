@@ -92,6 +92,8 @@ interface Row<T, P = never> {
   readonly shown?: (view: T) => boolean;
   /** A line under the row, across both columns, explaining it. */
   readonly note?: string;
+  /** False hides the note while the row stays; absent: shown with the row. */
+  readonly noteShown?: (view: T) => boolean;
 }
 
 /** A tower stat that an upgrade can change: read the same way from the tower and from the upgrade. */
@@ -167,6 +169,8 @@ const ENEMY_ROWS: readonly Row<EnemyView>[] = [
     shown: (e) => e.maxArmour > 0,
     // The block's numbers are ARMOUR_BLOCK and ARMOUR_BLOCK_MAX_SHARE in the sim's config; no view carries them.
     note: 'Blocks 5 of each hit, at most half. Acid corrodes it.',
+    // Gone armour blocks nothing; the row stays so the enemy still reads as armoured.
+    noteShown: (e) => e.armour > 0,
   },
   {
     key: 'corroded',
@@ -202,7 +206,7 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
   const list = document.createElement('dl');
   list.className = 'selection-panel-stats';
   list.hidden = true;
-  const values = rows.map(({ key, label, format, change, shown, note }) => {
+  const values = rows.map(({ key, label, format, change, shown, note, noteShown }) => {
     const term = document.createElement('dt');
     term.textContent = label;
     const value = document.createElement('dd');
@@ -224,7 +228,7 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
       noteElement.textContent = note ?? '';
       list.append(noteElement);
     }
-    return { elements: [term, value, ...(noteElement === null ? [] : [noteElement])], current, arrow, format, change, shown };
+    return { elements: [term, value], noteElement, current, arrow, format, change, shown, noteShown };
   });
   return {
     list,
@@ -232,9 +236,11 @@ function createSection<T, P = never>(prefix: string, rows: readonly Row<T, P>[])
       const hidden = view === null;
       if (list.hidden !== hidden) list.hidden = hidden;
       if (view === null) return;
-      for (const { elements, current, arrow, format, change, shown } of values) {
+      for (const { elements, noteElement, current, arrow, format, change, shown, noteShown } of values) {
         const rowHidden = shown !== undefined && !shown(view);
         for (const element of elements) if (element.hidden !== rowHidden) element.hidden = rowHidden;
+        const noteHidden = rowHidden || (noteShown !== undefined && !noteShown(view));
+        if (noteElement !== null && noteElement.hidden !== noteHidden) noteElement.hidden = noteHidden;
         const text = format(view);
         if (current.data !== text) current.data = text;
         if (arrow === null || change === undefined) continue;
