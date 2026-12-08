@@ -8,6 +8,7 @@ import {
   type Entity,
   type Point,
   type SelectionView,
+  type TowerTypeName,
   type WorldReader,
 } from '../sim/index.ts';
 import { toScene } from './coords.ts';
@@ -20,8 +21,13 @@ import { RegionHighlight } from './regionHighlight.ts';
  */
 export interface Overlay {
   readonly hovered: Entity | null;
-  /** `kind` picks what the ghost draws; tower when absent. */
-  readonly ghost: { readonly tile: Point; readonly valid: boolean; readonly kind?: BuildKind } | null;
+  /** `kind` picks what the ghost draws, tower when absent; for a tower, `tower` its type, basic when absent. */
+  readonly ghost: {
+    readonly tile: Point;
+    readonly valid: boolean;
+    readonly kind?: BuildKind;
+    readonly tower?: TowerTypeName;
+  } | null;
   /** What is being placed, cursor on the map or not; null when nothing is. The ghost is null off the map, so can't tell. */
   readonly placing: BuildKind | null;
   /** The region the unlock panel offers, as an index into `selectMap().regions`; null or absent while it's closed. */
@@ -113,7 +119,7 @@ export class OverlayView {
 
   /** `objectFor` answers with the objects synced this frame, so call this after `EntitySync.update`. */
   update(world: WorldReader, overlay: Overlay, objectFor: (entity: Entity) => Object3D | undefined): void {
-    const build = selectBuild(world, overlay.ghost?.kind);
+    const build = selectBuild(world, overlay.ghost?.kind, overlay.ghost?.tower);
     const looked = lookedAt(world, overlay);
     const { selection } = looked;
     const next = new Map<Object3D, Look>();
