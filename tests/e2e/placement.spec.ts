@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {} from '../../src/debug.ts';
-import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS } from '../../src/sim/config.ts';
+import { STARTING_GOLD, TOWER_COST, TOWER_LANDING_TICKS, TOWER_TIERS } from '../../src/sim/config.ts';
 import type { Point } from '../../src/sim/index.ts';
-import { expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
+import { acidItem, expectPlacing, pickBuild, towerItem } from './buildMenu.ts';
 import { field } from './startMap.ts';
 import { parkMouse } from './mouse.ts';
 import { clickTile, hoverTile, nextFrames } from './tiles.ts';
@@ -110,6 +110,40 @@ test('Build enters placement mode; a path tile is blocked, a free tile builds a 
 
   await expectLandedAt(page, FREE);
   await expect(button).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('the Acid tower item builds an acid tower, with the same ghost rules and pending flow as the basic tower (#649)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openPaused(page);
+  const acidCost = TOWER_TIERS.acid.cost;
+
+  await pickBuild(page, 'tower', 'acid');
+  await hoverTile(page, PATH);
+  await expect(canvas(page)).toHaveCSS('cursor', 'not-allowed');
+  await clickTile(page, PATH);
+  await nextFrames(page);
+  expect(await build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+
+  await hoverTile(page, FREE);
+  await expect(canvas(page)).toHaveCSS('cursor', 'crosshair');
+  await nextFrames(page);
+  await page.screenshot({ path: 'test-results/placement-acid-ghost.png' });
+
+  // Paused, so it waits as pending, and Escape gives the build back as for the basic tower.
+  await clickTile(page, FREE);
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - acidCost, pending: FREE_TILE });
+  await expectPlacing(page, null);
+  await expect(acidItem(page)).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD, pending: null });
+  await expect(acidItem(page)).toBeEnabled();
+
+  await pickBuild(page, 'tower', 'acid');
+  await clickTile(page, FREE);
+  await expect.poll(() => build(page)).toEqual({ gold: STARTING_GOLD - acidCost, pending: FREE_TILE });
+  await expectLandedAt(page, FREE);
+  expect((await selection(page))?.stats?.type).toBe('acid');
   expect(errors).toEqual([]);
 });
 

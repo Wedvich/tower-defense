@@ -400,7 +400,21 @@ body {
 }
 
 .hud .hud-build-menu button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   text-align: left;
+}
+
+/* A locked tower type's item; the display above would otherwise show it. */
+.hud .hud-build-menu button[hidden] {
+  display: none;
+}
+
+.hud-build-item-note {
+  font-size: var(--ui-label-size);
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
 }
 
 .hud .hud-build-menu button.hud-build-item-placing {

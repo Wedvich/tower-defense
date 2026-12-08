@@ -1,20 +1,37 @@
 import type { BuildKind, BuildView, TowerTypeName } from '../sim/index.ts';
 import { BUILD_COST_RESOURCE, createCost } from './cost.ts';
 
-/** One item per kind, in this order. `hud-build` stays the tower's test id, as before there was a choice. */
+interface BuildItem {
+  readonly kind: BuildKind;
+  /** The tower type a tower item builds; absent for a mine. */
+  readonly tower?: TowerTypeName;
+  readonly label: string;
+  /** Second line, for a building whose use isn't plain from its name. */
+  readonly note?: string;
+  readonly testId: string;
+}
+
+/** One item per tower type and per other kind, in this order. `hud-build` stays the basic tower's test id, as before there was a choice. */
 const BUILD_ITEMS = [
-  { kind: 'tower', label: 'Tower', testId: 'hud-build' },
+  { kind: 'tower', tower: 'basic', label: 'Tower', testId: 'hud-build' },
+  {
+    kind: 'tower',
+    tower: 'acid',
+    label: 'Acid tower',
+    note: 'Corrodes armour. Other towers hit it in full.',
+    testId: 'hud-build-acid',
+  },
   { kind: 'mine', label: 'Gold mine', testId: 'hud-build-mine' },
-] as const satisfies readonly { readonly kind: BuildKind; readonly label: string; readonly testId: string }[];
+] as const satisfies readonly BuildItem[];
 
 /** What the build menu shows; `main.ts` builds it each frame. */
 export interface BuildControls {
   /** `InputController.placing`. */
   readonly placing: BuildKind | null;
-  /** `selectBuild(world, kind).cost` for each kind, in gold. */
+  /** `selectBuild(world, kind).cost` for each kind, in gold. The mine item reads its cost here; tower items read `towers`. */
   readonly costs: { readonly [K in BuildKind]: number };
-  /** Each tower type's build view. Nothing reads it yet: #649 gives each type its build item. */
-  readonly towers?: { readonly [T in TowerTypeName]: BuildView };
+  /** `selectBuild(world, 'tower', type)` for each tower type: its item's cost, and whether it shows at all (`unlocked`). */
+  readonly towers: { readonly [T in TowerTypeName]: BuildView };
 }
 
 export interface BuildMenu {
@@ -47,7 +64,11 @@ export function createBuildMenu(build: (kind: BuildKind, tower?: TowerTypeName) 
   menu.hidden = true;
   trigger.setAttribute('aria-controls', menu.id);
 
-  const items = BUILD_ITEMS.map(({ kind, label, testId }) => {
+  /** Which tower item started the placement, so only that item shows as held; only this menu starts one. */
+  let heldTower: TowerTypeName = 'basic';
+
+  const items = BUILD_ITEMS.map((item: BuildItem) => {
+    const { kind, tower, label, note, testId } = item;
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
@@ -58,17 +79,28 @@ export function createBuildMenu(build: (kind: BuildKind, tower?: TowerTypeName) 
     button.disabled = true;
     // `Tower · <coin> 50`; textContent reads `Tower · 50`, as before the coin.
     const cost = createCost(BUILD_COST_RESOURCE);
-    button.append(`${label} · `, cost.element);
+    const name = document.createElement('span');
+    name.className = 'hud-build-item-name';
+    name.append(`${label} · `, cost.element);
+    button.append(name);
+    if (note !== undefined) {
+      const line = document.createElement('span');
+      line.className = 'hud-build-item-note';
+      line.textContent = note;
+      button.append(line);
+    }
     button.addEventListener('click', () => {
       close();
-      build(kind);
+      if (tower !== undefined) heldTower = tower;
+      build(kind, tower);
     });
-    return { kind, button, cost };
+    return { kind, tower, button, cost };
   });
   menu.append(...items.map(({ button }) => button));
   element.append(trigger, menu);
 
   const isOpen = (): boolean => !menu.hidden;
+  // A hidden item is also disabled (see `update`), so this skips it too.
   const enabledItems = (): HTMLButtonElement[] => items.map(({ button }) => button).filter((button) => !button.disabled);
 
   function open(): void {
@@ -144,12 +176,15 @@ export function createBuildMenu(build: (kind: BuildKind, tower?: TowerTypeName) 
 
   return {
     element,
-    update(gold, { placing, costs }) {
-      for (const { kind, button, cost } of items) {
-        cost.set(costs[kind]);
-        const disabled = gold < costs[kind];
+    update(gold, { placing, costs, towers }) {
+      for (const { kind, tower, button, cost } of items) {
+        const view = tower === undefined ? { cost: costs[kind], unlocked: true } : towers[tower];
+        cost.set(view.cost);
+        const hidden = !view.unlocked;
+        if (button.hidden !== hidden) button.hidden = hidden;
+        const disabled = !view.unlocked || gold < view.cost;
         if (button.disabled !== disabled) button.disabled = disabled;
-        toggleClass(button, 'hud-build-item-placing', placing === kind);
+        toggleClass(button, 'hud-build-item-placing', placing === kind && (tower === undefined || tower === heldTower));
       }
       // Same look as the pressed buttons it replaces; an attribute, so tests and styles can read which kind is held.
       if (placing === null) trigger.removeAttribute('data-placing');

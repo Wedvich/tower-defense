@@ -349,11 +349,11 @@ describe('placement mode', () => {
     input.startPlacement('tower');
 
     hover(free, TOWER);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower' } });
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower', tower: 'basic' } });
     expect(canvas.style.cursor).toBe('crosshair');
 
     hover(path);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: path, valid: false, kind: 'tower' } });
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: path, valid: false, kind: 'tower', tower: 'basic' } });
     expect(canvas.style.cursor).toBe('not-allowed');
 
     hover(null);
@@ -375,11 +375,11 @@ describe('placement mode', () => {
     input.update(world);
     sent = [];
     click();
-    expect(sent).toEqual([{ type: 'placeTower', x: free.x, y: free.y }]);
+    expect(sent).toEqual([{ type: 'placeTower', x: free.x, y: free.y, tower: 'basic' }]);
 
     // A frame with no step: still placing, and the ghost stays on the placed tile even as the cursor moves.
     hover(path);
-    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower' } });
+    expect(input.update(world)).toEqual({ hovered: null, ghost: { tile: free, valid: true, kind: 'tower', tower: 'basic' } });
     expect(input.placing).toBe('tower');
 
     // A second click before the first applies sends nothing.
@@ -499,6 +499,33 @@ describe('placement mode', () => {
     ]);
   });
 
+  it('places the tower type it was started with: ghost, validity and command carry it, and Escape leaves as for basic', () => {
+    pause();
+    input.startPlacement('tower', 'acid');
+    expect(input.placing).toBe('tower');
+
+    hover(path);
+    expect(input.update(world).ghost).toEqual({ tile: path, valid: false, kind: 'tower', tower: 'acid' });
+    hover(free);
+    expect(input.update(world).ghost).toEqual({ tile: free, valid: true, kind: 'tower', tower: 'acid' });
+    sent = [];
+    click();
+    expect(sent).toEqual([{ type: 'placeTower', x: free.x, y: free.y, tower: 'acid' }]);
+
+    step(world);
+    expect(input.update(world).ghost).toBeNull();
+    expect(input.placing).toBeNull();
+    expect(selectBuild(world).pending?.tile).toEqual(free);
+
+    // A later basic placement builds basic again.
+    input.startPlacement('tower', 'acid');
+    press('Escape');
+    expect(input.placing).toBeNull();
+    input.startPlacement('tower');
+    hover(path);
+    expect(input.update(world).ghost?.tower).toBe('basic');
+  });
+
   it('leaves placement mode before cancelling a pending tower on Escape', () => {
     placePending();
     input.startPlacement('tower');
@@ -528,7 +555,7 @@ describe('placement mode', () => {
 
       input.startPlacement('tower');
       hover(deposit);
-      expect(input.update(world).ghost).toEqual({ tile: deposit, valid: false, kind: 'tower' });
+      expect(input.update(world).ghost).toEqual({ tile: deposit, valid: false, kind: 'tower', tower: 'basic' });
     });
 
     it('sends nothing for a click on grass', () => {
