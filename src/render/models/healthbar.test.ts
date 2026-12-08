@@ -1,7 +1,7 @@
 import { Box3, Color, Matrix4, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAMAGE_TEXT_ARMOUR_COLOR } from '../effects/damageText.ts';
-import { HEALTH_BAR_WIDTH, createHealthBar, setHealthBarArmour, setHealthBarFraction } from './healthbar.ts';
+import { HEALTH_BAR_DIVIDER, HEALTH_BAR_WIDTH, createHealthBar, setHealthBarArmour, setHealthBarFraction } from './healthbar.ts';
 import { armourBarFill, createModel, healthBarFill } from './index.ts';
 import { ARMOUR_CORRODED, ARMOUR_STEEL, MATERIALS, PALETTE } from './palette.ts';
 
@@ -34,9 +34,9 @@ function hue(color: Color): number {
 }
 
 /** The fill instance's corners in bar space: its geometry is the model fill's, placed by the written matrix. */
-function instancedBox(fraction: number): { box: Box3; color: Color } {
+function instancedBox(widthShare: number, healthFraction = widthShare): { box: Box3; color: Color } {
   const out = { matrix: new Matrix4(), color: new Color() };
-  healthBarFill(fraction, out);
+  healthBarFill(widthShare, healthFraction, out);
   const { mesh } = fillOf(createHealthBar());
   mesh.geometry.computeBoundingBox();
   const box = (mesh.geometry.boundingBox ?? new Box3()).clone().applyMatrix4(out.matrix);
@@ -78,9 +78,9 @@ describe('indicator.healthbar', () => {
     { fraction: 1, width: 1, color: PALETTE.healthHigh },
     { fraction: 0.5, width: 0.5, color: PALETTE.healthMid },
     { fraction: 0.2, width: 0.2, color: PALETTE.healthLow },
-  ])('at $fraction fills $width of the bar from the left edge', ({ fraction, width, color }) => {
+  ])('with equal numbers, as today: at $fraction fills $width of the bar from the left edge', ({ fraction, width, color }) => {
     const bar = createHealthBar();
-    setHealthBarFraction(bar, fraction);
+    setHealthBarFraction(bar, fraction, fraction);
 
     const span = fillSpan(bar);
     expect(span?.left).toBeCloseTo(-HEALTH_BAR_WIDTH / 2, 6);
@@ -90,22 +90,22 @@ describe('indicator.healthbar', () => {
 
   it('hides the fill at 0', () => {
     const bar = createHealthBar();
-    setHealthBarFraction(bar, 0);
+    setHealthBarFraction(bar, 0, 0);
     expect(fillSpan(bar)).toBeUndefined();
   });
 
   it('starts full and refills after being emptied', () => {
     const bar = createHealthBar();
     expect(fillSpan(bar)?.width).toBeCloseTo(HEALTH_BAR_WIDTH, 6);
-    setHealthBarFraction(bar, 0);
-    setHealthBarFraction(bar, 1);
+    setHealthBarFraction(bar, 0, 0);
+    setHealthBarFraction(bar, 1, 1);
     expect(fillSpan(bar)?.width).toBeCloseTo(HEALTH_BAR_WIDTH, 6);
   });
 
   it('ramps from green through yellow to red as the fraction falls', () => {
     const bar = createHealthBar();
     const hues = [1, 0.85, 0.7, 0.5, 0.4, 0.3, 0.2].map((fraction) => {
-      setHealthBarFraction(bar, fraction);
+      setHealthBarFraction(bar, fraction, fraction);
       return hue(fillOf(bar).material.color);
     });
     for (let i = 1; i < hues.length; i++) expect(hues[i]).toBeLessThanOrEqual(hues[i - 1] ?? Infinity);
@@ -121,8 +121,8 @@ describe('indicator.healthbar', () => {
   ])('clamps $fraction to $expected', ({ fraction, expected }) => {
     const bar = createHealthBar();
     const reference = createHealthBar();
-    setHealthBarFraction(bar, fraction);
-    setHealthBarFraction(reference, expected);
+    setHealthBarFraction(bar, fraction, fraction);
+    setHealthBarFraction(reference, expected, expected);
 
     expect(fillSpan(bar)).toEqual(fillSpan(reference));
     expect(fillOf(bar).material.color.getHex()).toBe(fillOf(reference).material.color.getHex());
@@ -130,7 +130,7 @@ describe('indicator.healthbar', () => {
 
   it('keeps bars independent: setting one leaves another unchanged', () => {
     const [a, b] = [createHealthBar(), createHealthBar()];
-    setHealthBarFraction(a, 0.2);
+    setHealthBarFraction(a, 0.2, 0.2);
 
     expect(fillSpan(b)?.width).toBeCloseTo(HEALTH_BAR_WIDTH, 6);
     expect(fillOf(b).material.color.getHex()).toBe(PALETTE.healthHigh);
@@ -144,20 +144,76 @@ describe('indicator.healthbar', () => {
   });
 
   it('rejects an object that is not a health bar', () => {
-    expect(() => setHealthBarFraction(createModel('enemy.grunt'), 0.5)).toThrow(/not an indicator.healthbar/);
+    expect(() => setHealthBarFraction(createModel('enemy.grunt'), 0.5, 0.5)).toThrow(/not an indicator.healthbar/);
   });
 });
 
 describe('healthBarFill', () => {
   it.each([0, 0.25, 0.5, 1, Number.NaN, -1, 2])('matches setHealthBarFraction at %s', (fraction) => {
     const bar = createHealthBar();
-    setHealthBarFraction(bar, fraction);
+    setHealthBarFraction(bar, fraction, fraction);
     const { box, color } = instancedBox(fraction);
 
     const span = fillSpan(bar);
     expect(box.min.x).toBeCloseTo(-HEALTH_BAR_WIDTH / 2, 6);
     expect(box.max.x - box.min.x).toBeCloseTo(span?.width ?? 0, 6);
     expect(color.getHex()).toBe(fillOf(bar).material.color.getHex());
+  });
+
+  it.each([
+    { widthShare: 2 / 3, healthFraction: 1 },
+    { widthShare: 0.25, healthFraction: 0.5 },
+    { widthShare: 0.6, healthFraction: 0.2 },
+    { widthShare: 0, healthFraction: 1 },
+    { widthShare: 1, healthFraction: 0 },
+  ])('matches setHealthBarFraction for width $widthShare at health $healthFraction', ({ widthShare, healthFraction }) => {
+    const bar = createHealthBar();
+    setHealthBarFraction(bar, widthShare, healthFraction);
+    const { box, color } = instancedBox(widthShare, healthFraction);
+
+    expect(box.max.x - box.min.x).toBeCloseTo(fillSpan(bar)?.width ?? 0, 6);
+    expect(color.getHex()).toBe(fillOf(bar).material.color.getHex());
+  });
+
+  it("gives a full-health brute's 2/3-wide fill the full-health colour", () => {
+    const { box, color } = instancedBox(2 / 3, 1);
+    expect(box.min.x).toBeCloseTo(-HEALTH_BAR_WIDTH / 2, 6);
+    expect(box.max.x - box.min.x).toBeCloseTo((2 / 3) * HEALTH_BAR_WIDTH, 6);
+    expect(color.getHex()).toBe(PALETTE.healthHigh);
+
+    const bar = createHealthBar();
+    setHealthBarFraction(bar, 2 / 3, 1);
+    expect(fillSpan(bar)?.width).toBeCloseTo((2 / 3) * HEALTH_BAR_WIDTH, 6);
+    expect(fillOf(bar).material.color.getHex()).toBe(PALETTE.healthHigh);
+  });
+
+  it('takes the width from widthShare alone and the colour from healthFraction alone', () => {
+    const narrow = instancedBox(0.3, 0.9);
+    const wide = instancedBox(0.9, 0.9);
+    expect(narrow.color.getHex()).toBe(wide.color.getHex());
+    expect(instancedBox(0.3, 0.2).box.max.x).toBeCloseTo(narrow.box.max.x, 9);
+    expect(instancedBox(0.3, 0.2).color.getHex()).toBe(PALETTE.healthLow);
+  });
+
+  it.each([
+    { name: 'widthShare NaN', args: [Number.NaN, 1], expected: [0, 1] },
+    { name: 'widthShare above 1', args: [1.5, 0.5], expected: [1, 0.5] },
+    { name: 'widthShare below 0', args: [-0.3, 0.5], expected: [0, 0.5] },
+    { name: 'healthFraction NaN', args: [0.5, Number.NaN], expected: [0.5, 0] },
+    { name: 'healthFraction above 1', args: [0.5, Infinity], expected: [0.5, 1] },
+    { name: 'healthFraction below 0', args: [0.5, -2], expected: [0.5, 0] },
+  ] as const)('clamps each argument on its own: $name', ({ args, expected }) => {
+    const got = instancedBox(args[0], args[1]);
+    const want = instancedBox(expected[0], expected[1]);
+    expect(got.box.max.x).toBeCloseTo(want.box.max.x, 9);
+    expect(got.color.getHex()).toBe(want.color.getHex());
+
+    const bar = createHealthBar();
+    const reference = createHealthBar();
+    setHealthBarFraction(bar, args[0], args[1]);
+    setHealthBarFraction(reference, expected[0], expected[1]);
+    expect(fillSpan(bar)).toEqual(fillSpan(reference));
+    expect(fillOf(bar).material.color.getHex()).toBe(fillOf(reference).material.color.getHex());
   });
 
   it('has zero width at 0', () => {
@@ -200,12 +256,24 @@ describe('armourBarFill', () => {
     { name: 'full armour', start: 2 / 3, fraction: 1 / 3 },
     { name: 'half armour', start: 2 / 3, fraction: 1 / 6 },
     { name: 'hurt, full armour', start: 0.25, fraction: 1 / 3 },
-  ])('starts where health ends and spans its share of the full width: $name', ({ start, fraction }) => {
+  ])('leaves a divider where health ends, and its steel ends at its share of the full width: $name', ({ start, fraction }) => {
     const { box } = instancedArmour(start, fraction, false);
     const health = instancedBox(start).box;
-    expect(box.min.x).toBeCloseTo(health.max.x, 6);
-    expect(box.min.x).toBeCloseTo(left + start * HEALTH_BAR_WIDTH, 6);
-    expect(box.max.x - box.min.x).toBeCloseTo(fraction * HEALTH_BAR_WIDTH, 6);
+    expect(box.min.x - health.max.x).toBeCloseTo(HEALTH_BAR_DIVIDER, 6);
+    expect(box.max.x).toBeCloseTo(left + (start + fraction) * HEALTH_BAR_WIDTH, 6);
+  });
+
+  it('keeps the divider thin: a few hundredths of a tile, a small part of a brute\'s armour', () => {
+    expect(HEALTH_BAR_DIVIDER).toBeGreaterThan(0);
+    expect(HEALTH_BAR_DIVIDER).toBeLessThanOrEqual(0.03);
+    expect(HEALTH_BAR_DIVIDER).toBeLessThan(((1 / 3) * HEALTH_BAR_WIDTH) / 5);
+  });
+
+  it('never takes more than half of a sliver of armour, so some steel always shows', () => {
+    const fraction = (HEALTH_BAR_DIVIDER / HEALTH_BAR_WIDTH) * 0.5;
+    const { box } = instancedArmour(0.9, fraction, false);
+    expect(box.max.x - box.min.x).toBeCloseTo((fraction * HEALTH_BAR_WIDTH) / 2, 9);
+    expect(box.max.x).toBeCloseTo(left + (0.9 + fraction) * HEALTH_BAR_WIDTH, 9);
   });
 
   it('fills the bar to its right edge at full health and full armour, and is steel grey', () => {
@@ -236,9 +304,9 @@ describe('armourBarFill', () => {
   it('is cut at the right edge and clamps its start to the bar', () => {
     expect(instancedArmour(0.8, 0.5, false).box.max.x).toBeCloseTo(-left, 6);
     const before = instancedArmour(-1, 0.5, false).box;
-    expect(before.min.x).toBeCloseTo(left, 6);
-    expect(before.max.x - before.min.x).toBeCloseTo(0.5 * HEALTH_BAR_WIDTH, 6);
-    expect(instancedArmour(Number.NaN, 0.25, false).box.min.x).toBeCloseTo(left, 6);
+    expect(before.min.x).toBeCloseTo(left + HEALTH_BAR_DIVIDER, 6);
+    expect(before.max.x).toBeCloseTo(left + 0.5 * HEALTH_BAR_WIDTH, 6);
+    expect(instancedArmour(Number.NaN, 0.25, false).box.min.x).toBeCloseTo(left + HEALTH_BAR_DIVIDER, 6);
   });
 
   it("sits level with the fill, in front of the backing, at the fill's height", () => {
@@ -289,6 +357,15 @@ describe('armourBarFill', () => {
     expect(armourOf(a).material).not.toBe(armourOf(b).material);
     expect(armourOf(a).material.color.getHex()).toBe(ARMOUR_CORRODED);
     expect(armourOf(b).material.color.getHex()).toBe(ARMOUR_STEEL);
+  });
+
+  it('draws no divider without armour: the fill runs to the track as before', () => {
+    const bar = createHealthBar();
+    setHealthBarFraction(bar, 0.6, 0.6);
+    setHealthBarArmour(bar, 0.6, 0, false);
+    expect(armourOf(bar).mesh.visible).toBe(false);
+    expect(meshes(bar).filter((mesh) => mesh.visible)).toHaveLength(2);
+    expect(fillSpan(bar)?.width).toBeCloseTo(0.6 * HEALTH_BAR_WIDTH, 6);
   });
 
   it('starts hidden and rejects an object that is not a health bar', () => {

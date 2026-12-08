@@ -362,7 +362,7 @@ export class EntitySync {
     const fraction = health.current / health.max;
     // Recolouring writes the fill's material; skip it on the many frames health hasn't moved.
     if (fraction !== entry.fraction) {
-      setHealthBarFraction(entry.bar, fraction);
+      setHealthBarFraction(entry.bar, fraction, fraction);
       entry.fraction = fraction;
     }
     return entry.bar;
