@@ -153,7 +153,7 @@ test('an acid tower built from the Build menu shows Vs armour, Corrodes and its 
   expect(errors).toEqual([]);
 });
 
-test('a brute the acid tower has corroded shows its Armour and Corroded rows', async ({ page }) => {
+test('a brute the acid tower has corroded shows its Armour and Corroded rows, and drops the armour line once its armour is gone', async ({ page }) => {
   const errors = collectErrors(page);
   await openPaused(page);
   await buildAcid(page);
@@ -175,5 +175,22 @@ test('a brute the acid tower has corroded shows its Armour and Corroded rows', a
   await expect(page.getByTestId('enemy-corroded')).toHaveText(`${(view.corrodedSeconds ?? 0).toFixed(1)} s`);
   await expect(page.getByTestId('enemy-corroded-note')).toHaveText("Armour wears away and doesn't block.");
   await page.screenshot({ path: 'test-results/acid-tower-corroded-brute.png' });
+
+  await test.step('once its armour is gone the row reads 0 and the line under it hides', async () => {
+    const armour = await page.evaluate((limit) => {
+      const game = window.__game;
+      if (game === undefined) throw new Error('no __game');
+      for (let i = 0; i < limit; i++) {
+        const enemy = game.selection()?.enemy;
+        if (enemy === undefined || enemy === null || enemy.armour <= 0) return enemy?.armour ?? null;
+        game.step(1);
+      }
+      return null;
+    }, 60 * 60);
+    if (armour === null) throw new Error('the brute left or kept its armour');
+    await nextFrames(page);
+    await expect(page.getByTestId('enemy-armour')).toHaveText(`0 / ${view.maxArmour}`);
+    await expect(page.getByTestId('enemy-armour-note')).toBeHidden();
+  });
   expect(errors).toEqual([]);
 });

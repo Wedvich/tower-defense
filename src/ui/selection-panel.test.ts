@@ -229,6 +229,20 @@ describe('createSelectionPanel', () => {
       show(enemySelection({ ...brute, armour: 0.2 }));
 
       expect(text('enemy-armour')).toBe('1 / 10');
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(false);
+    });
+
+    it('hides the armour line once armour is gone, keeps the row at 0, and shows the line again if armour returns', () => {
+      show(enemySelection(brute));
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(false);
+
+      show(enemySelection({ ...brute, armour: 0 }));
+      expect(visibleLabels()).toEqual(['Health', 'Armour', 'Speed']);
+      expect(text('enemy-armour')).toBe('0 / 10');
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(true);
+
+      show(enemySelection({ ...brute, armour: 0.5 }));
+      expect(byTestId(root, 'enemy-armour-note').hidden).toBe(false);
     });
 
     it('shows corrosion with one decimal while it lasts, and drops it when it ends', () => {
