@@ -348,7 +348,7 @@ describe('EnemyInstances meshes', () => {
       new Vector3(1, 1, 1),
     );
     const fill = { matrix: new Matrix4(), color: new Color() };
-    healthBarFill(0.4, fill);
+    healthBarFill(0.4, 0.4, fill);
 
     expectClose(meshNamed(scene, 'backing').getMatrixAt(0, new Matrix4()).elements, bar.elements);
     expectClose(meshNamed(scene, 'fill').getMatrixAt(0, new Matrix4()).elements, bar.clone().multiply(fill.matrix).elements);
@@ -451,7 +451,7 @@ describe('EntitySync with instances', () => {
     const fade = spawnFade({ lane: 0, distance: SPAWN_FADE_TILES / 3 }, { tilesPerSecond: 1.5 }, 0.25);
     for (const mesh of instancedMeshes(scene)) expect(mesh.geometry.getAttribute(INSTANCE_FADE).getX(0)).toBeCloseTo(fade);
     const fill = { matrix: new Matrix4(), color: new Color() };
-    healthBarFill(0.6, fill);
+    healthBarFill(0.6, 0.6, fill);
     expect(meshNamed(scene, 'fill').getColorAt(0, new Color()).getHex()).toBe(fill.color.getHex());
   });
 

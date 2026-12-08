@@ -23,6 +23,13 @@ export const HEALTH_BAR_FRAME = 0.03;
 /** Track and fill sit this far in front of the frame (+z) so the layers never z-fight. */
 const LAYER_GAP = 0.002;
 
+/**
+ * Gap between the health fill and the armour segment, in tiles, where the dark track shows through as a divider:
+ * steel and the full-health green are about as light as each other, so without it the boundary vanishes in greyscale.
+ * Taken from the armour segment's left end, never more than half the segment, so a sliver of armour stays steel.
+ */
+export const HEALTH_BAR_DIVIDER = 0.02;
+
 /** At or below this fraction the fill is fully `healthLow`, so a badly hurt enemy reads as red, not orange. */
 const LOW_FRACTION = 0.25;
 const MID_FRACTION = 0.5;
@@ -113,7 +120,7 @@ export function createHealthBar(): Group {
   bar.add(backing, fill, armour);
   fills.set(bar, { mesh: fill, material });
   armours.set(bar, { mesh: armour, material: armourMaterial });
-  setHealthBarFraction(bar, 1);
+  setHealthBarFraction(bar, 1, 1);
   setHealthBarArmour(bar, 1, 0, false);
   return bar;
 }
@@ -130,38 +137,42 @@ function unit(value: number): number {
   return Number.isNaN(value) ? 0 : MathUtils.clamp(value, 0, 1);
 }
 
-/** Width of the fill at `fraction` of full health, and its colour into `color`. */
-function fillLayout(fraction: number, color: Color): number {
-  const clamped = unit(fraction);
-  rampColor(clamped, color);
-  return clamped * HEALTH_BAR_WIDTH;
+/** Width of the fill at `widthShare` of the bar, and its colour at `healthFraction` of full health into `color`. */
+function fillLayout(widthShare: number, healthFraction: number, color: Color): number {
+  rampColor(unit(healthFraction), color);
+  return unit(widthShare) * HEALTH_BAR_WIDTH;
 }
 
 /**
  * The armour segment's placement relative to the bar's origin into `position` and `scale`, and its colour into
  * `color`. `start` is health's share of the full width and `fraction` armour's, both clamped to [0, 1]; the segment is
- * cut at the bar's right edge. Returns its width in tiles.
+ * cut at the bar's right edge, and its steel starts `HEALTH_BAR_DIVIDER` after `start` to leave the divider. Returns the
+ * steel's width in tiles.
  */
 function armourLayout(start: number, fraction: number, corroded: boolean, position: Vector3, scale: Vector3, color: Color): number {
   const left = unit(start);
-  const share = Math.min(unit(fraction), 1 - left);
+  const segment = Math.min(unit(fraction), 1 - left) * HEALTH_BAR_WIDTH;
+  const divider = Math.min(HEALTH_BAR_DIVIDER, segment / 2);
+  const width = segment - divider;
   color.copy(corroded ? corrodedSteel : steel);
-  // The geometry spans the track, centred, behind it; this scales it to the share and brings it level with the fill.
-  position.set((left + share / 2 - 0.5) * HEALTH_BAR_WIDTH, 0, fillPosition.z - ARMOUR_DEPTH);
-  scale.set(share, 1, 1);
-  return share * HEALTH_BAR_WIDTH;
+  // The geometry spans the track, centred, behind it; this scales it to the steel and brings it level with the fill.
+  position.set((left - 0.5) * HEALTH_BAR_WIDTH + divider + width / 2, 0, fillPosition.z - ARMOUR_DEPTH);
+  scale.set(width / HEALTH_BAR_WIDTH, 1, 1);
+  return width;
 }
 
 /**
- * Shows `fraction` of full health on a bar from `createHealthBar`: the fill shrinks from the right, keeping its left
- * edge fixed, and runs green → yellow → red. `fraction` is clamped to [0, 1]; NaN counts as 0.
+ * Shows health on a bar from `createHealthBar`. `widthShare` (health's share of the bar's full width, max health + max
+ * armour) alone sets the fill's width, which shrinks from the right, keeping its left edge fixed. `healthFraction`
+ * (health / max health) alone sets its colour, green → yellow → red, so a full-health armoured enemy reads as healthy.
+ * Without armour the two are equal. Each is clamped to [0, 1]; NaN counts as 0.
  */
-export function setHealthBarFraction(bar: Object3D, fraction: number): void {
+export function setHealthBarFraction(bar: Object3D, widthShare: number, healthFraction: number): void {
   const fill = fills.get(bar);
   if (fill === undefined) {
     throw new Error(`'${bar.name}' is not an indicator.healthbar: it has no fill`);
   }
-  const width = fillLayout(fraction, fill.material.color);
+  const width = fillLayout(widthShare, healthFraction, fill.material.color);
   // Hidden at 0 so the renderer skips a zero-width mesh.
   fill.mesh.visible = width > 0;
   fill.mesh.scale.x = width;
@@ -170,18 +181,23 @@ export function setHealthBarFraction(bar: Object3D, fraction: number): void {
 /**
  * The instanced counterpart of `setHealthBarFraction`, for the `fill` part of `instanced('indicator.healthbar')`:
  * writes the fill instance's matrix relative to the bar's origin (left edge fixed, in front of the backing, zero width
- * at 0) and its colour. Same clamping as `setHealthBarFraction`. Allocates nothing.
+ * at 0) and its colour, from the same two numbers with the same clamping as `setHealthBarFraction`. Allocates nothing.
  */
-export function healthBarFill(fraction: number, out: { readonly matrix: Matrix4; readonly color: Color }): void {
-  const width = fillLayout(fraction, out.color);
+export function healthBarFill(
+  widthShare: number,
+  healthFraction: number,
+  out: { readonly matrix: Matrix4; readonly color: Color },
+): void {
+  const width = fillLayout(widthShare, healthFraction, out.color);
   out.matrix.compose(fillPosition, noRotation, fillScale.set(width, 1, 1));
 }
 
 /**
  * Shows armour on a bar from `createHealthBar`: a segment right after the health fill, `start` (health's share of the
  * bar's full width, max health + max armour) from the left edge and `fraction` (armour's share) wide. Steel grey, or
- * acid green while `corroded`. Hidden at 0, so a bar without armour is as before. Shares are clamped to [0, 1]; NaN
- * counts as 0. Pass the same shares as `setHealthBarFraction`'s, so the segment starts where the fill ends.
+ * acid green while `corroded`, after a `HEALTH_BAR_DIVIDER` gap where the dark track marks the boundary. Hidden at 0,
+ * so a bar without armour is as before, divider included. Shares are clamped to [0, 1]; NaN counts as 0. Pass the same
+ * `widthShare` as `setHealthBarFraction`'s as `start`, so the segment starts where the fill ends.
  */
 export function setHealthBarArmour(bar: Object3D, start: number, fraction: number, corroded: boolean): void {
   const armour = armours.get(bar);

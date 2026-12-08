@@ -280,14 +280,14 @@ describe('setSpawnFade on indicator.healthbar', () => {
     const own = fillColor(bar);
     const full = own.getHex();
     setSpawnFade(bar, 0.5);
-    setHealthBarFraction(bar, 0.2);
+    setHealthBarFraction(bar, 0.2, 0.2);
     const low = own.getHex();
     expect(low).not.toBe(full);
     expect(fadedFillColor(bar).getHex()).toBe(low);
 
     setSpawnFade(bar, 1);
     expect(fillColor(bar)).toBe(own);
-    setHealthBarFraction(bar, 1);
+    setHealthBarFraction(bar, 1, 1);
     expect(own.getHex()).toBe(full);
     setSpawnFade(bar, 0.5);
     expect(fadedFillColor(bar).getHex()).toBe(full);

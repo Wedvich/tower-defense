@@ -34,7 +34,7 @@ export interface EnemyArt {
   instanced(assetId: string): readonly InstancedPart[];
   /** Built once per type: the scratch model the walk poses, and the `healthBarAnchor` the bar sits at. */
   createModel(assetId: string): Object3D;
-  healthBarFill(fraction: number, out: { readonly matrix: Matrix4; readonly color: Color }): void;
+  healthBarFill(widthShare: number, healthFraction: number, out: { readonly matrix: Matrix4; readonly color: Color }): void;
 }
 
 /** One enemy as drawn this frame. */
@@ -429,7 +429,7 @@ export class EnemyInstances {
     const bars = this.bars;
     const slot = bars.slotFor(entity, this.frame);
     this.barMatrix.compose(toScene(pose.x, pose.y, pose.lift + anchor, this.position), this.barRotation, this.unit);
-    this.art.healthBarFill(pose.health ?? 0, this.fill);
+    this.art.healthBarFill(pose.health ?? 0, pose.health ?? 0, this.fill);
     this.fillMatrix.multiplyMatrices(this.barMatrix, this.fill.matrix);
     for (let part = 0; part < bars.meshes.length; part++) {
       if (bars.meshes[part]?.name === FILL_PART) {
