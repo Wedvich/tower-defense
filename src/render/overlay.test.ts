@@ -295,6 +295,42 @@ describe('OverlayView placement', () => {
     expect(parts.range.map(lookOf)).toEqual(['blocked']);
   });
 
+  it("draws a tower ghost from its type's build view, basic when absent, rebuilding only when the type changes", () => {
+    const { world, scene, draw } = fixture();
+    const acid = selectBuild(world, 'tower', 'acid');
+    const basic = selectBuild(world, 'tower', 'basic');
+    expect([acid.assetId, basic.assetId]).toEqual(['tower.acid', 'tower.basic']);
+    const drawn = (): { object: Object3D | undefined; ring: number[] | undefined } => {
+      const parts = ghostParts(scene);
+      expect(parts.tower).toHaveLength(1);
+      return { object: parts.tower[0], ring: parts.range[0]?.scale.toArray() };
+    };
+
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower' } });
+    const first = drawn();
+    expect(first.object?.name).toBe('tower.basic');
+    expect(first.ring).toEqual([basic.range, 1, basic.range]);
+
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower', tower: 'acid' } });
+    const acidGhost = drawn();
+    expect(acidGhost.object?.name).toBe('tower.acid');
+    expect(acidGhost.ring).toEqual([acid.range, 1, acid.range]);
+    draw({ ghost: { tile: PATH_TILE, valid: false, kind: 'tower', tower: 'acid' } });
+    expect(drawn().object).toBe(acidGhost.object);
+
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower', tower: 'basic' } });
+    const basicGhost = drawn();
+    expect(basicGhost.object?.name).toBe('tower.basic');
+    expect(basicGhost.object).not.toBe(acidGhost.object);
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower' } });
+    expect(drawn().object).toBe(basicGhost.object);
+
+    draw({ ghost: { tile: FREE_TILE, valid: true, kind: 'tower', tower: 'acid' } });
+    const again = drawn().object;
+    expect(again?.name).toBe('tower.acid');
+    expect(again).not.toBe(basicGhost.object);
+  });
+
   it('draws nothing for a ghost off the map, and removes the ghost once placing ends', () => {
     const { scene, draw } = fixture();
     draw();

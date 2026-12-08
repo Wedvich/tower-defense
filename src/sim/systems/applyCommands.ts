@@ -37,7 +37,7 @@ export const ApplyCommands = defineSystem('ApplyCommands', (world) => {
         world.singleton(Selection).entity = command.entity;
         break;
       case 'placeTower':
-        placeTower(world, { x: command.x, y: command.y }, placed);
+        placeTower(world, { x: command.x, y: command.y }, placed, command.tower);
         break;
       case 'placeMine':
         placeMine(world, { x: command.x, y: command.y }, placed);

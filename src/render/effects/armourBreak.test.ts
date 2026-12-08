@@ -1,7 +1,7 @@
 import { Mesh, Scene, type BufferGeometry, type Object3D, type Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../sim/index.ts';
-import { MATERIALS, PALETTE } from '../models/palette.ts';
+import { ARMOUR_STEEL, MATERIALS } from '../models/palette.ts';
 import { ARMOUR_BREAK_HIGH, ARMOUR_BREAK_LOW, ARMOUR_BREAK_SECONDS, createArmourBreak } from './armourBreak.ts';
 import { createDeath, DEATH_SECONDS } from './death.ts';
 import type { Effect } from './effect.ts';
@@ -106,7 +106,7 @@ describe('effect.armourBreak', () => {
     const death = createDeath();
     death.start(2, 3, 7);
     for (const child of death.object.children) if (child instanceof Mesh) expect(own.has(child.material)).toBe(false);
-    expect(MATERIALS.armourPlate.color.getHex()).toBe(PALETTE.towerSteel);
+    expect(MATERIALS.armourPlate.color.getHex()).toBe(ARMOUR_STEEL);
   });
 
   it("stays within effect.death's draw calls and triangles on every frame", () => {

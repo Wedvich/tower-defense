@@ -1,7 +1,7 @@
 import { Mesh, MeshBasicMaterial, ShaderLib, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DitherBasicMaterial, DitherDepthMaterial, DitherPartsMaterial } from './dither.ts';
-import { INSTANCE_FADE, createModel, instanced } from './index.ts';
+import { INSTANCE_FADE, INSTANCE_TINT, createModel, instanced } from './index.ts';
 import type { ShaderSource } from './merge.ts';
 
 const ENEMIES = ['enemy.grunt', 'enemy.brute'] as const;
@@ -47,16 +47,18 @@ describe('instanced enemies and health bar', () => {
     expect(grunt?.depthMaterial).toBe(brute?.depthMaterial);
   });
 
-  it('draws the health bar as backing and fill on the model\'s geometries, unlit and shadowless', () => {
+  it('draws the health bar as backing, fill and armour on the model\'s geometries, unlit and shadowless', () => {
     const parts = instanced('indicator.healthbar');
     const bar = createModel('indicator.healthbar');
     const modelFill = meshNamed(bar, (mesh) => mesh.name === 'fill');
-    const modelBacking = meshNamed(bar, (mesh) => mesh.name !== 'fill');
+    const modelArmour = meshNamed(bar, (mesh) => mesh.name === 'armour');
+    const modelBacking = meshNamed(bar, (mesh) => mesh.name !== 'fill' && mesh.name !== 'armour');
 
-    expect(parts.map((part) => part.name)).toEqual(['backing', 'fill']);
-    const [backing, fill] = parts;
+    expect(parts.map((part) => part.name)).toEqual(['backing', 'fill', 'armour']);
+    const [backing, fill, armour] = parts;
     expect(backing?.geometry).toBe(modelBacking?.geometry);
     expect(fill?.geometry).toBe(modelFill?.geometry);
+    expect(armour?.geometry).toBe(modelArmour?.geometry);
     for (const part of parts) {
       expect(part.material, part.name).toBeInstanceOf(MeshBasicMaterial);
       expect(part.castShadow, part.name).toBe(false);
@@ -65,10 +67,10 @@ describe('instanced enemies and health bar', () => {
     }
   });
 
-  it('gives the fill a white material, so instanceColor alone sets its colour', () => {
-    const fill = instanced('indicator.healthbar').find((part) => part.name === 'fill');
-    expect(fill?.material).toBeInstanceOf(DitherBasicMaterial);
-    expect(fill?.material instanceof MeshBasicMaterial && fill.material.color.getHex()).toBe(0xffffff);
+  it.each(['fill', 'armour'])('gives the %s a white material, so instanceColor alone sets its colour', (name) => {
+    const part = instanced('indicator.healthbar').find((each) => each.name === name);
+    expect(part?.material).toBeInstanceOf(DitherBasicMaterial);
+    expect(part?.material instanceof MeshBasicMaterial && part.material.color.getHex()).toBe(0xffffff);
   });
 
   it('faces +z: the bar geometries lie flat in the XY plane', () => {
@@ -106,6 +108,26 @@ describe('dither materials', () => {
   it('keeps the parts material\'s own vertex-colour patch', () => {
     const shader = compiled(new DitherPartsMaterial(), 'standard');
     expect(shader.fragmentShader).toContain('uniform float colorMix;');
+  });
+
+  it('tints the enemy body by INSTANCE_TINT after the vertex-colour mix, before lighting', () => {
+    const shader = compiled(new DitherPartsMaterial(), 'standard');
+
+    expect(shader.vertexShader).toContain(`attribute vec4 ${INSTANCE_TINT};`);
+    expect(shader.vertexShader).toContain(`vInstanceTint = ${INSTANCE_TINT};`);
+    expect(shader.fragmentShader).toContain('varying vec4 vInstanceTint;');
+    // tint.test.ts checks the colours this line draws against setStatusTint's.
+    expect(shader.fragmentShader).toContain(
+      'diffuseColor.rgb = mix( vColor.rgb, diffuse, colorMix );\n'
+        + '\tdiffuseColor.rgb = mix( diffuseColor.rgb, vInstanceTint.yzw, vInstanceTint.x );\n'
+        + '\t#include <alphamap_fragment>',
+    );
+  });
+
+  it.each([cases[1], cases[2]])('%s has no tint', (_, material, lib) => {
+    const shader = compiled(material, lib);
+    expect(shader.vertexShader).not.toContain(INSTANCE_TINT);
+    expect(shader.fragmentShader).not.toContain('vInstanceTint');
   });
 
   it('gives each dither material a program cache key apart from its undithered base', () => {

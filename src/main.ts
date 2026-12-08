@@ -64,7 +64,7 @@ const input = createInput(renderer.canvas, {
   camera,
   showRegion: (region) => regionPanel.show(region),
 });
-const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind) => input.startPlacement(kind) });
+const hud = createHud(uiRoot, { send, restart: () => session.restart(), build: (kind, tower) => input.startPlacement(kind, tower) });
 const selectionPanel = createSelectionPanel(uiRoot, send);
 const minimap = createMinimap(uiRoot, { groundAt, viewport, lookAt: (point) => camera.lookAt(point), pitch: CAMERA_PITCH });
 const canPlaceMine = (tile: Point): boolean => selectPlacement(session.world, tile, 'mine').ok;
@@ -108,7 +108,11 @@ function frame(now: number): void {
   const mineCost = selectBuild(session.world, 'mine').cost;
   hud.update(
     hudView,
-    { placing: input.placing, costs: { tower: selectBuild(session.world, 'tower').cost, mine: mineCost } },
+    {
+      placing: input.placing,
+      costs: { tower: selectBuild(session.world, 'tower').cost, mine: mineCost },
+      towers: { basic: selectBuild(session.world, 'tower', 'basic'), acid: selectBuild(session.world, 'tower', 'acid') },
+    },
     events,
   );
   selectionPanel.update(selectSelection(session.world), { gold: hudView.gold, cost: mineCost, canPlace: canPlaceMine });

@@ -30,9 +30,11 @@ export const ENGINE_HASH_TICKS = 7_200;
  *   #554 added `assetId` to `enemyHit` (`975ff9da` → `a37486aa`); #609 added `tier` to `Tower` (`11e52ea1` → `4045daa5`);
  *   #611 added the `Unlocks` singleton (`4045daa5` → `708713a5`); #645 gave brutes armour, which changed the brutes'
  *   serialized numbers and towers' `damageDealt` but not play (`708713a5` → `d0d8dfd6`); #646 added the
- *   `StatusEffects` component, `onHit` on `Tower` and `Projectile` and `corroded` on `enemyHit` (`d0d8dfd6` → `3ba162e1`).
+ *   `StatusEffects` component, `onHit` on `Tower` and `Projectile` and `corroded` on `enemyHit` (`d0d8dfd6` → `3ba162e1`);
+ *   #647 added `targeting` and `projectileAssetId` to `Tower` and `tower.acid` to the starting unlocks (`3ba162e1` →
+ *   `55eb9abf`).
  */
-export const EXPECTED_BIGMAP_HASH = '3ba162e1';
+export const EXPECTED_BIGMAP_HASH = '55eb9abf';
 
 /** FNV-1a, 32 bits, over UTF-16 code units: integer math only, so it is the same in every engine. */
 export function fnv1a(text: string): string {

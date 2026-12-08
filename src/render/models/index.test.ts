@@ -221,7 +221,7 @@ describe('registered models', () => {
     ['tower.basic.2', 3],
     ['tower.acid', 3],
     ['tower.acid.2', 3],
-    ['indicator.healthbar', 2],
+    ['indicator.healthbar', 3],
     ['deposit.gold', 1],
     ['mine.gold', 1],
     ['projectile.acid', 1],

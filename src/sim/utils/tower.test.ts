@@ -24,11 +24,36 @@ import { addTowerComponents, BASIC_TOWER, checkUpgrade, tierStats } from './towe
 
 describe('tierStats', () => {
   it("gives tier 1 today's tower numbers, so building a tower plays as before", () => {
-    expect(tierStats('basic')).toEqual({ damage: TOWER_DAMAGE, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, onHit: null, range: TOWER_RANGE });
+    expect(tierStats('basic')).toEqual({
+      damage: TOWER_DAMAGE,
+      fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+      onHit: null,
+      range: TOWER_RANGE,
+      targeting: 'furthest',
+      projectileAssetId: 'projectile.bolt',
+    });
   });
 
   it('gives tier 2 double damage and more reach at the same fire interval (#607)', () => {
-    expect(tierStats('basic.2')).toEqual({ damage: 10, fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS, onHit: null, range: 5.5 });
+    expect(tierStats('basic.2')).toEqual({
+      damage: 10,
+      fireIntervalTicks: TOWER_FIRE_INTERVAL_TICKS,
+      onHit: null,
+      range: 5.5,
+      targeting: 'furthest',
+      projectileAssetId: 'projectile.bolt',
+    });
+  });
+
+  it('gives the acid tiers 2 and 3 damage once a second, corroding for 4 s at 16 a second, uncorroded armour first (#647)', () => {
+    const acid = {
+      fireIntervalTicks: TICK_RATE,
+      onHit: { status: 'corroded', ticks: 4 * TICK_RATE, strength: 16 },
+      targeting: 'uncorrodedArmourFirst',
+      projectileAssetId: 'projectile.acid',
+    };
+    expect(tierStats('acid')).toEqual({ ...acid, damage: 2, range: TOWER_RANGE });
+    expect(tierStats('acid.2')).toEqual({ ...acid, damage: 3, range: 5.5 });
   });
 
   it('is what addTowerComponents writes onto a new tower, at tier 1 with its model', () => {
@@ -42,7 +67,7 @@ describe('tierStats', () => {
 
 describe('TOWER_TIERS', () => {
   it('builds towers from the basic row, so building and upgrading read one table', () => {
-    expect(BUILDS.tower).toBe(BASIC_TOWER);
+    expect(BUILDS.tower.basic).toBe(BASIC_TOWER);
     expect(BASIC_TOWER).toEqual({ assetId: 'tower.basic', range: TOWER_RANGE, cost: TOWER_COST });
   });
 
@@ -61,6 +86,13 @@ describe('TOWER_TIERS', () => {
   it('prices tier 2 at 60 behind the upgrade.tier2 unlock, with its own model', () => {
     expect(TOWER_TIERS['basic.2']).toMatchObject({ from: 'basic', cost: 60, assetId: 'tower.basic.2', requires: 'upgrade.tier2' });
     expect(TOWER_TIERS.basic.requires).toBeNull();
+  });
+
+  it('builds the acid tower as an alchemy tower behind tower.acid, its tier 2 at 60 behind upgrade.tier2 (#647)', () => {
+    expect(TOWER_TYPES.acid).toEqual({ name: 'acid', towerClass: 'alchemy', base: 'acid', requires: 'tower.acid' });
+    expect(TOWER_TYPES.basic.requires).toBeNull();
+    expect(TOWER_TIERS.acid).toMatchObject({ level: 1, from: null, cost: TOWER_COST, assetId: 'tower.acid', requires: null });
+    expect(TOWER_TIERS['acid.2']).toMatchObject({ level: 2, from: 'acid', cost: 60, assetId: 'tower.acid.2', requires: 'upgrade.tier2' });
   });
 });
 
@@ -145,6 +177,22 @@ describe('the upgradeTower command', () => {
     expect(world.get(tower, Renderable)?.assetId).toBe('tower.basic.2');
     expect(world.has(tower, Starter)).toBe(true);
     expect(world.has(tower, Selectable)).toBe(true);
+  });
+
+  it('upgrades an acid tower to acid.2 with its numbers, model and target rule, and shows it as an acid tower (#647)', () => {
+    const { world, tower } = newGame(TOWER_TIERS['acid.2'].cost);
+    const data = world.get(tower, Tower);
+    if (data === undefined) throw new Error('no tower');
+    // Nothing builds an acid tower yet (#648), so the starter stands in for one.
+    Object.assign(data, tierStats('acid'), { tier: 'acid' });
+    expect(checkUpgrade(world, tower, 'basic.2')).toEqual({ ok: false, reason: 'notNext' });
+    upgrade(world, tower, 'acid.2');
+    expect(world.singleton(Build).gold).toBe(0);
+    expect(world.get(tower, Tower)).toMatchObject({ tier: 'acid.2', ...tierStats('acid.2') });
+    expect(world.get(tower, Renderable)?.assetId).toBe('tower.acid.2');
+    enqueueCommand(world, { type: 'select', entity: tower });
+    step(world);
+    expect(selectSelection(world)?.stats).toMatchObject({ type: 'acid', targeting: 'uncorrodedArmourFirst', tier: 'acid.2', level: 2, armourDamage: 3 });
   });
 
   it("emits towerUpgraded at the tower's tile centre, with the tier, its level and its model, on the tick it applied", () => {

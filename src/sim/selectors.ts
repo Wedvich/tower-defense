@@ -1,4 +1,4 @@
-import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TowerTier, type TowerTierId } from './config.ts';
+import { TICK_RATE, TOWER_TIERS, type EnemyTypeName, type Point, type ResourceType, type TargetRule, type TowerTier, type TowerTierId, type TowerTypeName } from './config.ts';
 import { Armour, Deposit, Enemy, Extractor, Health, Landing, Position, Selectable, Speed, Starter, StatusEffects, Tower, TowerStats, type HitStatus, type TowerData } from './components.ts';
 import type { Entity, WorldReader } from './ecs/world.ts';
 import type { GameEvent } from './events.ts';
@@ -10,8 +10,8 @@ import { Build, Events, GameMap, GameState, Selection, Spawner, Time, Volcano, t
 import { laneOpenWave, liveLaneCount } from './utils/lane.ts';
 import { hasExtractor } from './utils/mine.ts';
 import { pathTiles } from './utils/path.ts';
-import { BUILDS, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
-import { BASIC_TOWER, checkUpgrade, tierStats, type UpgradeCheck } from './utils/tower.ts';
+import { buildOf, checkPlacement, tileOf, type BuildKind, type PlacementCheck } from './utils/placement.ts';
+import { BASIC_TOWER, checkUpgrade, isTowerTypeUnlocked, tierStats, type UpgradeCheck } from './utils/tower.ts';
 import { hitArmourDamage } from './utils/damage.ts';
 import { isActive } from './utils/status.ts';
 import { isUnlockable, isUnlocked, unlockCost, type Cost } from './utils/regions.ts';
@@ -126,14 +126,20 @@ export interface BuildView extends GoldView {
   readonly range: number;
   /** Gold building one of this kind costs. */
   readonly cost: number;
+  /** False when the tower type's unlock isn't granted; always true for a mine. */
+  readonly unlocked: boolean;
   /** A placed tower whose landing hasn't started (placed while paused), and its tile; what `cancelTower` takes. */
   readonly pending: { readonly entity: Entity; readonly tile: Point } | null;
 }
 
-/** What building `kind` makes and costs, with the gold and any pending tower. */
-export function selectBuild(world: WorldReader, kind: BuildKind = 'tower'): BuildView {
-  const { assetId, range, cost } = BUILDS[kind];
-  return { ...selectGold(world), assetId, range, cost, pending: selectPending(world) };
+/**
+ * What building `kind` makes and costs, for a tower those of type `tower` (basic when absent), whether it's unlocked,
+ * with the gold and any pending tower.
+ */
+export function selectBuild(world: WorldReader, kind: BuildKind = 'tower', tower: TowerTypeName = 'basic'): BuildView {
+  const { assetId, range, cost } = buildOf(kind, tower);
+  const unlocked = kind !== 'tower' || isTowerTypeUnlocked(world, tower);
+  return { ...selectGold(world), assetId, range, cost, unlocked, pending: selectPending(world) };
 }
 
 function selectPending(world: WorldReader): BuildView['pending'] {
@@ -147,8 +153,13 @@ function selectPending(world: WorldReader): BuildView['pending'] {
  * Whether `kind` may be built on integer `tile`, by the same rule `placeTower` and `placeMine` enforce. Cheap enough
  * to call once per frame.
  */
-export function selectPlacement(world: WorldReader, tile: Point, kind: BuildKind = 'tower'): PlacementCheck {
-  return checkPlacement(world, tile, kind);
+export function selectPlacement(
+  world: WorldReader,
+  tile: Point,
+  kind: BuildKind = 'tower',
+  tower: TowerTypeName = 'basic',
+): PlacementCheck {
+  return checkPlacement(world, tile, kind, tower);
 }
 
 /**
@@ -343,6 +354,10 @@ export interface TowerStatsView {
   readonly range: number;
   /** True for the tower the game starts with, false for every tower the player builds. */
   readonly starter: boolean;
+  /** Its tower type: its tier's `type`. */
+  readonly type: TowerTypeName;
+  /** How it picks a target. */
+  readonly targeting: TargetRule;
   /** Its row in `TOWER_TIERS`. */
   readonly tier: TowerTierId;
   /** That row's level: 1 for a tower as built. */
@@ -438,6 +453,8 @@ function towerStats(world: WorldReader, entity: Entity, tower: TowerData): Tower
     shotsPerSecond: TICK_RATE / tower.fireIntervalTicks,
     range: tower.range,
     starter: world.has(entity, Starter),
+    type: TOWER_TIERS[tower.tier].type,
+    targeting: tower.targeting,
     tier: tower.tier,
     level: TOWER_TIERS[tower.tier].level,
     upgrades: upgradeViews(world, entity, tower.tier),

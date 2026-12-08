@@ -1,13 +1,17 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type { BuildKind } from '../../src/sim/index.ts';
+import type { BuildKind, TowerTypeName } from '../../src/sim/index.ts';
 
-/** The `Build ▾` menu (#254): one trigger, with `hud-build` (Tower) and `hud-build-mine` (Gold mine) behind it. */
+/**
+ * The `Build ▾` menu (#254): one trigger, with `hud-build` (Tower), `hud-build-acid` (Acid tower, #649) and
+ * `hud-build-mine` (Gold mine) behind it.
+ */
 export const buildTrigger = (page: Page): Locator => page.getByTestId('hud-build-menu');
 export const buildMenuItems = (page: Page): Locator => page.locator('#hud-build-menu-items');
 export const towerItem = (page: Page): Locator => page.getByTestId('hud-build');
+export const acidItem = (page: Page): Locator => page.getByTestId('hud-build-acid');
 export const mineItem = (page: Page): Locator => page.getByTestId('hud-build-mine');
 
-const ITEM = { tower: towerItem, mine: mineItem } as const satisfies Record<BuildKind, (page: Page) => Locator>;
+const TOWER_ITEM = { basic: towerItem, acid: acidItem } as const satisfies Record<TowerTypeName, (page: Page) => Locator>;
 
 /** Opens the menu with a click on the trigger, unless it is already open. */
 export async function openBuildMenu(page: Page): Promise<void> {
@@ -17,10 +21,10 @@ export async function openBuildMenu(page: Page): Promise<void> {
   await expect(buildMenuItems(page)).toBeVisible();
 }
 
-/** Opens the menu and picks `kind`: the menu closes and the trigger shows that kind is held. */
-export async function pickBuild(page: Page, kind: BuildKind): Promise<void> {
+/** Opens the menu and picks `kind`, for a tower of type `tower`: the menu closes and the trigger shows that kind is held. */
+export async function pickBuild(page: Page, kind: BuildKind, tower: TowerTypeName = 'basic'): Promise<void> {
   await openBuildMenu(page);
-  await ITEM[kind](page).click();
+  await (kind === 'mine' ? mineItem(page) : TOWER_ITEM[tower](page)).click();
   await expect(buildMenuItems(page)).toBeHidden();
   await expect(buildTrigger(page)).toHaveAttribute('data-placing', kind);
 }

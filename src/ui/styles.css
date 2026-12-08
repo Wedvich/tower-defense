@@ -400,7 +400,21 @@ body {
 }
 
 .hud .hud-build-menu button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   text-align: left;
+}
+
+/* A locked tower type's item; the display above would otherwise show it. */
+.hud .hud-build-menu button[hidden] {
+  display: none;
+}
+
+.hud-build-item-note {
+  font-size: var(--ui-label-size);
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
 }
 
 .hud .hud-build-menu button.hud-build-item-placing {
@@ -575,6 +589,23 @@ body {
 
 .selection-panel-note {
   margin: 6px 0 0;
+  font-size: var(--ui-label-size);
+  font-style: italic;
+  color: var(--ui-fg-muted);
+}
+
+/*
+ * A row's explanation, right under it across both columns, in the note look; left-aligned and plain against the
+ * stats' `dd` rule. Capped so its sentence widens the panel to about the tower panel's width and wraps there in
+ * balanced lines, rather than stretching it across the map.
+ */
+.selection-panel-stats .selection-panel-row-note {
+  grid-column: 1 / -1;
+  max-width: 24em;
+  margin: -2px 0 2px;
+  text-align: left;
+  font-weight: normal;
+  text-wrap: balance;
   font-size: var(--ui-label-size);
   font-style: italic;
   color: var(--ui-fg-muted);

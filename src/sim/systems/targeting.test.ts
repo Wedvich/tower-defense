@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { Facing, Health, PathProgress, Pitch, Position, Tower } from '../components.ts';
+import { Armour, Facing, Health, PathProgress, Pitch, Position, StatusEffects, Tower } from '../components.ts';
 import { TICK_RATE } from '../config.ts';
 import type { Entity, World } from '../ecs/world.ts';
 import { selectHud } from '../selectors.ts';
 import { setupGame } from '../setup.ts';
-import { GameMap, Regions, Spawner } from '../singletons.ts';
+import { GameMap, Regions, Spawner, Time } from '../singletons.ts';
 import { laneOpenWave } from '../utils/lane.ts';
 import { launchPitch } from '../utils/launch.ts';
 import { samplePath } from '../utils/path.ts';
+import { applyStatus } from '../utils/status.ts';
 import { createWorld, step } from '../world.ts';
 import { addEnemy, addTower, FIELD, fieldWorld, projectiles, START_LANE } from './testing.ts';
 
@@ -117,6 +118,112 @@ describe('Targeting', () => {
     world.destroy(enemy);
     step(world);
     expect(world.get(tower, Tower)?.aim).toBeNull();
+  });
+});
+
+describe('Targeting uncorroded armour first (#647)', () => {
+  function acidSetup(): { world: World; tower: Entity } {
+    const world = fieldWorld();
+    const tower = addTower(world, TOWER_X, TOWER_Y, {
+      range: 2,
+      targeting: 'uncorrodedArmourFirst',
+      nextFireTick: Number.MAX_SAFE_INTEGER,
+    });
+    return { world, tower };
+  }
+
+  /** A standing enemy `distance` along the lane with `armour` armour: a brute as far as targeting can tell. */
+  function brute(world: World, distance: number, armour = 10): Entity {
+    const enemy = addEnemy(world, distance, 0);
+    world.add(enemy, Armour, { current: armour, max: 10 });
+    return enemy;
+  }
+
+  function corrode(world: World, enemy: Entity): void {
+    const effects = world.get(enemy, StatusEffects);
+    if (effects === undefined) throw new Error('no status effects');
+    applyStatus(effects.corroded, world.singleton(Time).tick + 240, 16);
+  }
+
+  it('skips a corroded brute and a grunt further along for the uncorroded brute behind them', () => {
+    const { world, tower } = acidSetup();
+    const corroded = brute(world, 6.5);
+    corrode(world, corroded);
+    addEnemy(world, 6, 0);
+    const fresh = brute(world, 3.5);
+    step(world);
+    expect(targetOf(world, tower)).toBe(fresh);
+  });
+
+  it('takes the uncorroded brute furthest along, ties to the lowest id, and counts one with no armour left as unarmoured', () => {
+    const { world, tower } = acidSetup();
+    brute(world, 6.5, 0);
+    brute(world, 4);
+    const first = brute(world, 5);
+    brute(world, 5);
+    step(world);
+    expect(targetOf(world, tower)).toBe(first);
+  });
+
+  it('falls back to the enemy furthest along with no uncorroded armour in range, as a basic tower does', () => {
+    const { world, tower } = acidSetup();
+    const corroded = brute(world, 4);
+    corrode(world, corroded);
+    const grunt = addEnemy(world, 6, 0);
+    // In armour, but out of range.
+    brute(world, 7.5);
+    step(world);
+    expect(targetOf(world, tower)).toBe(grunt);
+  });
+
+  it('keeps a grunt it holds while no uncorroded armour is in range, and switches the tick a fresh brute is in range', () => {
+    const { world, tower } = acidSetup();
+    const grunt = addEnemy(world, 4, 0);
+    step(world);
+    expect(targetOf(world, tower)).toBe(grunt);
+
+    addEnemy(world, 6, 0);
+    const corroded = brute(world, 6.5);
+    corrode(world, corroded);
+    step(world);
+    expect(targetOf(world, tower)).toBe(grunt);
+
+    const fresh = brute(world, 3.5);
+    step(world);
+    expect(targetOf(world, tower)).toBe(fresh);
+  });
+
+  it('keeps the uncorroded brute it holds, then moves on to the next once that one is corroded', () => {
+    const { world, tower } = acidSetup();
+    const held = brute(world, 4);
+    step(world);
+    expect(targetOf(world, tower)).toBe(held);
+
+    const next = brute(world, 3.5);
+    const further = brute(world, 6);
+    step(world);
+    expect(targetOf(world, tower)).toBe(held);
+
+    corrode(world, held);
+    step(world);
+    expect(targetOf(world, tower)).toBe(further);
+    corrode(world, further);
+    step(world);
+    expect(targetOf(world, tower)).toBe(next);
+  });
+
+  it('goes back to a brute once its corrosion runs out', () => {
+    const { world, tower } = acidSetup();
+    const corroded = brute(world, 4);
+    const effects = world.get(corroded, StatusEffects);
+    if (effects === undefined) throw new Error('no status effects');
+    applyStatus(effects.corroded, world.singleton(Time).tick + 3, 16);
+    const grunt = addEnemy(world, 6, 0);
+    step(world);
+    expect(targetOf(world, tower)).toBe(grunt);
+    step(world);
+    step(world);
+    expect(targetOf(world, tower)).toBe(corroded);
   });
 });
 

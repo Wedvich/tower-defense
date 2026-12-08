@@ -215,6 +215,8 @@ describe('selection', () => {
       shotsPerSecond: TICK_RATE / TOWER_FIRE_INTERVAL_TICKS,
       range: TOWER_RANGE,
       starter: true,
+      type: 'basic',
+      targeting: 'furthest',
       tier: 'basic',
       level: 1,
       upgrades: [
@@ -229,8 +231,15 @@ describe('selection', () => {
       ],
     });
 
-    // Its numbers are its own Tower data, and its level is its tier's: neither is looked up from the other.
-    const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, { tier: 'basic.2', damage: 7, fireIntervalTicks: 20, range: 3 });
+    // Its numbers and target rule are its own Tower data, and its level and type are its tier's: neither is looked up
+    // from the other.
+    const other = addTower(world, FIELD.x + 3.5, FIELD.y + 4.5, {
+      tier: 'basic.2',
+      damage: 7,
+      fireIntervalTicks: 20,
+      range: 3,
+      targeting: 'uncorrodedArmourFirst',
+    });
     world.add(other, Selectable, {});
     world.add(other, TowerStats, { kills: 2, damageDealt: 25 });
     select(world, other);
@@ -244,6 +253,8 @@ describe('selection', () => {
       shotsPerSecond: 3,
       range: 3,
       starter: false,
+      type: 'basic',
+      targeting: 'uncorrodedArmourFirst',
       tier: 'basic.2',
       level: 2,
       upgrades: [],

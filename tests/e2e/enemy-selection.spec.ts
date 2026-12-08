@@ -146,7 +146,8 @@ const goneAtTick = (page: Page, entity: number): Promise<number> =>
     [entity, LIFETIME_TICKS] as const,
   );
 
-function expectEnemyPanel(page: Page, title: string, health: string): Promise<void>[] {
+/** `armour` null: an enemy without armour, which shows no armour rows. */
+function expectEnemyPanel(page: Page, title: string, health: string, armour: string | null): Promise<void>[] {
   const panel = page.getByTestId('selection-panel');
   return [
     expect(panel).toBeVisible(),
@@ -155,6 +156,15 @@ function expectEnemyPanel(page: Page, title: string, health: string): Promise<vo
     expect(page.getByTestId('enemy-speed')).toHaveText('1.5'),
     expect(page.getByTestId('enemy-health')).toBeVisible(),
     expect(page.getByTestId('tower-range')).toBeHidden(),
+    ...(armour === null
+      ? [expect(page.getByTestId('enemy-armour')).toBeHidden(), expect(page.getByTestId('enemy-armour-note')).toBeHidden()]
+      : [
+          expect(page.getByTestId('enemy-armour')).toHaveText(armour),
+          expect(page.getByTestId('enemy-armour')).toBeVisible(),
+          expect(page.getByTestId('enemy-armour-note')).toHaveText('Blocks 5 of each hit, at most half. Acid corrodes it.'),
+        ]),
+    // Only acid corrodes, and the seeded game has basic towers only.
+    expect(page.getByTestId('enemy-corroded')).toBeHidden(),
   ];
 }
 
@@ -166,7 +176,7 @@ test('clicking a grunt shows it in the panel, its health falls as it is hit, and
 
   await test.step('clicking the grunt selects it and shows Grunt, 10 / 10 and 1.5', async () => {
     await clickEnemy(page, grunt);
-    await Promise.all(expectEnemyPanel(page, 'Grunt', '10 / 10'));
+    await Promise.all(expectEnemyPanel(page, 'Grunt', '10 / 10', null));
     await page.screenshot({ path: 'test-results/enemy-selection-grunt.png' });
   });
 
@@ -219,9 +229,9 @@ test('clicking a brute shows it in the panel, and the panel hides the step it le
   const brute = await firstEnemyOfType(page, 'brute');
   expect(brute.health).toBe(24);
 
-  await test.step('clicking the brute selects it and shows Brute, 24 / 24 and 1.5', async () => {
+  await test.step('clicking the brute selects it and shows Brute, 24 / 24, armour 12 / 12 and 1.5', async () => {
     await clickEnemy(page, brute);
-    await Promise.all(expectEnemyPanel(page, 'Brute', '24 / 24'));
+    await Promise.all(expectEnemyPanel(page, 'Brute', '24 / 24', '12 / 12'));
     await page.screenshot({ path: 'test-results/enemy-selection-brute.png' });
   });
 
@@ -258,7 +268,7 @@ test('clicking the tower after an enemy switches the panel to the tower, and Esc
     await expect(page.getByTestId('selection-panel-title')).toHaveText('Grunt');
     await clickTile(page, TOWER);
     await expect.poll(() => page.evaluate(() => window.__game?.selection() ?? null)).toMatchObject({ ...TOWER, range: 4.5, enemy: null });
-    await expect(page.getByTestId('selection-panel-title')).toHaveText('Tower');
+    await expect(page.getByTestId('selection-panel-title')).toHaveText('Basic tower');
     await expect(page.getByTestId('tower-range')).toHaveText('4.5');
     await expect(page.getByTestId('tower-range')).toBeVisible();
     await expect(page.getByTestId('enemy-health')).toBeHidden();
@@ -268,7 +278,7 @@ test('clicking the tower after an enemy switches the panel to the tower, and Esc
 
   await test.step('tower, then enemy: back to the grunt', async () => {
     await clickEnemy(page, grunt);
-    await Promise.all(expectEnemyPanel(page, 'Grunt', '10 / 10'));
+    await Promise.all(expectEnemyPanel(page, 'Grunt', '10 / 10', null));
   });
 
   await test.step('Escape deselects and hides the panel', async () => {
