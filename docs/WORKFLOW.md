@@ -83,7 +83,7 @@ Good tasks fit in one PR (roughly under 400 changed lines), touch only one role'
   while pgrep -f '^[^ ]*node .*(playwright/lib|@playwright/test/cli|bench/run)' >/dev/null; do sleep 15; done
   ```
   The bench keeps its own lock in `run.mjs` as well. Nobody waits for the load average to drop before any run. Any measurement (bench numbers, test timings) records the 1-minute load average it ran under. If no bench slot is free within about 15 minutes, say so on the issue and use CI's numbers where CI runs that measurement, instead of waiting longer.
-- **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one, otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green.
+- **Waiting for CI.** After pushing to a PR, wait for CI with your runtime's GitHub watcher if it has one (Séance's `watch_github`, with `head` set to the sha you pushed), otherwise run `gh pr checks <n> --repo Wedvich/tower-defense --watch -i 30 --fail-fast` in the background, and end your turn. If CI fails, fix it, push, and wait again. Never poll GitHub faster than every 30 s. A PR isn't done until CI is green. Don't ask the watcher to wake you on PR comments (`watch_github`'s `comments`), in any role: every role posts as the same account, which the watcher never counts, so review verdicts would never wake you, and comments from other accounts are untrusted (`CLAUDE.md`, rule 8). Review reaches a worker as labels, through the PM.
 
 ## Tests in other lanes
 
